@@ -1,0 +1,1194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bench · CedarLoom</title>
+<style>
+/* The font file is left out, as the page may load nothing. */
+.root{--bg:#fff;--card:oklch(.97 .003 95);--raised:oklch(.94 .003 95);--line:oklch(.88 .004 250);--cline:oklch(.6 .006 250);--ink:oklch(.21 .004 250);--ink2:oklch(.45 .006 250);--ac:#2e5e4e;--ach:#244b3e;--acs:#e2ebe5;--onac:#fff;--focus:oklch(.21 .004 250);--bad:#b42222;--warn:#7a4f00;--warnl:oklch(.62 .12 85);--warnf:#fff6db;--ok:#1b7a43;color-scheme:light}
+.root[data-theme=dark]{--bg:oklch(.16 .004 250);--card:oklch(.19 .004 250);--raised:oklch(.23 .004 250);--line:oklch(.31 .005 250);--cline:oklch(.56 .006 250);--ink:oklch(.96 .003 95);--ink2:oklch(.78 .005 250);--ac:#7fbfa6;--ach:#9fd0bc;--acs:#1c2f29;--onac:oklch(.16 .004 250);--focus:#7fbfa6;--bad:#ffa8a8;--warn:#f5c518;--warnl:oklch(.55 .1 92);--warnf:#1f1d10;--ok:#5cc58f;color-scheme:dark}
+html{scrollbar-gutter:stable;background:oklch(.16 .004 250);color-scheme:dark}
+html:has(.root[data-theme=light]){background:#fff;color-scheme:light}
+body{margin:0}
+.root,.root *{box-sizing:border-box}
+.root{min-height:100vh;background:var(--bg);color:var(--ink);font:14px/1.45 "Albert Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.root button,.root input,.root select{font:inherit;color:inherit}
+.root button{cursor:pointer}.root button:disabled{cursor:default}
+.root :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.root h1:focus,.root h2:focus{outline:0}
+.root h1,.root h2,.root h3,.root p,.root dl,.root dd,.root ol{margin:0;padding:0}
+h1{font-size:24px;font-weight:650;line-height:1.3}h2{font-size:17px;font-weight:600}h3{font-size:14px;font-weight:600}
+strong,b{font-weight:600}
+svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
+.dim{color:var(--ink2)}.sm{font-size:13px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.root .hid{visibility:hidden}
+.ph{display:none}
+::placeholder{color:var(--ink2);opacity:1}
+
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+.nav{border-right:1px solid var(--line);padding:12px;color:var(--ink2);font-size:13px}
+.nav b{display:block;color:var(--ink);font-size:16px;margin:0 8px 14px}
+.nav span,.nav a{display:block;padding:5px 8px;border-radius:6px;color:inherit;text-decoration:none}
+.nav .on{background:var(--raised);color:var(--ink);box-shadow:inset 2px 0 var(--ac)}
+.nav small{display:block;font-size:12px;margin:12px 8px 2px}
+
+/* The bar: one line, no boxes. What waits for you is one group, parted by hairlines. */
+.bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;height:44px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--ink2)}
+.b:hover,.b[aria-expanded=true]{background:var(--raised);color:var(--ink)}
+.b b{min-width:2ch;text-align:left}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.root .b.state{color:var(--ink);width:124px;margin-left:-8px}.b.ag{width:116px}
+.root .b.self{color:var(--warn);font-weight:500}
+.sp{flex:1}
+.ways{display:flex;margin:0 8px}
+.ways .b{border-radius:0;padding:0 12px;border-left:1px solid var(--line)}
+.ways .b:last-child{border-right:1px solid var(--line)}
+.ways .b:focus-visible{outline-offset:-2px}
+.root .wait{color:var(--ink)}.wait b{color:var(--warn)}.b.bad b,.crit{color:var(--bad)}.crit{font-weight:600;min-width:4.8em;text-align:left}
+.ap{display:inline-flex;gap:6px}
+.b.icon{width:32px;padding:0;justify-content:center;margin-right:-8px}
+.busy{display:none}
+.pop{position:fixed;z-index:6;width:280px;padding:10px 12px;border:1px solid var(--cline);border-radius:8px;background:var(--card);font-size:13px;white-space:normal}
+
+.pg{padding:18px 24px 40px;max-width:1560px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;margin-bottom:12px}
+.top>div{min-width:0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;align-items:start}
+.sh{display:flex;align-items:baseline;gap:10px;min-height:28px;margin-bottom:6px}
+.sw{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;min-height:28px;white-space:nowrap}
+.sw input{appearance:none;width:34px;height:20px;border-radius:10px;border:1px solid var(--cline);background:var(--raised);margin:0;position:relative;cursor:pointer}
+.sw input:before{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--ink2)}
+.sw input:checked{background:var(--ac);border-color:var(--ac)}.sw input:checked:before{left:16px;background:var(--onac)}
+
+/* The tasks: a box of six whole rows, so no filter moves the page. */
+.f{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);gap:8px}
+.in{height:32px;min-width:0;border:1px solid var(--cline);border-radius:6px;background:var(--bg);padding:0 8px;font-size:13px}
+.cnt{display:flex;align-items:center;gap:16px;height:34px;font-size:13px;color:var(--ink2)}.cnt span{flex:1}
+.link{border:0;background:none;padding:0;text-decoration:underline;text-underline-offset:3px;min-height:24px;font-size:13px}
+.list{height:358px;overflow-y:auto;scrollbar-gutter:stable;scroll-snap-type:y mandatory;scroll-padding-top:32px;border:1px solid var(--line);border-radius:8px;margin-bottom:22px}
+.t,.lh{display:grid;grid-template-columns:16px minmax(0,1fr) 84px 60px 44px 56px;gap:0 12px;align-items:center;padding:0 12px}
+.lh{position:sticky;top:0;z-index:1;height:32px;font-size:12px;color:var(--ink2);background:var(--card);border-bottom:1px solid var(--line)}
+.t{height:54px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px;scroll-snap-align:start}
+.t:hover{background:var(--card)}.t:has(:checked){background:var(--acs)}
+.t.no{cursor:default;color:var(--ink2);background:none}.root .t.no strong{font-weight:400}.t.no .pips{opacity:.5}
+.t input{margin:0;width:16px;height:16px;accent-color:var(--ac)}
+.t strong{display:block;font-weight:500;font-size:14px}.t .sub{display:block;color:var(--ink2)}
+.mt{display:contents}.num{text-align:right}
+.t:has(:focus-visible){outline:2px solid var(--focus);outline-offset:-2px}.root .t :focus-visible{outline:0}
+.rk{display:flex;align-items:center;gap:7px}
+.pips{display:inline-flex;gap:2px;align-items:flex-end}
+.pips i{width:3px;height:5px;border-radius:1px;background:var(--line)}
+.pips i:nth-child(2){height:7px}.pips i:nth-child(3){height:9px}.pips i:nth-child(4){height:11px}
+.r1 i:nth-child(-n+1),.r2 i:nth-child(-n+2),.r3 i:nth-child(-n+3){background:var(--ink2)}.r4 i{background:var(--bad)}
+.none{padding:18px 14px!important;color:var(--ink2)}
+
+/* The setups: four small cards, then one matrix per agent with models down and efforts across. */
+.pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.p{display:block;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--card);height:94px;padding:8px 10px;font-size:13px;line-height:19px}
+.p>span{display:block;color:var(--ink2)}.p strong{display:block;font-size:14px;line-height:21px}
+.p .st{display:flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}
+.p:not(:disabled):hover,.c:not([aria-disabled=true]):hover{border-color:var(--cline);background:var(--raised)}
+.root .p[aria-pressed=true],.root .c[aria-pressed=true]{border-color:var(--ac);background:var(--acs)}
+.p:disabled,.c[aria-disabled=true]{border-style:dashed;border-color:var(--cline);background:none;cursor:default}
+.mk{width:12px;height:12px;stroke-width:2.6}.mk .y,[aria-pressed=true] .mk .n{display:none}[aria-pressed=true] .mk .y{display:inline;color:var(--ac)}:disabled .mk,[aria-disabled=true] .mk{display:none}
+.bx{width:14px;height:14px;color:var(--ink2)}.bx .y,.bx .h{display:none}[aria-pressed=true]>.bx{color:var(--ac)}[aria-pressed=true]>.bx .y,[aria-pressed=mixed]>.bx .h{display:inline}
+.tl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-height:32px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--cline);border-radius:14px;background:none;font-size:13px;white-space:nowrap}
+.chip:hover{background:var(--raised)}.root .chip[aria-pressed=true]{border-color:var(--ac);background:var(--acs)}.root .chip[aria-disabled=true]{border-color:var(--line);color:var(--ink2);cursor:default;background:none}
+.cn{margin-left:auto;font-size:13px;color:var(--ink2);white-space:nowrap}
+.link:disabled{color:var(--ink2);text-decoration:none}
+.hint{height:40px;margin:4px 0 8px!important;overflow:hidden;font-size:13px;line-height:20px;color:var(--ink2)}
+.mw{container-type:inline-size}
+.mods{display:grid;grid-template-columns:minmax(0,1fr) 214px;gap:0 20px;align-items:start}
+@container (max-width:719px){.mods{grid-template-columns:minmax(0,1fr)}}
+.mx{display:grid;grid-template-columns:minmax(104px,1.4fr) repeat(5,minmax(0,1fr));gap:4px;align-items:center;font-size:13px;margin-bottom:14px}
+.mx.n1{grid-template-columns:minmax(0,1fr) 84px}
+.gr{display:contents}.mx .gr>*{min-width:0}.mx .cn0,.mx .rhc{grid-column:1}
+.mx .h{font-size:12px;color:var(--ink2);padding-left:7px}
+.hb{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 5px;border:0;border-radius:6px;background:none;font-size:13px;text-align:left;white-space:nowrap}
+.hb:hover{background:var(--raised)}.hb.ag{font-size:14px;font-weight:600}.hb.ef{font-size:12px;color:var(--ink2);gap:4px}
+.c{display:flex;align-items:center;justify-content:space-between;gap:2px;width:100%;height:30px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);white-space:nowrap}
+.root .c.new{color:var(--ink2);font-size:12px}.c[aria-disabled=true]:after{content:"ran";font-size:12px;color:var(--ink2)}
+/* ".root button" sets the font of every button, so a button's own size needs the same weight. */
+.root .c,.root .hb,.root .chip,.root .fold{font-size:13px}.root .ek,.root .hb.ef{font-size:12px}.root .hb.ag,.root .nm{font-size:14px;font-weight:600}
+
+/* This run: every part has a fixed height. */
+.side{position:sticky;top:56px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px 16px}
+.task{height:62px;margin:4px 0 8px}
+.task strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500;line-height:20px}
+.rows{height:282px;overflow-y:auto;scrollbar-gutter:stable;border-block:1px solid var(--line);list-style:none}
+.r{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;grid-template-rows:26px 28px;gap:0 8px;align-items:center;height:56px;border-bottom:1px solid var(--line)}
+.r .pr{font-size:13px}
+.r2l{grid-column:1/-1;grid-row:2;display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink2);min-width:0}
+.r2l select,.r2l .fx{height:24px;font-size:12px!important;padding:0 2px;border:1px solid var(--cline);border-radius:5px;background:var(--bg);color:var(--ink)!important;flex:1 1 0;width:0;min-width:0}
+.r2l select:disabled{border-color:var(--line);color:var(--ink2)!important}
+.ks{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:4px}
+.ek{display:flex;align-items:center;justify-content:center;gap:2px;min-width:0;height:24px;padding:0;border:1px solid var(--cline);border-radius:12px;background:var(--bg);font-size:12px;white-space:nowrap}
+.ek:hover{background:var(--raised)}.ek.ran{border-style:dashed;color:var(--ink2)}.ek svg{color:var(--ink2)}
+.dh{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.cheaper-way{display:flex;align-items:center;gap:10px;height:60px;font-size:13px;line-height:19px;color:var(--ink2)}.cheaper-way p{flex:1}
+.r2l .ef{flex:0 0 76px}.r2l .fx{border-color:transparent;background:none;color:var(--ink2)!important;line-height:22px;white-space:nowrap}
+.x{display:grid;place-items:center;width:28px;height:26px;border:0;border-radius:6px;background:none;color:var(--ink2)!important;padding:0}.x:hover{background:var(--raised)}
+.tr{display:flex;align-items:center;height:36px;gap:4px;font-size:13px}.tr .cut{flex:1}
+.tr button{width:28px;height:28px;padding:0;border:1px solid var(--cline);border-radius:6px;background:none}
+.tr button:disabled{border-color:var(--line);color:var(--ink2)}
+.facts div{display:flex;justify-content:space-between;align-items:baseline;height:23px;font-size:13px}.facts dt{color:var(--ink2)}.facts dd{font-weight:600;font-size:14px}
+.facts .big{height:34px}.facts .big dt{color:var(--ink);font-weight:600}.facts .big dd{font-size:24px;font-weight:650;line-height:34px}
+.note{height:38px;font-size:13px;line-height:19px;color:var(--ink2);overflow:hidden}
+.foot{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;margin-top:8px}
+.ask{grid-column:1/-1;height:20px;font-weight:600;white-space:nowrap}
+.dock{display:none}
+.btn{height:36px;padding:0 14px;border:1px solid var(--cline);border-radius:7px;background:none;font-weight:600!important;white-space:nowrap}.btn:hover{background:var(--raised)}
+.root .btn.pri{background:var(--ac);border-color:var(--ac);color:var(--onac)}.root .btn.pri:hover{background:var(--ach)}
+.root .btn:disabled,.root .btn.pri:disabled{background:var(--raised);border-color:var(--line);color:var(--ink2)}
+.wide{grid-column:1/-1;width:100%}
+
+/* The ended run */
+.adv{border:1px solid var(--ac);border-radius:10px;background:var(--acs);padding:16px 18px;min-height:182px;margin-bottom:22px}
+.adv.off{border-color:var(--line);background:var(--card)}
+.adv h2{font-size:20px;font-weight:650;margin-bottom:4px!important}
+.root .named{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.named dt{font-size:12px;color:var(--ink2)}.named dd+dd{font-size:13px;color:var(--ink2)}
+.m{display:grid;grid-template-columns:minmax(150px,1.4fr) repeat(4,minmax(0,1fr));gap:0 20px;padding:10px 0;border-bottom:1px solid var(--line)}
+.m.hd{padding:6px 0;border-top:1px solid var(--line);font-size:12px;color:var(--ink2)}
+.m.row{min-height:88px}
+.v{font-weight:600;font-size:15px;line-height:20px;white-space:nowrap}
+.rg{display:block;font-size:12px;line-height:17px;height:17px;color:var(--ink2);white-space:nowrap}
+.tag{display:block;font-size:12px;height:17px;color:var(--ac);font-weight:600}
+.rb{position:relative;height:14px;margin-top:4px}
+.rb:before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;background:var(--line)}
+.rb i{position:absolute;top:3px;height:8px;border-radius:2px;background:var(--ac)}
+.rb u{position:absolute;top:3px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--ink);border:1px solid var(--bg)}
+.fld{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;font-size:13px}.fld select{width:170px}
+.chg{display:grid;grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);font-size:13px;border-top:1px solid var(--line)}
+.chg>*{height:30px;line-height:30px;border-bottom:1px solid var(--line);padding-right:8px}
+.chg .same{color:var(--ink2)}
+.root .thin{border-left:3px solid var(--warnl);background:var(--warnf);padding:8px 10px;font-size:13px;line-height:19px;margin:12px 0;height:54px;overflow:hidden}
+.root .thin.fine{border-color:var(--ac);background:none}
+.use{display:flex;align-items:center;gap:12px;height:36px;margin-bottom:22px}.use .btn{flex:1}.use .said{flex:1;font-weight:600;color:var(--ok)}
+.use .btn.un{flex:none}
+.nx{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:10px 28px 10px 0;position:relative;height:62px}
+.nx:hover strong{text-decoration:underline}.nx strong,.nx span{display:block}.nx svg{position:absolute;right:4px;top:22px}
+.prog{height:6px;border-radius:3px;background:var(--raised);margin:14px 0;overflow:hidden}.prog i{display:block;height:100%;background:var(--ac)}
+
+.top .btn{flex:none}
+/* A run of many setups: the chart, what more effort bought, the ranked table. */
+.fig{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:22px}
+.lg{display:flex;flex-wrap:wrap;gap:4px 18px;min-height:20px;margin-bottom:8px;font-size:12px;color:var(--ink2)}.lg span{display:inline-flex;align-items:center;gap:6px}
+.lt{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;background:var(--ac);color:var(--onac);font-size:12px;font-weight:700;font-style:normal;line-height:1}
+.lt.ad{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ac);margin:0 4px}
+.lg .o{width:10px;height:10px;border-radius:50%;border:2px solid var(--ink2);margin:0 4px}
+.axt{font-size:12px;color:var(--ink2)}.axr{text-align:right}
+.ch{position:relative;height:300px}
+.pl{position:absolute;inset:8px 8px 30px 30px;cursor:crosshair}
+.gy{position:absolute;left:0;right:0;height:0;border-top:1px solid var(--line)}
+.gy span{position:absolute;right:100%;top:-9px;margin-right:8px;font-size:12px;line-height:18px;color:var(--ink2)}
+.gx{position:absolute;top:100%;margin-top:8px;transform:translateX(-50%);font-size:12px;color:var(--ink2);white-space:nowrap}
+.sg{position:absolute;background:var(--ac);opacity:.6;pointer-events:none}
+/* The dots take the keys; the pointer only has to be nearest, so the plot itself is its target. */
+.pt{position:absolute;display:grid;place-items:center;width:24px;height:24px;margin:0 0 -12px -12px;padding:0;border:0;border-radius:50%;background:none;pointer-events:none}
+.pt i{display:grid;place-items:center;width:10px;height:10px;border-radius:50%;border:2px solid var(--ink2);background:var(--bg);box-shadow:0 0 0 2px var(--bg);color:var(--onac);font-size:12px;font-weight:700;font-style:normal;line-height:1}
+.pt.on{z-index:1}.pt.on i{width:18px;height:18px;border:0;background:var(--ac)}
+.pt.pk i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ac)}
+.pt.sel{z-index:2}.pt.sel i{outline:2px solid var(--ink);outline-offset:3px}
+.rd{height:40px;margin-top:6px!important;overflow:hidden;font-size:13px;line-height:20px}
+.fg2{display:grid;grid-template-columns:minmax(0,1fr) 196px;gap:0 18px}
+.fk{height:336px;overflow-y:auto;padding-left:14px;border-left:1px solid var(--line);font-size:13px}.root .fk h3{margin-bottom:6px;font-size:12px;font-weight:400;color:var(--ink2)}
+.fl{list-style:none}
+.fl li{display:flex;align-items:center;gap:7px;height:24px;min-width:0;white-space:nowrap}.fl .lt.ad{margin:0 2px}
+.ef2{display:grid;grid-template-columns:minmax(104px,1fr) repeat(5,64px) minmax(0,2.4fr);gap:4px 6px;align-items:center;margin-bottom:22px;font-size:13px}
+.ef2 .h,.ef2 .h0{font-size:12px;font-weight:400;color:var(--ink2)}.ef2 .h{text-align:center}
+.es{display:grid;align-content:center;justify-items:center;height:42px;border:1px solid var(--line);border-radius:6px;line-height:17px}
+.es b{font-size:14px}.es span{font-size:12px;color:var(--ink2)}.es.en{border-color:var(--ac);background:var(--acs)}.es.no{border:0}
+.root .ev{padding-left:8px;line-height:18px}
+.f3{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+.f3 .in:first-child{width:200px}
+.tb{--rh:48px;--fh:44px;min-height:calc(var(--rows)*var(--rh) + var(--fold)*var(--fh) + 30px)}
+.q,.qh{display:grid;grid-template-columns:30px minmax(0,2.1fr) repeat(4,minmax(0,1fr));gap:0 14px;align-items:center}
+.qh{height:30px;border-block:1px solid var(--line);font-size:12px;color:var(--ink2)}
+.q{height:48px;border-bottom:1px solid var(--line);font-size:13px}
+.rk2{color:var(--ink2)}.qn{min-width:0}
+.nm{display:flex;align-items:center;gap:6px;max-width:100%;height:24px;padding:0;border:0;background:none;font-size:14px;font-weight:600;text-decoration:underline;text-decoration-color:var(--cline);text-underline-offset:3px}
+.nm:hover{text-decoration-color:currentColor}.nm .lt{text-decoration:none}
+/* The row whose tries are open in the side column. */
+.q:has(.nm[aria-expanded=true]){background:var(--raised)}.nm[aria-expanded=true]{text-decoration-thickness:2px;text-decoration-color:currentColor}
+.q .sub{display:block;font-size:12px;line-height:17px;color:var(--ink2)}.root .q .wn{color:var(--warn)}.wn svg{margin-right:4px;vertical-align:-1px}
+.q .v{font-size:14px;line-height:18px}.rgi{margin-left:8px;font-size:12px;font-weight:400;color:var(--ink2)}
+.q .rb{height:10px;margin-top:3px}.q .rb:before{top:4px}.q .rb i{top:1px}
+.fold{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font-size:13px;color:var(--ink2)}
+.fold .fw{flex:none;margin-left:auto;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+/* The tries of one setup, in the side column. */
+#h-detail{scroll-margin-top:110px}
+.dsub{height:38px;overflow:hidden;line-height:19px;margin:2px 0 6px!important}
+.tys{height:450px;margin-top:10px!important;overflow-y:auto;scrollbar-gutter:stable;border-top:1px solid var(--line);list-style:none}
+.ty{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.tyh{display:flex;align-items:center;justify-content:space-between;height:22px}
+.sta{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink2)}.root .sta.ok{color:var(--ok)}.root .sta.bad{color:var(--warn)}
+.tf{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:0 8px;margin:6px 0!important}
+.tf dt{font-size:12px;color:var(--ink2)}.tf dd{font-weight:600;white-space:nowrap}
+.jd{line-height:19px;color:var(--ink2)}
+.dl{display:flex;align-items:center;gap:10px;font-size:12px}
+.dl button{flex:none;white-space:nowrap}
+.df{margin:6px 0 0;padding:8px;border-radius:6px;background:var(--raised);font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+
+@media(max-width:1400px){.app{grid-template-columns:176px minmax(0,1fr)}.bar,.pg{padding-inline:16px}.two{grid-template-columns:minmax(0,1fr) 340px;gap:20px}.mods{gap:0 18px}.g{grid-template-columns:minmax(0,1fr) 104px 104px;gap:4px}.g.one{grid-template-columns:minmax(0,1fr) 104px}.c{padding:0 7px}.b{padding:0 6px}.ways .b{padding:0 8px}.b.ag{width:108px}.root .b.state{width:116px}}
+@media(max-width:1279px){.app{grid-template-columns:minmax(0,1fr)}.nav{display:none}}
+/* Below this width the bar is two fixed rows, the run stands below the choices, and tries, cost and Start stay at the bottom edge. */
+@media(max-width:1070px){
+.bar{display:grid;grid-template-columns:auto auto 1fr 44px 44px;grid-template-rows:44px 48px;height:93px;padding:0 8px}
+.root .b.state{grid-area:1/1;width:auto;margin:0}.b.self{grid-area:1/2}.b.ag,.sp{display:none}.b.find{grid-area:1/4;width:44px;justify-content:center;padding:0}.b.find span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.b.state,.b.self,.b.icon,.b.find{height:44px}.b.icon{grid-area:1/5;width:44px;margin:0}
+.b.free{grid-area:2/1/3/6;width:22%}
+.ways{grid-area:2/1/3/6;margin:0 0 0 22%;display:grid;grid-template-columns:62fr 72fr 70fr 62fr}
+.b.free,.ways .b{height:48px;flex-direction:column;justify-content:center;gap:0;padding:0 2px;font-size:12px!important;line-height:17px;border-radius:0}
+.ways .b:last-child{border-right:0}.ways .b b{min-width:0;text-align:center}.crit{min-width:0}
+.busy{display:block;color:var(--ink)}
+.bar:after{content:"";position:absolute;left:0;right:0;top:44px;border-top:1px solid var(--line)}
+.ap{gap:4px}
+.two{grid-template-columns:minmax(0,1fr)}.side{position:static}.tys{height:auto}
+.start{padding-bottom:96px}
+.foot{position:fixed;inset:auto 0 0;z-index:4;display:flex;align-items:center;gap:8px;height:68px;margin:0;padding:0 16px;background:var(--card);border-top:1px solid var(--line)}
+.ask{display:none}.dock{display:block;flex:1;min-width:0;line-height:20px}.dock b,.dock span{display:block}.foot .btn{height:44px;flex:none;width:auto;min-width:96px}
+}
+@media(max-width:640px){
+.pg{padding-top:12px}h1{font-size:20px}
+.in,.btn{height:44px}.sw{min-height:44px}.sh{flex-wrap:wrap;gap:0 10px}
+.f{grid-template-columns:1fr 1fr}.f>:first-child{grid-column:1/-1}
+.cnt{height:44px;gap:12px}.link{min-height:44px}
+.lh{display:none}.ph{display:inline}
+.list{height:326px;scroll-padding-top:0}.t{grid-template-columns:20px minmax(0,1fr);height:108px;align-content:center}.t input{width:20px;height:20px;grid-row:1/3}
+.t strong,.t .sub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:18px}
+.mt{display:flex;gap:9px;white-space:nowrap;grid-column:2;color:var(--ink2);font-size:12px}
+.pick{grid-template-columns:1fr 1fr}
+.chip{height:44px}.tl .link{min-width:44px}.tl .cn{flex:1 0 60%;margin:0}.hint{height:80px}
+.mx{grid-template-columns:repeat(5,minmax(0,1fr))}.mx .cn0,.mx .rhc{grid-column:1/-1}.mx.n1{grid-template-columns:minmax(0,1fr) 96px}.mx.n1 .cn0,.mx.n1 .rhc{grid-column:1}
+.hb{height:44px}.hb.ef{padding:0 2px}.c{height:48px;flex-direction:column;justify-content:center;gap:0;padding:0}
+.ek{height:44px;border-radius:8px}.ks{gap:3px}.cheaper-way{height:112px;flex-direction:column;align-items:stretch;gap:6px}.cheaper-way .chip{justify-content:center}
+.r{grid-template-columns:minmax(0,1fr) auto 44px;grid-template-rows:44px 46px;height:92px}.rows{height:462px}.x{width:44px;height:44px}
+.r2l select,.r2l .fx{height:44px}.r2l .fx{line-height:42px}.r2l,.ks{align-self:start;min-height:44px}
+.tr{height:52px}.tr button{width:44px;height:44px}
+.foot .btn{padding:0 12px}.foot .ye,.foot .ca{min-width:0}
+.top.end{flex-direction:column;align-items:stretch;gap:10px}
+.named{grid-template-columns:minmax(0,1fr)!important}.adv{min-height:356px;padding:14px}
+.m.hd{display:none}.m.row{grid-template-columns:1fr 1fr;gap:12px 20px}.m.row>:first-child{grid-column:1/-1}.lb{position:static;width:auto;height:auto;clip-path:none;font-size:12px;color:var(--ink2);display:block}
+.fld{height:56px}.use{height:44px}
+.fig{padding:10px}.ch{height:280px}.fg2{grid-template-columns:minmax(0,1fr)}.fk{display:none}
+.ef2{grid-template-columns:repeat(5,minmax(0,1fr))}.ef2 .h0{display:none}.ef2 .en0,.ef2 .ev{grid-column:1/-1}.root .ev{padding:0 0 10px;min-height:46px}.ef2 .en0{margin-top:4px}
+.f3 .in{flex:1 1 40%}.f3 .in:first-child,.f3 .cn{flex-basis:100%}
+.qh{display:none}.tb{--rh:158px;--fh:96px;min-height:calc(var(--rows)*var(--rh) + var(--fold)*var(--fh))}.q{grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);gap:6px 12px;height:158px;align-content:center;align-items:start}.q .cl .rg{display:none}.qn{grid-column:2/-1}.q .cl:nth-child(odd){grid-column:2}.nm{height:44px;margin:-10px 0}.fold{height:96px;flex-direction:column;align-items:stretch;justify-content:center;gap:0}.fold .cut{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}.fold .fw{margin:0;text-align:right}
+.tys{height:auto}.x{width:44px;height:44px}.link{min-height:44px}
+}
+.preview{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 16px;background:#17191b;color:#d5d8da;font:13px/1.4 system-ui,sans-serif}
+.preview select{font:inherit;min-height:32px;max-width:60vw;background:#25282b;color:inherit;border:1px solid #868b90;border-radius:6px}
+</style>
+</head>
+<body>
+<form class="preview" aria-label="Design preview"><label for="example">Example data</label>
+<select id="example"><option value="empty">Start: nothing picked</option><option value="three">Start: three setups</option><option value="many">Start: twelve setups</option><option value="running">A run at work</option><option value="ended">Result: three setups</option><option value="endedMany">Result: sixteen setups</option><option value="noWinner">Result: no winner</option><option value="detail">Result: the tries of one setup</option></select></form>
+<div id="page"></div>
+<template id="template">
+<div class="root" data-theme="{{ theme }}">
+<div class="app">
+<nav class="nav" aria-label="Views"><b>CedarLoom</b><small>Work</small><span>Home</span><span>Inbox</span><span>Tickets</span><span>Pull requests</span><span>Tasks</span><span>Projects</span><small>Automate</small><span>Flows</span><small>Improve</small><span>Kaizen</span><a class="on" href="#empty" aria-current="page">Bench</a><span>Metrics and usage</span><small>System</small><span>Health</span><span>Settings</span></nav>
+<div>
+<header class="bar" aria-label="State and what waits for you" data-on-keydown="{{ popKey }}">
+<button class="b state" type="button" aria-expanded="{{ open.state }}" data-on-click="{{ pop.state }}" data-on-blur="{{ popClose }}"><span class="dot"></span>Needs a look</button>
+<button class="b ag" type="button" aria-expanded="{{ open.agents }}" data-on-click="{{ pop.agents }}" data-on-blur="{{ popClose }}">9 of 11 agents</button>
+<button class="b self" type="button" aria-expanded="{{ open.self }}" data-on-click="{{ pop.self }}" data-on-blur="{{ popClose }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"></path></svg>Decides on its own</button>
+<span class="sp"></span>
+<button class="b free" type="button" aria-expanded="{{ open.free }}" data-on-click="{{ pop.free }}" data-on-blur="{{ popClose }}">Free now<span class="busy">9 of 11 busy</span></button>
+<button class="b find" type="button" aria-expanded="{{ open.search }}" data-on-click="{{ pop.search }}" data-on-blur="{{ popClose }}"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 5 5"></path></svg><span>Search</span></button>
+<div class="ways" role="group" aria-label="What waits for you">
+<button class="b" type="button" aria-expanded="{{ open.questions }}" data-on-click="{{ pop.questions }}" data-on-blur="{{ popClose }}">Questions <b>0</b></button>
+<button class="b wait" type="button" aria-expanded="{{ open.approvals }}" data-on-click="{{ pop.approvals }}" data-on-blur="{{ popClose }}"><span class="ap">Approvals <b>1</b></span> <span class="crit">1 critical</span></button>
+<button class="b wait" type="button" aria-expanded="{{ open.steps }}" data-on-click="{{ pop.steps }}" data-on-blur="{{ popClose }}">Your steps <b>2</b></button>
+<button class="b wait bad" type="button" aria-expanded="{{ open.problems }}" data-on-click="{{ pop.problems }}" data-on-blur="{{ popClose }}">Problems <b>5</b></button>
+</div>
+<button class="b icon" type="button" aria-label="{{ themeLabel }}" title="{{ themeLabel }}" data-on-click="{{ switchTheme }}">
+<sc-if value="{{ isDark }}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"></path></svg></sc-if>
+<sc-if value="{{ isLight }}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"></path></svg></sc-if>
+</button>
+<sc-if value="{{ popOpen }}"><div class="pop" role="status" style="left:{{ popLeft }}px;top:{{ popTop }}px">{{ popText }}</div></sc-if>
+</header>
+
+<sc-if value="{{ onStart }}">
+<main class="pg start">
+<div class="top"><h1 id="h-start" tabindex="-1">Start a run</h1><label class="sw"><input type="checkbox" role="switch" checked="{{ all }}" data-on-change="{{ switchAll }}">All options</label></div>
+<div class="two">
+<div>
+<div class="sh"><h2>Pick a finished task</h2></div>
+<div class="f">
+<input class="in" type="search" placeholder="Search tasks" aria-label="Search tasks" value="{{ q }}" data-on-change="{{ setQ }}">
+<select class="in" aria-label="Project" value="{{ project }}" data-on-change="{{ setProject }}"><option value="">Every project</option><option value="field-notes">field-notes</option><option value="survey-cli">survey-cli</option><option value="tidepool-api">tidepool-api</option><option value="tidepool-web">tidepool-web</option></select>
+<select class="in" aria-label="Risk" value="{{ risk }}" data-on-change="{{ setRisk }}"><option value="">Every risk</option><option value="Low">Low risk</option><option value="Medium">Medium risk</option><option value="High">High risk</option><option value="Critical">Critical risk</option></select>
+<select class="in" aria-label="Size" value="{{ size }}" data-on-change="{{ setSize }}"><option value="">Every size</option><option value="Small">Small</option><option value="Medium">Medium size</option><option value="Large">Large</option></select>
+<select class="in" aria-label="Order" value="{{ order }}" data-on-change="{{ setOrder }}"><option value="new">Newest first</option><option value="low">Lowest score first</option></select>
+</div>
+<div class="cnt"><span aria-live="polite">{{ count }}</span><button class="{{ allShownCls }}" type="button" data-on-click="{{ pickShown }}">Pick all shown</button><button class="{{ clearCls }}" type="button" data-on-click="{{ clear }}">Clear filters</button></div>
+<div class="list" id="tasks" role="group" aria-label="Finished tasks">
+<div class="lh" aria-hidden="true"><span></span><span>Task</span><span>Risk</span><span>Size</span><span class="num">Score</span><span class="num">Merged</span></div>
+<sc-for list="{{ tasks }}" as="t">
+<label class="{{ t.cls }}"><input type="{{ t.type }}" name="task" checked="{{ t.on }}" disabled="{{ t.off }}" data-on-change="{{ t.pick }}"><span class="cut"><strong class="cut">{{ t.title }}</strong><span class="sub cut">{{ t.sub }}</span></span><span class="mt"><span class="rk"><span class="{{ t.pips }}" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>{{ t.risk }}<span class="ph"> risk</span></span></span><span>{{ t.size }}<span class="ph">{{ t.sizeEnd }}</span></span><span class="num"><span class="ph">Score </span>{{ t.score }}</span><span class="num">{{ t.date }}</span></span></label>
+</sc-for>
+<sc-if value="{{ noTasks }}"><p class="none">No task fits these filters.</p></sc-if>
+</div>
+
+<div class="sh"><h2>Add setups to compare</h2><span class="dim sm">Each card runs it as your settings run a ticket of that risk.</span></div>
+<div class="pick">
+<sc-for list="{{ cards }}" as="c">
+<button class="p" type="button" aria-pressed="{{ c.on }}" disabled="{{ c.same }}" data-on-click="{{ c.press }}"><strong class="cut">As {{ c.risk }} risk</strong><span class="cut">{{ c.model }}</span><span class="cut">{{ c.how }}</span><span class="st"><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg>{{ c.state }}</span></button>
+</sc-for>
+</div>
+<div class="sh"><h3>Or add models and efforts</h3><span class="dim sm">A price is one try on a {{ sizeWord }} task, by earlier runs.</span></div>
+<div class="tl" data-on-mouseover="{{ hover }}" data-on-mouseleave="{{ unhover }}" data-on-focus="{{ hover }}" data-on-blur="{{ unhover }}">
+<button class="chip" type="button" data-k="med" aria-pressed="{{ med.on }}" aria-label="{{ med.label }}" data-on-click="{{ med.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>Every model at medium</button>
+<button class="chip" type="button" data-k="fill" aria-disabled="{{ fill.off }}" aria-label="{{ fill.label }}" data-on-click="{{ fill.press }}">Same efforts for every picked model</button>
+<span class="cn">{{ inRunText }}</span>
+<button class="{{ undoCls }}" type="button" id="undo-clear" data-on-click="{{ undoClear }}">Undo</button>
+<button class="link" type="button" id="clear" disabled="{{ nothingPicked }}" data-on-click="{{ clearPicks }}">Clear</button>
+<span class="vh" role="status">{{ said }}</span>
+</div>
+<sc-if value="{{ noHint }}"><p class="hint" aria-hidden="true">A price adds that one setup. A model's name adds all its efforts, an effort's name adds every model of that agent at it, and the agent's name adds all of them. A second click takes them out again.</p></sc-if>
+<sc-if value="{{ hasHint }}"><p class="hint" aria-hidden="true">{{ hintText }}</p></sc-if>
+<div class="mw">
+<div class="mods">
+<div>
+<sc-for list="{{ groups }}" as="g">
+<div class="mx" role="grid" aria-label="{{ g.label }}" data-a="{{ g.name }}" data-on-keydown="{{ gridKey }}" data-on-focus="{{ gridFocus }}" data-on-blur="{{ unhover }}" data-on-mouseover="{{ hover }}" data-on-mouseleave="{{ unhover }}">
+<div class="gr" role="row">
+<div class="cn0" role="columnheader"><button class="hb ag" type="button" id="{{ g.all.id }}" data-k="{{ g.all.k }}" data-r="{{ g.all.r }}" data-c="{{ g.all.c }}" tabindex="{{ g.all.tab }}" aria-pressed="{{ g.all.on }}" aria-label="{{ g.all.label }}" data-on-click="{{ g.all.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>{{ g.name }}</button></div>
+<sc-for list="{{ g.heads }}" as="h"><div role="columnheader"><button class="hb ef" type="button" id="{{ h.id }}" data-k="{{ h.k }}" data-r="{{ h.r }}" data-c="{{ h.c }}" tabindex="{{ h.tab }}" aria-pressed="{{ h.on }}" aria-label="{{ h.label }}" data-on-click="{{ h.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>{{ h.name }}</button></div></sc-for>
+</div>
+<sc-for list="{{ g.models }}" as="m">
+<div class="gr" role="row">
+<div class="rhc" role="rowheader"><button class="hb" type="button" id="{{ m.head.id }}" data-k="{{ m.head.k }}" data-r="{{ m.head.r }}" data-c="{{ m.head.c }}" tabindex="{{ m.head.tab }}" aria-pressed="{{ m.head.on }}" aria-label="{{ m.head.label }}" data-on-click="{{ m.head.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg><span class="cut">{{ m.name }}</span></button></div>
+<sc-for list="{{ m.cells }}" as="c"><div role="gridcell"><button class="{{ c.cls }}" type="button" id="{{ c.id }}" data-k="{{ c.k }}" data-r="{{ c.r }}" data-c="{{ c.c }}" tabindex="{{ c.tab }}" aria-pressed="{{ c.on }}" aria-disabled="{{ c.same }}" aria-label="{{ c.label }}" data-on-click="{{ c.press }}"><span>{{ c.price }}</span><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg></button></div></sc-for>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<div>
+<div class="mx n1" role="grid" aria-label="{{ anti.label }}" data-a="Antigravity" data-on-keydown="{{ gridKey }}" data-on-focus="{{ gridFocus }}" data-on-blur="{{ unhover }}" data-on-mouseover="{{ hover }}" data-on-mouseleave="{{ unhover }}">
+<div class="gr" role="row">
+<div class="cn0" role="columnheader"><button class="hb ag" type="button" id="{{ anti.all.id }}" data-k="{{ anti.all.k }}" data-r="{{ anti.all.r }}" data-c="{{ anti.all.c }}" tabindex="{{ anti.all.tab }}" aria-pressed="{{ anti.all.on }}" aria-label="{{ anti.all.label }}" data-on-click="{{ anti.all.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>Antigravity</button></div>
+<div class="h" role="columnheader">Price a try</div>
+</div>
+<sc-for list="{{ anti.models }}" as="m">
+<div class="gr" role="row"><div class="rhc cut" role="rowheader">{{ m.name }}</div>
+<sc-for list="{{ m.cells }}" as="c"><div role="gridcell"><button class="{{ c.cls }}" type="button" id="{{ c.id }}" data-k="{{ c.k }}" data-r="{{ c.r }}" data-c="{{ c.c }}" tabindex="{{ c.tab }}" aria-pressed="{{ c.on }}" aria-disabled="{{ c.same }}" aria-label="{{ c.label }}" data-on-click="{{ c.press }}"><span>{{ c.price }}</span><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg></button></div></sc-for>
+</div>
+</sc-for>
+</div>
+<p class="dim sm">Here the effort is part of the model name.</p>
+</div>
+</div>
+</div>
+</div>
+
+<aside class="side" aria-label="This run">
+<div class="dh"><h2 id="h-run" tabindex="-1">This run</h2><span class="dim sm">{{ inRunText }}</span></div>
+<div class="task"><strong>{{ taskTitle }}</strong><span class="dim sm">{{ taskSub }}</span></div>
+<ol class="rows" id="rows" aria-label="Setups">
+<sc-for list="{{ rows }}" as="r">
+<li class="r"><strong class="cut">{{ r.title }}</strong><span class="{{ r.priceCls }}">{{ r.price }}</span><sc-if value="{{ r.canRemove }}"><button class="x" type="button" id="{{ r.xid }}" aria-label="{{ r.removeLabel }}" data-on-click="{{ r.remove }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
+<sc-if value="{{ r.words }}"><div class="r2l"><span class="cut">{{ r.text }}</span></div></sc-if>
+<sc-if value="{{ r.isMarks }}"><div class="ks">
+<sc-for list="{{ r.marks }}" as="k">
+<sc-if value="{{ k.on }}"><button class="ek" type="button" id="{{ k.id }}" aria-label="{{ k.label }}" data-on-click="{{ k.remove }}">{{ k.text }}<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
+<sc-if value="{{ k.ran }}"><span class="ek ran">{{ k.text }}<span class="vh">, as it ran</span></span></sc-if>
+<sc-if value="{{ k.off }}"><span></span></sc-if>
+</sc-for>
+</div></sc-if>
+<sc-if value="{{ r.fields }}"><div class="r2l">
+<sc-if value="{{ r.hasEffort }}"><select class="ef" aria-label="{{ r.effortLabel }}" value="{{ r.effort }}" data-on-change="{{ r.setEffort }}"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max" disabled="{{ r.noMax }}">max</option></select></sc-if>
+<sc-if value="{{ r.noEffort }}"><span class="fx ef">Fixed effort</span></sc-if>
+<select aria-label="{{ r.flowLabel }}" value="{{ r.flow }}" data-on-change="{{ r.setFlow }}"><option value="one">One session</option><option value="review">With review</option></select>
+<select aria-label="{{ r.reviewerLabel }}" value="{{ r.reviewer }}" disabled="{{ r.noReview }}" data-on-change="{{ r.setReviewer }}"><option value="" disabled="{{ r.isReview }}">No reviewer</option><option value="sonnet, high">sonnet, high</option><option value="opus, high">opus, high</option><option value="gpt-6.1-terra, high">gpt-6.1-terra, high</option></select>
+</div></sc-if>
+</li>
+</sc-for>
+</ol>
+<div class="tr"><span class="cut">{{ triesEach }}</span><button class="{{ optCls }}" type="button" aria-label="One try fewer" disabled="{{ minTries }}" data-on-click="{{ fewer }}">−</button><button class="{{ optCls }}" type="button" aria-label="One try more" disabled="{{ maxTries }}" data-on-click="{{ more }}">+</button></div>
+<dl class="facts"><div><dt>Tries in all</dt><dd>{{ sumTries }}</dd></div><div><dt>Time</dt><dd>{{ sumTime }}</dd></div><div><dt>Tokens</dt><dd>{{ sumTokens }}</dd></div><div class="big"><dt>Cost</dt><dd>{{ sumCost }}</dd></div></dl>
+<p class="note">{{ note }}</p>
+<div class="{{ offerCls }}"><p>{{ offer }}</p><button class="chip" type="button" aria-pressed="{{ offerOn }}" data-on-click="{{ offerPress }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>One try each first</button></div>
+<div class="foot">
+<p class="ask" aria-live="polite">{{ ask }}</p>
+<div class="dock"><b class="cut">{{ dockTop }}</b><span class="cut dim sm">{{ dockSub }}</span></div>
+<sc-if value="{{ notAsking }}"><button class="btn pri wide" type="button" id="go" disabled="{{ notReady }}" data-on-click="{{ askStart }}">Start</button></sc-if>
+<sc-if value="{{ asking }}"><button class="btn ca" type="button" id="cancel" data-on-click="{{ cancel }}">Cancel</button><button class="btn pri ye" type="button" data-on-click="{{ begin }}">Start now</button></sc-if>
+</div>
+</aside>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{ onResult }}">
+<main class="pg">
+<div class="top end"><div><h1 id="h-result" tabindex="-1">{{ runTitle }}</h1><p class="dim sm">{{ runSub }}</p></div><button class="btn" type="button" id="top-go" data-on-click="{{ topGo }}">{{ topWord }}</button></div>
+<div class="two">
+<div>
+<section class="{{ adviceCls }}" aria-live="polite" aria-label="Advice"><h2>{{ adviceHead }}</h2><p>{{ adviceText }}</p>
+<sc-if value="{{ decided }}"><dl class="named">
+<div><dt>Best score</dt><dd><b>{{ best.name }}</b></dd><dd>{{ best.fact }}</dd></div>
+<div><dt>Cheapest that is as good</dt><dd><b>{{ cheapest.name }}</b></dd><dd>{{ cheapest.fact }}</dd></div>
+<div><dt>Fastest that is as good</dt><dd><b>{{ fastest.name }}</b></dd><dd>{{ fastest.fact }}</dd></div>
+</dl></sc-if>
+<sc-if value="{{ close }}"><dl class="named">
+<div><dt>More tries</dt><dd><b>{{ settle.tries }}</b></dd><dd>{{ settle.all }}</dd></div>
+<div><dt>What they cost</dt><dd><b>{{ settle.cost }}</b></dd><dd>{{ settle.time }}</dd></div>
+<div><dt>Nothing runs yet</dt><dd><button class="btn" type="button" id="settle" data-on-click="{{ settle.go }}">{{ settle.word }}</button></dd></div>
+</dl></sc-if>
+</section>
+
+<sc-if value="{{ few }}">
+<div class="sh"><h2>The setups, measured</h2></div>
+<div class="m hd" aria-hidden="true"><span>Setup</span><span>Score, of 100</span><span>Cost a try</span><span>Time a try</span><span>Tokens a try</span></div>
+<sc-for list="{{ measured }}" as="x">
+<div class="m row"><div><button class="nm" type="button" id="{{ x.oid }}" data-on-click="{{ x.open }}"><span class="cut">{{ x.title }}</span></button><span class="dim sm" style="display:block">{{ x.text }}</span><span class="tag">{{ x.tag }}</span></div>
+<sc-for list="{{ x.cells }}" as="c"><div><span class="vh lb">{{ c.label }}</span><div class="v">{{ c.value }}</div><span class="rg">{{ c.range }}</span><div class="rb" aria-hidden="true"><sc-if value="{{ c.bar }}"><i style="left:{{ c.left }}%;width:{{ c.width }}%"></i></sc-if><sc-for list="{{ c.dots }}" as="d"><u style="left:{{ d.x }}%"></u></sc-for></div></div></sc-for>
+</div>
+</sc-for>
+<p class="dim sm" style="margin-top:10px">A dot is one try. The bar is the likely range. Where the bars of two setups overlap, the difference may be chance. A name opens its tries.</p>
+</sc-if>
+
+<sc-if value="{{ many }}">
+<div class="sh"><h2>Score against cost</h2><span class="dim sm">Up and to the left is better.</span></div>
+<div class="fig">
+<div class="lg" aria-hidden="true"><span><i class="lt"></i>With a letter: no other setup scores higher for less</span><span><i class="o"></i>Ring: beaten, another setup does</span><span><i class="lt ad"></i>Double ring: advised</span></div>
+<div class="fg2">
+<div>
+<div class="axt">Score, of 100</div>
+<div class="ch"><div class="pl" role="group" aria-label="Every setup by its score and its cost a try" data-a="chart" data-on-keydown="{{ gridKey }}" data-on-focus="{{ gridFocus }}" data-on-blur="{{ unhover }}" data-on-mousemove="{{ plotMove }}" data-on-mouseleave="{{ unhover }}" data-on-click="{{ plotClick }}">
+<sc-for list="{{ yTicks }}" as="t"><div class="gy" style="bottom:{{ t.y }}%"><span>{{ t.text }}</span></div></sc-for>
+<sc-for list="{{ xTicks }}" as="t"><span class="gx" style="left:{{ t.x }}%">{{ t.text }}</span></sc-for>
+<sc-for list="{{ steps }}" as="g"><i class="sg" style="left:{{ g.l }}%;bottom:{{ g.b }}%;width:{{ g.w }};height:{{ g.h }}"></i></sc-for>
+<sc-for list="{{ dots }}" as="d"><button class="{{ d.cls }}" type="button" id="{{ d.id }}" data-k="{{ d.k }}" data-r="0" data-c="{{ d.c }}" tabindex="{{ d.tab }}" aria-label="{{ d.label }}" style="left:{{ d.x }}%;bottom:{{ d.y }}%" data-on-click="{{ d.open }}"><i>{{ d.letter }}</i></button></sc-for>
+</div></div>
+<div class="axt axr">Cost a try. {{ axisNote }}</div>
+</div>
+<div class="fk"><h3>No other setup beats these</h3>
+<sc-if value="{{ running }}"><p class="dim sm">They stand here once the run has ended.</p></sc-if>
+<ol class="fl" aria-label="The setups that no other beats, cheapest first">
+<sc-for list="{{ unbeaten }}" as="f"><li><i class="{{ f.cls }}">{{ f.letter }}</i><span class="cut">{{ f.name }}</span></li></sc-for>
+</ol>
+</div>
+</div>
+<p class="rd">{{ readout }}</p>
+</div>
+
+<sc-if value="{{ hasEffort }}">
+<div class="sh"><h2>Did more effort pay off?</h2><span class="dim sm">The score of a model at each effort, and the cost a try below it.</span></div>
+<div class="ef2" role="table" aria-label="Score and cost a try by model and effort">
+<div class="gr" role="row"><span class="h0" role="columnheader">Model</span><span class="h" role="columnheader">low</span><span class="h" role="columnheader">medium</span><span class="h" role="columnheader">high</span><span class="h" role="columnheader">xhigh</span><span class="h" role="columnheader">max</span><span class="h0 ev" role="columnheader">Did it pay off?</span></div>
+<sc-for list="{{ effortRows }}" as="r">
+<div class="gr" role="row"><strong class="cut en0" role="rowheader">{{ r.name }}</strong>
+<sc-for list="{{ r.slots }}" as="c"><div class="{{ c.cls }}" role="cell"><b>{{ c.score }}</b><span>{{ c.cost }}</span></div></sc-for>
+<p class="ev" role="cell">{{ r.verdict }}</p></div>
+</sc-for>
+</div>
+</sc-if>
+
+<div class="sh"><h2>The setups, ranked</h2><span class="dim sm">A name opens its tries.</span></div>
+<div class="f3">
+<select class="in" aria-label="Order of the setups" value="{{ sort }}" disabled="{{ running }}" data-on-change="{{ setSort }}"><option value="score">Highest score first</option><option value="usd">Lowest cost first</option><option value="min">Shortest time first</option><option value="tok">Fewest tokens first</option><option value="run">In the order of the run</option></select>
+<select class="in" aria-label="Agent" value="{{ agent }}" data-on-change="{{ setAgent }}"><option value="">Every agent</option><option value="Claude">Claude</option><option value="Codex">Codex</option><option value="Antigravity">Antigravity</option></select>
+<select class="in" aria-label="Effort" value="{{ effort }}" data-on-change="{{ setEffort }}"><option value="">Every effort</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option><option value="none">In the model name</option></select>
+<span class="cn" aria-live="polite">{{ shownCount }}</span>
+</div>
+<div class="tb" style="--rows:{{ tableRows }};--fold:{{ tableFold }}">
+<div role="table" aria-label="The setups, ranked">
+<div class="qh" role="row"><span role="columnheader">Rank</span><span role="columnheader">Setup</span><span role="columnheader">Score, of 100</span><span role="columnheader">Cost a try</span><span role="columnheader">Time a try</span><span role="columnheader">Tokens a try</span></div>
+<sc-for list="{{ ranked }}" as="x">
+<div class="q" role="row"><span class="rk2" role="cell">{{ x.rank }}</span>
+<div class="qn" role="rowheader"><button class="nm" type="button" id="{{ x.oid }}" aria-expanded="{{ x.isOpen }}" data-on-click="{{ x.open }}"><sc-if value="{{ x.hasLetter }}"><i class="lt">{{ x.letter }}</i></sc-if><span class="cut">{{ x.title }}</span></button><span class="{{ x.subCls }}"><sc-if value="{{ x.warn }}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"></path></svg></sc-if>{{ x.sub }}</span></div>
+<sc-for list="{{ x.cells }}" as="c"><div class="cl" role="cell"><span class="vh lb">{{ c.label }}</span><div class="v">{{ c.value }}<sc-if value="{{ c.first }}"><span class="rgi">{{ c.range }}</span></sc-if></div><sc-if value="{{ c.first }}"><div class="rb" aria-hidden="true"><sc-if value="{{ c.bar }}"><i style="left:{{ c.left }}%;width:{{ c.width }}%"></i></sc-if></div></sc-if><sc-if value="{{ c.rest }}"><span class="rg">{{ c.range }}</span></sc-if></div></sc-for>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{ hasFold }}"><button class="fold" type="button" id="fold" aria-expanded="{{ unfold }}" data-on-click="{{ toggleFold }}"><span class="cut">{{ foldText }}</span><span class="fw">{{ foldWord }}</span></button></sc-if>
+</div>
+<p class="dim sm" style="margin-top:10px">The bar under a score is its likely range. Where the bars of two setups overlap, the difference may be chance.</p>
+</sc-if>
+</div>
+
+<aside class="side" aria-label="{{ sideLabel }}">
+<sc-if value="{{ sideRun }}"><h2>While it runs</h2><div class="prog" aria-hidden="true"><i style="width:{{ percent }}%"></i></div>
+<dl class="facts"><sc-for list="{{ runFacts }}" as="f"><div><dt>{{ f.name }}</dt><dd>{{ f.value }}</dd></div></sc-for></dl>
+<p class="dim sm" style="margin-top:10px">Three tries work at a time, and only one run. What was spent before a stop stays spent. Stop the run is at the top of the page.</p></sc-if>
+<sc-if value="{{ sideUse }}">
+<h2>Use for builds</h2>
+<div class="fld"><label for="level">For tickets of</label><select class="in" id="level" value="{{ level }}" data-on-change="{{ setLevel }}"><option value="Low">Low risk</option><option value="Medium">Medium risk</option><option value="High">High risk</option><option value="Critical">Critical risk</option></select></div>
+<div class="chg"><span></span><span class="dim">Now</span><span class="dim">Then</span>
+<sc-for list="{{ changes }}" as="c"><span class="dim">{{ c.what }}</span><span class="cut">{{ c.now }}</span><span class="{{ c.cls }}">{{ c.then }}</span></sc-for>
+</div>
+<p class="{{ thinCls }}">{{ thin }}</p>
+<div class="use">
+<sc-if value="{{ notUsed }}"><button class="{{ useCls }}" type="button" id="use" disabled="{{ cannotUse }}" data-on-click="{{ use }}">{{ useWord }}</button></sc-if>
+<sc-if value="{{ isUsed }}"><span class="said" role="status">New builds use it now</span><button class="btn un" type="button" id="undo" data-on-click="{{ undo }}">Undo</button></sc-if>
+</div>
+<h2>Learn more first</h2><p class="dim sm" style="margin-bottom:8px">Each one fills the start page. Nothing runs yet.</p>
+<sc-for list="{{ next }}" as="n"><button class="nx" type="button" data-on-click="{{ n.go }}"><strong>{{ n.head }}</strong><span class="dim sm cut">{{ n.text }}</span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></button></sc-for>
+</sc-if>
+<sc-if value="{{ hasDetail }}">
+<div class="dh"><h2 id="h-detail" tabindex="-1" class="cut">{{ d.title }}</h2><button class="x" type="button" id="d-close" aria-label="Close the tries of this setup" data-on-click="{{ d.close }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
+<p class="dim sm dsub">{{ d.sub }}</p>
+<dl class="facts"><sc-for list="{{ d.facts }}" as="f"><div><dt>{{ f.name }}</dt><dd>{{ f.value }}</dd></div></sc-for></dl>
+<ol class="tys" aria-label="The tries of this setup">
+<sc-for list="{{ d.tries }}" as="t">
+<li class="ty">
+<div class="tyh"><strong>{{ t.name }}</strong><span class="{{ t.cls }}"><sc-if value="{{ t.good }}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 6 6L20 6"></path></svg></sc-if><sc-if value="{{ t.bad }}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"></path></svg></sc-if>{{ t.state }}</span></div>
+<dl class="tf"><div><dt>Score</dt><dd>{{ t.score }}</dd></div><div><dt>Cost</dt><dd>{{ t.cost }}</dd></div><div><dt>Time</dt><dd>{{ t.time }}</dd></div><div><dt>Tests</dt><dd>{{ t.tests }}</dd></div></dl>
+<p class="jd">{{ t.judge }}</p>
+<sc-if value="{{ t.hasDiff }}"><div class="dl"><button class="link" type="button" aria-expanded="{{ t.open }}" data-on-click="{{ t.toggle }}">See the code difference</button><span class="dim">{{ t.diff }}</span></div>
+<sc-if value="{{ t.open }}"><pre class="df">settings/extension.ts
+@@ -41,6 +41,12 @@ export function save(id, next)
++export function resetToDefault(id) {
++  const defaults = defaultsOf(id);
++  store.write(id, defaults);
++  return defaults;
++}
+settings/extension.test.ts
+@@ -88,3 +88,11 @@
++test('a reset brings back every default', () =>
+The app opens the whole difference here.</pre></sc-if></sc-if>
+</li>
+</sc-for>
+</ol>
+</sc-if>
+</aside>
+</div>
+</main>
+</sc-if>
+</div>
+</div>
+</div>
+</template>
+<script>
+// Draws the template with the values of Component and patches what changed, so the focus and the scroll stay. {{ name }} is a value,
+// sc-for repeats its content and sc-if shows it.
+const read = (path, scope) => path.trim().split('.').reduce((v, part) => {
+  if (v == null || !(part in Object(v))) { console.error('no value for ' + path.trim()); return undefined; }
+  return v[part];
+}, scope);
+const fill = (raw, scope) => { const one = raw.match(/^\s*\{\{([^}]*)\}\}\s*$/); return one ? read(one[1], scope) : raw.replace(/\{\{([^}]*)\}\}/g, (_, path) => read(path, scope) ?? ''); };
+// The browser's event for each handler; these bubble.
+const EVENTS = { 'data-on-click': 'click', 'data-on-change': 'input', 'data-on-blur': 'focusout', 'data-on-focus': 'focusin', 'data-on-keydown': 'keydown', 'data-on-mouseover': 'mouseover', 'data-on-mousemove': 'mousemove', 'data-on-mouseleave': 'mouseleave' };
+// The nodes to show below a part of the template, each with a key that stays the same from one drawing to the next.
+const wanted = (part, scope, key = '') => [...part.childNodes].flatMap((n, i) => {
+  const k = key + '/' + i;
+  if (n.nodeType === 3) return n.data.trim() || !n.data.includes('\n') ? [{ k, n, scope }] : [];
+  if (n.nodeType !== 1) return [];
+  if (n.localName === 'sc-if') return fill(n.getAttribute('value'), scope) ? wanted(n, scope, k) : [];
+  if (n.localName === 'sc-for') return (fill(n.getAttribute('list'), scope) || []).flatMap((item, j) => wanted(n, { ...scope, [n.getAttribute('as')]: item, $index: j }, k + ':' + j));
+  return [{ k, n, scope }];
+});
+const setAttribute = (el, name, v) => {
+  if (EVENTS[name]) {
+    if (!el.on) el.on = {};
+    if (!(name in el.on)) el.addEventListener(EVENTS[name], e => el.on[name]?.(e));
+    el.on[name] = v;
+  } else if (name === 'value' && el.localName !== 'option') el.controlled = v;
+  else if (name === 'checked') el.checked = !!v;
+  else {
+    const text = v == null || v === false && !/^(aria|data)-/.test(name) ? null : v === true && !/^(aria|data)-/.test(name) ? '' : String(v);
+    if (text === null) el.removeAttribute(name); else if (el.getAttribute(name) !== text) el.setAttribute(name, text);
+  }
+};
+const draw = (parent, part, scope) => {
+  const old = new Map([...parent.childNodes].map(c => [c.key, c])), next = wanted(part, scope), keep = new Set(next.map(w => w.k));
+  for (const [k, c] of old) if (!keep.has(k)) c.remove();
+  next.forEach(({ k, n, scope }, i) => {
+    const el = old.get(k) || Object.assign(n.nodeType === 3 ? document.createTextNode('') : document.createElementNS(n.namespaceURI, n.localName), { key: k });
+    if (parent.childNodes[i] !== el) parent.insertBefore(el, parent.childNodes[i] || null);
+    if (n.nodeType === 3) { const text = String(fill(n.data, scope) ?? ''); if (el.data !== text) el.data = text; return; }
+    for (const a of n.attributes) setAttribute(el, a.name, fill(a.value, scope));
+    draw(el, n, scope);
+    if ('controlled' in el && el.value !== String(el.controlled ?? '')) el.value = el.controlled ?? '';
+  });
+};
+class Page {
+  waiting = [];
+  setState(change, then) {
+    if (!this.waiting.length) queueMicrotask(() => this.update());
+    this.waiting.push([change, then]);
+  }
+  update() {
+    const all = this.waiting.splice(0);
+    for (const [change] of all) this.state = { ...this.state, ...(typeof change === 'function' ? change(this.state) : change) };
+    draw(document.getElementById('page'), document.getElementById('template').content, this.renderVals());
+    for (const [, then] of all) then?.();
+  }
+}
+
+const EXAMPLES = ['empty', 'many', 'running', 'ended', 'endedMany', 'noWinner', 'detail', 'three'];
+const OPENS_ON = EXAMPLES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'empty';
+const RISKS = ['Low', 'Medium', 'High', 'Critical'];
+const FACTOR = { Small: 1, Medium: 2.2, Large: 4.5 };
+// The efforts each agent takes, in the app's words. Antigravity has none: there the effort is part of the model name.
+const EFFORTS = { Claude: ['low', 'medium', 'high', 'xhigh', 'max'], Codex: ['low', 'medium', 'high', 'xhigh'], Antigravity: [''] };
+const MAX_SETUPS = 20, AT_ONCE = 3, LETTERS = 'ABCDEFGHIJKLMNOPQRST';
+// All numbers are samples. One try on a small task by earlier runs, per effort: dollars, minutes, million tokens, score; price false: no earlier run.
+const model = (agent, name, price, ...runs) => ({ agent, name, price, ...Object.fromEntries(EFFORTS[agent].map((e, i) => [e, { usd: runs[i][0], min: runs[i][1], tok: runs[i][2], score: runs[i][3] }])) });
+const MODELS = [
+  model('Claude', 'haiku', true, [.09, 4, .2, 49], [.14, 5, .3, 54], [.22, 7, .4, 58], [.34, 10, .6, 60], [.5, 14, .9, 60]),
+  model('Claude', 'sonnet', true, [.4, 7, .4, 60], [.62, 9, .5, 66], [.95, 13, .8, 71], [1.45, 18, 1.2, 74], [2.1, 25, 1.7, 74]),
+  model('Claude', 'opus', true, [1.1, 9, .5, 72], [1.7, 12, .7, 77], [2.6, 18, 1.1, 80], [3.9, 25, 1.6, 82], [5.6, 35, 2.3, 82]),
+  model('Codex', 'gpt-6-luna', true, [.13, 5, .3, 52], [.2, 6, .4, 57], [.33, 8, .6, 61], [.5, 11, .9, 62]),
+  model('Codex', 'gpt-6.1-terra', true, [.45, 8, .5, 64], [.7, 10, .7, 69], [1.1, 14, 1, 73], [1.7, 20, 1.5, 77]),
+  model('Codex', 'gpt-6.2-sol', false, [1, 10, .6, 71], [1.5, 13, .9, 76], [2.3, 19, 1.3, 79], [3.5, 27, 1.9, 81]),
+  model('Antigravity', 'gemini-helium', true, [.12, 4, .4, 56]),
+  model('Antigravity', 'gemini-4-neon', true, [.48, 8, .8, 78]),
+  model('Antigravity', 'claude-sonnet-5-5', true, [.6, 9, .5, 70]),
+  model('Antigravity', 'claude-opus-5-5', false, [1.6, 12, .7, 78])
+];
+const setup = (model, effort, reviewer) => ({ model, effort, flow: reviewer ? 'review' : 'one', reviewer: reviewer || '', from: '' });
+const SETTINGS = { Low: setup('haiku', 'medium'), Medium: setup('sonnet', 'medium'), High: setup('opus', 'medium', 'sonnet, high'), Critical: setup('opus', 'high', 'opus, high') };
+const task = (title, project, kind, size, risk, score, date, ran, blocked) => ({ title, project, kind, size, risk, score, date, ran, blocked });
+const TASKS = [
+  task('Extension settings can go back to their default', 'field-notes', 'Feature', 'Small', 'Medium', 64, 'Dec 28', SETTINGS.Medium),
+  task('The first hour of a new user', 'tidepool-web', 'Feature', 'Large', 'Critical', 84, 'Dec 27', SETTINGS.Critical),
+  task('Move the old stations to the new table', 'tidepool-api', 'Cleanup', 'Large', 'Critical', 75, 'Dec 27', SETTINGS.Critical, 'it needs a live database'),
+  task('Name the failed row in an upload error', 'survey-cli', 'Fix', 'Small', 'Low', 71, 'Dec 27', SETTINGS.Low),
+  task('The first start shows no error and names the next step', 'field-notes', 'Fix', 'Medium', 'Critical', 64, 'Dec 26', SETTINGS.Critical),
+  task('A page load no longer runs a full doctor', 'field-notes', 'Speed', 'Medium', 'Critical', 63, 'Dec 25', SETTINGS.Critical),
+  task('Settings: nine topics, an entry page and one search', 'field-notes', 'Feature', 'Large', 'High', 62, 'Dec 24', SETTINGS.High),
+  task('Return 404 for a retired station instead of 500', 'tidepool-api', 'Fix', 'Small', 'Medium', 78, 'Dec 23', setup('sonnet', 'high')),
+  task('Replace the 50 copies of isMain with one way', 'survey-cli', 'Cleanup', 'Medium', 'High', 77, 'Dec 22', SETTINGS.High),
+  task('Answer in the time zone of the caller', 'tidepool-api', 'Fix', 'Medium', 'Medium', 58, 'Dec 22', SETTINGS.Medium),
+  task('Correct three words in the guide', 'survey-cli', 'Text', 'Small', 'Low', 90, 'Dec 19', SETTINGS.Low, 'it has no tests to score it'),
+  task('Show who last changed a note', 'field-notes', 'Feature', 'Small', 'Medium', 81, 'Dec 16', SETTINGS.Medium),
+  task('Attach several photos at once', 'field-notes', 'Feature', 'Medium', 'High', 69, 'Dec 15', SETTINGS.High)
+];
+const MEASURES = [['score', 'Score, of 100'], ['usd', 'Cost a try'], ['min', 'Time a try'], ['tok', 'Tokens a try']];
+const POPS = {
+  state: 'The watcher runs, but one start check failed. Opens Health.',
+  agents: '9 agents work now, 11 may work at once. Opens Home.',
+  self: 'The app approves and merges without asking you. Opens the setting.',
+  free: 'What has room now: agents, this computer and your accounts. 9 of 11 agents are at work.',
+  search: 'Finds a view, a task or a command.',
+  questions: 'No question waits for you.',
+  approvals: '1 approval waits, and it is critical.',
+  steps: '2 steps wait that only you can do.',
+  problems: '5 problems stop or slow the work.'
+};
+// The pages open on these sample states. block: some models at some efforts.
+const block = (models, efforts) => models.flatMap(m => efforts.map(e => [m, e]));
+const SIXTEEN = [...block(['sonnet'], ['low', 'high', 'xhigh', 'max']), ...block(['opus', 'gpt-6.1-terra'], ['medium', 'high', 'xhigh']), ['haiku', 'medium'], ['gpt-6-luna', 'high'], ['gpt-6.2-sol', 'high'], ['gemini-4-neon', ''], ['claude-sonnet-5-5', '']];
+// fails: the tries of a setup that met the usage limit, by their place.
+const ENDED_MANY = { setups: SIXTEEN, tries: 3, result: true, fails: { 'gpt-6.2-sol|high|one|': [0, 1, 2], 'opus|xhigh|one|': [1] } };
+const STARTS = {
+  many: { setups: block(['haiku', 'opus', 'gpt-6-luna', 'gpt-6.1-terra'], ['medium', 'high', 'xhigh']) },
+  running: { setups: [...block(['sonnet'], ['low', 'high', 'xhigh']), ...block(['opus', 'gpt-6.1-terra'], ['medium', 'high', 'xhigh']), ['gemini-4-neon', ''], ['claude-sonnet-5-5', '']], result: true, done: 9 },
+  endedMany: ENDED_MANY,
+  detail: { ...ENDED_MANY, open: 'opus|xhigh|one|' },
+  noWinner: { setups: [['claude-sonnet-5-5', ''], ['gpt-6.1-terra', 'high'], ['sonnet', 'xhigh']], tries: 1, result: true }
+};
+const JUDGE = [[80, 'Does what the task asks, in the style of the code around it.'], [72, 'Solves the task. One helper repeats code that is there already.'], [62, 'Works, but changes more files than the task needs and leaves one case without a test.'], [0, 'The main case works, but two cases the task names are not handled.']];
+const modelOf = s => MODELS.find(m => m.name === s.model);
+const nameOf = s => s.effort ? s.model + ', ' + s.effort : s.model;
+const flowOf = s => s.flow === 'one' ? 'one session' : 'with review by ' + s.reviewer;
+const keyOf = s => [s.model, s.effort, s.flow, s.reviewer].join('|');
+const count = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+const tries = n => count(n, 'try', 'tries');
+const usd = n => '$' + n.toFixed(2);
+const mins = n => { const m = Math.round(n); return m < 90 ? m + ' min' : count(Math.floor(m / 60), 'hour') + (m % 60 ? ' ' + m % 60 + ' min' : ''); };
+const tok = n => n ? n.toFixed(1) + ' million' : '0';
+const SHOW = { score: n => String(Math.round(n)), usd, min: mins, tok };
+const RANGE = {
+  score: (a, b) => Math.round(a) + ' to ' + Math.min(100, Math.round(b)),
+  usd: (a, b) => usd(a) + ' to ' + usd(b),
+  min: (a, b) => (b < 90 ? Math.round(a) : mins(a)) + ' to ' + mins(b),
+  tok: (a, b) => a.toFixed(1) + ' to ' + tok(b)
+};
+const tryCost = (s, size) => {
+  const m = modelOf(s), b = m[s.effort], x = FACTOR[size] * (s.flow === 'one' ? 1 : 1.4);
+  return { usd: b.usd * x, min: b.min * x, tok: b.tok * x, price: m.price };
+};
+// The same "chance" on every load, so the pictures stay the same.
+const chance = (a, b) => { const x = Math.sin(a * 91.7 + b * 47.3) * 4375.5; return (x - Math.floor(x)) * 2 - 1; };
+// The mean and its likely range; nothing for a setup without a try that counts.
+const stat = list => {
+  if (!list.length) return null;
+  const mean = list.reduce((a, b) => a + b, 0) / list.length;
+  const spread = Math.sqrt(list.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, list.length - 1));
+  const half = Math.max(mean * .05, spread) * 2 / Math.sqrt(list.length);
+  return { mean, low: Math.max(0, mean - half), high: mean + half };
+};
+
+class Component extends Page {
+  state = this.opening();
+
+  opening() {
+    const s = { theme: 'dark', page: 'start', all: false, q: '', project: '', risk: '', size: '', order: 'new', picked: [], setups: [], tries: 2, first: 0, asking: false, pop: null, settings: SETTINGS, run: null, used: {}, level: 'Medium', hint: null, cur: {}, undo: null, dup: false, sort: 'score', agent: '', effort: '', unfold: false, open: null, opener: '', diff: null };
+    this.lastId = 2;
+    if (OPENS_ON === 'empty') return s;
+    const o = STARTS[OPENS_ON] || {};
+    s.picked = [0];
+    s.setups = o.setups ? o.setups.map(([m, e]) => ({ ...setup(m, e), id: ++this.lastId })) : [{ ...SETTINGS.High, from: 'High', id: 1 }, { ...setup('gemini-4-neon', ''), id: 2 }];
+    s.tries = o.tries || 2;
+    if (o.result || OPENS_ON === 'ended') {
+      s.page = 'result';
+      s.run = this.makeRun(s, o.fails);
+      s.run.done = o.done || s.run.total;
+      if (o.open) s.open = s.run.lines.findIndex(l => keyOf(l.setup) === o.open);
+    }
+    return s;
+  }
+  focus(id) { const e = document.getElementById(id) || document.getElementById('h-run'); if (e) e.focus({ preventScroll: true }); }
+
+  // "As it ran" is always the first setup. With several tasks it means each task its own way.
+  ran(s) { return { ...(s.picked.length === 1 ? TASKS[s.picked[0]].ran : {}), from: 'ran' }; }
+  isEach(s, x) { return x.from === 'ran' && s.picked.length !== 1; }
+  key(s, x) { return this.isEach(s, x) ? 'each' : keyOf(x); }
+  list(s) { return [this.ran(s), ...s.setups]; }
+  unique(s) { const keys = this.list(s).map(x => this.key(s, x)); return this.list(s).filter((x, i) => keys.indexOf(keys[i]) === i); }
+  costs(s, x) {
+    if (!s.picked.length) return x.from === 'ran' ? [] : [tryCost(x, 'Medium')];
+    return s.picked.map(i => tryCost(x.from === 'ran' ? TASKS[i].ran : x, TASKS[i].size));
+  }
+  estimate(s) {
+    const e = { usd: 0, min: 0, tok: 0, unknown: 0, known: 0, tries: 0 };
+    if (!s.picked.length) return e;
+    for (const x of this.unique(s)) {
+      const all = this.costs(s, x);
+      e.tries += all.length * s.tries;
+      if (all.every(c => c.price)) e.known++; else e.unknown++;
+      for (const c of all) if (c.price) { e.usd += c.usd * s.tries; e.min += c.min * s.tries; e.tok += c.tok * s.tries; }
+    }
+    return e;
+  }
+  title(x) { return x.from === 'ran' ? 'As it ran' : x.from ? 'As ' + x.from + ' risk' : nameOf(x); }
+
+  // Every change of the start page ends the question before Start, the Undo of Clear and a refused change.
+  edit(change, focusId, then) { this.setState(s => ({ asking: false, undo: null, dup: false, ...change(s) }), () => { if (focusId) this.focus(focusId); if (then) then(); }); }
+  toEnd() { const e = document.getElementById('rows'); if (e) e.scrollTop = e.scrollHeight; }
+  toggle(x) {
+    const k = keyOf(x), had = this.state.setups.some(o => keyOf(o) === k), id = ++this.lastId;
+    if (!had && this.unique(this.state).length >= MAX_SETUPS) return;
+    this.edit(s => ({ setups: had ? s.setups.filter(o => keyOf(o) !== k) : [...s.setups, { ...x, id }] }), null, had ? null : () => this.toEnd());
+  }
+  remove(ids, focusId) { this.edit(s => ({ setups: s.setups.filter(x => !ids.includes(x.id)) }), focusId); }
+  // A setup changed by hand is no longer the one of that risk level. A change that would make a setup twice is refused.
+  change(id, what) {
+    this.edit(s => {
+      const next = { ...s.setups.find(x => x.id === id), ...what, from: '' };
+      if (this.list(s).some(x => x.id !== id && this.key(s, x) === keyOf(next))) return { dup: true };
+      return { setups: s.setups.map(x => x.id === id ? next : x) };
+    });
+  }
+
+  // What a click on a price, a head or a shortcut stands for: the setups it means, those to add and those in the run already.
+  act(s, k) {
+    const [kind, a, b] = k.split('|'), one = s.picked.length === 1 ? TASKS[s.picked[0]] : null, ranKey = one ? keyOf(one.ran) : '', inRun = s.setups.map(keyOf);
+    const of = agent => MODELS.filter(m => m.agent === agent), cross = (models, efforts) => models.flatMap(m => efforts.filter(e => EFFORTS[m.agent].includes(e)).map(e => setup(m.name, e)));
+    const plain = s.setups.filter(x => x.effort && x.flow === 'one');
+    const all = kind === 'cell' ? [setup(a, b || '')] : kind === 'row' ? cross([modelOf({ model: a })], EFFORTS.Claude) : kind === 'col' ? cross(of(a), [b]) : kind === 'all' ? cross(of(a), EFFORTS[a]) : kind === 'med' ? cross(MODELS, ['medium'])
+      : cross(MODELS.filter(m => plain.some(x => x.model === m.name)), EFFORTS.Claude.filter(e => plain.some(x => x.effort === e)));
+    const mine = all.filter(x => keyOf(x) !== ranKey), have = mine.filter(x => inRun.includes(keyOf(x))), add = mine.filter(x => !inRun.includes(keyOf(x)));
+    const size = this.unique(s).length, over = size + add.length > MAX_SETUPS && add.length > 0, takes = !add.length && have.length > 0 && kind !== 'fill', same = all.length > 0 && !mine.length;
+    const money = (list, word) => {
+      const c = list.flatMap(x => this.costs(s, x)), known = c.filter(q => q.price), sum = known.reduce((n, q) => n + q.usd, 0) * s.tries;
+      return !s.picked.length ? '' : !known.length ? ', cost not known' : ', ' + (known.length < c.length ? 'over ' : 'about ') + usd(sum) + ' ' + word;
+    };
+    const q = kind === 'cell' ? tryCost(all[0], one ? one.size : 'Medium') : null;
+    const what = kind === 'cell' ? nameOf(all[0]) + ', ' + (q.price ? 'about ' + usd(q.usd) + ' a try' : 'no price yet') : kind === 'row' ? a + ' at every effort' : kind === 'col' ? 'Every ' + a + ' model at ' + b
+      : kind === 'all' ? 'Every ' + a + ' model' + (EFFORTS[a].length > 1 ? ' at every effort' : '') : kind === 'med' ? 'Every model at medium' : 'Same efforts for every picked model';
+    const text = same ? 'This is how the task ran. It is always in the run.'
+      : over ? 'That would make ' + (size + add.length) + ' setups, and a run holds ' + MAX_SETUPS + '. Take some out first.'
+      : add.length ? 'A click adds ' + count(add.length, 'setup') + money(add, 'more') + '. The run then has ' + (size + add.length) + ' of ' + MAX_SETUPS + ' setups.'
+      : takes ? 'A click takes out ' + count(have.length, 'setup') + money(have, 'less') + '.'
+      : mine.length ? 'Every picked model has these efforts already.' : 'Pick a price first. Then this gives every picked model the efforts of the others.';
+    return { add, have, over, takes, same, idle: kind === 'fill' && !add.length, what, text, pressed: mine.length && have.length === mine.length ? 'true' : have.length ? 'mixed' : 'false' };
+  }
+  press(k) {
+    const a = this.act(this.state, k);
+    if (a.over || a.same) return;
+    if (a.add.length) { const more = a.add.map(x => ({ ...x, id: ++this.lastId })); this.edit(s => ({ setups: [...s.setups, ...more] }), null, () => this.toEnd()); }
+    else if (a.takes) { const out = a.have.map(keyOf); this.edit(s => ({ setups: s.setups.filter(x => !out.includes(keyOf(x))) })); }
+  }
+  // Arrow keys move inside a matrix or the chart, which is one Tab stop.
+  gridKey(e) {
+    const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key], b = e.target.closest('[data-r]');
+    if (!d || !b) return;
+    e.preventDefault();
+    let r = +b.dataset.r, c = +b.dataset.c, to = null;
+    for (let i = 0; i < 6 && !to; i++) { r += d[0]; c += d[1]; to = e.currentTarget.querySelector('[data-r="' + r + '"][data-c="' + c + '"]'); }
+    if (to) to.focus();
+  }
+
+  makeRun(s, fails) {
+    const lines = this.unique(s).map((x, i) => ({
+      setup: x, each: this.isEach(s, x),
+      tries: Array.from({ length: s.tries * s.picked.length }, (_, j) => {
+        const t = TASKS[s.picked[j % s.picked.length]], real = x.from === 'ran' ? t.ran : x, c = tryCost(real, t.size), h = real.model.length + i * 3;
+        // A try that met the usage limit stopped early and has no score.
+        const fail = !!fails && (fails[keyOf(x)] || []).includes(j), part = fail ? .3 : 1;
+        return {
+          fail, score: fail ? null : Math.min(98, Math.round(modelOf(real)[real.effort].score + (real.flow === 'one' ? 0 : 3) + chance(h, j) * 4)),
+          // Whole cents and minutes, so the tries add up to the sums shown.
+          usd: Math.round(c.usd * (1 + chance(h, j + 9) * .16) * part * 100) / 100, min: Math.max(1, Math.round(c.min * (1 + chance(h, j + 5) * .2) * part)), tok: c.tok * (1 + chance(h, j + 7) * .15) * part,
+          files: 2 + Math.round(Math.abs(chance(h, j + 3)) * 3), added: 24 + Math.round(Math.abs(chance(h, j + 4)) * 60), removed: 4 + Math.round(Math.abs(chance(h, j + 6)) * 20)
+        };
+      })
+    }));
+    return { picked: s.picked, tries: s.tries, lines, done: 0, total: lines.length * s.picked.length * s.tries };
+  }
+  begin() {
+    const run = this.makeRun(this.state);
+    clearInterval(this.timer);
+    this.setState({ page: 'result', run, asking: false, used: {}, level: TASKS[run.picked[0]].risk, open: null, diff: null, unfold: false, sort: 'score', agent: '', effort: '', hint: null }, () => { this.focus('h-result'); window.scrollTo(0, 0); });
+    // A sample run, played in seconds.
+    this.timer = setInterval(() => this.setState(s => {
+      const done = Math.min(s.run.done + 1, s.run.total);
+      if (done === s.run.total) clearInterval(this.timer);
+      return { run: { ...s.run, done } };
+    }), Math.min(600, 5000 / run.total));
+  }
+  toStart(change, focusId) {
+    clearInterval(this.timer);
+    this.setState({ page: 'start', asking: false, undo: null, hint: null, first: 0, ...change }, () => { this.focus(focusId || 'h-start'); window.scrollTo(0, 0); });
+  }
+  openTries(i, opener) {
+    this.setState({ open: i, opener, diff: null }, () => {
+      const h = document.getElementById('h-detail'), y = h.getBoundingClientRect().top;
+      if (y < 0 || y > window.innerHeight - 200) h.scrollIntoView({ block: 'start' });
+      h.focus({ preventScroll: true });
+    });
+  }
+
+  renderVals() {
+    const s = this.state, dark = s.theme === 'dark', pop = {}, open = {};
+    for (const k of Object.keys(POPS)) {
+      open[k] = !!s.pop && s.pop.k === k;
+      pop[k] = e => {
+        const r = e.currentTarget.getBoundingClientRect(), left = Math.max(8, Math.min(r.left, window.innerWidth - 304));
+        this.setState(o => ({ pop: o.pop && o.pop.k === k ? null : { k, left, top: r.bottom + 6 } }));
+      };
+    }
+    return {
+      theme: s.theme, isDark: dark, isLight: !dark, themeLabel: dark ? 'Switch to the light theme' : 'Switch to the dark theme',
+      switchTheme: () => this.setState({ theme: dark ? 'light' : 'dark' }),
+      pop, open, popOpen: !!s.pop, popText: s.pop ? POPS[s.pop.k] : '', popLeft: s.pop ? s.pop.left : 0, popTop: s.pop ? s.pop.top : 0,
+      popClose: () => this.setState({ pop: null }), popKey: e => { if (e.key === 'Escape') this.setState({ pop: null }); },
+      // What the pointer or the focus is on: a price, a head, a shortcut or a dot. The page says what it is before a click.
+      hover: e => { const b = e.target.closest('[data-k]'), k = b ? b.dataset.k : null; if (k !== this.state.hint) this.setState({ hint: k }); },
+      unhover: () => { if (this.state.hint) this.setState({ hint: null }); },
+      gridFocus: e => { const b = e.target.closest('[data-k]'), a = e.currentTarget.dataset.a; if (b) this.setState(o => ({ hint: b.dataset.k, cur: { ...o.cur, [a]: b.dataset.r + '|' + b.dataset.c } })); },
+      gridKey: e => this.gridKey(e),
+      onStart: s.page === 'start', onResult: s.page === 'result',
+      ...this.startVals(s), ...this.resultVals(s)
+    };
+  }
+
+  startVals(s) {
+    const several = s.picked.length > 1, many = s.all || several, one = s.picked.length === 1 ? TASKS[s.picked[0]] : null;
+    const words = s.q.trim().toLowerCase(), filtered = !!(words || s.project || s.risk || s.size);
+    const shown = TASKS.map((t, i) => ({ t, i })).filter(({ t }) => t.title.toLowerCase().includes(words) && (!s.project || t.project === s.project) && (!s.risk || t.risk === s.risk) && (!s.size || t.size === s.size));
+    if (s.order === 'low') shown.sort((a, b) => a.t.score - b.t.score);
+    const blocked = shown.filter(x => x.t.blocked).length;
+    const field = name => e => { const v = e.target.value, l = document.getElementById('tasks'); if (l) l.scrollTop = 0; this.setState({ [name]: v }); };
+
+    const keys = this.list(s).map(x => this.key(s, x)), ranKey = one ? keyOf(one.ran) : '', inRun = s.setups.map(keyOf);
+    const size = one ? one.size : 'Medium', total = this.unique(s).length;
+    // One Tab stop per matrix: only the place the arrow keys left it at takes the focus.
+    const tab = (a, r, c) => (s.cur[a] || (a === 'Antigravity' ? '0|1' : '0|0')) === r + '|' + c ? 0 : -1;
+    const head = (a, k, r, c) => { const x = this.act(s, k); return { k, r, c, id: ['m', a, r, c].join('-'), tab: tab(a, r, c), on: x.pressed, label: x.what + '. ' + x.text, press: () => this.press(k) }; };
+    const cell = (m, effort, r, c) => {
+      const x = setup(m.name, effort), q = tryCost(x, size), same = keyOf(x) === ranKey;
+      return { ...head(m.agent, 'cell|' + m.name + '|' + effort, r, c), price: q.price ? usd(q.usd) : 'No price', on: !same && inRun.includes(keyOf(x)), same, cls: q.price ? 'c' : 'c new' };
+    };
+    const matrix = a => ({
+      name: a, label: a + ': models down, ' + (a === 'Antigravity' ? 'one price each' : 'efforts across'), all: head(a, 'all|' + a, 0, a === 'Antigravity' ? 1 : 0),
+      heads: EFFORTS[a].filter(e => e).map((e, i) => ({ ...head(a, 'col|' + a + '|' + e, 0, i + 1), name: e })),
+      models: MODELS.filter(m => m.agent === a).map((m, r) => ({ name: m.name, head: head(a, 'row|' + m.name, r + 1, 0), cells: EFFORTS[a].map((e, i) => cell(m, e, r + 1, i + 1)) }))
+    });
+    const shortcut = k => { const x = this.act(s, k); return { on: x.pressed, off: x.idle || x.over, label: x.what + '. ' + x.text, press: () => this.press(k) }; };
+    const hinted = s.hint && !s.hint.startsWith('dot') ? this.act(s, s.hint) : null;
+
+    // The price of some setups for a try: one price, or the lowest to the highest.
+    const priceOf = list => {
+      const per = list.map(x => this.costs(s, x)).filter(c => c.length);
+      if (!per.length) return ['', false];
+      if (!per.every(c => c.every(q => q.price))) return ['No price yet', false];
+      const v = per.map(c => c.reduce((a, q) => a + q.usd, 0) / c.length), lo = Math.min(...v), hi = Math.max(...v);
+      return [(usd(lo) === usd(hi) ? usd(lo) : usd(lo) + ' to ' + usd(hi)) + ' a try', true];
+    };
+    // One setup with its own line: "As it ran" always, the others while "All options" shows their fields.
+    const line = (x, i) => {
+      const ran = x.from === 'ran', each = this.isEach(s, x), twin = keys.indexOf(keys[i]), fields = s.all && !ran, n = i + 1;
+      const [price, known] = priceOf([x]), title = fields ? x.model + (x.from ? ', as ' + x.from + ' risk' : '') : this.title(x);
+      return {
+        title, words: !fields, fields, isMarks: false, canRemove: !ran, xid: 'x' + x.id, remove: () => { const l = s.setups, at = l.indexOf(x), next = l[at + 1] || l[at - 1]; this.remove([x.id], next ? 'x' + next.id : 'h-run'); }, removeLabel: 'Take out ' + title,
+        price: twin < i ? (twin === 0 ? 'Same as it ran' : 'Same as setup ' + (twin + 1)) : price, priceCls: twin < i || !known ? 'pr dim' : 'pr',
+        text: each ? (several ? 'Each task the way it ran' : 'Known once a task is picked') : (x.from ? nameOf(x) : modelOf(x).agent) + ', ' + flowOf(x),
+        hasEffort: !!x.effort, noEffort: !x.effort, effort: x.effort, noMax: !ran && !!x.model && !EFFORTS[modelOf(x).agent].includes('max'), flow: x.flow, reviewer: x.reviewer, noReview: x.flow === 'one', isReview: x.flow !== 'one',
+        effortLabel: 'Effort of setup ' + n, flowLabel: 'Flow of setup ' + n, reviewerLabel: 'Reviewer of setup ' + n,
+        setEffort: e => this.change(x.id, { effort: e.target.value }),
+        setFlow: e => this.change(x.id, { flow: e.target.value, reviewer: e.target.value === 'one' ? '' : 'sonnet, high' }),
+        setReviewer: e => this.change(x.id, { reviewer: e.target.value })
+      };
+    };
+    // Else one row per model and flow, with its efforts as marks that keep their places.
+    const sets = [];
+    for (const x of s.setups) {
+      const k = [x.model, x.flow, x.reviewer].join('|'), g = sets.find(o => o.k === k) || sets[sets.push({ k, x, list: [] }) - 1];
+      g.list.push(x);
+    }
+    const group = g => {
+      const x = g.x, real = g.list.filter(o => keyOf(o) !== ranKey), [price, known] = priceOf(real), efforts = !!x.effort, title = x.model + (x.flow === 'one' ? '' : ', review by ' + x.reviewer);
+      return {
+        title, words: !efforts, fields: false, isMarks: efforts, canRemove: true, xid: efforts ? 'xg' + x.id : 'x' + x.id, remove: () => this.remove(g.list.map(o => o.id), 'h-run'), removeLabel: 'Take out ' + title + (g.list.length > 1 ? ', all ' + g.list.length + ' efforts' : ''),
+        price: real.length ? price : 'Same as it ran', priceCls: known ? 'pr' : 'pr dim', text: modelOf(x).agent + ', ' + flowOf(x),
+        marks: EFFORTS.Claude.map(e => {
+          const o = g.list.find(q => q.effort === e), ran = !!one && keyOf({ ...x, effort: e }) === ranKey, on = !!o && !ran;
+          return { on, ran, off: !on && !ran, text: e, id: o ? 'x' + o.id : '', label: o ? 'Take out ' + nameOf(o) + (x.flow === 'one' ? '' : ', ' + flowOf(x)) : '', remove: () => { const l = s.setups, at = l.indexOf(o), next = l[at + 1] || l[at - 1]; this.remove([o.id], next ? 'x' + next.id : 'h-run'); } };
+        })
+      };
+    };
+    const rows = s.all ? this.list(s).map(line) : [line(this.ran(s), 0), ...sets.map(group)];
+
+    const e = this.estimate(s), missing = !s.picked.length ? 'Pick a finished task first' : total < 2 ? 'Add a setup to compare with' : '';
+    const sum = (f, x) => v => x.tries && !x.known ? 'Not known' : (x.unknown ? 'over ' : x.tries ? 'about ' : '') + f(v);
+    const cost = sum(usd, e)(e.usd), all = tries(e.tries), asking = s.asking && !missing, big = total >= 6 && s.picked.length > 0;
+    const once = this.estimate({ ...s, tries: 1 });
+    return {
+      all: s.all, switchAll: ev => { const on = ev.target.checked; this.setState({ all: on, asking: false }); },
+      optCls: s.all ? '' : 'hid', q: s.q, project: s.project, risk: s.risk, size: s.size, order: s.order,
+      setQ: field('q'), setProject: field('project'), setRisk: field('risk'), setSize: field('size'), setOrder: field('order'),
+      count: (filtered ? shown.length + ' of ' : '') + TASKS.length + ' tasks' + (blocked ? ', ' + blocked + ' cannot run' : ''),
+      clearCls: filtered ? 'link' : 'link hid', clear: () => this.setState({ q: '', project: '', risk: '', size: '' }),
+      allShownCls: s.all ? 'link' : 'link hid', pickShown: () => this.edit(o => ({ picked: [...new Set([...o.picked, ...shown.filter(x => !x.t.blocked).map(x => x.i)])] })),
+      noTasks: !shown.length,
+      tasks: shown.map(({ t, i }) => ({
+        title: t.title, risk: t.risk, size: t.size, sizeEnd: t.size === 'Medium' ? ' size' : '', score: t.score, date: t.date, off: !!t.blocked, on: s.picked.includes(i), type: many ? 'checkbox' : 'radio', cls: t.blocked ? 't no' : 't', pips: 'pips r' + (RISKS.indexOf(t.risk) + 1),
+        sub: t.blocked ? t.project + '. Cannot run: ' + t.blocked : t.project + ', ' + t.kind.toLowerCase() + '. ' + ('Ran with ' + nameOf(t.ran) + (t.ran.flow === 'one' ? '' : ', reviewed')),
+        pick: ev => { const on = ev.target.checked; this.edit(o => ({ picked: many ? (on ? [...o.picked, i] : o.picked.filter(p => p !== i)) : [i] })); }
+      })),
+      cards: RISKS.map(r => {
+        const x = s.settings[r], same = keyOf(x) === ranKey, on = !same && keys.includes(keyOf(x));
+        return { risk: r, model: nameOf(x), how: x.flow === 'one' ? 'One session' : 'Review by ' + x.reviewer, same, on, state: same ? 'Same as it ran' : on ? 'In this run' : total >= MAX_SETUPS ? 'The run is full' : 'Add', press: () => this.toggle({ ...x, from: r }) };
+      }),
+      sizeWord: size.toLowerCase(),
+      groups: ['Claude', 'Codex'].map(matrix), anti: matrix('Antigravity'), med: shortcut('med'), fill: shortcut('fill'),
+      noHint: !hinted, hasHint: !!hinted, hintText: hinted ? hinted.what + '. ' + hinted.text : '',
+      inRunText: total + ' of ' + MAX_SETUPS + ' setups', nothingPicked: !s.setups.length, undoCls: s.undo ? 'link' : 'link hid',
+      clearPicks: () => this.edit(o => ({ setups: [], undo: o.setups }), 'undo-clear'), undoClear: () => this.edit(o => ({ setups: o.undo || o.setups }), 'clear'),
+      said: s.undo ? count(s.undo.length, 'setup') + ' taken out. Undo brings them back.' : '',
+      taskTitle: one ? one.title : several ? s.picked.length + ' tasks' : 'No task picked yet',
+      taskSub: one ? one.size + ' size, ' + one.risk + ' risk, score ' + one.score : several ? RISKS.map(r => [r, s.picked.filter(i => TASKS[i].risk === r).length]).filter(x => x[1]).map(x => x[1] + ' ' + x[0]).join(', ') + ' risk' : 'Pick one from the list.',
+      rows, triesEach: tries(s.tries) + ' for each setup' + (several ? ' and task' : ''),
+      minTries: s.tries <= 1, maxTries: s.tries >= 9, fewer: () => this.edit(o => ({ tries: o.tries - 1, first: 0 })), more: () => this.edit(o => ({ tries: o.tries + 1, first: 0 })),
+      sumTries: e.tries, sumTime: sum(mins, e)(e.min), sumTokens: sum(tok, e)(e.tok), sumCost: cost,
+      note: s.dup ? 'That setup is in this run already, so nothing changed.' : !e.tries ? 'The sums stand here once a task is picked.' : !e.known ? 'None of these setups ran before, so the cost is not known.' : e.unknown ? count(e.unknown, 'setup') + ' never ran before. ' + (e.unknown === 1 ? 'Its' : 'Their') + ' cost comes on top.'
+        : big ? count(total, 'setup') + ' at ' + tries(s.tries) + ' each: ' + all + ', ' + cost + ', ' + sum(mins, e)(e.min) + ' one after another.' : 'By earlier runs of these setups. The real cost can differ.',
+      // With many setups: one way to make the run cheaper.
+      offerCls: big ? 'cheaper-way' : 'cheaper-way hid', offerOn: s.tries === 1,
+      offer: s.tries > 1 ? 'A cheaper way: one try each first, ' + sum(usd, once)(once.usd) + '. Then only the best three again.' : 'One try each. When the run has ended, the page offers to run the best three again.',
+      offerPress: () => this.edit(o => o.tries > 1 ? { first: o.tries, tries: 1 } : { tries: o.first || 2, first: 0 }),
+      ask: missing ? missing + '.' : asking ? 'Start ' + all + ', ' + (e.known ? cost : 'cost not known') + '?' : 'Start asks once more with the cost.',
+      dockTop: asking ? 'Start ' + all + '?' : missing ? 'Nothing to start yet' : all, dockSub: missing || (e.known ? cost : 'Cost not known'),
+      asking, notAsking: !asking, notReady: !!missing,
+      askStart: () => this.setState({ asking: true }, () => this.focus('cancel')), cancel: () => this.setState({ asking: false }, () => this.focus('go')), begin: () => this.begin()
+    };
+  }
+
+  resultVals(s) {
+    const run = s.run;
+    if (!run) return {};
+    const ended = run.done >= run.total, n = run.lines.length, tasks = run.picked.map(i => TASKS[i]), one = tasks.length === 1, T = run.total / n, many = n > 6;
+    // The tries go setup by setup, AT_ONCE of them at a time. A setup has its numbers once all its tries are done.
+    const lines = run.lines.map((l, i) => {
+      const seen = l.tries.filter((_, j) => i * T + j < run.done), counted = seen.filter(t => !t.fail), fine = l.tries.filter(t => !t.fail);
+      const o = { ...l, i, seen, counted, lost: seen.length - counted.length, state: seen.length === T ? 'done' : i * T < run.done + AT_ONCE ? 'work' : 'wait', real: l.setup.from === 'ran' ? (one ? tasks[0].ran : null) : l.setup };
+      o.ok = o.state === 'done' && counted.length > 0;
+      for (const [k] of MEASURES) o[k] = stat(fine.map(t => t[k]));
+      return o;
+    });
+    const label = l => this.title(l.setup), about = l => l.each ? 'Each task the way it ran' : (l.setup.from ? nameOf(l.real) : modelOf(l.real).agent) + ', ' + flowOf(l.real);
+    const scored = lines.filter(l => l.ok), pool = scored.length ? scored : lines.filter(l => l.score);
+    const least = (list, k) => list.reduce((a, b) => b[k].mean < a[k].mean ? b : a);
+    const best = pool.reduce((a, b) => b.score.mean > a.score.mean ? b : a);
+    const good = pool.filter(l => l.score.high >= best.score.mean), cheap = least(good, 'usd'), fast = least(good, 'min');
+    // Nothing to conclude: every range reaches the best score, and the best is not also the cheapest.
+    const close = ended && scored.length > 1 && good.length === scored.length && cheap !== best;
+    const beats = (o, l) => o !== l && o.score.mean >= l.score.mean && o.usd.mean <= l.usd.mean && (o.score.mean > l.score.mean || o.usd.mean < l.usd.mean);
+    const front = ended ? scored.filter(l => !scored.some(o => beats(o, l))).sort((a, b) => a.usd.mean - b.usd.mean) : [];
+    const letter = l => LETTERS[front.indexOf(l)] || '';
+    // Folded away: a setup that scores clearly lower than the best and is beaten at its cost too. Never the one that ran.
+    const worse = ended ? scored.filter(l => l.score.high < best.score.low && !front.includes(l) && l.setup.from !== 'ran') : [];
+    const byScore = [...scored].sort((a, b) => b.score.mean - a.score.mean);
+    const spent = k => lines.reduce((a, l) => a + l.seen.reduce((x, t) => x + t[k], 0), 0), left = k => lines.reduce((a, l) => a + l.tries.slice(l.seen.length).reduce((x, t) => x + t[k], 0), 0);
+    const lostAll = lines.reduce((a, l) => a + l.lost, 0);
+    const advised = cheap.setup, level = s.level, before = s.used[level], isUsed = !!before, now = before || s.settings[level];
+    const same = !cheap.each && keyOf(advised) === keyOf(now), risks = [...new Set(tasks.map(t => t.risk))];
+    const fits = tasks.filter(t => t.risk === level).length, enough = fits >= 3 && run.tries >= 2;
+    const keep = cheap.each || keyOf(advised) === keyOf(s.used[risks[0]] || s.settings[risks[0]]);
+
+    const scale = {};
+    for (const [k] of MEASURES) {
+      const all = lines.filter(l => l[k]).flatMap(l => [l[k].low, l[k].high, ...l.tries.filter(t => !t.fail).map(t => t[k])]), low = Math.min(...all), wide = Math.max(...all) - low || 1;
+      scale[k] = v => 3 + (v - low) / wide * 94;
+    }
+    const added = run.lines.filter(l => l.setup.from !== 'ran').map(l => l.setup), base = { picked: run.picked, tries: run.tries, setups: added };
+    // How many tries would part the best from the cheapest: the ranges get narrower with the root of the tries.
+    const settle = {};
+    if (close) {
+      const gap = best.score.mean - cheap.score.mean, half = l => (l.score.high - l.score.low) / 2, need = Math.ceil(T * ((half(best) + half(cheap)) / gap) ** 2 / tasks.length);
+      const sure = need <= 9, each = Math.max(1, Math.min(9, need) - run.tries), plan = this.estimate({ ...base, tries: each });
+      Object.assign(settle, {
+        sure, tries: tries(each) + ' for each setup', all: tries(plan.tries) + ' in all', cost: 'about ' + usd(plan.usd), time: 'about ' + mins(plan.min) + ' one after another', word: 'Set up ' + tries(each) + ' each',
+        go: () => this.toStart({ ...base, tries: each }, 'go'),
+        text: 'The score ranges of all ' + scored.length + ' setups overlap, so their order may be chance. ' + (sure ? 'About ' + each + ' more ' + (each === 1 ? 'try' : 'tries') + ' for each setup would likely settle it.' : 'The best is only ' + Math.round(gap) + ' points ahead of the cheapest, and even 9 tries each, the most a run takes, may not settle that.')
+      });
+    }
+    const other = TASKS.findIndex((t, i) => t.risk === risks[0] && !run.picked.includes(i) && !t.blocked);
+    const price = tryCost({ ...(cheap.each ? tasks[0].ran : advised), flow: 'one' }, 'Small').usd;
+    const cheaper = MODELS.flatMap(m => EFFORTS[m.agent].map(e => setup(m.name, e)))
+      .filter(x => { const c = tryCost(x, 'Small'); return c.price && c.usd < price && !lines.some(l => keyOf(l.setup) === keyOf(x)); })
+      .sort((a, b) => modelOf(b)[b.effort].score - modelOf(a)[a.effort].score)[0];
+    const more = Math.min(9, run.tries * 2), top3 = byScore.slice(0, 3), next = [];
+    if (ended && scored.length > 3 && !close) next.push({ head: 'Run the best three again', text: top3.map(label).join('; ') + ', ' + tries(Math.max(3, run.tries)) + ' each', go: () => this.toStart({ ...base, tries: Math.max(3, run.tries), setups: top3.filter(l => l.setup.from !== 'ran').map(l => l.setup) }, 'go') });
+    if (other >= 0) next.push({ head: 'Check on another task', text: TASKS[other].title, go: () => {
+      // On another task "as it ran" means something else, so this one goes along as a plain setup.
+      const first = run.lines[0], old = first.each || keyOf(first.setup) === keyOf(TASKS[other].ran) || added.length >= MAX_SETUPS - 1 ? [] : [{ ...first.setup, from: '', id: ++this.lastId }];
+      this.toStart({ ...base, picked: [other], setups: [...old, ...added] }, 'go');
+    } });
+    if (more > run.tries && !close) next.push({ head: 'Make the ranges smaller', text: 'The same setups with ' + more + ' tries each', go: () => this.toStart({ ...base, tries: more }, 'go') });
+    if (cheaper && n < MAX_SETUPS) next.push({ head: 'Try a cheaper model', text: nameOf(cheaper) + ', from ' + modelOf(cheaper).agent, go: () => this.toStart({ ...base, setups: [...added, { ...cheaper, id: ++this.lastId }] }, 'go') });
+
+    const flow = x => x.flow === 'one' ? 'One session' : 'With review';
+    const row = (what, show) => { const a = show(now), b = close ? 'Not decided' : cheap.each ? 'Not one setup' : show(advised), stays = a === b; return { what, now: a, then: stays ? 'Stays' : b, cls: stays || cheap.each || close ? 'cut same' : 'cut' }; };
+    const known = l => l.ok, value = (l, k) => known(l) ? SHOW[k](l[k].mean) : l.state === 'done' ? (k === 'score' ? 'No result' : 'None') : 'Not yet';
+    const range = (l, k) => known(l) ? RANGE[k](l[k].low, l[k].high) : '';
+    const open = (l, id) => () => this.openTries(l.i, id);
+    const o = s.open === null ? null : lines[s.open], stopped = t => 'Not counted: its agent reached the usage limit after ' + mins(t.min) + '. It counts neither for nor against this setup.';
+    const beater = l => scored.filter(x => beats(x, l)).sort((a, b) => a.usd.mean - b.usd.mean)[0];
+    const place = l => !ended ? '' : !l.ok ? 'It has no result.' : 'Rank ' + (byScore.indexOf(l) + 1) + ' of ' + scored.length + ' by score. ' + (front.includes(l) ? 'No other setup scores higher for less.' : 'Beaten by ' + label(beater(l)) + '.');
+    return {
+      ended, running: !ended, many, few: !many, close, decided: ended && !close, settle, percent: run.done / run.total * 100,
+      runTitle: one ? tasks[0].title : tasks.length + ' tasks',
+      runSub: (ended ? 'Ended' : 'Running') + ', ' + run.done + ' of ' + tries(run.total) + ', ' + usd(spent('usd')) + ', ' + mins(spent('min')) + (lostAll ? ', ' + lostAll + ' not counted' : ''),
+      topWord: ended ? 'Run again with other setups' : 'Stop the run', topGo: () => this.toStart({}, ended ? '' : 'go'),
+      adviceCls: ended && !close ? 'adv' : 'adv off',
+      adviceHead: !ended ? 'Not decided yet' : close ? 'Nothing can be concluded yet' : (keep ? 'Keep ' : 'Use ') + (cheap.each ? 'the way each task ran' : nameOf(advised)) + (risks.length === 1 ? ' for ' + risks[0] + ' risk tickets' : ''),
+      adviceText: !ended ? (scored.length ? count(lines.filter(l => l.state === 'done').length, 'setup has', 'setups have') + ' ended of ' + n + '. Of those, ' + label(best) + ' scores highest so far, ' + SHOW.score(best.score.mean) + ', at ' + usd(best.usd.mean) + ' a try. This can still change.' : 'No setup has ended yet. What is known stands here as the tries end.')
+        : close ? settle.text : cheap === best ? 'It has the best score, and no setup that is as good costs less.' : 'It scores about as well as the best setup and costs ' + Math.round((1 - cheap.usd.mean / best.usd.mean) * 100) + ' percent less.',
+      best: { name: label(best), fact: 'Score ' + SHOW.score(best.score.mean) }, cheapest: { name: label(cheap), fact: usd(cheap.usd.mean) + ' a try' }, fastest: { name: label(fast), fact: mins(fast.min.mean) + ' a try' },
+      measured: many ? [] : lines.map(l => ({
+        title: label(l), text: about(l), oid: 'o' + l.i, open: open(l, 'o' + l.i),
+        tag: !ended || close ? '' : l === cheap ? (l === best ? 'Advised, best score' : 'Advised') : l === best ? 'Best score' : '',
+        cells: MEASURES.map(([k, name]) => ({
+          label: name, value: value(l, k), range: range(l, k), bar: known(l),
+          left: scale[k](l[k].low), width: scale[k](l[k].high) - scale[k](l[k].low), dots: l.seen.map(t => ({ x: scale[k](t[k]) }))
+        }))
+      })),
+      ...(many ? this.manyVals(s, { lines, scored, ended, close, best, cheap, fast, front, letter, worse, byScore, scale, label, about, value, range, open, beats, beater, known, T }) : {}),
+      sideLabel: o ? 'The tries of a setup' : 'What next', sideRun: !ended && !o, sideUse: ended && !o, hasDetail: !!o,
+      runFacts: [['Tries done', run.done + ' of ' + run.total], ['At work', Math.min(AT_ONCE, run.total - run.done)], ['Waiting', Math.max(0, run.total - run.done - AT_ONCE)], ['Spent so far', usd(spent('usd'))], ['Still to come', 'about ' + usd(left('usd'))], ['Time left', 'about ' + mins(left('min') / AT_ONCE)]].map(([name, v]) => ({ name, value: v })),
+      d: o ? {
+        title: label(o), sub: about(o) + '. ' + place(o), close: () => this.setState({ open: null }, () => this.focus(s.opener)),
+        facts: MEASURES.map(([k, name]) => ({ name, value: known(o) ? SHOW[k](o[k].mean) + ', likely ' + RANGE[k](o[k].low, o[k].high) : value(o, k) })),
+        tries: o.tries.map((t, j) => {
+          const done = j < o.seen.length, good = done && !t.fail;
+          return {
+            name: 'Try ' + (j + 1), good, bad: done && t.fail, cls: good ? 'sta ok' : done ? 'sta bad' : 'sta', state: good ? 'Solved' : done ? 'Usage limit reached' : o.i * T + j < run.done + AT_ONCE ? 'At work' : 'Waiting',
+            score: good ? t.score : 'None', cost: done ? usd(t.usd) : 'Not yet', time: done ? mins(t.min) : 'Not yet', tests: good ? '14 of 14 passed' : done ? 'Did not run' : 'Not yet',
+            judge: good ? 'The judge says: ' + JUDGE.find(q => t.score >= q[0])[1] : done ? stopped(t) : 'Its numbers stand here once it has ended.',
+            hasDiff: good, diff: count(t.files, 'file') + ', ' + t.added + ' lines added, ' + t.removed + ' removed', open: s.diff === j, toggle: () => this.setState({ diff: s.diff === j ? null : j })
+          };
+        })
+      } : {},
+      level, setLevel: e => this.setState({ level: e.target.value }),
+      changes: [row('Model', nameOf), row('Flow', flow), row('Reviewer', x => x.reviewer || 'None')],
+      thinCls: enough && !close ? 'thin fine' : 'thin',
+      thin: close ? 'No setup stood out in this run, so there is nothing to use yet.' : !fits ? 'No task of this run was ' + level + ' risk. Check it on one first.' : 'Measured on ' + count(fits, level + ' risk task') + ', ' + tries(run.tries) + ' each. ' + (enough ? 'Enough for a first choice.' : 'That is little to go by. Learn more first.'),
+      notUsed: !isUsed, isUsed, cannotUse: same || cheap.each || close, useCls: enough && !close ? 'btn pri' : 'btn',
+      useWord: close ? 'Nothing to use yet' : cheap.each ? 'No one setup to use' : same ? 'Your settings do this already' : 'Use for builds',
+      use: () => this.setState(x => ({ used: { ...x.used, [level]: x.settings[level] }, settings: { ...x.settings, [level]: { ...advised, from: '' } } }), () => this.focus('undo')),
+      undo: () => this.setState(x => ({ settings: { ...x.settings, [level]: x.used[level] }, used: { ...x.used, [level]: null } }), () => this.focus('use')),
+      next
+    };
+  }
+
+  // A run of many setups: the chart of score against cost, what more effort bought, and the ranked table.
+  manyVals(s, { lines, scored, ended, close, best, cheap, fast, front, letter, worse, byScore, scale, label, about, value, range, open, beats, beater, known, T }) {
+    // The chart keeps its scales while the run goes on: they come from all setups, the dots from those that ended.
+    const all = lines.filter(l => l.score), costs = all.map(l => l.usd.mean), scores = all.map(l => l.score.mean);
+    const lo = .1 * 2 ** Math.floor(Math.log2(Math.min(...costs) / .1)), hi = .1 * 2 ** Math.ceil(Math.log2(Math.max(...costs) / .1)), span = Math.log2(hi / lo) || 1, wide = span > 7 ? 2 : 1;
+    const y0 = Math.floor((Math.min(...scores) - 2) / 10) * 10, y1 = Math.ceil((Math.max(...scores) + 2) / 10) * 10;
+    const px = v => 4 + Math.log2(v / lo) / span * 92, py = v => 6 + (v - y0) / (y1 - y0) * 88;
+    const pts = [...scored].sort((a, b) => a.usd.mean - b.usd.mean), at = +((s.cur.chart || '0|0').split('|')[1]);
+    const said = l => label(l) + ': score ' + SHOW.score(l.score.mean) + ', likely ' + RANGE.score(l.score.low, l.score.high) + ', ' + usd(l.usd.mean) + ' and ' + mins(l.min.mean) + ' a try. ' + (!ended ? 'The run still goes on.' : front.includes(l) ? 'No other setup scores higher for less.' : 'Beaten by ' + label(beater(l)) + '.');
+    this.dots = pts.map(l => ({ k: 'dot|' + l.i, x: px(l.usd.mean), y: py(l.score.mean), l }));
+    const near = e => {
+      const r = e.currentTarget.getBoundingClientRect();
+      return this.dots.reduce((a, p) => { const d = (r.left + r.width * p.x / 100 - e.clientX) ** 2 + (r.bottom - r.height * p.y / 100 - e.clientY) ** 2; return d < a.d ? { d, p } : a; }, { d: Infinity, p: null }).p;
+    };
+    const on = this.dots.find(p => p.k === s.hint);
+    const steps = front.slice(1).flatMap((l, i) => { const a = front[i]; return [{ l: px(a.usd.mean), b: py(a.score.mean), w: px(l.usd.mean) - px(a.usd.mean) + '%', h: '2px' }, { l: px(l.usd.mean), b: py(a.score.mean), w: '2px', h: py(l.score.mean) - py(a.score.mean) + '%' }]; });
+
+    // More effort paid off up to the cheapest effort whose range still reaches the best score of its model.
+    const models = [...new Set(lines.filter(l => l.real && l.real.effort && l.real.flow === 'one').map(l => l.real.model))];
+    const effortRows = models.map(m => {
+      const mine = lines.filter(l => l.real && l.real.model === m && l.real.flow === 'one'), at = e => mine.find(l => l.real.effort === e);
+      const got = EFFORTS.Claude.map(at).filter(l => l && l.ok), top = got.length ? got.reduce((a, b) => b.score.mean > a.score.mean ? b : a) : null, enough = top ? got.find(l => l.score.high >= top.score.mean) : null, first = got[0];
+      return {
+        name: m, size: mine.length,
+        slots: EFFORTS.Claude.map(e => { const l = at(e); return { cls: !l ? 'es no' : l === enough && ended ? 'es en' : 'es', score: !l ? '' : value(l, 'score'), cost: l && l.ok ? usd(l.usd.mean) : '' }; }),
+        verdict: !ended ? 'Not known yet.' : got.length < 2 ? 'Too few of its efforts have a result.'
+          : enough === first ? 'No. At ' + first.real.effort + ' it scores as well as at the higher efforts.'
+          : (enough === got[got.length - 1] ? 'Yes, up to ' + enough.real.effort : 'Up to ' + enough.real.effort + ', not beyond') + '. ' + Math.round(enough.score.mean - first.score.mean) + ' points more than at ' + first.real.effort + ', for ' + usd(enough.usd.mean - first.usd.mean) + ' more a try.'
+      };
+    }).filter(r => r.size > 1);
+
+    const fits = l => (!s.agent || (l.real && modelOf(l.real).agent === s.agent)) && (!s.effort || (l.real && (l.real.effort || 'none') === s.effort));
+    const order = (a, b) => !ended || s.sort === 'run' ? 0 : a.ok !== b.ok ? (a.ok ? -1 : 1) : !a.ok ? 0 : s.sort === 'score' ? b.score.mean - a.score.mean : a[s.sort].mean - b[s.sort].mean;
+    const folded = s.unfold ? [] : worse, shown = lines.filter(fits), rows = shown.filter(l => !folded.includes(l)).sort(order), hidden = shown.filter(l => worse.includes(l));
+    const notes = l => [
+      ended && !close && l === cheap ? 'Advised' : '', ended && l === best ? 'Best score' : '', ended && !close && l === fast && l !== cheap ? 'Fastest as good' : '',
+      l.state === 'wait' ? 'Waiting' : l.state === 'work' ? 'At work, try ' + Math.min(T, l.seen.length + 1) + ' of ' + T : ''
+    ].filter(Boolean).join(', ');
+    // In the table the agent stands for "one session", so the line has room for what happened. A try that did not count comes first.
+    const brief = l => l.lost ? (l.counted.length ? l.lost + ' of ' + tries(T) + ' not counted' : 'All ' + tries(T) + ' reached the usage limit') : l.each || l.setup.from || l.real.flow !== 'one' ? about(l) : modelOf(l.real).agent;
+    return {
+      yTicks: Array.from({ length: (y1 - y0) / 10 + 1 }, (_, i) => ({ y: py(y0 + i * 10), text: y0 + i * 10 })),
+      xTicks: Array.from({ length: Math.floor(span / wide) + 1 }, (_, i) => ({ x: px(lo * 2 ** (i * wide)), text: usd(lo * 2 ** (i * wide)) })),
+      axisNote: wide > 1 ? 'From mark to mark it is four times as much.' : 'From mark to mark it doubles.',
+      steps,
+      dots: this.dots.map((p, c) => ({
+        ...p, c, id: 'dot' + p.l.i, tab: c === Math.min(at, pts.length - 1) ? 0 : -1, letter: letter(p.l), label: said(p.l) + ' Opens its tries.', open: open(p.l, 'dot' + p.l.i),
+        cls: 'pt' + (front.includes(p.l) ? ' on' : '') + (ended && !close && p.l === cheap ? ' pk' : '') + (p === on ? ' sel' : '')
+      })),
+      plotMove: e => { const p = near(e), k = p ? p.k : null; if (k !== this.state.hint) this.setState({ hint: k }); },
+      plotClick: e => { const p = e.target.closest('button') ? null : near(e); if (p) this.openTries(p.l.i, 'dot' + p.l.i); },
+      readout: on ? said(on.l) : !scored.length ? 'A dot stands here for each setup once it has ended.' : 'Point at a dot, or step through them with the arrow keys, to read its numbers. A click opens its tries.',
+      unbeaten: front.map(l => ({ letter: letter(l), cls: ended && !close && l === cheap ? 'lt ad' : 'lt', name: label(l) })),
+      hasEffort: effortRows.length > 0, effortRows,
+      sort: ended ? s.sort : 'run', agent: s.agent, effort: s.effort, setSort: e => this.setState({ sort: e.target.value }), setAgent: e => this.setState({ agent: e.target.value }), setEffort: e => this.setState({ effort: e.target.value }),
+      shownCount: (shown.length < lines.length ? shown.length + ' of ' : '') + count(lines.length, 'setup'),
+      tableRows: lines.length - folded.length, tableFold: worse.length ? 1 : 0,
+      ranked: rows.map(l => ({
+        rank: ended && l.ok ? byScore.indexOf(l) + 1 : '', title: label(l), isOpen: s.open === l.i, oid: 'o' + l.i, open: open(l, 'o' + l.i), hasLetter: front.includes(l), letter: letter(l),
+        sub: [brief(l), notes(l)].filter(Boolean).join(': '), warn: l.lost > 0, subCls: l.lost ? 'sub cut wn' : 'sub cut',
+        cells: MEASURES.map(([k, name], i) => ({ label: name, value: value(l, k), range: range(l, k), first: !i, rest: !!i, bar: known(l) && !i, left: known(l) ? scale[k](l[k].low) : 0, width: known(l) ? scale[k](l[k].high) - scale[k](l[k].low) : 0 }))
+      })),
+      hasFold: hidden.length > 0, unfold: s.unfold, toggleFold: () => this.setState({ unfold: !s.unfold }),
+      foldText: count(hidden.length, 'setup is', 'setups are') + ' clearly worse than the best and beaten at their cost' + (s.unfold ? '.' : ': ' + hidden.map(label).join('; ')), foldWord: s.unfold ? 'Fold them' : 'Show them'
+    };
+  }
+}
+
+const example = document.getElementById('example');
+example.value = OPENS_ON;
+example.addEventListener('change', () => { location.hash = example.value; });
+addEventListener('hashchange', () => location.reload());
+new Component().update();
+</script>
+</body>
+</html>
