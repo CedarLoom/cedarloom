@@ -65,7 +65,7 @@ const Chart = ({ trend, weeks }: { trend: Trend; weeks: Week[] }): ReactNode => 
 };
 
 /** The weekly score, first-time green rate and tokens per merged change of the shown tasks, as charts and a table. */
-export const Trends = ({ weeks }: { weeks: Week[] }): ReactNode => (
+export const Trends = ({ weeks, empty }: { weeks: Week[]; empty: string }): ReactNode => (
   <Section title={text('ui.tasks.section', { section: 'trends' })}>
     {weeks.length > 0 && (
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
@@ -77,7 +77,7 @@ export const Trends = ({ weeks }: { weeks: Week[] }): ReactNode => (
     <Listing
       columns={['week', 'score', 'green', 'per_merged']}
       numbers={['score', 'green', 'per_merged']}
-      empty={text('ui.empty')}
+      empty={empty}
       rows={weeks.map(({ week, score, green, tokens }) => [
         week,
         week,

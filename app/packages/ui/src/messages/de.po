@@ -157,7 +157,7 @@ msgstr "Zeilen, Wiederholungen zusammengefasst"
 
 #. js-lingui-explicit-id
 msgid "ui.logs.none"
-msgstr "Keine Logzeile passt zu Stufen, Zeitraum, Suche und Filter."
+msgstr "{filtered, select, yes {Keine Logzeile passt zu Suche und Projektfilter.} other {Der Watcher hat in diesem Zeitraum keine Zeile dieser Stufen geschrieben.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.logs.cut"
@@ -1964,10 +1964,6 @@ msgid "ui.health.again"
 msgstr "Erneut prüfen"
 
 #. js-lingui-explicit-id
-msgid "ui.health.none"
-msgstr "Keine Prüfung schlug fehl."
-
-#. js-lingui-explicit-id
 msgid "ui.health.reading"
 msgstr "{value, select, null {Nicht gelesen.} other {Gemessen: {value}.}}{threshold, select, null {} other { Grenze: {threshold}.}} {next}"
 
@@ -1978,10 +1974,6 @@ msgstr "{failed} fehlgeschlagen, {warned, plural, one {# Warnung} other {# Warnu
 #. js-lingui-explicit-id
 msgid "ui.health.cap"
 msgstr "{cap, select, auto {{used} von einer automatischen Grenze} other {{used} von {cap}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.health.folded"
-msgstr "{count, plural, one {# Prüfung bestanden oder mit Hinweis} other {# Prüfungen bestanden oder mit Hinweis}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.meter"
@@ -4781,7 +4773,7 @@ msgstr "{outcome, select, ok {Erledigt} refused {Abgelehnt} merged {Gemergt} clo
 
 #. js-lingui-explicit-id
 msgid "ui.history.none"
-msgstr "In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."
+msgstr "{filtered, select, yes {Nichts in diesem Zeitraum passt zu den Filtern für Akteur, Art, Aufgabe und Projekt.} other {In diesem Zeitraum wurde nichts erfasst.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.redacted"
@@ -6053,7 +6045,7 @@ msgstr "Zeigen"
 
 #. js-lingui-explicit-id
 msgid "ui.home.none"
-msgstr "{filter, select, all {Kein Agent läuft} other {Kein Agent in diesem Zustand}}"
+msgstr "{filter, select, all {Kein Agent läuft} scope {Kein Agent der gefilterten Projekte läuft} other {Kein Agent in diesem Zustand}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.task"
@@ -6570,3 +6562,31 @@ msgstr "CedarLoom hat Ihre Antwort nicht angenommen."
 #. js-lingui-explicit-id
 msgid "ui.answer.output"
 msgstr "Ausgabe des Befehls"
+
+#. js-lingui-explicit-id
+msgid "ui.health.empty"
+msgstr "{list, select, limits {Der Watcher hat keine Grenze gemeldet.} held {In den letzten 7 Tagen wurde kein Start zurückgehalten.} actions {Der Guard hat in den letzten 14 Tagen keine Aktion protokolliert.} other {Keine Prüfung ist bestanden.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.never"
+msgstr "Der Watcher lief noch nie. Starte ihn mit cedarloom start."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.empty"
+msgstr "{filtered, select, yes {Keine Aufgabe passt zu den Filtern.} other {Der Watcher hat noch keine Aufgabe ausgeführt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.finished-empty"
+msgstr "{filtered, select, yes {Keine Aufgabe der gefilterten Projekte ist beendet.} other {Noch ist keine Aufgabe beendet.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.empty"
+msgstr "{filtered, select, yes {Keine Aufgabe der gefilterten Projekte ist in der Fabrik.} other {Keine Aufgabe ist in der Fabrik: Nichts läuft, wartet oder endete kürzlich.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.project.empty"
+msgstr "{list, select, running {Gerade arbeitet kein Agent an diesem Projekt.} queued {Keine Arbeit dieses Projekts wartet auf den Start.} other {Kein offener Pull Request dieses Projekts wird beobachtet.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.runs-empty"
+msgstr "{list, select, filtered {Kein Lauf der gefilterten Projekte in diesem Zeitraum.} ended {In diesem Zeitraum ist kein Flow-Lauf beendet.} other {In diesem Zeitraum lief kein Flow.}}"

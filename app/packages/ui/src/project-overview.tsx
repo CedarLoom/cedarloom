@@ -47,7 +47,7 @@ const Work = ({ client, work }: { client: Api; work: ProjectWork }): ReactNode =
       <Listing
         columns={START_COLUMNS}
         numbers={['position']}
-        empty={text('ui.empty')}
+        empty={text('ui.project.empty', { list: 'queued' })}
         rows={work.queued.map((start, index) => [String(index), ...startCells(start, index, true)])}
       />
     </Section>

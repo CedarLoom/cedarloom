@@ -39,7 +39,7 @@ export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode
       {(first) => (
         <Listing
           columns={['kind', 'what', 'title', 'status', 'started']}
-          empty={text('ui.empty')}
+          empty={text('ui.project.empty', { list: 'running' })}
           rows={first.map((job) => [
             job.job,
             workText(job.kind),
@@ -77,7 +77,7 @@ export const PullRequests = ({ pulls, client }: { pulls: Watched['pullRequests']
       {(first) => (
         <Listing
           columns={['what', 'title', 'checks', 'merge', 'note', 'action']}
-          empty={text('ui.empty')}
+          empty={text('ui.project.empty', { list: 'pulls' })}
           rows={first.map((pull) => [
             ...pullCells(pull),
             <Stack gap={2}>
