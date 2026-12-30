@@ -36,6 +36,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:frontier` |
 | `cedarloom-tell` | cedarloom | cedarloom tell, and cedarloom handback with --summary or with words the shell fills in | none | `cedarloom tell o/r#5 "use the old parser"` |
 | `cedarloom-retry` | cedarloom | cedarloom retry | none | `cedarloom retry o/r#5` |
+| `cedarloom-try` | cedarloom | cedarloom try | none | `cedarloom try o/r#5` |
 | `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none | `cedarloom ext approve acme` |
 | `cedarloom-ext-run` | cedarloom | A program or a script in the folder of an installed or built-in extension, run by its path, also from that folder, through an interpreter or through a link | none | `~/.local/state/cedarloom/extensions/acme/bin/sync.mjs` |
 | `agent-sign-in` | cedarloom | cedarloom sign-in, and an agent CLI's own sign-in command, such as claude auth login and codex login | none | `cedarloom sign-in claude --confirm` |

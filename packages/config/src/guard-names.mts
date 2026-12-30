@@ -79,7 +79,7 @@ export const CLI_FILES = new Set(['cedarloom', ...SCRIPT_EXTENSIONS.map((e) => `
 export const CLI_PACKAGE = /^@cedarloom\/cli(@|$)/i;
 // The commands of cedarloom a rule judges that a script of the packages runs, each with the script's name and its folders up to packages; ext.mts counts in any folder, and
 // scorer.mts below monitor/src, as an installed plugin holds it outside packages.
-const SCRIPTS = { ext: ['ext'], backlog: ['backlog', 'src', 'watcher', 'packages'], flow: ['flows', 'src', 'flow', 'packages'], issue: ['issue', 'tracker', 'src', 'providers', 'packages'], scorer: ['scorer', 'src', 'monitor'] };
+const SCRIPTS = { ext: ['ext'], backlog: ['backlog', 'src', 'watcher', 'packages'], flow: ['flows', 'src', 'flow', 'packages'], issue: ['issue', 'tracker', 'src', 'providers', 'packages'], scorer: ['scorer', 'src', 'monitor'], try: ['try', 'src', 'watcher', 'packages'] };
 // The command of cedarloom that the script a word names runs. The word holds all of those folders, or those behind a .. or a part the shell fills in.
 export function scriptCommand(word: string): string | undefined {
   const name = program(word), end = SCRIPT_EXTENSIONS.find((e) => name.endsWith(e));

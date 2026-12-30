@@ -208,6 +208,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     // Identity, permissions, rate limits (8)
     assert.equal(call('login'), 'alice@example.com');
     assert.equal(calls[0]!.headers.Authorization, `Basic ${Buffer.from(':secret-pat').toString('base64')}`);
+    assert.deepEqual(call('account', { repo, login: 'bob@example.com' }), { host: 'dev.azure.com', id: 'user-guid-2', login: 'bob@example.com' });
     assert.equal(call('viewerPermission', repo), 'ADMIN');
     assert.equal(call('permission', repo, 'alice@example.com'), 'admin');
     assert.equal(call('permission', repo, 'bob@example.com'), 'write');

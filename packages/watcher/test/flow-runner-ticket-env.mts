@@ -43,6 +43,7 @@ else if (line.startsWith('api -X POST ' + path + '/labels')) {
 else if (line.startsWith('issue edit 1 ')) { t.title = args[args.indexOf('--title') + 1]; t.body = input(); save(); }
 else if (line.includes('closedByPullRequestsReferences')) out({ data: { repository: { issue: { state: 'OPEN', title: t.title, body: t.body, createdAt: now, updatedAt: now, labels: { nodes: t.labels.map((name) => ({ name })) }, closedByPullRequestsReferences: { nodes: [] } } } } });
 else if (line.includes('issueOrPullRequest') && line.includes('userContentEdits(first')) out({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: t.editor ? [{ editor: { login: t.editor } }] : [] }, timelineItems: { pageInfo: { hasNextPage: false }, nodes: t.renamer ? [{ actor: { login: t.renamer } }] : [] } } } } });
+else if (args[0] === 'api' && args[1] === 'users/me') out({ id: 7, login: 'me' });
 else if (args[0] === 'api' && args[1] === 'repos/o/r/collaborators/me/permission') out({ permission: 'admin' });
 else execFileSync(${JSON.stringify(join(root, 'gh-bin', 'gh'))}, args, { stdio: 'inherit' });
 `, { mode: 0o755 });
