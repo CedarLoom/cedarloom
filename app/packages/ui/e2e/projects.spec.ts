@@ -366,6 +366,9 @@ const openGroups = async (page: Page): Promise<void> => {
   await expect(page.getByRole('main').getByRole('switch', { name: 'guard' })).toBeVisible();
   await page.getByRole('button', { name: /^Rarely needed/ }).click();
   await expect(page.getByText('No ticket is reviewed, so these steps change no ticket now.')).toBeVisible();
+  // axe measures every target, so the window takes the whole page: none lies under the top bar or the status line.
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: 1280, height });
 };
 
 test('project: the settings offer every setting the project may hold, each with where its value comes from', async ({
