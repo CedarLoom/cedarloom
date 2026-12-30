@@ -189,7 +189,7 @@ const After = ({ client, topic, search }: TopicProps): ReactNode => {
   if (topic === 'limits')
     return (
       <>
-        <Anchor size="sm" renderRoot={(props) => <Link to="/accounts" {...props} />}>
+        <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/accounts" {...props} />}>
           {text('ui.settings.accounts-link')}
         </Anchor>
         <AccountLimits client={client} />
@@ -523,7 +523,12 @@ const Lines = ({ lines }: { lines: readonly { id: string; to: ReactNode; about: 
 );
 
 const pageLink = (page: SettingsPage, name: string): ReactNode => (
-  <Anchor renderRoot={(props) => <Link to="/settings/$topic" params={{ topic: page }} {...props} />}>{name}</Anchor>
+  <Anchor
+    className="lone-link"
+    renderRoot={(props) => <Link to="/settings/$topic" params={{ topic: page }} {...props} />}
+  >
+    {name}
+  </Anchor>
 );
 
 // What the owner may not know they set, or left open.
@@ -559,7 +564,7 @@ const Home = (reads: Reads): ReactNode => {
             lines={worth.map(({ id, key }) => ({
               id,
               to: (
-                <Anchor renderRoot={(props) => <Link {...settingAt(key)} {...props} />}>
+                <Anchor className="lone-link" renderRoot={(props) => <Link {...settingAt(key)} {...props} />}>
                   {text('ui.settings.advice', { advice: id })}
                 </Anchor>
               ),
@@ -648,7 +653,7 @@ const Shown = (shown: Reads & Omit<PageProps, 'client'>): ReactNode => {
     <Stack gap="md" maw="60rem">
       {page !== undefined && (
         <>
-          <Anchor size="sm" renderRoot={(props) => <Link to="/settings" {...props} />}>
+          <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/settings" {...props} />}>
             {text('ui.settings.overview')}
           </Anchor>
           <Title order={2} size="h3">

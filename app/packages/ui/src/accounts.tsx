@@ -425,6 +425,7 @@ const Reading = ({ parts, ...shown }: TableProps): ReactNode => {
             {text('ui.accounts.legend', { end: usageText(100, shows) })}
           </Text>
           <Anchor
+            className="lone-link"
             size="sm"
             renderRoot={(props) => <Link to="/settings/$topic" params={{ topic: 'limits' }} {...props} />}
           >

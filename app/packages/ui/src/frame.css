@@ -95,6 +95,12 @@
   line-height: 1rem;
 }
 
+/* The buttons give no width away, so their words are never cut. */
+.status-line > .mantine-Button-root,
+.undo-slot {
+  flex: none;
+}
+
 /* A fixed width, so no new words move its start. */
 .status-line .sent {
   flex: none;
@@ -200,7 +206,7 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
 }
 
 @media (max-width: 56.25em) {
-  /* From the window's edge: the brand line above the top bar scrolls away, so the bar has no fixed end to start at. */
+  /* A phone's pane fills the window, over the top bar. */
   .side-pane {
     top: 0;
     width: 100vw;
@@ -208,6 +214,8 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
   }
 
   .status-line {
+    /* With large text the words of what is sent take a line of their own rather than be cut. */
+    flex-wrap: wrap;
     gap: var(--cl-space-xs);
     padding: 1px var(--cl-space-xs) 0;
   }
@@ -222,11 +230,12 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
 
   .status-line .sent {
     /* Room for a change being sent in one line, as a second one would move the first. */
-    flex: 0 1 11rem;
-    min-width: 0;
+    flex: 1 1 0;
+    max-width: 11rem;
+    min-width: min-content;
     font-size: var(--cl-type-caption-font-size);
     /* As high in one line as in two, so a change being sent moves nothing. */
-    min-height: 2rem;
+    min-height: 2.5rem;
     align-content: center;
     line-height: 1rem;
   }

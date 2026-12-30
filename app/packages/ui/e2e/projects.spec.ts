@@ -6,6 +6,7 @@ import {
   type Answers,
   fitsEverywhere,
   recordedRead,
+  reloadIn,
   target,
   viewLink,
   viewWith,
@@ -516,3 +517,20 @@ for (const path of [
     await fitsEverywhere(page);
   });
 }
+
+test('a phone on its side shows the first project under the bar, in English and German', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await viewWith(page, projectAnswers, '/projects');
+  for (const language of ['de', 'en']) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
+    await reloadIn(page, language);
+    const first = page.getByRole('main').getByRole('table').first().getByRole('link').first();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(first).toBeVisible();
+    // Above the status line, which stands over the end of the window.
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    const link = await boxOf(first);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(link.y + link.height, language).toBeLessThanOrEqual((await boxOf(page.getByRole('contentinfo'))).y);
+  }
+});

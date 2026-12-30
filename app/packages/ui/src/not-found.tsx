@@ -7,6 +7,8 @@ import { text } from './message.ts';
 export const NotFound = (): ReactNode => (
   <Stack gap="xs" align="flex-start">
     <Text>{text('ui.view.missing', { part: 'about' })}</Text>
-    <Anchor renderRoot={(props) => <Link to="/" {...props} />}>{text('ui.view.missing', { part: 'home' })}</Anchor>
+    <Anchor className="lone-link" renderRoot={(props) => <Link to="/" {...props} />}>
+      {text('ui.view.missing', { part: 'home' })}
+    </Anchor>
   </Stack>
 );
