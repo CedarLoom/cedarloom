@@ -31,12 +31,6 @@
   background: var(--cl-surface);
 }
 
-/* A count that changes keeps its width: the app's font has no tabular digits to do it. */
-.factory-filters .filter-count {
-  display: inline-block;
-  min-width: 2ch;
-}
-
 .factory-chip:focus-visible,
 .factory-repo-link:focus-visible,
 .factory-ref:focus-visible,
