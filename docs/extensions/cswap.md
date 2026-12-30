@@ -1,6 +1,6 @@
 # The cswap extension
 
-Gives CedarLoom your cswap accounts: an accounts provider that reads their usage and starts each worker on the account with the most room, and controls on the app's Accounts page. Its sources are in `extensions/cswap/`. It needs cswap 1.7 or later on `PATH`. It ships with CedarLoom, off until you turn it on under Plugins or Settings in the app, or with `cedarloom config set features.cswap true` ([decision 0025](../decisions/0025-built-in-extensions.md)). Its accounts also need `cedarloom config set accounts.claude cswap/cswap`. While that is set and the extension is off, its accounts cannot be read, so no Claude worker starts.
+Gives CedarLoom your cswap accounts: an accounts provider that reads their usage and starts each worker on the account with the most room, and controls on the app's Accounts page and in its Settings. Its sources are in `extensions/cswap/`. It needs cswap 1.7 or later on `PATH`. It ships with CedarLoom, off until you turn it on under Plugins or Settings in the app, or with `cedarloom config set features.cswap true` ([decision 0025](../decisions/0025-built-in-extensions.md)). Its accounts also need `cedarloom config set accounts.claude cswap/cswap`. While that is set and the extension is off, its accounts cannot be read, so no Claude worker starts.
 
 ## The accounts provider
 
@@ -13,9 +13,9 @@ With `accounts.claude` set to `cswap/cswap` in the CedarLoom user config, CedarL
 
 ## The controls
 
-The extension adds no tab of its own. CedarLoom's built-in Accounts page lists every account cswap manages, with its usage, limits and sign-in state, and the extension mounts its controls there:
+The extension adds no tab of its own. CedarLoom's built-in Accounts page lists every account cswap manages, with its usage and sign-in state, and the extension mounts its controls there, but for the limits of single accounts:
 
-- **On each cswap row** (`accounts.row`, shown on rows whose provider is `cswap/cswap`): `use`, `turn-on`, `turn-off`, `set-limit`, `reset-limit`, `login` and `remove`, each with the `role` that places it in the row (`login`'s is `sign-in`). The row's key is the account number cswap gives it, never an address.
+- **On each cswap row** (`accounts.row`, shown on rows whose provider is `cswap/cswap`): `use`, `turn-on`, `turn-off`, `login` and `remove`, each with the `role` that places it in the row (`login`'s is `sign-in`). `set-limit` and `reset-limit` stand beside the account in Settings, under Limits and accounts. The row's key is the account number cswap gives it, never an address.
 - **In the Accounts page header** (`accounts.header`): `apply-limits`, `reset-weekly-limit`, `set-model-limits`, `add`, `add-login` and `add-key`, shown while a cswap row is on the page, and the `five-hour-limit` and `weekly-limit` settings, shown always, since a setting takes no `when`.
 
 The app asks before it runs an action, and the command line takes `--confirm`, your confirmation of that run.
