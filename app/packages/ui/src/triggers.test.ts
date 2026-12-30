@@ -239,7 +239,7 @@ it('a trigger the work mode holds shows and saves its own state, with the mode t
   const [first] = LIST.triggers;
   if (first === undefined) throw new Error('no trigger');
   const held = { ...first, enabled: false, workMode: 'off' as const };
-  const watched = { answered: okAnswer({ repos: [], pages: {}, findings: [] }), again, refresh: again };
+  const watched = { answered: okAnswer({ repos: [], owners: [], pages: {}, findings: [] }), again, refresh: again };
   const shown = (row: typeof first): Promise<string> =>
     renderView('/triggers', () => createElement(TriggersView, { client: api(), watched, search: {} }), [
       [triggersQueryKey(undefined), okAnswer({ repo: null, triggers: [row] })],
