@@ -58,7 +58,7 @@ function claudeSweep(root: string) {
 // other stopped ones whose folder is gone a day after they stopped, each with the images built for it, and on those engines and containerEngine the shared dev container
 // images and package cache volumes of the repositories it no longer covers; the images built for a workspace folder that is gone, beside a
 // worktree of a watched clone or in Orca's workspaces, go too. watched: what the last poll watched; the
-// repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
+// repositories of jobs.json that it no longer watches (archived, left alone, no longer pushable) get the cleanup too. A job folder of
 // UNLISTED_PROVIDERS that no jobs.json record lists goes through the provider's cleanup daysKept days after its last change. While
 // scripts (monitor.scripts) is on, the mishap detectors run last. due: low disk, the run a low disk asked for, which can come each hour, so it
 // reads one page of merged pull requests a repository, and leaves out the detectors and the disk use; asked, the run of cedarloom clean,

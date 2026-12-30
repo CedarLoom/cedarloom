@@ -54,7 +54,7 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     '2026-10-31T09:00:00.000Z info acme/widget#8: held: blocked by #3',
     '2026-11-02T09:05:00.000Z info acme/widget#7: held: blocked by #3',
     '2026-11-02T10:00:00.000Z info acme/widget#9: not picked: starts after acme/widget#12 merges',
-    '2026-11-02T11:00:00.000Z info acme/widget plans, chains and triggers: held: the repository is in work mode fix',
+    '2026-11-02T11:00:00.000Z info acme/widget plans, chains and triggers: held: the repository is in work mode maintain',
   ]);
   assert.deepEqual(out, {
     tokensPerMerge: 3250,

@@ -144,7 +144,7 @@ mkdirSync(join(APP_CLONE, '.git'));
 afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
   [LIST]: JSON.stringify({
-    repos: [{ repo: 'acme/app', workMode: 'build', merges: 'high', clone: APP_CLONE, cloned: true }],
+    repos: [{ repo: 'acme/app', workMode: 'active', merges: 'high', clone: APP_CLONE, cloned: true }],
     pages: {},
   }),
 };
@@ -185,8 +185,8 @@ describe('the reads that crawl GitHub', () => {
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
-      '{"repos":[{"repo":"acme/site","workMode":"build","merge":true,"clone":"/nowhere/site","cloned":false}],"pages":{}}',
-      { repos: [{ repo: 'acme/site', workMode: 'build', clone: null }], pages: {}, findings: [] },
+      '{"repos":[{"repo":"acme/site","workMode":"active","merge":true,"clone":"/nowhere/site","cloned":false}],"pages":{}}',
+      { repos: [{ repo: 'acme/site', workMode: 'active', clone: null }], pages: {}, findings: [] },
     ],
     ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
   ])(
@@ -339,7 +339,7 @@ describe('the answer stored before a start', () => {
 
   it('starts no work in a clone only the stored watch list names', async () => {
     const kept = new Map<string, unknown>([['repos', { ...JSON.parse(IN_APP[LIST]), findings: [] }]]);
-    const { send, ran } = await served({ [LIST]: watching('build') }, {}, undefined, storeOf(kept));
+    const { send, ran } = await served({ [LIST]: watching('active') }, {}, undefined, storeOf(kept));
     const body = { feature: 'bench', scope: 'local', on: true };
     const [status, refusal] = await send('POST', '/api/features/switch?clone=acme/app', body);
     expect([status, refusal.code]).toEqual([404, 'project.clone-unknown']);
@@ -359,18 +359,18 @@ describe('the answer stored before a start', () => {
 
 describe('a read that a change ends', () => {
   it('a pause retires the watch list read before it, also where the read after it fails', async () => {
-    const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching('build')), findings: [] }]]);
+    const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching('active')), findings: [] }]]);
     const before = Promise.withResolvers<string>();
     const lists: (string | Promise<string>)[] = [before.promise, ''];
     const { send, get } = await served(
-      { [LIST]: lists, 'cedarloom mode acme/site watch': 'mode watch acme/site\n' },
+      { [LIST]: lists, 'cedarloom mode acme/site off': 'mode off acme/site\n' },
       {},
       undefined,
       storeOf(kept),
     );
     expect((await get('/api/watcher/repos'))[2]).toBe('3600');
-    expect((await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'watch' }))[0]).toBe(200);
-    before.resolve(watching('build'));
+    expect((await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'off' }))[0]).toBe(200);
+    before.resolve(watching('active'));
     await before.promise;
     expect((await get('/api/watcher/repos'))[2]).toBe('3600');
     expect(kept.has('repos')).toBe(false);
@@ -474,35 +474,35 @@ describe('the watcher routes', () => {
 
 describe('a change of mode', () => {
   it('sets the mode of a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
-    const answers = { 'cedarloom mode acme/site watch': 'mode watch acme/site\n', [LIST]: watching('build') };
+    const answers = { 'cedarloom mode acme/site off': 'mode off acme/site\n', [LIST]: watching('active') };
     const { send, get, ran, later } = await served(answers);
-    expect(await get('/api/watcher/repos')).toEqual([200, watched('build'), '0', undefined]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched('active'), '0', undefined]);
     later(10_000);
-    answers[LIST] = watching('watch');
-    expect(await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'watch' })).toEqual([
+    answers[LIST] = watching('off');
+    expect(await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'off' })).toEqual([
       200,
-      { output: 'mode watch acme/site\n' },
+      { output: 'mode off acme/site\n' },
     ]);
-    expect(await get('/api/watcher/repos')).toEqual([200, watched('watch'), '0', undefined]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched('off'), '0', undefined]);
     expect(commands(ran)).toEqual(['watch list', 'mode', 'watch list']);
   });
 
   it('reads the watched repositories after a change once the read that ran before it ends', async () => {
     const before = Promise.withResolvers<string>();
     const answers: Record<string, string | Promise<string>> = {
-      'cedarloom mode acme/site build': 'mode build acme/site\n',
-      [LIST]: watching('watch'),
+      'cedarloom mode acme/site active': 'mode active acme/site\n',
+      [LIST]: watching('off'),
     };
     const { send, get, later } = await served(answers);
     await get('/api/watcher/repos');
     answers[LIST] = before.promise;
     later(60_000);
     await get('/api/watcher/repos');
-    answers[LIST] = watching('build');
-    const changed = send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'build' });
-    before.resolve(watching('watch'));
-    expect(await changed).toEqual([200, { output: 'mode build acme/site\n' }]);
-    expect(await get('/api/watcher/repos')).toEqual([200, watched('build'), '0', undefined]);
+    answers[LIST] = watching('active');
+    const changed = send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'active' });
+    before.resolve(watching('off'));
+    expect(await changed).toEqual([200, { output: 'mode active acme/site\n' }]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched('active'), '0', undefined]);
   });
 });
 
@@ -517,14 +517,14 @@ describe('a write that changes what kept answers say', () => {
   const at = '2026-12-14T15:10:00.000Z';
   const history = readFileSync(new URL('../../use-cases/src/fixtures/history.json', import.meta.url), 'utf8');
   it.each([
-    ['a change of mode', '/api/watcher/mode', { repo: 'acme/app', workMode: 'watch' }, 'pass'],
+    ['a change of mode', '/api/watcher/mode', { repo: 'acme/app', workMode: 'off' }, 'pass'],
     ['a config fix', '/api/fix', { kind: 'config-set', key: 'daysKept', value: '14' }, 'fail'],
     ['a revert', '/api/history/revert', { at, target: 'user daysKept' }, 'fail'],
   ])('%s has the projects read anew, and one of the config the setup checks', async (_, url, body, setup) => {
     const { send, get } = await served({
       [DOCTOR]: ['pass', 'fail'].map((status) => JSON.stringify(checks(status))),
       'cedarloom project --json': ['main', 'next'].map(onBranch),
-      'cedarloom mode acme/app watch': 'mode watch acme/app\n',
+      'cedarloom mode acme/app off': 'mode watch acme/app\n',
       'cedarloom config set daysKept 14': 'written\n',
       [`cedarloom history --json --since ${at}`]: history,
       ...IN_APP,
@@ -564,7 +564,7 @@ describe("a setting of a repository's own entry", () => {
 describe('the watcher routes that check their input', () => {
   it('runs nothing for a repository name a command could take for a flag', async () => {
     const { send, ran } = await served({});
-    expect(await send('POST', '/api/watcher/mode', { repo: '--help/x', workMode: 'build' })).toEqual([
+    expect(await send('POST', '/api/watcher/mode', { repo: '--help/x', workMode: 'active' })).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['repo'] } },
     ]);
@@ -644,9 +644,9 @@ describe('the watcher reads', () => {
     mkdirSync(join(docs, 'site'));
     const listed = {
       repos: [
-        { repo: 'acme/docs', workMode: 'build', merges: 'high', clone: docs, cloned: true },
-        { repo: 'acme/site', workMode: 'build', merges: 'high', clone: join(docs, 'site'), cloned: true },
-        { repo: 'acme/off', workMode: 'watch', merges: 'high', clone: docs, cloned: false },
+        { repo: 'acme/docs', workMode: 'active', merges: 'high', clone: docs, cloned: true },
+        { repo: 'acme/site', workMode: 'active', merges: 'high', clone: join(docs, 'site'), cloned: true },
+        { repo: 'acme/off', workMode: 'off', merges: 'high', clone: docs, cloned: false },
       ],
       pages: {},
     };
@@ -655,9 +655,9 @@ describe('the watcher reads', () => {
       200,
       {
         repos: [
-          { repo: 'acme/docs', workMode: 'build', clone: docs },
-          { repo: 'acme/site', workMode: 'build', clone: null },
-          { repo: 'acme/off', workMode: 'watch', clone: null },
+          { repo: 'acme/docs', workMode: 'active', clone: docs },
+          { repo: 'acme/site', workMode: 'active', clone: null },
+          { repo: 'acme/off', workMode: 'off', clone: null },
         ],
         pages: {},
         findings: [],
@@ -2058,7 +2058,7 @@ const configs = {
     repos: {
       'Acme/App': { daysKept: 14 },
       'other/repo': { daysKept: 3 },
-      'acme/site.github.io': { workMode: 'fix', priority: 'high' },
+      'acme/site.github.io': { workMode: 'maintain', priority: 'high' },
     },
   }),
   [PROJECT]: JSON.stringify({ stacks: false }),
@@ -2150,7 +2150,7 @@ describe('settings apply', () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({
       values: {
-        user: { stacks: false, repos: { 'acme/site.github.io': { workMode: 'fix', priority: 'high' } } },
+        user: { stacks: false, repos: { 'acme/site.github.io': { workMode: 'maintain', priority: 'high' } } },
         owner: { daysKept: 21 },
         local: { daysKept: 14 },
         project: { stacks: false },
@@ -2923,7 +2923,7 @@ describe('the idea route', () => {
       'cedarloom issue new acme/site --idea  --plan is what I want\nmaybe --plan': {
         exitCode: 1,
         stdout: '',
-        stderr: 'acme/site is in work mode watch\n',
+        stderr: 'acme/site is in work mode off\n',
       },
     });
     expect(await send('POST', '/api/tickets/idea', { ...idea, plan: true })).toEqual([
@@ -2933,7 +2933,7 @@ describe('the idea route', () => {
         params: {
           command: 'cedarloom issue new acme/site --idea … --plan',
           exitCode: 1,
-          message: 'acme/site is in work mode watch',
+          message: 'acme/site is in work mode off',
         },
       },
     ]);

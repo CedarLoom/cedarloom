@@ -3531,7 +3531,7 @@
           "login": ["Melden Sie sich beim Repository-Host an"],
           "add": ["Fügen Sie ein Projekt hinzu"],
           "start": ["Starten Sie den Watcher"],
-          "build": ["Stellen Sie das Projekt auf Build"],
+          "active": ["Stellen Sie das Projekt auf Aktiv"],
           "other": ["Markieren Sie ein Ticket als bereit"]
         }
       ]
@@ -4769,7 +4769,7 @@
     ],
     "ui.projects.clone-branch": ["Branch des Clones"],
     "ui.projects.empty": [
-      "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+      "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Pflegen, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
     ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
     "ui.projects.first-steps": ["Die ersten Schritte zeigen"],
@@ -5020,7 +5020,7 @@
           "needs_owner": ["Braucht Sie"],
           "held": ["Zurückgehalten"],
           "unreached": ["Noch nicht erreicht"],
-          "off": ["Nicht auf Bauen"],
+          "off": ["Nicht auf Aktiv"],
           "other": [["state"]]
         }
       ]
@@ -6513,13 +6513,17 @@
     "ui.schema.watch.logDays.2": ["So viele Tage behält der Watcher sein Protokoll und die Aufgabendatensätze."],
     "ui.schema.watch.logLevel": ["Ausführlichkeit des Protokolls"],
     "ui.schema.watch.logLevel.2": ["Die Protokollstufe des Watchers."],
+    "ui.schema.watched": ["Beobachtet"],
+    "ui.schema.watched.2": [
+      "false lässt das Repository in Ruhe, was auch der Eintrag seines Inhabers sagt: Der Watcher fragt es nicht ab, und keine Liste zeigt es."
+    ],
     "ui.schema.whoseWork": ["Wessen Arbeit er nimmt"],
     "ui.schema.whoseWork.2": [
       "Wessen Arbeit der Watcher dort nimmt und Ihre Listen zeigen: all, die aller; mine, die seinem Login zugewiesenen Tickets und die Pull Requests seines Logins oder seiner GitHub-App; mine-and-shared, außerdem die niemandem zugewiesenen bereiten Tickets und die Arbeit für das ganze Repository, etwa ein roter Standardbranch. Die Angabe eines Repositorys geht vor der seines Inhabers; all, wo keines eine macht."
     ],
     "ui.schema.workMode": ["Was der Watcher tut"],
     "ui.schema.workMode.2": [
-      "Gesetzt, fragt der Watcher es ab, bei einem Inhaber mit jedem seiner Repositorys. Was er dort tut: off, es wird nicht beobachtet; watch, es wird angezeigt und nichts startet oder wird gemergt; fix, nur offene Pull Requests und ein roter Standardbranch werden bearbeitet, gemergt, wo die Autonomiestufe es erlaubt, Sicherheitswarnungen nur mit dem Auslöser alerts behoben und Tickets mit dem Label refine überarbeitet; build, alles, auch neue Tickets. Die Angabe eines Repositorys geht vor der seines Inhabers; fix, wo keines eine macht."
+      "Gesetzt, fragt der Watcher es ab, bei einem Inhaber mit jedem seiner Repositorys. Was er dort tut: off, es wird angezeigt, nichts startet oder wird gemergt, und ein laufender Agent beendet seine Aufgabe; maintain, nur offene Pull Requests und ein roter Standardbranch werden bearbeitet, gemergt, wo die Autonomiestufe es erlaubt, Sicherheitswarnungen nur mit dem Auslöser alerts behoben und Tickets mit dem Label refine überarbeitet; active, alles, auch neue Tickets. Die Angabe eines Repositorys geht vor der seines Inhabers; maintain, wo keines eine macht."
     ],
     "ui.schema.workerPermissionMode": ["Berechtigungen für Claude-Worker"],
     "ui.schema.workerPermissionMode.2": ["Der Berechtigungsmodus, in dem ein Claude-Worker läuft."],
@@ -7819,7 +7823,7 @@
         "light",
         "select",
         {
-          "watching": ["CedarLoom beobachtet Ihre Projekte nur, daher startet keine neue Aufgabe"],
+          "off": ["Jedes Projekt steht auf Aus, daher startet keine neue Aufgabe"],
           "unstarted": ["CedarLoom wurde noch nicht gestartet, daher startet keine Aufgabe"],
           "stopped": ["CedarLoom ist gestoppt, daher startet keine Aufgabe"],
           "crashed": ["CedarLoom wurde unerwartet beendet"],
@@ -8052,7 +8056,7 @@
     ],
     "ui.triggers.mode": [
       "Zurückgehalten vom Arbeitsmodus ",
-      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
       " des Projekts"
     ],
     "ui.triggers.models.add": ["Kandidat hinzufügen"],
@@ -8496,11 +8500,9 @@
         }
       ]
     ],
-    "ui.work-mode": [
-      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }]
-    ],
+    "ui.work-mode": [["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }]],
     "ui.work-mode.button": [
-      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
       ": Arbeitsmodus von ",
       ["repo"]
     ],
@@ -8509,9 +8511,8 @@
         "mode",
         "select",
         {
-          "off": ["Tut dort nichts; Projekte führt es unter Aus"],
-          "watch": ["Zeigt es, startet und mergt nichts"],
-          "fix": [
+          "off": ["Zeigt es, startet und mergt nichts; ein laufender Agent beendet seine Aufgabe"],
+          "maintain": [
             "Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo die Autonomiestufe es erlaubt, und behebt Sicherheitswarnungen nur mit dem Trigger alerts"
           ],
           "other": ["Baut auch neue Tickets"]
@@ -8522,13 +8523,13 @@
     "ui.work-mode.said": [
       ["repo"],
       ": Arbeitsmodus ist ",
-      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }]
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }]
     ],
     "ui.work-mode.set": [
       "Arbeitsmodus von ",
       ["repo"],
       " auf ",
-      ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
       " setzen"
     ]
   }

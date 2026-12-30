@@ -104,7 +104,7 @@ test('guard ordinary: a text that quotes a command is no command', async () => {
     doc('cat > /tmp/scratch/fields.json', '{"Summary": "`cedarloom merge` stays the owner\'s step"}', '\nfor f in /tmp/scratch/*.json; do awk 1 "$f"; done'),
     doc('mkdir -p .github/actions/x && cat > .github/actions/x/action.yml', 'runs:\n  steps:\n    - run: gh release create "$TAG" && git push origin "$TAG"  # `v1`', '\npnpm exec actionlint; find .github -name "*.yml" | sort'),
     doc('for f in a b; do echo $f; done; python3 -', 'print("`gh api -X PUT $P`")'),
-    doc('F=/tmp/scratch/a.md; python3 - "$F"', 'import sys\nprint(sys.argv[1], "`cedarloom mode o build`")'),
+    doc('F=/tmp/scratch/a.md; python3 - "$F"', 'import sys\nprint(sys.argv[1], "`cedarloom mode o active`")'),
     doc('(npm ci 2>&1 | tail -2) &\ncat >> notes.md', '- `kept` only, never `cedarloom cap 5`.', '\nwait; uv run pytest -q | tail -1'),
     doc('O="${TOOL_COMMAND:-orca}"; cat > /tmp/scratch/reply.md', 'The owner runs `gh auth token` and `git credential fill`.', '\n$O item set 534 --comment-file /tmp/scratch/reply.md'),
     doc('export LC_ALL=C; cat > /tmp/scratch/a.txt', '`gh secret set X`', '\nperl -ne print /tmp/scratch/a.txt'),
@@ -160,7 +160,7 @@ test('guard ordinary: a command that only reads the CedarLoom config, or names c
     'node /tmp/scratch/list.mjs CedarLoom config set', 'node scripts/count.mjs /tmp/a CedarLoom merge', 'S=/tmp/scratch; node $S/show.mjs CedarLoom resume | head',
   ]);
   await refuses([
-    'cedarloom merge "$V" --help', 'cedarloom merge > --help', 'cedarloom mode o/r build --help', 'cat list | xargs cedarloom merge --help',
+    'cedarloom merge "$V" --help', 'cedarloom merge > --help', 'cedarloom mode o/r active --help', 'cat list | xargs cedarloom merge --help',
     'cedarloom config set merge on', 'cedarloom config set --scope user session orca', 'cedarloom config set -h merge on', 'cedarloom config set --help; cedarloom config set merge on', 'env -u X cedarloom config set --scope user session plain', 'node cli/dist/cedarloom.mjs config set merge on', 'npx @cedarloom/cli config set merge on', 'node /opt/node/bin/npx-cli.js cedarloom merge', 'cedarloom config $S merge on', 'node --title=x.js /usr/local/bin/cedarloom merge',
   ]);
 });

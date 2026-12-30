@@ -1,10 +1,10 @@
 // cedarloom config migrate: rewrites a config of an earlier form, the one exception to this repository's rule against migrations. A project's
-// settings lay in two trees, repos and owners, and again under watch; the key merge stood beside the row autonomy.actions.merge; and
-// host.json held a maxWorkers of its own. The settings in force stay as they were.
+// settings lay in two trees, repos and owners, and again under watch; the key merge stood beside the row autonomy.actions.merge; host.json
+// held a maxWorkers of its own; and the work modes had other words (EARLIER_MODES). The settings in force stay as they were.
 import { type AnswerRow, contextsOf, mergedRow, mergesItself, type Overrides, presetRow, settingOf, upToOf } from '@cedarloom/config/action-rows';
 import { rowRefusals } from '@cedarloom/config/per-class';
 import { OFF_ONLY, PLACED } from '@cedarloom/config/setting-keys';
-import { actionsOf, autonomyOf, entriesIn, entryOf, modeOf, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
+import { actionsOf, autonomyOf, entriesIn, entryOf, type Mode, modeOf, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
 import { type Doc, isObject, same } from './values.mts';
 
@@ -55,6 +55,12 @@ function keepMerges(doc: Doc) {
   for (const [repo, entry] of entriesOf(doc, 'repos')) keep(entry, repo);
 }
 
+// The work modes by their earlier words.
+const EARLIER_MODES = new Map<unknown, Mode>([['watch', 'off'], ['fix', 'maintain'], ['build', 'active']]);
+const reword = (entry: Doc) => { entry['workMode'] = EARLIER_MODES.get(entry['workMode']) ?? entry['workMode']; };
+// The entries of owners and repos in the user config doc whose work mode has an earlier word.
+const earlierModes = (doc: Doc): Doc[] => ['owners', 'repos'].flatMap((key) => entriesOf(doc, key).map(([, entry]) => entry)).filter((entry) => EARLIER_MODES.has(entry['workMode']));
+
 const isPlaced = (doc: Doc) => isObject(doc['watch']) && PLACED.some((key) => (doc['watch'] as Doc)[key] !== undefined);
 // Moves the entries of watch.owners and watch.repos into owners and repos, each with the settings the entry of that name holds there already.
 function place(doc: Doc) {
@@ -76,6 +82,7 @@ function place(doc: Doc) {
       const { onlyMine, enabled, repos: _, ...entry } = given;
       if (onlyMine !== undefined) entry['whoseWork'] = onlyMine === false ? 'all' : 'mine';
       if (enabled === false) entry['workMode'] = 'off';
+      if (entry['workMode'] !== undefined) reword(entry);
       change(entry, name);
       // The name as watch holds it, which the watcher's own records name it by.
       const held = keyOf(all, name);
@@ -85,23 +92,23 @@ function place(doc: Doc) {
   };
   const isNamed = (entry: Doc) => entry['workMode'] !== undefined || entry['path'] !== undefined;
   const owners = isObject(watch['owners']) ? watch['owners'] : {};
-  // An entry alone had its owner watched, in the mode fix without one.
-  move('owners', owners, (entry) => { entry['workMode'] ??= 'fix'; });
+  // An entry alone had its owner watched, in the mode maintain without one.
+  move('owners', owners, (entry) => { entry['workMode'] ??= 'maintain'; });
   for (const [login, owner] of Object.entries(owners)) {
     if (!isObject(owner) || !isObject(owner['repos'])) continue;
     // Its entry alone had a repository polled, one that the owner's listing leaves out too, in the owner's mode without its own; one
-    // switched on under a switched-off owner in the mode fix.
+    // switched on under a switched-off owner in the mode maintain.
     move('repos', owner['repos'], (entry, repo) => {
       const isOn = owner['enabled'] === false && (owner['repos'] as Record<string, Doc>)[repo]?.['enabled'] === true;
-      if (isOn) entry['workMode'] ??= 'fix';
+      if (isOn) entry['workMode'] ??= 'maintain';
       if (!isNamed(entry)) entry['workMode'] = modeOf(entriesIn(doc), `${login}/*`);
     });
   }
-  if (isObject(watch['repos'])) move('repos', watch['repos'], (entry) => { if (!isNamed(entry)) entry['workMode'] = 'fix'; });
-  // One switched off stays so, and one the watcher does not read.
+  if (isObject(watch['repos'])) move('repos', watch['repos'], (entry) => { if (!isNamed(entry)) entry['workMode'] = 'maintain'; });
+  // One the watcher does not read stays so.
   for (const repo of Array.isArray(watch['paused']) ? watch['paused'].filter((r): r is string => typeof r === 'string' && r.includes('/')) : []) {
     const now = entriesIn(doc), repos = section(doc, 'repos');
-    if (modeOf(now, repo) !== 'off' && (watchesOwner(ownerOf(now, repo)) || watchesRepo(entryOf(now, repo)))) section(repos, keyOf(repos, repo))['workMode'] = 'watch';
+    if (watchesOwner(ownerOf(now, repo)) || watchesRepo(entryOf(now, repo))) section(repos, keyOf(repos, repo))['workMode'] = 'off';
   }
   for (const key of PLACED) delete watch[key];
   for (const key of ['watch', 'repos']) if (isObject(doc[key]) && !Object.keys(doc[key]).length) delete doc[key];
@@ -124,7 +131,7 @@ function keepOff(doc: Doc) {
 
 // Whether the user config doc is of an earlier form (Migration byRow).
 export function isEarlier(doc: Doc, byRow?: boolean): boolean {
-  return isPlaced(doc) || mergeKeys(doc).length > 0 || (byRow === false && mergesSomewhere(doc));
+  return isPlaced(doc) || mergeKeys(doc).length > 0 || earlierModes(doc).length > 0 || (byRow === false && mergesSomewhere(doc));
 }
 // The config file doc in today's form, changed in place.
 export function migrate(doc: Doc, { scope, byRow, maxWorkers }: Migration): Doc {
@@ -135,6 +142,7 @@ export function migrate(doc: Doc, { scope, byRow, maxWorkers }: Migration): Doc 
     delete doc['merge'];
     return doc;
   }
+  earlierModes(doc).forEach(reword);
   const placed = isPlaced(doc), byKey = mergeKeys(doc).length > 0;
   if (placed) place(doc);
   // mergeRow does not read a row that answers per class, so keepMerges could loosen it.

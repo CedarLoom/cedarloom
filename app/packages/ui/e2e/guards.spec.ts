@@ -473,8 +473,8 @@ const placedAnswers = (asked: string[]): Answers => {
   const list = GuardList.parse(recordedRead('guard-list.json'));
   const rules = list.rules.map((one) => (one.id === 'shell-unread' ? Object.assign({}, one, { layer: 'owner' }) : one));
   const repos = [
-    { repo: 'acme/app', workMode: 'build', clone: '/work/app' },
-    { repo: 'acme/site', workMode: 'watch', clone: null },
+    { repo: 'acme/app', workMode: 'active', clone: '/work/app' },
+    { repo: 'acme/site', workMode: 'off', clone: null },
   ];
   return {
     ...answers,

@@ -3361,7 +3361,7 @@
           "login": ["Log in to the repository host"],
           "add": ["Add a project"],
           "start": ["Start the watcher"],
-          "build": ["Set the project to Build"],
+          "active": ["Set the project to Active"],
           "other": ["Mark a ticket ready"]
         }
       ]
@@ -4520,7 +4520,7 @@
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
     "ui.projects.empty": [
-      "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
+      "The watcher watches no project yet. A new one starts in Maintain, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.first-steps": ["Show the first steps"],
@@ -4752,7 +4752,7 @@
           "needs_owner": ["Needs you"],
           "held": ["Held"],
           "unreached": ["Not reached yet"],
-          "off": ["Not in Build"],
+          "off": ["Not set to Active"],
           "other": [["state"]]
         }
       ]
@@ -6143,13 +6143,17 @@
     "ui.schema.watch.logDays.2": ["The days the watcher keeps its log and task records."],
     "ui.schema.watch.logLevel": ["Log detail"],
     "ui.schema.watch.logLevel.2": ["The watcher's log level."],
+    "ui.schema.watched": ["Watched"],
+    "ui.schema.watched.2": [
+      "false leaves the repository alone, whatever its owner's entry says: the watcher does not poll it, and no list shows it."
+    ],
     "ui.schema.whoseWork": ["Whose work it takes"],
     "ui.schema.whoseWork.2": [
       "Whose work the watcher takes there, and your lists show: all, everyone's; mine, the issues assigned to its login and the pull requests of its login or its GitHub App; mine-and-shared, also the ready issues assigned to nobody and the work for the whole repository, such as a red default branch. A repository's own beats its owner's; all where neither sets one."
     ],
     "ui.schema.workMode": ["What the watcher does"],
     "ui.schema.workMode.2": [
-      "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+      "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository's own beats its owner's; maintain where neither sets one."
     ],
     "ui.schema.workerPermissionMode": ["Claude worker permissions"],
     "ui.schema.workerPermissionMode.2": ["The permission mode a Claude worker runs in."],
@@ -7368,7 +7372,7 @@
         "light",
         "select",
         {
-          "watching": ["CedarLoom only watches your projects, so no new task starts"],
+          "off": ["Every project is set to Off, so no new task starts"],
           "unstarted": ["CedarLoom has not started yet, so no task starts"],
           "stopped": ["CedarLoom is stopped, so no task starts"],
           "crashed": ["CedarLoom stopped unexpectedly"],
@@ -7600,7 +7604,7 @@
     ],
     "ui.triggers.mode": [
       "Held by the project's work mode ",
-      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
     ],
     "ui.triggers.models.add": ["Add a candidate"],
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
@@ -8014,9 +8018,9 @@
         }
       ]
     ],
-    "ui.work-mode": [["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]],
+    "ui.work-mode": [["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]],
     "ui.work-mode.button": [
-      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }],
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }],
       ": work mode of ",
       ["repo"]
     ],
@@ -8025,9 +8029,8 @@
         "mode",
         "select",
         {
-          "off": ["Does nothing there; Projects lists it under Off"],
-          "watch": ["Shows it, starts and merges nothing"],
-          "fix": [
+          "off": ["Shows it, starts and merges nothing; a running agent finishes its task"],
+          "maintain": [
             "Fixes open pull requests and a red default branch, merges where the level of autonomy allows it, and fixes security alerts only with the trigger alerts"
           ],
           "other": ["Builds new tickets too"]
@@ -8038,13 +8041,13 @@
     "ui.work-mode.said": [
       ["repo"],
       ": work mode is ",
-      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
     ],
     "ui.work-mode.set": [
       "Set the work mode of ",
       ["repo"],
       " to ",
-      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
     ]
   }
 }

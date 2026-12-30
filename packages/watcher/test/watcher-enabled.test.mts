@@ -12,18 +12,18 @@ process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-// acme is off but acme/api is not, beta is watched but beta/off is off, and o/off is off.
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ owners: { acme: { workMode: 'off' }, beta: { workMode: 'fix' } }, repos: { 'acme/api': { workMode: 'build' }, 'beta/off': { workMode: 'off' }, 'o/off': { workMode: 'off' }, 'o/on': { workMode: 'fix' } } }));
+// acme is of work mode off, beta/alone is left alone though its owner is watched, and so is o/alone, which has a clone.
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ owners: { acme: { workMode: 'off' }, beta: { workMode: 'maintain' } }, repos: { 'acme/api': { workMode: 'active' }, 'beta/alone': { watched: false }, 'o/alone': { path: '/srv/alone', watched: false }, 'o/on': { workMode: 'maintain' } } }));
 
-// gh: o/off has no open pull request and its #7 merged, with no runs, texts or labels; every other call fails, so no polled repository gets past its login read.
+// gh: o/alone has no open pull request and its #7 merged, with no runs, texts or labels; every other call fails, so no polled repository gets past its login read.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$*" in
-  "pr list -R o/off --state open"*) echo '[]' ;;
-  "pr view 7 -R o/off --json number,"*) echo '{"number":7,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/5-x","headRefOid":"a1","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"UNKNOWN","autoMergeRequest":null,"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","mergeCommit":null}' ;;
-  "api --paginate repos/o/off/pulls/7/commits"*) : ;;
-  "api --paginate repos/o/off/actions/runs"*|"api -i repos/o/off/issues/7/"*|"api -i repos/o/off/pulls/7/"*) ;;
+  "pr list -R o/alone --state open"*) echo '[]' ;;
+  "pr view 7 -R o/alone --json number,"*) echo '{"number":7,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/5-x","headRefOid":"a1","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"UNKNOWN","autoMergeRequest":null,"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","mergeCommit":null}' ;;
+  "api --paginate repos/o/alone/pulls/7/commits"*) : ;;
+  "api --paginate repos/o/alone/actions/runs"*|"api -i repos/o/alone/issues/7/"*|"api -i repos/o/alone/pulls/7/"*) ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o755 });
@@ -40,12 +40,12 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result:
 `);
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('watcher poll: a repository of work mode off is not polled, one with another mode under an owner of work mode off is, and the off one\'s merged pull request frees its job', async () => {
+test('watcher poll: a repository of work mode off is polled, one its entry leaves alone is not, and that one\'s merged pull request frees its job', async () => {
   writeFileSync(calls, '');
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', sessionProvider: providerScript, repo: 'o/off', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', sessionProvider: providerScript, repo: 'o/alone', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
   const listed = (name: string) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
-  const { repos } = await cycle({ ...memory(), discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/off')] }]]) });
-  assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/api', 'beta/app', 'o/on']);
+  const { repos } = await cycle({ ...memory(), discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/alone')] }], ['acme', { at: Date.now(), listed: [listed('acme/app')] }]]) });
+  assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/api', 'acme/app', 'beta/app', 'o/on']);
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith('cleanup ')), ['cleanup j']);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });

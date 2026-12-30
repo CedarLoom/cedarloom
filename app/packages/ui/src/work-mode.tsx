@@ -1,7 +1,7 @@
 import { WorkMode } from '@cedarloom/core';
 import { Button, Loader, Menu, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { Ban, ChevronDown, Eye, Hammer, type LucideIcon, Wrench } from 'lucide-react';
+import { Ban, ChevronDown, Hammer, type LucideIcon, Wrench } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
@@ -15,9 +15,9 @@ import { accepted, useRequest } from './request.ts';
 import { type Said, SaidLine } from './said.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 
-const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, watch: Eye, fix: Wrench, build: Hammer };
+const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, maintain: Wrench, active: Hammer };
 
-// The four modes with what each does, the current one checked.
+// The three modes with what each does, the current one checked.
 const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void }): ReactNode => (
   <Menu.RadioGroup value={mode}>
     {WorkMode.options.map((option) => {
@@ -27,7 +27,7 @@ const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void 
           key={option}
           value={option}
           closeMenuOnClick
-          // The menu opens on the current mode: on its first option, a quick Enter would switch the repository off.
+          // The menu opens on the current mode: on its first option, a quick Enter would set the repository to Off.
           data-autofocus={option === mode || undefined}
           // Not the group's onChange, which skips the checked mode: after a failed reread that can be an outdated one.
           onClick={() => pick(option)}
@@ -47,11 +47,9 @@ const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void 
 
 type Repos = components['schemas']['WatchedRepos']['repos'];
 
-/** `repos` with `repo` in `mode`; one that was off, so not among them, joins them. */
-export const withMode = (repos: Repos, repo: string, mode: WorkMode): Repos =>
-  repos.some((one) => one.repo === repo)
-    ? repos.map((one) => (one.repo === repo ? { ...one, workMode: mode } : one))
-    : [...repos, { repo, workMode: mode, clone: null }];
+/** `repos` with `repo` in `mode`. */
+const withMode = (repos: Repos, repo: string, mode: WorkMode): Repos =>
+  repos.map((one) => (one.repo === repo ? { ...one, workMode: mode } : one));
 
 /** Sets the work mode of a repository: the list of the watched ones holds it at once. */
 const useModeChange = (client: Api) => {
@@ -85,7 +83,7 @@ export interface ModeChange {
 
 /**
  * What a page does with the changes of work modes made on it: `done` reads the watched repositories anew, `said` is the line
- * that says the last change, with its Undo. A page shows it outside its list, which a repository set to Off leaves.
+ * that says the last change, with its Undo.
  */
 export const useWorkModes = (
   client: Api,
@@ -110,14 +108,12 @@ export const useWorkModes = (
       name: text('ui.work-mode.name', { repo }),
       words: text('ui.work-mode.said', { repo: shortRepoOf(repo), mode: to }),
       undo: () => undo(change),
-      // The row moves to or from the ones that are off, so the menu that had the focus is gone.
-      focus: from === 'off' || to === 'off',
     });
   };
   return { done, said: <SaidLine said={said} failed={back.error} /> };
 };
 
-/** The work mode of a watched repository as an icon and its name, a button that opens the menu of the four modes, each with what it does; calls `done` with a change once made. */
+/** The work mode of a watched repository as an icon and its name, a button that opens the menu of the three modes, each with what it does; calls `done` with a change once made. */
 export const WorkModeControl = ({
   client,
   repo,

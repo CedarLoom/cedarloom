@@ -7,7 +7,7 @@ import type { Resolved } from '../plugin.mts';
 function mineIn(cfg: Resolved): [name: string, key: string][] {
   const owners = Object.entries(cfg.owners).map(([login, o]) => [`${login}/*`, `owners.${login}`, o] as const);
   const repos = Object.entries(cfg.repos).map(([repo, e]) => [repo, `repos.${repo}`, e] as const);
-  return [...owners, ...repos].flatMap(([name, key, entry]) => (entry.whoseWork === 'mine' && ['fix', 'build'].includes(modeOf(cfg, name)) ? [[name, key]] : []));
+  return [...owners, ...repos].flatMap(([name, key, entry]) => (entry.whoseWork === 'mine' && modeOf(cfg, name) !== 'off' ? [[name, key]] : []));
 }
 const note = ([name, key]: [name: string, key: string]): Check => ({
   id: `shared-work:${name}`, status: 'advice',

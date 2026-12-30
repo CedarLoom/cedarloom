@@ -6,7 +6,7 @@ import type { Tone } from './top-chip.tsx';
 export type WatcherLight =
   | 'running'
   | 'starting'
-  | 'watching'
+  | 'off'
   | 'failing'
   | 'stale'
   | 'unstarted'
@@ -20,7 +20,7 @@ export type WatcherLight =
 export const TONE: Record<WatcherLight, Tone> = {
   running: 'ok',
   starting: 'neutral',
-  watching: 'warn',
+  off: 'warn',
   failing: 'warn',
   stale: 'warn',
   unstarted: 'neutral',
@@ -37,7 +37,7 @@ export type ChipState = 'working' | 'waiting' | 'paused' | 'unstarted' | 'stoppe
 const CHIP: Record<WatcherLight, ChipState> = {
   running: 'waiting',
   starting: 'waiting',
-  watching: 'paused',
+  off: 'paused',
   failing: 'look',
   stale: 'look',
   unstarted: 'unstarted',
@@ -70,10 +70,9 @@ const pollLight = (runs: WatcherRuns, { staleMinutes, now }: LightReads): Watche
   return staleMinutes !== null && watcherSilent(runs, staleMinutes, now) ? 'stale' : 'running';
 };
 
-// Watching while every repository's work mode starts nothing, failing while a check that stops work fails, else by its polls.
+// Off while every repository's work mode is, failing while a check that stops work fails, else by its polls.
 const liveLight = (runs: WatcherRuns, reads: LightReads): WatcherLight => {
-  if (reads.repos.length > 0 && reads.repos.every(({ workMode }) => workMode === 'off' || workMode === 'watch'))
-    return 'watching';
+  if (reads.repos.length > 0 && reads.repos.every(({ workMode }) => workMode === 'off')) return 'off';
   return reads.failing > 0 ? 'failing' : pollLight(runs, reads);
 };
 

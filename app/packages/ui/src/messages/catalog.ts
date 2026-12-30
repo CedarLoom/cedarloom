@@ -1933,6 +1933,8 @@ export const MESSAGE_IDS = [
   'ui.schema.watch.logDays.2',
   'ui.schema.watch.logLevel',
   'ui.schema.watch.logLevel.2',
+  'ui.schema.watched',
+  'ui.schema.watched.2',
   'ui.schema.whoseWork',
   'ui.schema.whoseWork.2',
   'ui.schema.workMode',
@@ -4310,6 +4312,8 @@ export interface MessagePlaceholders {
   'ui.schema.watch.logDays.2': never;
   'ui.schema.watch.logLevel': never;
   'ui.schema.watch.logLevel.2': never;
+  'ui.schema.watched': never;
+  'ui.schema.watched.2': never;
   'ui.schema.whoseWork': never;
   'ui.schema.whoseWork.2': never;
   'ui.schema.workMode': never;

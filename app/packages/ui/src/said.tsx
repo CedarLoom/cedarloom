@@ -144,8 +144,6 @@ export interface Said {
   name: string;
   words: string;
   undo: (() => void) | null;
-  /** Whether the line takes the focus also with an Undo, as where the control that had it is gone. */
-  focus?: boolean;
 }
 
 /** The page's last change, or why it `failed`, in the line under the title, so it moves nothing; without an Undo it takes the focus, which the used Undo had. A failure keeps the Undo of what was done before it. */
@@ -160,7 +158,7 @@ export const SaidLine = ({ said, failed }: { said: Said | null; failed: string |
   }
   return (
     said !== null && (
-      <SavedLine key={said.id} name={said.name} undo={said.undo} focus={said.undo === null || said.focus === true}>
+      <SavedLine key={said.id} name={said.name} undo={said.undo} focus={said.undo === null}>
         {said.words}
       </SavedLine>
     )

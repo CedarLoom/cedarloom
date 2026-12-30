@@ -192,7 +192,8 @@ const isNever = (after: JsonValue): boolean => after === 'never';
 
 // What is looser for each setting, by its key without the owners or repos entry it may stand in. The first that fits counts.
 const RULES: readonly [RegExp, Rule][] = [
-  [/^workMode$/, { why: 'work', looser: order('off', 'watch', ['fix', null], 'build'), marked: true }],
+  [/^workMode$/, { why: 'work', looser: order('off', ['maintain', null], 'active'), marked: true }],
+  [/^watched$/, { why: 'watched', looser: order(false, [true, null]) }],
   [/^whoseWork$/, { why: 'others', looser: order('mine', 'mine-and-shared', ['all', null]), marked: true }],
   [/^(owners|repos)$/, { why: 'watched', looser: watches }],
   // The path of a clone alone has the watcher work on its repository.

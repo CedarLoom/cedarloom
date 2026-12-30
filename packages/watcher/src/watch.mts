@@ -30,7 +30,7 @@ export { infraReruns, infrastructure, reruns, stepLog } from './starts/failed-ru
 export { heldFiles, mergeHold, sensitiveFiles, weakenedTests } from './merge/hold.mts';
 export { generatedOnly, mergeConflicts } from './merge/conflicts.mts';
 
-const WATCH_ONLY = inMode('watch');
+const HELD_OFF = inMode('off');
 // The start of a plan issue's title: `Plan: <kind> <date>`.
 export const PLAN_TITLE = 'Plan: ';
 
@@ -322,7 +322,7 @@ export function queueTask({ repo, base, name, pulls, pages }: { repo: string; ba
 // follow-up that got trusted text left the pull request without a push of its own, done where it ended by itself, else cut; sessionEnd: when cl:session was last removed, or null; taken: the
 // last take of its newest job, from a person's `take` to its release, whose text counts until a follow-up after the release counted;
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
-// waits for an answer; needsOwner: the needs-human label times; resume: resumeOnReply is on; watchOnly: the repository is in work mode watch,
+// waits for an answer; needsOwner: the needs-human label times; resume: resumeOnReply is on; isOff: the repository is in work mode off,
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix flow runs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
@@ -339,7 +339,7 @@ export function decide(pr: Pr, c: Context): Decision {
 // rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head;
 // lastEnd: when the last of its head's checks and workflow runs ended (runs/checks-gate.mts lastEnd).
 // approves: the watcher may give the approval its base asks for, and pr stands as approved (approve.mts).
-type Context = { threads: () => Thread[]; approves?: Approvable | null; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; retry?: { after: string } | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; answers: Answers; risk: Risk; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+type Context = { threads: () => Thread[]; approves?: Approvable | null; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; isOff: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; retry?: { after: string } | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; answers: Answers; risk: Risk; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
 // The watcher's own comments that start with prefix, oldest first; triedOf: less those of workers that ended quickly (noTries).
 const ownPostsOf = (c: Context, prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 function triedOf(c: Context, prefix: string) {
@@ -527,7 +527,7 @@ function decided(pr: Pr, c: Context): Decision {
     ...(pr.mergeable === 'CONFLICTING' ? [`a merge conflict with ${pr.baseRefName}`] : []),
     ...(answer.length ? ['a reply to its question'] : asked.length ? [`${asked.length} trusted review text(s) asking for changes`] : []),
   ];
-  const watching = { action: 'wait', reason: `${WATCH_ONLY}, no follow-up for ${reasons.join('; ')}` } as const;
+  const watching = { action: 'wait', reason: `${HELD_OFF}, no follow-up for ${reasons.join('; ')}` } as const;
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
   // A conflict on a green head came from the base moving under it. From the first conflict follow-up on the newest green head (the
   // head itself while it is green, from now where none named it yet), a red check or a merge conflict alone counts only the
@@ -575,10 +575,10 @@ function decided(pr: Pr, c: Context): Decision {
     const why = halt(streak);
     const n = streak.length + 1;
     const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...pushedFrom(n, w.threads), ...(broken.length ? { broken } : {}) }; };
-    if (!why || more) return c.watchOnly ? watching : { action: 'follow-up', n, of: why ? Math.max(n, c.followUps) : c.followUps, head: pr.headRefOid, ...withPush(why ? [...reasons, RETRIED] : reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
+    if (!why || more) return c.isOff ? watching : { action: 'follow-up', n, of: why ? Math.max(n, c.followUps) : c.followUps, head: pr.headRefOid, ...withPush(why ? [...reasons, RETRIED] : reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // Where nobody is asked, one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
-      if (unasked && !counts.some((t) => t.body.includes(MORE))) return c.watchOnly ? watching : { action: 'follow-up', n, of: Math.max(n, c.followUps), head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (unasked && !counts.some((t) => t.body.includes(MORE))) return c.isOff ? watching : { action: 'follow-up', n, of: Math.max(n, c.followUps), head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return unasked ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }
@@ -590,11 +590,11 @@ function decided(pr: Pr, c: Context): Decision {
     const capped = workers >= FLOW.conflictFollowUps;
     const why = capped ? `${workers} conflict follow-up workers ran and still ${conflict[0]}` : `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
     const on = conflict.map((r) => `${r} ${ON_HEAD(green, pr.headRefOid)}`);
-    if ((!here && !capped) || more) return c.watchOnly ? watching : { action: 'follow-up', conflict: at, reasons: here || capped ? [...on, RETRIED] : on, failed: [], texts: [] };
+    if ((!here && !capped) || more) return c.isOff ? watching : { action: 'follow-up', conflict: at, reasons: here || capped ? [...on, RETRIED] : on, failed: [], texts: [] };
     // Where nobody is asked, one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all, while at
     // most one conflict follow-up ran at this head. So a comment can only take one more away: one that says a worker is on it, reaching
     // the cap, cannot trade the spent one more at this head for the cap's.
-    if (!owner && unasked && (capped ? !all.some((t) => t.body.includes(`${MORE} (`) && CAP_MORE.test(t.body)) && here <= 1 : here === 1)) return c.watchOnly ? watching : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
+    if (!owner && unasked && (capped ? !all.some((t) => t.body.includes(`${MORE} (`) && CAP_MORE.test(t.body)) && here <= 1 : here === 1)) return c.isOff ? watching : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return unasked ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
@@ -633,7 +633,7 @@ function decided(pr: Pr, c: Context): Decision {
     const stays = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
       : counts.length >= c.followUps ? `${counts.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     if (stays && !more) return owner ? hold(`${waits}: ${stays}`) : unasked ? open(stays) : { action: 'needs-human', reason: stays, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${stays}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
-    if (c.watchOnly) return { action: 'wait', reason: `${WATCH_ONLY}, no follow-up for ${threads.length} unresolved ${onHead}` };
+    if (c.isOff) return { action: 'wait', reason: `${HELD_OFF}, no follow-up for ${threads.length} unresolved ${onHead}` };
     return { action: 'follow-up', n: counts.length + 1, of: stays ? Math.max(counts.length + 1, c.followUps) : c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`, ...(stays ? [RETRIED] : [])], failed: [], texts: [], threads, ...pushedFrom(counts.length + 1, threads) };
   }
   if (lifts) {
@@ -644,7 +644,7 @@ function decided(pr: Pr, c: Context): Decision {
   // waits for the owner, or the owner gets the reason. No skip, which would last until the pull request changes.
   const { lost } = c;
   if (lost && !lost.stop) {
-    if (c.watchOnly) return { action: 'wait', runner: 'paused', reason: `${WATCH_ONLY}, no rerun: ${lost.why}` };
+    if (c.isOff) return { action: 'wait', runner: 'paused', reason: `${HELD_OFF}, no rerun: ${lost.why}` };
     if (lost.due > (c.now ?? Date.now())) return { action: 'wait', runner: 'due', reason: `${lost.why}, started again after ${new Date(lost.due).toISOString()}` };
     return { action: 'rerun', reason: lost.why, runs: lost.runs, n: lost.n };
   }
@@ -676,7 +676,7 @@ function decided(pr: Pr, c: Context): Decision {
   const until = answerAt(c.answers, 'questions', 'high') === 'ask' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
   if (!mergesItself(c.answers)) return { action: 'wait', reason: 'nothing merges by itself here' };
-  if (c.watchOnly) return { action: 'wait', reason: `${WATCH_ONLY}, no merge` };
+  if (c.isOff) return { action: 'wait', reason: `${HELD_OFF}, no merge` };
   if (unready.length) return { action: 'wait', reason: `checks not green: ${unready.join(', ')}` };
   // CLEAN: GitHub's own gate (required checks, reviews) passes too; UNSTABLE, where only review bots' checks are not green.
   if (!behind && !mergeable(pr.mergeStateStatus, unbotted.bots)) {

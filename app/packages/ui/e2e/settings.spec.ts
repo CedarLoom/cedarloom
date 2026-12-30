@@ -958,7 +958,7 @@ for (const width of [390, 1280])
       page,
       {
         'GET /api/settings': () => [200, settingsRead],
-        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
+        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'off' }], findings: [] }],
         'POST /api/branch-rules': () => {
           asked += 1;
           return [200, { read: { ...branchRules, at: '2026-12-10T11:50:00.000Z' } }];
@@ -1511,7 +1511,7 @@ test('autonomy: the actions of a watched organization have the same rows, and a 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { workMode: 'fix' } } });
+  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { workMode: 'maintain' } } });
   // What a project or organization is allowed lies under the connections.
   await page.goto(new URL('/settings/connect', target.url).href);
   const key = 'owners.acme.autonomy.actions';

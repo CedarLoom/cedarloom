@@ -223,7 +223,7 @@ test('cli: setup where no agent has the plugin installs it in the one agent foun
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).agents, ['antigravity']);
 });
 
-test('cli: setup in a terminal ends on each No, names mode fix and the next command, and lists Codex\'s hook trust as a step', async () => {
+test('cli: setup in a terminal ends on each No, names mode maintain and the next command, and lists Codex\'s hook trust as a step', async () => {
   const { home, file, env } = setup('{}\n');
   const { folder } = inRepository(env);
   rmSync(join(home, 'claude', 'plugins'), { recursive: true });
@@ -243,7 +243,7 @@ test('cli: setup in a terminal ends on each No, names mode fix and the next comm
   const { out, questions } = await answering(home, { ...env, PATH: bin, CODEX_HOME: codex }, 'n', folder);
   assert.equal(questions, 2, out);
   assert.match(out, /set agents codex$/m);
-  assert.match(out, /work mode fix: .*cedarloom mode Acme\/Site build/);
+  assert.match(out, /work mode maintain: .*cedarloom mode Acme\/Site active/);
   assert.match(out, /your steps:\n(?: {2}.*\n)*? {2}Codex hooks: .*\/hooks/);
   assert.match(out, /nothing applied\nnext: cedarloom setup .*\n$/);
   assert.doesNotMatch(out, /claude|warnings:|missing at the host/i);
