@@ -177,11 +177,7 @@ const Lists = ({
         stuckMinutes={stuckMinutes}
         settled={thresholds.answered !== null}
       />
-      {read ? (
-        records !== null && <Finished tasks={records} keep={keep} />
-      ) : (
-        <Pending reads={undefined} />
-      )}
+      {read ? records !== null && <Finished tasks={records} keep={keep} /> : <Pending reads={undefined} />}
     </WithFindings>
   );
 };
