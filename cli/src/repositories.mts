@@ -1,6 +1,6 @@
 // The repositories the watcher works in, from the user config and the host.
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import { entryOf, modeOf, type Watch, watchesRepo } from '@cedarloom/shared/order';
+import { entryOf, isLeftAlone, type Watch, watchesRepo } from '@cedarloom/shared/order';
 import { configsOf, entryNames, host, repoConfigOf, type Resolved } from './plugin.mts';
 import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';
 import { storedEach } from './stored.mts';
@@ -14,9 +14,9 @@ export const ownerRepositories = (owner: string) => host<Listed[]>('repository',
 const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether discovery takes r of a watched owner (watchable in the plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to.
 const discovered = (r: Listed) => !r.isArchived && !r.isFork && PUSH.includes(r.viewerPermission ?? '');
-// Whether the watcher polls r: one its own entry watches, else one of a watched owner it discovers, its mode not off.
+// Whether the watcher polls r: one its own entry watches, else one of a watched owner it discovers and that is not left alone.
 const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
-  || (Object.keys(cfg.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && discovered(r) && modeOf(cfg, r.nameWithOwner) !== 'off');
+  || (Object.keys(cfg.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && discovered(r) && !isLeftAlone(cfg, r.nameWithOwner));
 // Refuses a repository of a watched owner that no entry of its own watches and that discovery skips, such as a fork: the watcher does not poll it.
 // next: what to do about it.
 export async function refuseUndiscovered(cfg: Watch, repo: string, next = `; watch it first: cedarloom watch add ${repo}`) {
@@ -25,15 +25,15 @@ export async function refuseUndiscovered(cfg: Watch, repo: string, next = `; wat
   if (!(await ownerRepositories(owner)).some((r) => same(r.nameWithOwner, repo) && discovered(r))) throw new Error(`${repo}: not watched, as the watcher finds no such repository of ${owner} it may push to that is no fork and not archived${next}`);
 }
 // The watched repositories: those their own entry watches, and each watched owner's own ones, not archived or forks, that
-// it can push to; of them, and of the owners, those whose work mode is not off. When polled holds a fresh discovery entry in pulls.json for such an owner, all of
+// it can push to and that is not left alone. When polled holds a fresh discovery entry in pulls.json for such an owner, all of
 // that owner's entries in pulls.json stand for its listing without calling the host, so any stale repository among them still reads live.
 export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise<string[]> {
   const all = new Map<string, string>();
-  const owners = Object.keys(cfg.owners).filter((o) => cfg.owners[o]?.workMode !== 'off');
+  const owners = Object.keys(cfg.owners);
   const uncached: string[] = [];
   const cachedByOwner = new Map<string, string[]>();
   for (const owner of owners) {
-    if (polled?.owners.has(owner.toLowerCase())) cachedByOwner.set(owner, polled.known.filter((r) => same(r.split('/')[0] ?? '', owner) && modeOf(cfg, r) !== 'off'));
+    if (polled?.owners.has(owner.toLowerCase())) cachedByOwner.set(owner, polled.known.filter((r) => same(r.split('/')[0] ?? '', owner) && !isLeftAlone(cfg, r)));
     else uncached.push(owner);
   }
   // Each uncached owner's listing at once; one not listed is left out.
@@ -81,7 +81,7 @@ export function repoSections(): string[] {
 // rest of a watched owner's need discovery.
 export const namedRepos = (cfg: Resolved): string[] => [...new Set([
   ...entryNames(cfg),
-  ...repoSections().filter((repo) => Object.keys(cfg.owners).some((login) => same(login, repo.split('/')[0] ?? '')) && modeOf(cfg, repo) !== 'off'),
+  ...repoSections().filter((repo) => Object.keys(cfg.owners).some((login) => same(login, repo.split('/')[0] ?? '')) && !isLeftAlone(cfg, repo)),
 ].filter((repo) => !repo.startsWith('//')))];
 // Each of repos with its config as the watcher reads it, by the cedarloom.json of its default branch, or why it is not read.
 export async function repoConfigs(repos: string[]): Promise<{ repo: string; config: Resolved | Error }[]> {

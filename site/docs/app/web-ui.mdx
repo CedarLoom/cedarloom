@@ -168,7 +168,7 @@ Follow every ticket from ready to merged across your projects.
 
 From `cedarloom overview`, `queue` and `watch list`, read again as each poll of the watcher ends: one row per watched project, with how many of its tickets are ready, at work, in review, waiting on you, and merged in the last 24 hours. A stuck task counts apart, with a red triangle. The heads show the totals. A number opens its tasks beside the list: a ready one with its size, its blockers and how many tickets it unblocks, one at work with its age and tokens, a pull request with why it waits on you.
 
-Work mode names the project's [work mode](../../../docs/watcher/config.md#work-mode) and opens the menu that changes it, as in [Projects](#projects). In Fix nothing new starts, while running tasks and their pull requests still end. Undo restores the mode it had.
+Work mode names the project's [work mode](../../../docs/watcher/config.md#work-mode) and opens the menu that changes it, as in [Projects](#projects). In Maintain no new ticket starts, while running tasks and their pull requests still end. Undo restores the mode it had.
 
 A line below shows the workers against their cap and the next start.
 
@@ -265,7 +265,7 @@ See what each project needs, and set how CedarLoom works on it.
 
 ![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-light.png#gh-light-mode-only)![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-dark.png#gh-dark-mode-only)
 
-At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it, with Undo in the status line; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do. A project set to Off moves to the fold Off below the others, whose menu brings it back.
+At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Maintain or Active, which opens the menu that changes it, with Undo in the status line; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do. A project set to Off stays in the list.
 
 While the watcher watches no project, Projects shows the `cedarloom watch add` command with a copy button, and so do [Home](#home), and the Inbox where nothing waits, with a link to Projects.
 

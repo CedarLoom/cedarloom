@@ -7,7 +7,7 @@ import { inSession } from '@cedarloom/hosts/agents';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { shortAnswerSteps } from '@cedarloom/hosts/short-answers';
 import { escaped } from '@cedarloom/shared/child';
-import { entryOf, entryValue, ownerOf, watchesRepo } from '@cedarloom/shared/order';
+import { entryOf, entryValue, isLeftAlone, ownerOf, watchesRepo } from '@cedarloom/shared/order';
 import { scan, Usage } from '../arguments.mts';
 import { appOf, offerApproval, rightsOf } from '../approving-app.mts';
 import { codexAgentsCurrent, codexAgentsFolder } from '../codex-agents.mts';
@@ -164,16 +164,16 @@ async function setupCommand(command: Setup) {
     for (const [role, value] of Object.entries(proposed.models ?? {})) if (!models || !Object.hasOwn(models, role)) items.push({ name: 'config set', scope: 'user', key: ['models', role], value });
   }
 
-  // An owner entry covers its repositories but a fork, which discovery skips; a switched-off one stays off.
-  const watched = watchesRepo(entryOf(cfg, repo)), owner = ownerOf(cfg, repo);
-  if (!watched && (!owner || (owner.workMode !== 'off' && (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork)))) items.push({ name: 'watch add', target: repo, path: c.path });
+  // An owner entry covers its repositories but a fork, which discovery skips; one left alone stays so.
+  const watched = watchesRepo(entryOf(cfg, repo)), leftAlone = isLeftAlone(cfg, repo);
+  if (!watched && !leftAlone && (!ownerOf(cfg, repo) || (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork))) items.push({ name: 'watch add', target: repo, path: c.path });
   // Building tickets is the user's own yes: asked while no entry sets a mode, and --yes or a saved plan never gives it.
-  if (entryValue(cfg, repo, 'workMode') === undefined) {
-    if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests and a red default branch of ${repo}, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
+  if (!leftAlone && entryValue(cfg, repo, 'workMode') === undefined) {
+    if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests and a red default branch of ${repo}, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; to have it build tickets marked ready too: cedarloom mode ${repo} active`);
     else {
-      const build = await asked(`May CedarLoom build tickets marked ready here (${repo})? No sets mode fix, which repairs open pull requests. [y/N] `);
-      items.push({ name: 'mode', target: repo, mode: build ? 'build' : 'fix' });
-      if (!build) steps.push(`work mode fix: CedarLoom repairs open pull requests and a red default branch of ${repo}, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
+      const build = await asked(`May CedarLoom build tickets marked ready here (${repo})? No sets mode maintain, which repairs open pull requests. [y/N] `);
+      items.push({ name: 'mode', target: repo, mode: build ? 'active' : 'maintain' });
+      if (!build) steps.push(`work mode maintain: CedarLoom repairs open pull requests and a red default branch of ${repo}, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; to have it build tickets marked ready too: cedarloom mode ${repo} active`);
     }
   }
   if (agents.includes('claude')) {

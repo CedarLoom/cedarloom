@@ -44,7 +44,7 @@ export type RepoPoll = Pick<RepoRead, 'base' | 'defaultHead' | 'codeowners' | 'p
   mergers: string[];
   mode: Mode;
   // mode is watch: nothing starts or merges here.
-  watchOnly: boolean;
+  isOff: boolean;
   // Whether whoseWork has this watcher do the work for the whole repository; why none of it starts, as the fix of its red default branch,
   // else null; and whether whoseWork leaves a pull request alone, as one of neither the watcher's login nor its App.
   shared: boolean;

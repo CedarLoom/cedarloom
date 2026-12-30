@@ -25,7 +25,7 @@ let eventId = 1000;
 export async function discordOf(t: TestContext) {
   const file = join(mkdtempSync(join(tmpdir(), 'discord-')), 'token'), chat = { discord: { token: { file }, account: OWNER } };
   writeFileSync(file, `${TOKEN}\n`, { mode: 0o600 });
-  writeFileSync(userConfig, JSON.stringify({ repos: { 'acme/app': { workMode: 'build' } }, chat }));
+  writeFileSync(userConfig, JSON.stringify({ repos: { 'acme/app': { workMode: 'active' } }, chat }));
 
   // log: what reached Discord, in its order: a confirmed tap, a message, and buttons taken off.
   const log: string[] = [], sent: Sent[] = [], opened: Payload[] = [], missed: object[] = [];

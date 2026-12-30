@@ -248,7 +248,7 @@ export const manyAgents = (agents: number): Record<string, unknown> => {
     }),
     'GET /api/watcher/repos': WatchedRepos.parse({
       pages: githubPages(...work.repos),
-      repos: work.repos.map((repo) => ({ repo, workMode: 'build', clone: `/home/owner/src/${repo.split('/')[1]}` })),
+      repos: work.repos.map((repo) => ({ repo, workMode: 'active', clone: `/home/owner/src/${repo.split('/')[1]}` })),
       findings: [],
     }),
     'GET /api/projects': projectsOf(work),

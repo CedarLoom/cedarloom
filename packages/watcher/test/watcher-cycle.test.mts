@@ -171,7 +171,7 @@ const branch = args[args.indexOf('--branch') + 1];
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ branch, base: args.includes('--base') ? args[args.indexOf('--base') + 1] : null, brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/')[1].split('-')[0] } : { job: args[1], status: 'running', result: null }));
 `, { id: 'cycle-rec', provider: 'p' });
-  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: session ?? recording, maxWorkers: 2, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, repos: { 'o/r': { path: clone, workMode: 'build' } } }));
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: session ?? recording, maxWorkers: 2, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, repos: { 'o/r': { path: clone, workMode: 'active' } } }));
   const gh = answering(issues, listedBody, calls);
   // A home that does not exist: the host check cannot read the machine and allows 2, so the runner's free disk and memory do not count.
   const home = process.env['HOME'];
@@ -229,7 +229,7 @@ case "$*" in "issue list -R o/hung"*) echo '[]'; exit 0 ;; esac`;
 console.log(JSON.stringify(cmd === 'capabilities' ? { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true } : { job: id, status: 'running', result: null }));
 `, { id: 'cycle-able', provider: 'p' });
   const gh = answering([readyIssue(1)], SPEC, join(root, 'gh-calls.log'), hang);
-  writeFileSync(configFile, JSON.stringify({ session: able, maxWorkers: 2, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, repos: { 'o/hung': { path: clone, workMode: 'build', priority: 'high' }, 'o/r': { path: clone, workMode: 'build' } } }));
+  writeFileSync(configFile, JSON.stringify({ session: able, maxWorkers: 2, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, repos: { 'o/hung': { path: clone, workMode: 'active', priority: 'high' }, 'o/r': { path: clone, workMode: 'active' } } }));
   process.env['HOME'] = join(root, 'no-home');
   const log = console.log;
   console.log = () => {};

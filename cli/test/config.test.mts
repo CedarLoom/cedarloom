@@ -45,7 +45,7 @@ test('cli: config set writes only what the loader accepts, and names the user co
   const set = cli('config', 'set', 'watch.cleanupTime', '04:30');
   assert.equal(set.status, 0, set.stderr);
   assert.equal(cli('watch', 'add', 'acme').status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, owners: { acme: { workMode: 'fix' } }, watch: { cleanupTime: '04:30' } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, owners: { acme: { workMode: 'maintain' } }, watch: { cleanupTime: '04:30' } });
 });
 
 test('cli: config set names a file of the rules folder in the user and local scope, any other write keeps it, and a file elsewhere is refused with the folder', () => {
@@ -53,7 +53,7 @@ test('cli: config set names a file of the rules folder in the user and local sco
   const rules = join(dirname(file), 'rules'), org = join(rules, 'org.md'), site = join(rules, 'site.md');
   const { set } = inRepository(env);
   for (const done of [set('rules.extra', org), set('maxWorkers', '3'), cli('watch', 'add', 'acme'), set('--scope', 'local', 'rules.extra', site), set('--scope', 'local', 'stacks', 'true')]) assert.equal(done.status, 0, done.stderr);
-  const written = { rules: { extra: org }, maxWorkers: 3, owners: { acme: { workMode: 'fix' } }, repos: { 'Acme/Site': { rules: { extra: site }, stacks: true } } };
+  const written = { rules: { extra: org }, maxWorkers: 3, owners: { acme: { workMode: 'maintain' } }, repos: { 'Acme/Site': { rules: { extra: site }, stacks: true } } };
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), written);
   const refused = set('rules.extra', join(dirname(file), 'org.md'));
   assert.equal(refused.status, 1);
@@ -357,7 +357,7 @@ test('cli: config compare set applies cleanly across user, local, and project sc
   }
 });
 
-// A config of the earlier form: two trees, the key merge and the switches onlyMine, enabled and paused, with owners, projects and areas.
+// A config of the earlier form: two trees, the key merge and the switches onlyMine, enabled and paused, the earlier words of the work modes, with owners, projects and areas.
 const EARLIER = {
   autonomy: { level: 'high' }, session: 'plain', merge: true,
   owners: { ACME: { stacks: false }, beta: { merge: false } },
@@ -375,15 +375,15 @@ const EARLIER = {
 // What holds in each project, as the version before resolved it: work mode, level of autonomy, session, whose work, priority, stacks, workers,
 // open pull requests, and the risks that merge by themselves.
 const IN_FORCE = {
-  'acme/site': ['fix', 'low', 'plain', 'mine', 'high', false, 'auto', 20, 'low'],
-  'acme/fork': ['fix', 'low', 'plain', 'mine', 'normal', false, 'auto', 20, 'low'],
-  'acme/web': ['fix', 'low', 'terminal', 'mine', 'normal', false, 'auto', 20, 'low'],
-  'acme/other': ['fix', 'low', 'plain', 'mine', 'normal', false, 'auto', 20, 'low'],
+  'acme/site': ['maintain', 'low', 'plain', 'mine', 'high', false, 'auto', 20, 'low'],
+  'acme/fork': ['maintain', 'low', 'plain', 'mine', 'normal', false, 'auto', 20, 'low'],
+  'acme/web': ['maintain', 'low', 'terminal', 'mine', 'normal', false, 'auto', 20, 'low'],
+  'acme/other': ['maintain', 'low', 'plain', 'mine', 'normal', false, 'auto', 20, 'low'],
   'beta/a': ['off', 'high', 'plain', 'all', 'normal', true, 'auto', 20, ''],
-  'beta/b': ['build', 'high', 'plain', 'all', 'normal', true, 2, 3, ''],
-  'o/x.github.io': ['fix', 'high', 'plain', 'all', 'normal', true, 'auto', 20, ''],
-  'p/q': ['fix', 'high', 'plain', 'all', 'low', true, 'auto', 20, 'low medium'],
-  'p/held': ['watch', 'high', 'plain', 'all', 'normal', true, 'auto', 20, 'low medium high'],
+  'beta/b': ['active', 'high', 'plain', 'all', 'normal', true, 2, 3, ''],
+  'o/x.github.io': ['maintain', 'high', 'plain', 'all', 'normal', true, 'auto', 20, ''],
+  'p/q': ['maintain', 'high', 'plain', 'all', 'low', true, 'auto', 20, 'low medium'],
+  'p/held': ['off', 'high', 'plain', 'all', 'normal', true, 'auto', 20, 'low medium high'],
 };
 test('cli: config migrate gives each project one place, with the settings in force as they were, and keeps a backup of each file', () => {
   const { home, file, env, cli } = setup(JSON.stringify(EARLIER)), host = join(home, 'state', 'cedarloom', 'watcher', 'host.json');
@@ -402,7 +402,7 @@ test('cli: config migrate gives each project one place, with the settings in for
   assert.deepEqual([maxWorkers, owners['acme']?.maxTokensPerWeek, watch.logDays], [3, 500, 30]);
   assert.deepEqual([repos['acme/site']?.path, repos['acme/web']?.areas, repos['o/x.github.io']?.path], ['/srv/site', { ui: ['ui/**'] }, '/srv/x']);
   // A repository of its own entry stays one, also one that its owner's listing leaves out.
-  assert.equal(repos['acme/fork']?.workMode, 'fix');
+  assert.equal(repos['acme/fork']?.workMode, 'maintain');
   assert.deepEqual([JSON.parse(readFileSync(`${file}.bak`, 'utf8')), readFileSync(`${host}.bak`, 'utf8')], [EARLIER, '{"maxWorkers":3,"memory":{"reservePct":15}}']);
   assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { memory: { reservePct: 15 } });
   // A row that answers per class is refused with the row to write, never read as its level's.
@@ -410,6 +410,11 @@ test('cli: config migrate gives each project one place, with the settings in for
   const refused = perClass.cli('config', 'migrate');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /repos\["p\/q"\]\.autonomy\.actions\.merge: .*write "merge": \{"upTo":"low"\}/);
+  // The words of the work modes alone make a config one of the earlier form, which the loader refuses with the command.
+  const worded = setup(JSON.stringify({ owners: { acme: { workMode: 'watch' } }, repos: { 'acme/site': { workMode: 'fix' }, 'acme/api': { workMode: 'build' }, 'acme/old': { workMode: 'off' } } }));
+  assert.match(worded.cli('config', 'show').stderr, /owners\["acme"\]\.workMode: must be one of off, maintain, active; .*: cedarloom config migrate$/m);
+  assert.equal(worded.cli('config', 'migrate').status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(worded.file, 'utf8')), { owners: { acme: { workMode: 'off' } }, repos: { 'acme/site': { workMode: 'maintain' }, 'acme/api': { workMode: 'active' }, 'acme/old': { workMode: 'off' } } });
   // A second run finds nothing of the earlier form, and changes nothing.
   const written = readFileSync(file, 'utf8');
   assert.equal(cli('config', 'migrate').status, 1);

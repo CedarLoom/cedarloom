@@ -557,7 +557,7 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                "workMode": { "type": "string", "enum": ["off", "maintain", "active"] },
                 "clone": { "type": ["string", "null"] }
               },
               "required": ["repo", "workMode", "clone"],
@@ -936,7 +936,7 @@
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
-          "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
+          "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
         },
         "required": ["repo", "workMode"],
         "additionalProperties": false
@@ -1039,7 +1039,7 @@
               "workMode": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "value": { "type": "string", "enum": ["off", "maintain", "active"] },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -10828,7 +10828,7 @@
                 "enabled": { "type": "boolean" },
                 "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "workMode": {
-                  "anyOf": [{ "type": "string", "enum": ["off", "watch", "fix", "build"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["off", "maintain", "active"] }, { "type": "null" }]
                 },
                 "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
@@ -13032,7 +13032,7 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                "workMode": { "type": "string", "enum": ["off", "maintain", "active"] },
                 "clone": { "type": ["string", "null"] }
               },
               "required": ["repo", "workMode", "clone"],
@@ -13415,7 +13415,7 @@
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
-          "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
+          "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
         },
         "required": ["repo", "workMode"],
         "additionalProperties": false
@@ -13525,7 +13525,7 @@
               "workMode": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "value": { "type": "string", "enum": ["off", "maintain", "active"] },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -23703,7 +23703,7 @@
                 "enabled": { "type": "boolean" },
                 "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "workMode": {
-                  "anyOf": [{ "type": "string", "enum": ["off", "watch", "fix", "build"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["off", "maintain", "active"] }, { "type": "null" }]
                 },
                 "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },

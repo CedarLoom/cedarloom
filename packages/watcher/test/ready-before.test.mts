@@ -64,7 +64,7 @@ esac
 // A ready.before step on PATH: it writes its stdin to <name>.json and prints verdict, or exits 1 where verdict is empty.
 const step = (name: string, verdict: string | null) => writeFileSync(join(bin, name), `#!/bin/sh\ncat > '${join(root, `${name}.json`)}'\n${verdict ? `printf '%s\\n' '${verdict}'` : 'exit 1'}\n`, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
-const configWith = (steps: object[]) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone, workMode: 'build' } }, flow: { triggers: { implement: { enabled: true } }, points: { ready: { before: steps } } } }));
+const configWith = (steps: object[]) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone, workMode: 'active' } }, flow: { triggers: { implement: { enabled: true } }, points: { ready: { before: steps } } } }));
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 
 const { cycle } = await import('../src/poll/cycle.mts');
@@ -136,7 +136,7 @@ test('watcher: while an extension\'s agent plugin fails its check a ready issue 
 }));
 
 test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch, and of the implement trigger\'s own flow where a layer sets one for the repository', () => withOrigin(async () => {
-  const config = (repos: Record<string, object>) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { ...repos, 'o/a': { path: clone, workMode: 'build', ...repos['o/a'] } }, flow: { triggers: { implement: { enabled: true } }, select: [{ when: { risk: ['high'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/implement-review' }] } }));
+  const config = (repos: Record<string, object>) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { ...repos, 'o/a': { path: clone, workMode: 'active', ...repos['o/a'] } }, flow: { triggers: { implement: { enabled: true } }, select: [{ when: { risk: ['high'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/implement-review' }] } }));
   config({ 'o/a': { flow: { triggers: { implement: { flow: 'builtin/implement' } } } } });
   assert.deepEqual((await run()).started, [2]);
   const [own] = openFlowRuns().filter((r) => r.issue === 2);
@@ -149,7 +149,7 @@ test('ready issue flow start, two-phase intake: a ready issue starts a flow run 
 
 test('shape trigger: an issue a writer labelled cl:shape starts one flow run while shape is on, and gets cl:session for cl:shape; off, labelled by a reader, or of a flow with an owner gate where workers run without a sandbox, it starts none', () => withOrigin(async () => {
   const shapeRuns = () => openFlowRuns().filter((r) => r.issue === 3).map((r) => [r.repo, r.issue, r.template, r.branch]);
-  const configShape = (shape: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone, workMode: 'build' } }, flow: { triggers: { shape } } }));
+  const configShape = (shape: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone, workMode: 'active' } }, flow: { triggers: { shape } } }));
   writeFileSync(shapeBy, 'me\n');
   configShape({ enabled: false });
   writeFileSync(calls, '');
@@ -179,7 +179,7 @@ test('shape trigger: an issue a writer labelled cl:shape starts one flow run whi
 
 test('refine trigger: an issue a writer labelled cl:refine starts one builtin/refine flow run while refine is on, and one that is ready too is left to its ready start', () => withOrigin(async () => {
   const refineRuns = () => openFlowRuns().filter((r) => r.issue === 4 || r.issue === 5).map((r) => [r.repo, r.issue, r.template, r.branch]);
-  const configRefine = (refine: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone, workMode: 'build' } }, flow: { triggers: { implement: { enabled: false }, refine } } }));
+  const configRefine = (refine: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone, workMode: 'active' } }, flow: { triggers: { implement: { enabled: false }, refine } } }));
   const refine = (number: number, ...labels: string[]) => ({ number, title: `Issue ${number}`, labels: ['cl:refine', ...labels].map((name) => ({ name })), createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: 'Refine it' });
   writeFileSync(refineList, JSON.stringify([refine(4), refine(5, 'cl:ready-for-agent')]));
   configRefine({ enabled: false });

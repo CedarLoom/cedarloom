@@ -507,7 +507,7 @@ const off = (k, v, text) => () => (val(k) === v ? [text, k] : null);
 
 /* ---------- What runs without asking ---------- */
 set('auto', 'In this place', { pl: 'op' });
-S('workMode', 'What the watcher does here', 'sel', 'fix', 'Watch only shows work. Fix works on open pull requests and a red main branch. Build starts new issues too.', { o: [['off', 'Off: not watched'], ['watch', 'Watch: shows, starts nothing'], ['fix', 'Fix: open pull requests'], ['build', 'Build: new issues too']], rank: ['off', 'watch', 'fix', 'build'], qb: 'CedarLoom then starts more work by itself here, and that work uses your accounts.' });
+S('workMode', 'What the watcher does here', 'sel', 'maintain', 'Off only shows work. Maintain works on open pull requests and a red main branch. Active starts new issues too.', { o: [['off', 'Off: shows, starts nothing'], ['maintain', 'Maintain: open pull requests'], ['active', 'Active: new issues too']], rank: ['off', 'maintain', 'active'], qb: 'CedarLoom then starts more work by itself here, and that work uses your accounts.' });
 S('whoseWork', 'Whose work it takes', 'sel', 'all', 'Mine is the tickets assigned to you and your own pull requests. Your lists show the same work.', { o: [['all', "All: everyone's"], ['mine-and-shared', 'Mine and shared: also tickets assigned to nobody'], ['mine', 'Mine: only your own']], rank: ['mine', 'mine-and-shared', 'all'], qb: 'CedarLoom then also works on tickets and pull requests of other people here.' });
 S('priority', 'Start priority', 'sel', 'normal', 'A project with a higher priority starts its work first.', { pl: 'p', o: [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']] });
 
@@ -779,7 +779,7 @@ const PL = { all: { n: 'All projects', kind: 'Everywhere', up: null }, org: { n:
 const OWN = {
   all: { 'autonomy.level': 2, 'autonomy.actions.merge': 3, 'autonomy.actions.dependencies': 1, 'autonomy.actions.dependencies.allow': ['react'], sensitivePaths: ['infra/**'], 'watch.logDays': 30, maxWorkers: 3, 'guard.rules.github-dispatch': false, 'branchRules.requiredChecks': 'also', 'branchRules.approvals': 'off', 'watch.owners': ['larkspur-studio: fix'], 'watch.repos': ['larkspur-studio/tidepool-web: build'] },
   org: { maxOpenPullRequests: 8, 'autonomy.actions.questions': 1, session: 'terminal' },
-  proj: { maxOpenPullRequests: 20, 'autonomy.actions.merge': 1, 'flow.followUps': 1, workMode: 'build' },
+  proj: { maxOpenPullRequests: 20, 'autonomy.actions.merge': 1, 'flow.followUps': 1, workMode: 'active' },
 };
 // Which values of the project stand in the repository's own file, and which of them wait for a commit.
 const FILE = new Set(['flow.followUps']), WAIT = new Set();

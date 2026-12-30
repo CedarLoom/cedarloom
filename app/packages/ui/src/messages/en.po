@@ -533,7 +533,7 @@ msgstr "All states"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.state"
-msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs you} held {Held} unreached {Not reached yet} off {Not in Build} other {{state}}}"
+msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs you} held {Held} unreached {Not reached yet} off {Not set to Active} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.empty"
@@ -3357,15 +3357,15 @@ msgstr "{tree, select, clean {Clean} other {Uncommitted}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode"
-msgstr "{mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "{mode, select, off {Off} maintain {Maintain} other {Active}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.does"
-msgstr "{mode, select, off {Does nothing there; Projects lists it under Off} watch {Shows it, starts and merges nothing} fix {Fixes open pull requests and a red default branch, merges where the level of autonomy allows it, and fixes security alerts only with the trigger alerts} other {Builds new tickets too}}"
+msgstr "{mode, select, off {Shows it, starts and merges nothing; a running agent finishes its task} maintain {Fixes open pull requests and a red default branch, merges where the level of autonomy allows it, and fixes security alerts only with the trigger alerts} other {Builds new tickets too}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.button"
-msgstr "{mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}: work mode of {repo}"
+msgstr "{mode, select, off {Off} maintain {Maintain} other {Active}}: work mode of {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.name"
@@ -3373,15 +3373,15 @@ msgstr "Work mode of {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.said"
-msgstr "{repo}: work mode is {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "{repo}: work mode is {mode, select, off {Off} maintain {Maintain} other {Active}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.set"
-msgstr "Set the work mode of {repo} to {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "Set the work mode of {repo} to {mode, select, off {Off} maintain {Maintain} other {Active}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.mode"
-msgstr "Held by the project's work mode {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "Held by the project's work mode {mode, select, off {Off} maintain {Maintain} other {Active}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.back"
@@ -3461,7 +3461,7 @@ msgstr "Settings for all {owner} projects"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
+msgstr "The watcher watches no project yet. A new one starts in Maintain, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.none"
@@ -5629,7 +5629,7 @@ msgstr "Looking for work is overdue"
 
 #. js-lingui-explicit-id
 msgid "ui.top.what"
-msgstr "{light, select, watching {CedarLoom only watches your projects, so no new task starts} unstarted {CedarLoom has not started yet, so no task starts} stopped {CedarLoom is stopped, so no task starts} crashed {CedarLoom stopped unexpectedly} missing {CedarLoom is not installed on this computer} offline {This page lost its connection to the app} other {CedarLoom does not say what it does}}"
+msgstr "{light, select, off {Every project is set to Off, so no new task starts} unstarted {CedarLoom has not started yet, so no task starts} stopped {CedarLoom is stopped, so no task starts} crashed {CedarLoom stopped unexpectedly} missing {CedarLoom is not installed on this computer} offline {This page lost its connection to the app} other {CedarLoom does not say what it does}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.fix"
@@ -6053,7 +6053,7 @@ msgstr "Task"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Log in to the repository host} add {Add a project} start {Start the watcher} build {Set the project to Build} other {Mark a ticket ready}}"
+msgstr "{step, select, login {Log in to the repository host} add {Add a project} start {Start the watcher} active {Set the project to Active} other {Mark a ticket ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"

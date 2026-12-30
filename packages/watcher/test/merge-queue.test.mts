@@ -531,10 +531,10 @@ test('objection: an answer without a push leaves the draft, and a change request
   assert.deepEqual(drafting(back.gh), [READY], back.lines.join('\n'));
 });
 
-test('objection: in the work mode watch the watcher\'s own draft stays one though its objections are settled', async () => {
+test('objection: in the work mode off the watcher\'s own draft stays one though its objections are settled', async () => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const parsed = JSON.parse(before);
-  parsed.repos['o/a'].workMode = 'watch';
+  parsed.repos['o/a'].workMode = 'off';
   writeFileSync(config, JSON.stringify(parsed));
   try {
     record(HEADS[10]);
