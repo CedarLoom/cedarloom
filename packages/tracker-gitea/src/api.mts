@@ -25,6 +25,9 @@ export type GtPr = {
   head?: { ref?: string; label?: string; sha?: string; repo?: { full_name?: string } | null } | null;
   base?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
 };
+// The head branch: once it is deleted, as Gitea 29 does at each merge in a new repository, the host names the ref refs/pull/<n>/head and
+// the branch in label alone, which is empty for an AGit pull request, as that has no branch.
+export const headBranch = (pr: Pick<GtPr, 'head'>): string => (pr.head?.ref?.startsWith('refs/pull/') && pr.head.label) || pr.head?.ref || '';
 export type GtPrFile = { filename: string; previous_filename?: string; status?: string };
 export type GtStatus = { id?: number; status?: string; state?: string; context?: string; target_url?: string; description?: string; created_at?: string; updated_at?: string };
 export type GtCombinedStatus = { state?: string; statuses?: GtStatus[] };
