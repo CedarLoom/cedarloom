@@ -63,10 +63,16 @@ export type Decision = {
 const SHELL_TOOLS = new Set<unknown>(['Bash', 'Monitor', 'PowerShell', ...Object.values(HOSTS).flatMap(({ hooks }) => hooks.tools['hooks/guard/guard.mts Bash|Monitor|PowerShell'])]);
 // Copilot's tools that run no command and write no file themselves: they end a shell of the session, or start or message a subagent, whose own calls reach the guard.
 const HARMLESS = new Set<unknown>(['stop_bash', 'stop_powershell', 'task', 'write_agent']);
-// Copilot's workflow tools: one runs a workflow, the other writes one, but for the operations that only read.
-const WORKFLOWS: Record<string, Set<unknown>> = { run_dynamic_workflow: new Set(), dynamic_workflows_manage: new Set(['guide', 'list', 'inspect', 'runs', 'inspect-run']) };
-// Copilot's tools that type into a running program. The guard sees neither that program nor what was typed before.
-const TYPES = new Set<unknown>(['write_bash', 'write_powershell']);
+// The workflow tools, each with its rule and the operations that only read: Copilot's run and write a workflow, Antigravity's runs a Python script.
+const WORKFLOWS: Record<string, { rule: RuleId; reads: Set<unknown> }> = {
+  run_dynamic_workflow: { rule: 'copilot-workflow', reads: new Set() },
+  dynamic_workflows_manage: { rule: 'copilot-workflow', reads: new Set(['guide', 'list', 'inspect', 'runs', 'inspect-run']) },
+  run_workflow: { rule: 'antigravity-workflow', reads: new Set() },
+};
+// The tools that type into a running program, Copilot's and Antigravity's. The guard sees neither that program nor what was typed before.
+const TYPES = new Set<unknown>(['write_bash', 'write_powershell', 'manage_task']);
+// The operations of Antigravity's manage_task that type nothing.
+const TASK_READS = new Set<unknown>(['list', 'status', 'kill']);
 // Fails closed: a call the guard could not check is refused, one that fills the stack as one too long to read.
 const failed = (error: unknown): Pick<Decision, 'refused' | 'question' | 'met'> => {
   const refused: Refused = error === OVER || error instanceof RangeError ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` };
@@ -155,7 +161,11 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       }
       if (mcp) return { refused: mcp.unclassified && held('mcp-unclassified') ? refuse('mcp-unclassified', input.tool_name) : null };
       const tool = input?.tool_input;
-      if (Object.hasOwn(WORKFLOWS, input?.tool_name)) return { refused: !WORKFLOWS[input.tool_name]!.has(tool?.operation) && held('copilot-workflow') ? refuse('copilot-workflow', input.tool_name) : null };
+      if (Object.hasOwn(WORKFLOWS, input?.tool_name)) {
+        const { rule, reads } = WORKFLOWS[input.tool_name]!;
+        return { refused: !reads.has(tool?.operation) && held(rule) ? refuse(rule, input.tool_name) : null };
+      }
+      if (input?.tool_name === 'manage_task' && TASK_READS.has(tool?.operation)) return { refused: null };
       targets = tool !== null && typeof tool === 'object' ? writeTargets(input?.tool_name, tool) : [];
       if (decision.source) decision.source.paths = targets;
       // Each hooked tool names a shell command or the files it writes; Claude Code's Monitor may open a WebSocket in place of a command.

@@ -55,7 +55,8 @@ if (script === '--away') {
     // No input field tells an unattended run apart, so the question switch reads every session as one a person answers in.
     // run_command's CommandLine is the shell command, write_file's and edit_file's Path the file the guard judges by the
     // text they give (https://antigravity.google/docs/hooks); appended text alone does not show the file, so it is left out.
-    ...(event === 'PreToolUse' ? { ...(mcpCall(call?.name, call?.args) ?? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine, file_path: call?.args?.Path, content: call?.args?.Append ? undefined : call?.args?.Content, old_string: call?.args?.Target, new_string: call?.args?.Replacement } }), permission_mode: 'default' } : {}),
+    // manage_task's Action tells text typed into a running command from a read of it.
+    ...(event === 'PreToolUse' ? { ...(mcpCall(call?.name, call?.args) ?? { tool_name: call?.name, tool_input: { command: call?.args?.CommandLine, file_path: call?.args?.Path, content: call?.args?.Append ? undefined : call?.args?.Content, old_string: call?.args?.Target, new_string: call?.args?.Replacement, operation: call?.args?.Action } }), permission_mode: 'default' } : {}),
   };
   const out = await runScript(script, args, mapped, folder ?? process.cwd());
   const hook = out.hookSpecificOutput ?? {};

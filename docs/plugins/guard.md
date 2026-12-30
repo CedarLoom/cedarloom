@@ -25,6 +25,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `owner-files` | general | A write of the watcher's overrides.json, caps.json, unsandboxed.json, host.json or retries.json, the user's flow templates or scorers, a rules file or the extension store | none | `rm ~/.local/state/cedarloom/watcher/overrides.json` |
 | `opencode-api` | general | A request to OpenCode's API that changes something or may read a key or another session's content | none | `opencode api post /api/session` |
 | `copilot-workflow` | general | Copilot CLI's workflow tool, but for its lists and its guide, and copilot workflow run | none | `run_dynamic_workflow {"name":"review"}` |
+| `antigravity-workflow` | general | Antigravity's workflow tool, which runs a Python script | none | `run_workflow {"ScriptPath":"review.py"}` |
 | `mcp-unclassified` | general | A call of an MCP tool that no table names and whose name and inputs show no command, no file it writes and no read. As it ships, the rule lets the call pass and the action log names the tool | none needed, it passes as shipped | `mcp__notes__sync {"id":5}` |
 | `git-alias-unread` | git | A git alias set from the environment, by a value the shell fills in, or through a long chain of aliases | none | `git -c "alias.p=$ALIAS" p` |
 | `git-credentials` | git | git credential fill, and the get of a credential helper | none | `git credential fill` |

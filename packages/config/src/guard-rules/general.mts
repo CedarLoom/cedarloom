@@ -14,5 +14,6 @@ export const general = {
   'owner-files': { kind: 'both' },
   'opencode-api': { kind: 'check' },
   'copilot-workflow': { kind: 'check' },
+  'antigravity-workflow': { kind: 'check' },
   'mcp-unclassified': { kind: 'check', answer: 'allow' },
 } as const;
