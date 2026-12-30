@@ -456,16 +456,16 @@ test('long lists show their first 50 tasks and 10 done and blocked cards, then s
   await expect(listed.last().getByRole('button').first()).toBeFocused();
 
   await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
-  await viewWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
-  await viewLink(page, 'Board').click();
-  const boardTable = panel.getByRole('table');
+  await viewWith(page, { ...machine, ...dashboards, ...linked, 'GET /api/overview': () => [200, longOverview] }, '/');
+  await viewLink(page, 'Projects').click();
+  const projectsTable = panel.getByRole('table');
   const detail = page.getByRole('complementary', { name: /^(site|app): / });
-  await boardTable.getByRole('button', { name: /acme\/site, Merged, 24 h: 12/ }).click();
+  await projectsTable.getByRole('button', { name: /acme\/site, Merged, 24 h: 12/ }).click();
   await expect(detail.locator('li')).toHaveCount(10);
   await detail.getByRole('button', { name: 'Show 2 more of 12' }).click();
   await expect(detail.locator('li')).toHaveCount(12);
   await page.keyboard.press('Escape');
-  await boardTable.getByRole('button', { name: /acme\/app, Ready: 12/ }).click();
+  await projectsTable.getByRole('button', { name: /acme\/app, Ready: 12/ }).click();
   await expect(detail.locator('li')).toHaveCount(10);
   await accessible(page);
   await detail.getByRole('button', { name: 'Show 2 more of 12' }).click();
@@ -490,6 +490,7 @@ const runningView = async (page: Page, answers: Answers = {}, path = RUNNING_PAT
     {
       ...machine,
       ...dashboards,
+      ...linked,
       'GET /api/tasks': () => [200, { tasks: [RUNNING] }],
       'GET /api/overview': () => [200, withJob('running')],
       ...answers,
@@ -717,7 +718,7 @@ test('a merged task and an app that only reads try no pull request', async ({ pa
   }
 });
 
-test('the board stops an agent from its side panel, which takes the focus once the agent is gone', async ({ page }) => {
+test('Projects stops an agent from its side panel, which takes the focus once the agent is gone', async ({ page }) => {
   let running = true;
   const panel = await runningView(
     page,
@@ -728,7 +729,7 @@ test('the board stops an agent from its side panel, which takes the focus once t
         return [200, { output: 'acme/app#12: job coordinator-acme-app-12 cancelled\n' }];
       },
     },
-    '/board',
+    '/projects',
   );
   await panel.getByRole('button', { name: /acme\/app, Working: 2/ }).click();
   const cell = page.getByRole('complementary', { name: 'app: Working' });

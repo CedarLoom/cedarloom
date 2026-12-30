@@ -3,7 +3,7 @@ import { Anchor, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { checksOf, Fact } from './approval-proof.tsx';
 import { StatusBadge } from './badge.tsx';
-import { Tokens } from './board-matrix.tsx';
+import { Tokens } from './cell-pane.tsx';
 import { runState } from './check-runs.ts';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';

@@ -166,7 +166,9 @@ export const benchRoutes = (app: FastifyInstance, machine: Machine, lists: Retur
     return answer(reply, await benchStart(machine.exec, machine.startIn(root.value), body));
   });
   const InSuite = InRepo.extend({ suite: BenchSuiteName });
-  const today = { schema: { querystring: InSuite, response: { 200: BODIES.benchToday, ...ERRORS } } };
+  const today = {
+    schema: { querystring: InSuite.partial({ suite: true }), response: { 200: BODIES.benchToday, ...ERRORS } },
+  };
   routes.get('/api/bench/today', today, async ({ query }, reply) => {
     const root = await cloneRoot(lists.read, query.repo);
     return answer(reply, root.ok ? await benchToday(machine.execIn(root.value), query.suite) : root);

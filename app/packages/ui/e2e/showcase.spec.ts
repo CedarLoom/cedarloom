@@ -32,9 +32,8 @@ const SHOTS: {
       await expect(page.getByRole('main').getByRole('button', { name: 'Yes, merge it' })).toBeEnabled();
     },
   },
-  { name: 'board', path: '/board' },
-  { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'projects', path: '/projects' },
+  { name: 'projects-filtered', path: `/projects?repo=${SHOWN.repo}` },
   { name: 'project', path: `/projects/${SHOWN.app}`, answers: PROJECT },
   { name: 'project-settings', path: `/settings/limits?place=${encodeURIComponent(SHOWN.app)}`, answers: PROJECT },
   { name: 'organization', path: '/settings?place=larkspur-studio', answers: PROJECT },
@@ -98,12 +97,12 @@ const SHOTS: {
   { name: 'extension-page', path: '/x/trails/visitors', answers: extensions.PAGE },
   {
     name: 'extension-action',
-    path: '/board',
-    answers: extensions.BOARD,
+    path: '/projects',
+    answers: extensions.PROJECTS,
     // The confirmation the app shows before it runs an action.
     open: (page) => page.getByRole('main').getByRole('button', { name: 'deploy', exact: true }).click(),
   },
-  { name: 'extension-board', path: '/board', answers: extensions.BOARD },
+  { name: 'extension-projects', path: '/projects', answers: extensions.PROJECTS },
   {
     name: 'extension-task',
     path: '/tasks',

@@ -1679,7 +1679,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     views: [
       { name: 'pool-stat', kind: 'stat', command: 'summary', slot: 'accounts.header' },
       { name: 'switches', kind: 'table', command: 'history', slot: 'accounts.section' },
-      { name: 'board-stat', kind: 'stat', command: 'summary', slot: 'board.toolbar' },
+      { name: 'board-stat', kind: 'stat', command: 'summary', slot: 'projects.toolbar' },
       { name: 'home-card', kind: 'list', command: 'history', slot: 'home.widgets' },
       { name: 'task-notes', kind: 'chart', command: 'history', slot: 'task.detail' },
       { name: 'cfg-view', kind: 'stat', command: 'summary', slot: 'settings.section' },
@@ -1710,7 +1710,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
   assert.deepEqual(entry.views, [
     { name: 'pool-stat', kind: 'stat', command: 'summary', slot: 'accounts.header' },
     { name: 'switches', kind: 'table', command: 'history', slot: 'accounts.section' },
-    { name: 'board-stat', kind: 'stat', command: 'summary', slot: 'board.toolbar' },
+    { name: 'board-stat', kind: 'stat', command: 'summary', slot: 'projects.toolbar' },
     { name: 'home-card', kind: 'list', command: 'history', slot: 'home.widgets' },
     { name: 'task-notes', kind: 'chart', command: 'history', slot: 'task.detail' },
     { name: 'cfg-view', kind: 'stat', command: 'summary', slot: 'settings.section' },
@@ -1765,7 +1765,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     ['view in accounts.row', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'accounts.row' }] }), /views\[0\]\.slot: must be one of/],
     ['when on view', base({ views: [{ name: 'v', kind: 'stat', command: 'status', slot: 'accounts.header', when: { provider: 'cswap' } }] }), /views\[0\]\.when: not a key here/],
     ['table in accounts.header', base({ views: [{ name: 'v', kind: 'table', command: 'status', slot: 'accounts.header' }] }), /views\[0\]\.slot: slot accounts\.header accepts only view kind stat/],
-    ['chart in board.toolbar', base({ views: [{ name: 'v', kind: 'chart', command: 'status', slot: 'board.toolbar' }] }), /views\[0\]\.slot: slot board\.toolbar accepts only view kind stat/],
+    ['chart in projects.toolbar', base({ views: [{ name: 'v', kind: 'chart', command: 'status', slot: 'projects.toolbar' }] }), /views\[0\]\.slot: slot projects\.toolbar accepts only view kind stat/],
     ['setting in accounts.row', base({ settings: [{ name: 's', description: 'S.', slot: 'accounts.row', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
     ['setting in home.widgets', base({ settings: [{ name: 's', description: 'S.', slot: 'home.widgets', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
     ['setting constructor slot', base({ settings: [{ name: 's', description: 'S.', slot: 'constructor', schema: { type: 'integer' } }] }), /settings\[0\]\.slot: must be one of/],
@@ -1792,7 +1792,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     ['when duplicate values', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { vendor: ['claude', 'claude'] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: duplicate values are not allowed/],
     ['when empty array', base({ actions: [{ name: 'a', description: 'A.', slot: 'accounts.row', row: 'id', when: { vendor: [] }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.vendor: must be a string or list/],
     ['when invalid risk', base({ actions: [{ name: 'a', description: 'A.', slot: 'task.detail', when: { risk: 'extreme' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.risk: must be one of low, medium, high, critical/],
-    ['when invalid repo traversal', base({ actions: [{ name: 'a', description: 'A.', slot: 'board.toolbar', when: { repo: 'owner/..repo' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.repo: must be an owner\/repo slug/],
+    ['when invalid repo traversal', base({ actions: [{ name: 'a', description: 'A.', slot: 'projects.toolbar', when: { repo: 'owner/..repo' }, argv: ['bin/run.mjs'], output: { type: 'object' } }] }), /actions\[0\]\.when\.repo: must be an owner\/repo slug/],
   ];
   for (const [label, manifest, expectErr] of badCases) assert.match(manifestErrors(manifest).join('\n'), expectErr, label);
 });

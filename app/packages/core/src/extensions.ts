@@ -30,7 +30,7 @@ const EXTENSION_SLOTS = [
   'accounts.section',
   'accounts.row',
   'home.widgets',
-  'board.toolbar',
+  'projects.toolbar',
   'task.detail',
   'settings.section',
 ] as const;

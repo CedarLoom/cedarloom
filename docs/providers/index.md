@@ -4,7 +4,7 @@ A provider is one interchangeable integration of one capability: the agent CLI a
 
 ## Support
 
-One rule says when a provider is supported and when it is experimental: [When an entry is supported](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported), on the page that names the check each experimental one still lacks. GitLab, Gitea and Forgejo are supported at the versions the weekly [live contract suite](#live-contract-suite) runs, GitLab 19.7, Gitea 28.5 and Forgejo 17.0; on another version an operation may behave otherwise. Of GitLab that covers what its Free plan has: what only the paid plans have is [not tested](#gitlab). An experimental provider is marked: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
+One rule says when a provider is supported and when it is experimental: [When an entry is supported](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported), on the page that names the check each experimental one still lacks. GitLab, Gitea and Forgejo are supported at the versions the [live contract suite](#live-contract-suite) runs, GitLab 19.7, Gitea 29.0 and Forgejo 17.0; on another version an operation may behave otherwise. Of GitLab that covers what its Free plan has: what only the paid plans have is [not tested](#gitlab). An experimental provider is marked: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
 
 Repository providers (branches, pull requests with their labels and comments, checks and merges) and issue providers (issues, their labels, comments and blockers):
 
@@ -14,7 +14,7 @@ Repository providers (branches, pull requests with their labels and comments, ch
 | [Linear](#linear) | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
 | [Jira](#jira) | experimental | none | `jira` | Cloud (`*.atlassian.net` or `api.atlassian.com/ex/jira/<cloud id>`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
 | [GitLab](#gitlab) | supported (Free, 19.7) | `gitlab` | `gitlab` | GitLab Self-Managed and Dedicated through `GITLAB_HOST` (default `gitlab.com`) and `GITLAB_SUBFOLDER` |
-| [Gitea and Forgejo](#gitea-and-forgejo) | supported (Gitea 28.5, Forgejo 17.0) | `gitea`, `forgejo` | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
+| [Gitea and Forgejo](#gitea-and-forgejo) | supported (Gitea 29.0, Forgejo 17.0) | `gitea`, `forgejo` | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
 | [Azure DevOps](#azure-devops) | experimental | `azure` | `azure` | Azure DevOps Services (`dev.azure.com`) and Server through `AZURE_DEVOPS_ORG_URL` |
 
 The [provider matrix](matrix.md) shows what each of them supports, operation by operation, with the host's documentation for each gap.
@@ -205,7 +205,7 @@ CEDARLOOM_LIVE_GITEA_HOST=http://localhost:3000 CEDARLOOM_LIVE_GITEA_TOKEN="$(ca
 
 Forgejo takes `CEDARLOOM_LIVE_FORGEJO_HOST` and `CEDARLOOM_LIVE_FORGEJO_TOKEN`, GitLab `CEDARLOOM_LIVE_GITLAB_HOST` and `CEDARLOOM_LIVE_GITLAB_TOKEN`, whose scopes are `api` and `sudo`. An instance other than `localhost` needs HTTPS.
 
-The workflow `live-providers.yml` runs the suite weekly and by hand, needs no secret, and never runs on a pull request. Its job summary lists for each provider what passed, what failed with the host's error, what no step runs, what the host's edition lacks, and what the provider declares as not supported. A failed weekly run opens an issue. A provider that passes the contract suite alone stays experimental: [the rule](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported) asks for a ticket from pick to merged too.
+The workflow `live-providers.yml` runs the suite by hand, needs no secret, and never runs on a pull request. Its job summary lists for each provider what passed, what failed with the host's error, what no step runs, what the host's edition lacks, and what the provider declares as not supported. A provider that passes the contract suite alone stays experimental: [the rule](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported) asks for a ticket from pick to merged too.
 
 GitLab runs as its Community Edition, which lacks what the [paid plans](#gitlab) have. No runner takes a job in the suite, so no job log is read, and no team is read either.
 

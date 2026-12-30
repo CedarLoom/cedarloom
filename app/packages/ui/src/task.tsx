@@ -7,8 +7,8 @@ import { type ReactNode, type RefObject, useRef } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
-import { useBoardMatrix } from './board-read.ts';
-import { type BoardMatrixData, type MatrixTask, matrixTaskOf, type RunningJob } from './board-matrix.ts';
+import { useProjectMatrix } from './project-read.ts';
+import { type ProjectMatrixData, type MatrixTask, matrixTaskOf, type RunningJob } from './project-matrix.ts';
 import { TaskAction } from './task-actions.tsx';
 import { HoldTask } from './hold-task.tsx';
 import { ModelOverride } from './model-override.tsx';
@@ -354,13 +354,13 @@ const TaskTitle = ({
   );
 };
 
-// The agent at work on the task, else the one stopped here: its button stays and says so once the board holds it no more.
+// The agent at work on the task, else the one stopped here: its button stays and says so once the matrix holds it no more.
 export const agentOf = (task: Task, card: MatrixTask | undefined, { stopped }: AgentStop): RunningJob | null => {
   const refs = new Set([task.issue, task.pr].map((number) => `${task.repo}#${String(number)}`.toLowerCase()));
   return card?.running ?? stopped.findLast((job) => refs.has(job.task.toLowerCase())) ?? null;
 };
 
-// What can be done with the task: its token limit and next step where the board holds it, its scores, its retry, a note to
+// What can be done with the task: its token limit and next step where the matrix holds it, its scores, its retry, a note to
 // its agent and the stop of it.
 const HeaderActions = ({
   task,
@@ -396,30 +396,30 @@ const HeaderActions = ({
   </>
 );
 
-/** The task's state as the board shows it, or its record's status where the board does not hold it. */
-export const TaskState = ({ task, board }: { task: Task; board: Board }): ReactNode =>
-  board?.card === undefined ? (
+/** The task's state as the matrix holds it, or its record's status where it does not. */
+export const TaskState = ({ task, matrix }: { task: Task; matrix: InMatrix }): ReactNode =>
+  matrix?.card === undefined ? (
     <StatusBadge kind="outcome" status={statusOf(task)}>
       {statusText(statusOf(task))}
     </StatusBadge>
   ) : (
-    <TaskLive task={board.card} data={board.data} />
+    <TaskLive task={matrix.card} data={matrix.data} />
   );
 
-// The task's title, reference and GitHub page; then its state as the board shows it, or its record's status where the
-// board does not hold it; then its actions, and its issue's Goal and Done when items.
+// The task's title, reference and GitHub page; then its state as the matrix holds it, or its record's status where it
+// does not; then its actions, and its issue's Goal and Done when items.
 const TaskHeader = ({
   task,
-  board,
+  matrix,
   back,
   client,
 }: {
   task: Task;
-  board: Board;
+  matrix: InMatrix;
   back: () => void;
   client: Api;
 }): ReactNode => {
-  const card = board?.card;
+  const card = matrix?.card;
   const stop = useAgentStop(client);
   return (
     <>
@@ -429,7 +429,7 @@ const TaskHeader = ({
         {text('ui.tasks.back')}
       </Button>
       <TaskTitle task={task} title={card?.title ?? task.title} heading={stop.home} />
-      <Answer task={task} state={<TaskState task={task} board={board} />} />
+      <Answer task={task} state={<TaskState task={task} matrix={matrix} />} />
       <HeaderActions task={task} card={card} client={client} stop={stop} />
       {task.issue !== null && task.end === null && (
         <Box mih={56}>
@@ -480,12 +480,12 @@ const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client:
   );
 };
 
-// The board's data and its card of this task, by its issue or its pull request; null while the board loads, card
+// The matrix and its card of this task, by its issue or its pull request; null while it loads, card
 // undefined where it holds none, or only one of a newer task of the same issue or pull request.
-type Board = { data: BoardMatrixData; card: MatrixTask | undefined } | null;
+type InMatrix = { data: ProjectMatrixData; card: MatrixTask | undefined } | null;
 
-export const useBoardTask = (task: Task, tasks: readonly Task[], client: Api): Board => {
-  const data = useBoardMatrix(client, tasks);
+export const useMatrixTask = (task: Task, tasks: readonly Task[], client: Api): InMatrix => {
+  const data = useProjectMatrix(client, tasks);
   if (data === null) return null;
   const card = [task.issue, task.pr]
     .flatMap((number) => (number === null ? [] : [matrixTaskOf(data, task.repo, number)]))
@@ -493,10 +493,10 @@ export const useBoardTask = (task: Task, tasks: readonly Task[], client: Api): B
   return { data, card };
 };
 
-// The board's card of a task its page read alone: the recent tasks need not hold it, as it can have ended earlier.
-const useOpenedBoard = (task: Task, client: Api): Board => {
+// The matrix card of a task its page read alone: the recent tasks need not hold it, as it can have ended earlier.
+const useOpenedMatrix = (task: Task, client: Api): InMatrix => {
   const recent = dataOf(useRecentTasks(client).answered)?.tasks ?? [];
-  return useBoardTask(task, [task, ...recent], client);
+  return useMatrixTask(task, [task, ...recent], client);
 };
 
 // A task's score, time to merge, rounds, tokens and cost in a line; a running worker's cost is not known yet.
@@ -522,14 +522,14 @@ const Scores = ({
   typical,
   now,
   client,
-  board,
+  matrix,
   rubricFailed,
 }: Pick<Detail, 'task' | 'typical' | 'now' | 'client'> & {
-  board: Board;
+  matrix: InMatrix;
   rubricFailed: readonly RubricFailure[];
 }): ReactNode => (
   <Stack gap="lg">
-    <TaskSummary task={task} running={(board?.card?.running ?? null) !== null} />
+    <TaskSummary task={task} running={(matrix?.card?.running ?? null) !== null} />
     <ScoreBreakdown client={client} task={task} rubricFailed={rubricFailed} />
     <Phases task={task} typical={typical} now={now} />
   </Stack>
@@ -592,12 +592,12 @@ export const TaskDetail = ({
   defaultTab = 'timeline',
   rubricFailed = [],
 }: Detail): ReactNode => {
-  const board = useOpenedBoard(task, client);
+  const matrix = useOpenedMatrix(task, client);
   const journalRuns = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs ?? [];
   const [tab, pick] = useTaskTab(defaultTab);
   return (
     <Stack align="flex-start">
-      <TaskHeader task={task} board={board} back={back} client={client} />
+      <TaskHeader task={task} matrix={matrix} back={back} client={client} />
       <LastOutput task={task} client={client} />
       <RunningLog task={task} runs={journalRuns} />
       <Tabs value={tab} onChange={pick} w="100%">
@@ -610,7 +610,7 @@ export const TaskDetail = ({
         </Tabs.List>
         <Tabs.Panel value="timeline" pt="md">
           <Stack gap="lg">
-            <Lanes task={task} card={board?.card} now={now} />
+            <Lanes task={task} card={matrix?.card} now={now} />
             <TaskEvents task={task} client={client} />
           </Stack>
         </Tabs.Panel>
@@ -618,7 +618,7 @@ export const TaskDetail = ({
           <TaskRuns task={task} read={read} client={client} />
         </Tabs.Panel>
         <Tabs.Panel value="scores" pt="md">
-          <Scores {...{ task, typical, now, client, board, rubricFailed }} />
+          <Scores {...{ task, typical, now, client, matrix, rubricFailed }} />
         </Tabs.Panel>
         <Tabs.Panel value="artifacts" pt="md">
           <Artifacts task={task} client={client} />

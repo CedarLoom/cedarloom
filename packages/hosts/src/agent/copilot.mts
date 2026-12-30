@@ -5,14 +5,14 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { copilot as host, hooksDisabled } from '../copilot.mts';
+import { copilot as host, hooksDisabled, WORKFLOW_TOOLS } from '../copilot.mts';
 import type { WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { firstSession, isObject, lastJson, SESSION_ID, text, toolCall, unknown } from './usage.mts';
 
 // auto lets Copilot's own safety review approve what it judges safe; a hook's deny holds in both modes.
 const flags = ({ mode, model, effort }: Worker) => [
-  '--no-ask-user',
+  '--no-ask-user', `--excluded-tools=${WORKFLOW_TOOLS.join(',')}`,
   ...(mode === 'auto' ? ['--assisted-approval'] : mode === 'bypassPermissions' ? ['--allow-all'] : []),
   ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]),
 ];

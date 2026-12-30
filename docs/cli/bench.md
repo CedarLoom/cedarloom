@@ -45,7 +45,7 @@ Takes the issue's task out of the suite; it refuses the suite's last task.
 
 ## `cedarloom bench list [--json]`
 
-Prints the suites of your suite folder and the current repository's, each with its tasks, their repository (`unknown` without one) and their tags.
+Prints the suites of your suite folder and the current repository's, each with its tasks, their repository (`unknown` without one) and their tags. With `--json`, each task also has `ran`: the agent, model, effort and flow the watcher's task record says it was built with, or `null`.
 
 - `bench list --json` prints an array of each suite with its `scope` (`user` or `project`), `file`, `name`, `configurations`, `tasks` and `tokenCap`, or for a suite file the bench refuses its `scope`, `file` and `error`; either way a refused file exits 1.
 
@@ -93,7 +93,7 @@ Prints, per risk class of one bench run, the setup that won and the `cedarloom c
 
 ## `cedarloom bench today [<suite name or file>] [--json]`
 
-Prints the configuration your config runs most of the suite's tasks in now, by their risk class: the first `models.build` candidate, in the flow of that class, and the median price, time and tokens of a try of each model, effort and task size over its earlier runs in this repository, or that there is none. `--json` prints `{ "suite", "today", "models", "efforts", "k", "prices" }`, where `models` lists the models of your build role and `grades` on an agent whose tokens the bench can read, `k` is `bench.k` and `prices` is empty without an earlier run ([Runs and tries](../plugins/bench.md#runs-and-tries)).
+Without a suite name and before your first suite exists, it answers for no tasks. Prints the configuration your config runs most of the suite's tasks in now, by their risk class: the first `models.build` candidate, in the flow of that class, and the median price, time and tokens of a try of each model, effort and task size over its earlier runs in this repository, or that there is none. `--json` prints `{ "suite", "today", "levels", "models", "efforts", "k", "prices" }`, where `levels` holds per risk class the setup your config gives it (`null` without a `models.build` candidate), and `models` lists the models of your build role and `grades` on an agent whose tokens the bench can read, `k` is `bench.k` and `prices` is empty without an earlier run ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 
 ## `cedarloom bench export <run> [--with-titles] [--dry-run]`
 
@@ -137,5 +137,5 @@ Runs the plugin's `bench.mts`, which prints, per risk class of the suite's held-
 Prints the merged tasks of the current clone's repository (or of `--repo`) in the watcher's task records whose issue `bench add` would take and no suite holds, only one of titles that read alike, by kind and size, several tries and the lowest task scores first, then the newest, with each row's reason in `WHY`.
 
 - `bench suggest --pick <n>` picks a representative set of n: kinds and sizes in proportion, each kind, each size and then each risk class at least once while n allows.
-- `--json` prints an array of `{ "task", "title", "kind", "size", "risk", "reason" }`.
+- `--json` prints an array of `{ "task", "title", "kind", "size", "risk", "reason", "ran" }`, `ran` as in `bench list --json`.
 - It adds none.

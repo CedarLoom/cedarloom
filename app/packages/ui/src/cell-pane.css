@@ -1,0 +1,19 @@
+/* The tasks of a number, in the side column. */
+.cell-tasks {
+  display: grid;
+  gap: var(--cl-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cell-task {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-xs);
+  padding: var(--cl-space-sm-md);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-page);
+  overflow-wrap: anywhere;
+}

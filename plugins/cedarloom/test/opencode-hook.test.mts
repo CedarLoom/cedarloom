@@ -22,14 +22,16 @@ type Context = Parameters<typeof shim.setup>[0];
 type Skill = Parameters<Parameters<Parameters<Context['skill']['transform']>[0]>[0]['add']>[0] & { autoinvoke?: boolean };
 // The hooks and skills setup registers with a fake OpenCode context in a new project folder.
 async function plugin(servers: unknown = [{ name: 'my.box' }]) {
-  let before: Parameters<Context['tool']['hook']>[1] | undefined;
+  const tools = new Map<string, Parameters<Context['tool']['hook']>[1]>();
+  let evaluate: Parameters<Context['permission']['hook']>[1] | undefined;
   let request: Parameters<Context['session']['hook']>[1] | undefined;
   const skills = new Map<string, Skill>();
   const editor = { add: (s: Skill) => { skills.set(s.id, { ...s }); }, update: (id: string, fn: (skill: { autoinvoke: boolean }) => void) => fn(skills.get(id) as { autoinvoke: boolean }) };
   await shim.setup({
     location: { directory: mkdtempSync(join(tmpdir(), 'opencode-project-')) },
     skill: { transform: async (fn) => fn(editor) },
-    tool: { hook: async (_name, fn) => { before = fn; } },
+    tool: { hook: async (name, fn) => { tools.set(name, fn); } },
+    permission: { hook: async (_name, fn) => { evaluate = fn; } },
     mcp: { list: async () => servers },
     session: { hook: async (_name, fn) => { request = fn; } },
   });
@@ -39,8 +41,14 @@ async function plugin(servers: unknown = [{ name: 'my.box' }]) {
     await request!(event);
     return event.system.map((p) => p.text).join('\n');
   };
-  const call = (tool: string, input: object) => before!({ tool, input, sessionID: 's1' });
-  return { context, call, skills };
+  const call = (tool: string, input: object, id = 'c1', name = 'execute.before') => tools.get(name)!({ tool, input, sessionID: 's1', id });
+  // What a permission check comes to: allow, or the message of the refusal.
+  const check = async (action: string, resources: string[], more: object = {}) => {
+    const event: Parameters<NonNullable<typeof evaluate>>[0] = { action, resources, sessionID: 's1', source: { id: 'c1' }, effect: 'allow', ...more };
+    await evaluate!(event);
+    return event.effect === 'allow' ? 'allow' : `${event.effect}: ${event.message}`;
+  };
+  return { context, call, check, skills };
 }
 
 test('opencode shim: a guard refusal rejects the call with a reason, and a call it passes goes through', async () => {
@@ -56,6 +64,28 @@ test('opencode shim: a call of an MCP tool reaches the guard, also where the ser
   await assert.rejects(call('my_box_start_process', { command: 'gh pr merge 1' }), /\[github-merge\]/);
   await assert.rejects((await plugin(null)).call('my_box_start_process', { command: 'gh pr merge 1' }), /\[github-merge\]/);
   await call('own_tool', { command: 'gh pr merge 1' });
+});
+
+test('opencode shim: a request to the API and the command of an automation are judged as shell commands', async () => {
+  machineConfig();
+  const { check } = await plugin();
+  for (const request of ['POST /api/session', 'GET /api/provider', 'GET /api/session/s2/message', "GET /api/session/s1'/message"]) assert.match(await check('opencode_api', [request]), /^deny: .*\[opencode-api\]$/, request);
+  for (const request of ['GET /api/session', 'GET /api/session/s1/message']) assert.equal(await check('opencode_api', [request]), 'allow', request);
+  assert.match(await check('shell', ['x'], { metadata: { automation: 'a', command: 'gh pr merge 1' }, source: undefined }), /^deny: .*\[github-merge\]$/);
+  assert.match(await check('shell', ['x'], { metadata: { automation: 'a' } }), /^deny: .*\[guard-error\]$/);
+  assert.equal(await check('shell', ['x'], { metadata: { automation: 'a', command: 'echo hi' } }), 'allow');
+  assert.equal(await check('webfetch', ['https://example.com/']), 'allow');
+});
+
+test('opencode shim: a write of a file is judged once, by its path', async () => {
+  const owned = join(machineConfig(), 'cedarloom', 'cedarloom.json'), settings = '.claude/settings.json';
+  const { call, check } = await plugin();
+  assert.match(await check('edit', ['notes.md', owned]), /^deny: .*\[guard-files\]$/);
+  assert.equal(await check('edit', ['notes.md']), 'allow');
+  await call('write', { path: settings, content: '{}' });
+  assert.equal(await check('edit', [settings]), 'allow');
+  await call('write', {}, 'c1', 'execute.after');
+  assert.match(await check('edit', [settings]), /^deny: .*\[guard-switch\]$/);
 });
 
 test('opencode shim: each request of a session gets the start context, which loses the working rules while the feature is off', async () => {
@@ -98,12 +128,13 @@ test('opencode shim: --away 2h refuses the question tool and adds the away line 
 
 test('opencode shim: a question switch or guard that fails refuses the call, as in Claude Code', async () => {
   machineConfig();
-  const { call } = await plugin();
+  const { call, check } = await plugin();
   const path = process.env['PATH'];
   process.env['PATH'] = '';
   try {
     await assert.rejects(call('question', { questions: [] }));
     await assert.rejects(call('shell', { command: 'echo hi' }), /guard\.mts failed/);
+    assert.match(await check('opencode_api', ['GET /api/session']), /^deny: .*guard\.mts failed/);
   } finally {
     process.env['PATH'] = path;
   }

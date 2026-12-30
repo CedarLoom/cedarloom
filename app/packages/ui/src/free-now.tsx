@@ -87,8 +87,8 @@ const Part = ({
   );
 };
 
-// How many agents run of how many may at once; a dash while that is not known.
-const useAtOnce = (client: Api) => {
+/** How many agents run of how many may at once; a dash while that is not known. */
+export const useAtOnce = (client: Api) => {
   const runsRead = useAnswer<WatcherRuns>(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS);
   const overviewRead = useAnswer(['overview'], () => client.GET('/api/overview'));
   const runs = dataOf(runsRead.answered);
@@ -98,7 +98,7 @@ const useAtOnce = (client: Api) => {
   const max = overview?.health.maxWorkers;
   const cap = typeof max === 'number' ? max : host?.room?.limit;
   const atOnce = host === undefined || cap === undefined ? '–' : text('ui.free.of', { running: host.workers, cap });
-  return { runsRead, overviewRead, runs, host, atOnce };
+  return { runsRead, overviewRead, runs, host, cap, atOnce };
 };
 
 /** How many agents run of how many may, for the top bar. */
@@ -248,7 +248,7 @@ const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): Reac
       title={text('ui.free.next')}
       asked={[queueRead]}
       box="next"
-      more={<MoreLink of="queue" link={{ to: '/board', search: { tab: 'queue' } }} />}
+      more={<MoreLink of="queue" link={{ to: '/tickets' }} />}
     >
       {queueRead.answered === null && (
         <Text size="sm" c="dimmed">
@@ -293,8 +293,8 @@ const FreeNow = ({ client, watched }: FreeProps): ReactNode => (
 );
 
 // Where the side column is the page's own: a flow's panel, whose drawing needs the width too, the Inbox's card and the plan
-// of a bench run to start.
-const OWN_COLUMN: ReadonlySet<string> = new Set(['/bench/start', '/flows', '/inbox']);
+// of a bench run to start; and Projects, whose table needs the width.
+const OWN_COLUMN: ReadonlySet<string> = new Set(['/bench/start', '/flows', '/inbox', '/projects']);
 
 // Whether the column stands beside the page; elsewhere the button opens it.
 const useBeside = (): boolean => {

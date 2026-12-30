@@ -39,33 +39,3 @@ export const workOf = (repo: string, reads: WorkReads): ProjectWork => {
     pulls,
   };
 };
-
-/** The one state a project shows. */
-export type ProjectState =
-  | { state: 'needs'; count: number; questions: boolean }
-  | { state: 'failing' }
-  | { state: 'working'; count: number }
-  | { state: 'waiting'; count: number; reason: string }
-  | { state: 'idle' };
-
-/** The first that holds of a project: it needs the owner, its main branch fails, it works on tickets, tickets wait, nothing to do. */
-export const stateOf = (
-  { steps, waiting, running, queued }: ProjectWork,
-  checks: Schemas['ProjectStates']['projects'][number]['checks'] | undefined,
-): ProjectState => {
-  const count = steps.length + waiting.length;
-  if (count > 0)
-    return {
-      state: 'needs',
-      count,
-      questions: waiting.length === 0 && steps.every((step) => step.question !== undefined),
-    };
-  if (checks === 'FAILURE' || checks === 'ERROR') return { state: 'failing' };
-  // A set-aside job holds no worker slot, as Home counts them.
-  const working = running.filter(({ status }) => status !== 'waited out');
-  if (working.length > 0) return { state: 'working', count: working.length };
-  const [first] = queued;
-  if (first !== undefined) return { state: 'waiting', count: queued.length, reason: first.held ?? '' };
-  const [aside] = running;
-  return aside === undefined ? { state: 'idle' } : { state: 'waiting', count: running.length, reason: aside.status };
-};

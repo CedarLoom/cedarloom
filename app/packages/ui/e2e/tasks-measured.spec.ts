@@ -167,7 +167,7 @@ const TASKS: Task[] = [
     name: 'stop one agent',
     sends: '/api/watcher/stop',
     run: async (user, page) => {
-      await user.click(viewLink(page, 'Board'));
+      await user.click(viewLink(page, 'Projects'));
       await user.click(main(page).getByRole('button', { name: /survey-cli, Working/ }));
       const panel = page.getByRole('complementary', { name: 'survey-cli: Working' });
       await user.click(panel.getByRole('button', { name: `Stop the agent of ${STUCK}` }));
@@ -179,8 +179,7 @@ const TASKS: Task[] = [
     sends: '/api/queue/move',
     run: async (user, page, agents) => {
       const last = StartQueueResult.parse(manyAgents(agents)['GET /api/queue']).starts.at(-1);
-      await user.click(viewLink(page, 'Board'));
-      await user.click(tab(page, 'Start order'));
+      await user.click(viewLink(page, 'Tickets'));
       await user.click(main(page).getByLabel('Title, project or number'));
       await user.type(main(page).getByLabel('Title, project or number'), last?.issue ?? '');
       await user.click(main(page).getByRole('button', { name: `Put first: ${last?.issue}` }));
@@ -265,8 +264,8 @@ const TASKS: Task[] = [
     sends: '/api/watcher/mode',
     run: async (user, page) => {
       await user.click(viewLink(page, 'Projects'));
-      await user.click(main(page).getByRole('button', { name: `Active: work mode of ${CLI}` }));
-      await user.click(page.getByRole('menuitemradio', { name: /^Maintain/ }));
+      const mode = main(page).getByRole('toolbar', { name: `Work mode of ${CLI}` });
+      await user.click(mode.getByRole('button', { name: 'Maintain' }));
     },
   },
 ];

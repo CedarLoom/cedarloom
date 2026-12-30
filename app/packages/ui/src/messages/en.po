@@ -185,7 +185,7 @@ msgstr "Tokens used in this time: {tokens}."
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} board {Board} pulls {Pull requests} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} measures {Metrics and usage} runs {Runs} all {All settings} features {Features} agents {Agents} config {Suggestions} extensions {Extensions} display {Display} guards {Guards} other {{view}}}"
+msgstr "{view, select, accounts {Accounts} history {History} projects {Projects} tickets {Tickets} pulls {Pull requests} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flows {Flows} triggers {Triggers} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} groups {Cost by group} plugins {Plugins} settings {Settings} measures {Metrics and usage} runs {Runs} all {All settings} features {Features} agents {Agents} config {Suggestions} extensions {Extensions} display {Display} guards {Guards} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -546,10 +546,6 @@ msgstr "No ticket is ready. A ticket gets ready when its goal and its checks are
 #. js-lingui-explicit-id
 msgid "ui.board.stuck"
 msgstr "stuck"
-
-#. js-lingui-explicit-id
-msgid "ui.board.none"
-msgstr "No project is watched."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
@@ -1132,14 +1128,6 @@ msgid "ui.board.slots"
 msgstr "{max, select, auto {Workers {workers} of an automatic cap} other {Workers {workers} of {max}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.board.next"
-msgstr "{next, select, null {Next start: none} other {Next start: {next}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.done-more"
-msgstr "{count, plural, one {Show # more in Tasks} other {Show # more in Tasks}}"
-
-#. js-lingui-explicit-id
 msgid "ui.board.tokens"
 msgstr "{cap, select, null {Tokens {used}, no cap} other {Tokens {used} of {cap}}}"
 
@@ -1260,16 +1248,12 @@ msgid "ui.flow.from"
 msgstr "From {day}, the first day of the window with activity."
 
 #. js-lingui-explicit-id
-msgid "ui.bench.axis"
-msgstr "Horizontal axis"
-
-#. js-lingui-explicit-id
 msgid "ui.bench.diff"
 msgstr "{what, select, about {Run {before} to run {after}.} added {Only in the newer run: {list}} removed {Only in the older run: {list}} same {Nothing of the setup changed.} unread {The settings were not compared, as a run did not record them.} few {Fewer than 2 tasks ran in both, so no measure compares.} change {Change} name {Name} old {Before} new {After} measure {Measure} difference {Change (95%)} unclear {not separable} solved {Solved} tokensPerSolved {Tokens per solved task} timePerSolved {Time per solved task} usdPerSolved {Cost per solved task} inventory {Inventory} settings {Setting} model {Model} rules {Flow or rules} plugin {Plugin} cli {CLI} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, against {The setups} worse {What got worse} runs {Runs} compare {Compare runs and files} diff {What changed} setups {How the setups compare} chart {Score against cost, tokens or time} other {Cost per model}}"
+msgstr "{section, select, against {The setups} worse {What got worse} runs {Runs} compare {Compare runs and files} diff {What changed} setups {How the setups compare} chart {Score against cost} other {Cost per model}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1340,10 +1324,6 @@ msgid "ui.bench.confirm"
 msgstr "Add"
 
 #. js-lingui-explicit-id
-msgid "ui.bench.legend"
-msgstr "Setups"
-
-#. js-lingui-explicit-id
 msgid "ui.bench.absent"
 msgstr "Not in the chart, as a value is missing: {setups}"
 
@@ -1385,7 +1365,7 @@ msgstr "{state, select, running {Running} done {Done} other {Stopped}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.advice"
-msgstr "{kind, select, use {Use {setup}} keep {Keep what you have: {setup}} close {Too close to call} alone {Nothing to compare yet} other {No setup solved a task}}"
+msgstr "{kind, select, running {Not decided yet} use {Use {setup}{risk, select, low { for low risk tickets} medium { for medium risk tickets} high { for high risk tickets} critical { for critical risk tickets} other {}}} keep {Keep {setup}{risk, select, low { for low risk tickets} medium { for medium risk tickets} high { for high risk tickets} critical { for critical risk tickets} other {}}} close {Nothing can be concluded yet} alone {Nothing to compare yet} other {No setup solved a task}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.advice.label"
@@ -1517,7 +1497,7 @@ msgstr "{all, select, true {None of these setups has run yet, so tokens, cost an
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.missing"
-msgstr "{part, select, setup {Add models to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} other {Give the tries per task, 1 to 99.}}"
+msgstr "{part, select, setup {Add models to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} many {A run holds 20 setups. Take one out.} other {Give the tries per task, 1 to 99.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
@@ -3268,10 +3248,6 @@ msgid "ui.repo.github"
 msgstr "{repo} on GitHub"
 
 #. js-lingui-explicit-id
-msgid "ui.board.next-label"
-msgstr "Next start:"
-
-#. js-lingui-explicit-id
 msgid "ui.proposals.empty"
 msgstr "No open proposals. The watcher's backlog and kaizen runs add them here."
 
@@ -3390,22 +3366,6 @@ msgstr "All projects"
 #. js-lingui-explicit-id
 msgid "ui.project.unwatched"
 msgstr "The watcher does not watch {repo}. cedarloom watch add watches it."
-
-#. js-lingui-explicit-id
-msgid "ui.project.state"
-msgstr "{state, select, failing {Main branch fails} other {Nothing to do}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.needs"
-msgstr "Needs you: {questions, select, true {{count, plural, one {1 question} other {# questions}}} other {{count, plural, one {1 step} other {# steps}}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.working"
-msgstr "{count, plural, one {Working on 1 ticket} other {Working on # tickets}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.waiting"
-msgstr "{count, plural, one {1 ticket waits} other {# tickets wait}}: {reason}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.part"
@@ -6113,7 +6073,7 @@ msgstr "No output was recorded."
 
 #. js-lingui-explicit-id
 msgid "ui.display.row"
-msgstr "{row, select, theme {The key t switches it too.} usage {In the right column and on Accounts.} other {Off, if you use speech input or a screen reader.}}"
+msgstr "{row, select, theme {The key t switches between light and dark.} usage {In the right column and on Accounts.} other {Off, if you use speech input or a screen reader.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.config.undo-ask"
@@ -6177,7 +6137,7 @@ msgstr "it writes code, so a {check, select, gate {gate} review {review} other {
 
 #. js-lingui-explicit-id
 msgid "ui.tickets.tab"
-msgstr "Tickets"
+msgstr "Open tickets"
 
 #. js-lingui-explicit-id
 msgid "ui.tickets.filter"
@@ -6562,6 +6522,242 @@ msgstr "CedarLoom did not take your answer."
 #. js-lingui-explicit-id
 msgid "ui.answer.output"
 msgstr "Command output"
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.own"
+msgstr "{repo}: work mode is {mode, select, off {Off} maintain {Maintain} other {Active}}, as a setting of its own"
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.followed"
+msgstr "{repo} follows {owner} again: {mode, select, off {Off} maintain {Maintain} other {Active}}"
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.organization"
+msgstr "{owner} is {mode, select, off {Off} maintain {Maintain} other {Active}} for {count, plural, one {# project} other {# projects}}."
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.undone"
+msgstr "Undone. The work modes are as they were before."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.table"
+msgstr "Projects by organization"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.failing"
+msgstr "{count, plural, one {Main branch fails} other {# main branches fail}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.waiting"
+msgstr "{count, plural, one {# ticket waits for Active} other {# tickets wait for Active}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.own"
+msgstr "Own setting"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.follow"
+msgstr "Follow"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.follow-name"
+msgstr "{repo}: Follow {owner} again"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.keeps"
+msgstr "{count, plural, one {# keeps its own} other {# keep their own}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.switch-name"
+msgstr "Work mode of {owner}, for its projects without a setting of their own"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.count"
+msgstr "{count, plural, one {# project} other {# projects}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.tucked"
+msgstr "{more, select, true {{count, plural, one {# more project} other {# more projects}}} other {{count, plural, one {# project} other {# projects}}}}{woke, plural, =0 { with nothing to do} other {, # of them with work now}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.key"
+msgstr "What the work modes do"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.follows"
+msgstr "An organization's work mode holds for each of its projects that has no setting of its own. A project you set yourself keeps its setting until you let it follow again."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.and-more"
+msgstr "{names} and {count} more"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.keep"
+msgstr "{count, plural, one {# project keeps its} other {# projects keep their}} own setting: {names}."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.bring"
+msgstr "{count, plural, one {Set {name} to {mode} too} other {Set these # to {mode} too}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.brought"
+msgstr "{names} now {count, plural, one {follows} other {follow}} {owner}."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.title"
+msgstr "Make {owner} Active?"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.about"
+msgstr "{count, plural, one {# project follows {owner} and becomes} other {# projects follow {owner} and become}} Active. New tickets start there from now on."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.unread"
+msgstr "How many tickets wait there is not known yet."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.none"
+msgstr "No ticket waits there now. Tickets that come later start by themselves."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.waiting"
+msgstr "{count, plural, one {# ticket waits} other {# tickets wait}} in {where} of them."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.free"
+msgstr "{free} of {max} agents are free, so {count, plural, one {# starts} other {# start}} now and the others as agents become free."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.busy"
+msgstr "All {max} agents are busy, so they start as agents become free."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.keep"
+msgstr "{count, plural, one {# project has a setting of its own and does} other {# projects have a setting of their own and do}} not change: {names}."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.undo"
+msgstr "Undo brings the work mode back. An agent that has started by then finishes its task."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.cancel"
+msgstr "Cancel"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.confirm"
+msgstr "Make {count, plural, one {# project} other {# projects}} Active"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.all"
+msgstr "All options"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.pick"
+msgstr "Pick a finished task"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.search"
+msgstr "Search tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.filter"
+msgstr "{part, select, risk {Risk} size {Size} every_risk {Every risk} other {Every size}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.size"
+msgstr "Size {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.ran"
+msgstr "Ran with {setup}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.unrecorded"
+msgstr "No setup is recorded for this task."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.none"
+msgstr "No task fits these filters."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.add"
+msgstr "Add setups to compare"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.add-about"
+msgstr "Each card runs it as your settings run a ticket of that risk."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.as"
+msgstr "As {risk, select, low {low} medium {medium} high {high} other {critical}} risk"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.card"
+msgstr "{state, select, same {Same as it ran} in {In this run} full {The run is full} other {Add}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.models"
+msgstr "Or add models and efforts"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.prices"
+msgstr "A price is one try on a task of size {size}, by earlier runs."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.hint"
+msgstr "A price adds that one setup. The name of a model, an effort or an agent adds all its setups, and a second click takes them out again."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.adds"
+msgstr "{name}: adds {count, plural, one {# setup} other {# setups}}{known, select, yes {, about {cost} a try each together} other {, cost not fully known}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.takes"
+msgstr "{name}: takes out {count, plural, one {# setup} other {# setups}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.full"
+msgstr "{name}: {count, plural, one {# setup does} other {# setups do}} not fit, a run holds 20."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.price-a-try"
+msgstr "Price a try"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.medium"
+msgstr "Every model at medium"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.same-efforts"
+msgstr "Same efforts for every picked model"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.clear"
+msgstr "{undo, select, true {Undo} other {Clear}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.in-run"
+msgstr "{count} of {max} setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.as-ran"
+msgstr "As it ran"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.no-task"
+msgstr "No task picked yet"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.quick"
+msgstr "One try each first"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.quick-about"
+msgstr "Then only the best three again."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.unpriced"
+msgstr "no price"
 
 #. js-lingui-explicit-id
 msgid "ui.schema.agents"
@@ -9490,3 +9686,139 @@ msgstr "{list, select, running {No agent works on this project now.} queued {No 
 #. js-lingui-explicit-id
 msgid "ui.flows.runs-empty"
 msgstr "{list, select, filtered {No run of the filtered projects in this period.} ended {No flow run has ended in this period.} other {No flow has run in this period.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.theme.name"
+msgstr "{theme, select, light {Light} dark {Dark} midnight {Midnight} paper {Paper} contrast {High contrast} other {As the system}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.answer.running"
+msgstr "{ended, plural, =0 {No setup has ended yet. What is known stands here as the tries end.} other {# of {setups} setups have ended. This can still change.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle"
+msgstr "{part, select, tries {More tries} cost {What they cost} other {Nothing runs yet}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.each"
+msgstr "{tries, plural, one {# try more for each setup} other {# tries more for each setup}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.all"
+msgstr "At least {tries, plural, one {# try} other {# tries}} in all"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.go"
+msgstr "Set up {tries} tries each"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.about"
+msgstr "Up and to the left is better. With a letter: no other setup scores higher for less. Double ring: advised."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.dot"
+msgstr "{setup}: score {score}, {cost} per solved try"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.unbeaten"
+msgstr "No other setup beats these"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.hint"
+msgstr "Point at a dot, or step through them with the arrow keys, to read its numbers. A click opens its tries."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort"
+msgstr "Did more effort pay off?"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.about"
+msgstr "The score of a model at each effort, and the cost per solved try below it."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.paid"
+msgstr "Did it pay off?"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.verdict"
+msgstr "{verdict, select, running {Not known yet.} upto {Up to {effort}, not beyond.} other {No effort found past which more stops paying off.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.title"
+msgstr "{many, select, true {The setups, ranked} other {The setups, measured}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.order"
+msgstr "Order of the setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.by-run"
+msgstr "In the order of the run"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.filter"
+msgstr "{part, select, agent {Agent} other {Effort}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.every"
+msgstr "{part, select, agent {Every agent} other {Every effort}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.shown"
+msgstr "{shown} of {all} setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.rank"
+msgstr "Rank"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.state"
+msgstr "{state, select, waiting {Waiting} other {At work, try {tried} of {tries}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.worse"
+msgstr "{count, plural, one {# setup is clearly worse than the best and beaten at its cost.} other {# setups are clearly worse than the best and beaten at their cost.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.fold"
+msgstr "{open, select, true {Fold them} other {Show them}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.note"
+msgstr "The bar under a score is its likely range. Where the bars of two setups overlap, the difference may be chance. A name opens its tries."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.aside"
+msgstr "What next"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.progress"
+msgstr "While it runs"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.progress.at"
+msgstr "{state, select, working {Setups at work} other {Setups waiting}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tries-of"
+msgstr "The tries of {setup}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tries-close"
+msgstr "Close the tries of this setup"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next"
+msgstr "Learn more first"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next.about"
+msgstr "Each one fills the start page. Nothing runs yet."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next.step"
+msgstr "{step, select, best {Run the best three again} task {Check on another task} other {Make the ranges smaller}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.measured"
+msgstr "Measured on {tasks, plural, one {# task} other {# tasks}}, {tries, plural, one {# try} other {# tries}} each."

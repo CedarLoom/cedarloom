@@ -1,6 +1,6 @@
 // The GitLab repository provider (packages/contracts/src/tracker.mts), over GitLab's REST API v4, and GraphQL for its security findings
 // (api.mts). A repository is a project's path below its groups, as group/project or group/team/project (GITLAB_NAME). Its tests
-// run against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/), and weekly on a real server.
+// run against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/), and by hand on a real server.
 // shortcut: REST reads one merge request, pipeline or commit at a time; move the polled reads to GraphQL once a watcher's polls run into GitLab's limits.
 import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/origins';
 import { validLogin } from '@cedarloom/shared/precheck';

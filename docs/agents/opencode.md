@@ -11,6 +11,7 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 
 - **No session start event.** `ctx.session.hook("context")` runs before every agent-loop request, tool continuations included, and the text it adds is not stored in the session. The shim runs the start scripts once per session ID, the away switch's again once its state changed, and adds their text to each request. The title, generate and compaction requests have hooks of their own and get none.
 - **Refusing a call:** a throw in `ctx.tool.hook("execute.before")` refuses the call, and the model gets the error message as the tool result. It runs before the permission rules, `--auto` included, so it is the guard's hook. A throw that is not a refusal refuses the call too: catch a failing script unless its Claude Code hook blocks on failure (`block` in `opencode/plugin.json`).
+- **Code Mode and the API:** the shim also hooks `ctx.permission.hook("evaluate")` and gives the guard the request to the API, the command of an automation and the path of a file as the calls of the shell and the file tool. The hook has no way to fail, so the shim sets `effect` to `deny`, with the reason in `message`, for an error of its own too. The rule `opencode-api` keeps the list of reads that pass (`packages/guard/src/opencode-api.mts`): check it against the page `skill://opencode/api.md`, which OpenCode serves to a session, when the pinned version moves.
 - **`permission.evaluate` does not run for `question`**, and a configured `deny` skips it: only `execute.before` refuses the question tool.
 - **Plan mode** is the `plan` primary agent, which the user selects; no hook refuses it.
 - **No hook event tells an unattended run apart**, so the question switch refuses only while away, as on Antigravity.
@@ -23,15 +24,15 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 
 - **A plugin's `skills/` and `agents/` folders are not discovered.** The shim registers each skill with `ctx.skill.transform`; a registered skill gets no front matter parsing, so the shim passes the body and sets `autoinvoke` from `disable-model-invocation`.
 - **Skill IDs** carry the prefix `cedarloom-`: a skill found in a folder takes its ID from the path, so a bare `setup` can clash with another source. The user loads a skill as `@<skill-id>`.
-- **Agent files** load from `~/.config/opencode/agents/` or a project's `.opencode/agents/`. A Claude Code agent file is skipped: `tools` must be an object, and `model` must be `provider/model#variant`. Without `mode: subagent` an agent loads as `primary`. `effort` and `omitClaudeMd` are ignored. Restrictions go in `permissions`, a list of `{ action, resource, effect }` where the last match wins. Every agent starts from allow on everything, MCP tools included, so a limit starts with a deny of `*`.
+- **Agent files** load from `~/.config/opencode/agents/` or a project's `.opencode/agents/`. A Claude Code agent file is skipped: `tools` must be an object, and `model` must be `provider/model#variant`. Without `mode: subagent` an agent loads as `primary`. `effort` and `omitClaudeMd` are ignored. Restrictions go in `permissions`, a list of `{ action, resource, effect }` where the last match wins. Every agent starts from allow on everything, MCP tools included, so a limit starts with a deny of `*`. OpenCode 2.7 fetches a page in Code Mode alone, whose tool is `execute`; it offers the tools of the agent's other actions there too. So `agent-files.mjs` allows it for the research agent, which may write and run commands anyway, and the read-only agents fetch no page.
 - **A V2 command is code**, not a Markdown template: its `execute` submits a new prompt. The plugin registers none.
 
 ## Workers
 
-The worker provider is `packages/hosts/src/agent/opencode.mts`. `node .github/scripts/live-agents.mjs opencode` runs it on a real OpenCode, at a pinned version, against a server on this machine that plays the model with fixed answers.
+The worker provider is `packages/hosts/src/agent/opencode.mts`. `node .github/scripts/live-agents.mjs opencode` runs it on a real OpenCode against a server on this machine that plays the model with fixed answers ([version and result](../plugins/index.md#what-a-real-run-has-shown)).
 
-- **Proven there:** the plain session provider starts the worker in `auto` mode on an endpoint of your own; it writes and commits a file; the guard refuses a call in the session and one in a subagent; a usage limit with its reset time ends the run; the readers take the session ID, the messages and the token counts.
-- **Not proven:** that a real model builds a ticket, so the worker stays experimental; the other model providers and their limit errors; the terminal session provider; a sandbox; versions other than the pinned one.
+- **Proven there:** what the run shows of each agent, here in `auto` mode on an endpoint of your own; the start context in a subagent's requests.
+- **Not proven:** that a real model builds a ticket, so the worker stays experimental; the other model providers and their limit errors.
 
 - **The main interface takes no model**, so every worker runs `opencode run`, also in a terminal window, where you watch it but cannot answer it. Orca launches the main interface, so the `orca` session provider refuses an OpenCode worker.
 - **A shared server:** `opencode run` joins the user's background server when one runs, whose tools keep the environment that server started with. A worker passes `--standalone`, which starts a private one for the run.

@@ -17,6 +17,7 @@ import { isTopic } from './settings-topics.ts';
 import {
   benchRunSearch,
   benchSearch,
+  benchStartSearch,
   type ChoicesSearch,
   choicesSearch,
   costSearch,
@@ -33,7 +34,7 @@ import {
   tasksSearch,
   toolCallSearch,
   triggersSearch,
-  boardSearch,
+  ticketsSearch,
 } from './view-search.ts';
 import { type Session, useWatched, root } from './shell.tsx';
 
@@ -194,11 +195,11 @@ const routeTree = root.addChildren([
   ),
   createRoute({
     getParentRoute: () => root,
-    path: '/board',
-    validateSearch: boardSearch,
+    path: '/tickets',
+    validateSearch: ticketsSearch,
   }).lazy(() =>
-    import('./board-tabs.tsx').then(({ BoardTabs }) =>
-      createLazyRoute('/board')({ component: () => <BoardTabs client={useClient()} watched={useWatched()} /> }),
+    import('./tickets-page.tsx').then(({ TicketsPage }) =>
+      createLazyRoute('/tickets')({ component: () => <TicketsPage client={useClient()} watched={useWatched()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/pulls' }).lazy(() =>
@@ -306,7 +307,7 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/bench/start' }).lazy(() =>
+  createRoute({ getParentRoute: () => root, path: '/bench/start', validateSearch: benchStartSearch }).lazy(() =>
     import('./bench-start.tsx').then(({ BenchStart }) =>
       createLazyRoute('/bench/start')({
         component: () => <BenchStart client={useClient()} watched={useWatched()} />,

@@ -118,7 +118,7 @@ const WIP_TITLE = { level: 'emulated', note: 'the title prefix `WIP:`; a server 
 const APPROVES_ON_GITHUB = { level: 'none', note: 'the watcher approves on GitHub alone, where a GitHub App opens the pull request' } as const;
 const NO_APPROVAL = { approvePullRequest: APPROVES_ON_GITHUB, dismissApprovals: APPROVES_ON_GITHUB };
 const ONE_COMMENT = { level: 'emulated', note: "one comment holds the review's text and its line comments" } as const;
-// What GitLab has in a paid plan alone, which the weekly run on its free edition cannot reach.
+// What GitLab has in a paid plan alone, which the live run on its free edition cannot reach.
 const PAID = { level: 'native', note: 'paid plans, not tested' } as const;
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI, the trigger events it reports and the matrix rows it does not support natively, or with a limit.
@@ -161,9 +161,9 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     reviews: COMMENT_SECOND,
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: WIP_TITLE,
-    enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API },
-    dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API },
-    mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API },
+    enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 adds a merge queue API', source: GITEA_API },
+    dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 adds a merge queue API', source: GITEA_API },
+    mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 adds a merge queue API', source: GITEA_API },
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', GITEA_RETARGET),
   } },

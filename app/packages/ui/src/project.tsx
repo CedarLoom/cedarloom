@@ -64,7 +64,7 @@ export const ProjectPage = ({
   watched: WatchedRepos;
   repo: string;
 }): ReactNode => {
-  const { done, said } = useWorkModes(client, watched);
+  const { done, said } = useWorkModes(client);
   // GitHub names repositories without case, so an address in another case finds its project.
   const named = (one: { repo: string }): boolean => one.repo.toLowerCase() === repo.toLowerCase();
   const found = dataOf(watched.answered)?.repos.find(named);

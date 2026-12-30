@@ -60,11 +60,11 @@ export const PAGE = answers(
   },
 );
 
-export const BOARD = answers(
+export const PROJECTS = answers(
   [
     extension('deploys', 'Shows and starts the deploys of the web app.', {
-      views: [{ name: 'waiting', kind: 'stat', command: 'waiting', slot: 'board.toolbar' }],
-      actions: [{ name: 'deploy', description: 'Deploy the web app to the test server.', slot: 'board.toolbar' }],
+      views: [{ name: 'waiting', kind: 'stat', command: 'waiting', slot: 'projects.toolbar' }],
+      actions: [{ name: 'deploy', description: 'Deploy the web app to the test server.', slot: 'projects.toolbar' }],
     }),
   ],
   { 'deploys/waiting': { kind: 'stat', data: { stats: [{ label: 'Waiting for a deploy', value: 2 }] } } },

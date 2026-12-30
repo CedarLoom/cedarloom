@@ -1,5 +1,5 @@
 // Which jobs of ci.yml and base-change.yml run, and whether the required check `check` is reported and passes: evaluates the `if`, `name` and `env` of its
-// jobs and runs the skip list of `check`, as GitHub does. And that live-providers.yml, which no pull request runs, runs its weekly checks.
+// jobs and runs the skip list of `check`, as GitHub does. And that live-providers.yml, which no pull request runs, runs each agent and any one job.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -194,12 +194,15 @@ test('ci.yml: a job that a condition leaves out by mistake turns `check` red in 
   }
 });
 
-test('live-providers.yml: the weekly run and one by hand run the real OpenCode and Copilot CLI without secrets, and any failed job of the weekly run opens the issue', () => {
+test('live-providers.yml: by hand alone, all jobs or the one its input names, every real agent CLI among them, without secrets', () => {
   const text = readFileSync(new URL('../workflows/live-providers.yml', import.meta.url), 'utf8'), live = parse(text);
-  assert.deepEqual([Object.keys(live.on).sort(), live.on.schedule.length], [['schedule', 'workflow_dispatch'], 1]);
-  for (const agent of ['opencode', 'copilot']) assert.ok(live.jobs[agent].steps.some((step) => step.run === `node .github/scripts/live-agents.mjs ${agent}`), agent);
+  assert.deepEqual(Object.keys(live.on), ['workflow_dispatch']);
+  assert.deepEqual(live.on.workflow_dispatch.inputs.job.options, ['all', ...Object.keys(live.jobs)]);
+  for (const agent of ['claude', 'codex', 'antigravity', 'opencode', 'copilot']) assert.ok(live.jobs[agent].steps.some((step) => step.run === `node .github/scripts/live-agents.mjs ${agent}`), agent);
   assert.doesNotMatch(text, /\bsecrets\b|github\.token/);
-  const { 'failure-issue': issue, ...checks } = live.jobs;
-  assert.deepEqual(new Set(issue.needs), new Set(Object.keys(checks)));
-  for (const [id, job] of Object.entries(checks)) assert.deepEqual([job['continue-on-error'], job.steps.some((step) => step['continue-on-error'])], [undefined, false], id);
+  for (const [id, job] of Object.entries(live.jobs)) {
+    const ran = ['all', ...Object.keys(live.jobs)].filter((one) => runInNewContext(job.if, { github: { repository: 'CedarLoom/cedarloom' }, inputs: { job: one } }));
+    assert.deepEqual(ran, ['all', id]);
+    assert.deepEqual([job['continue-on-error'], job.steps.some((step) => step['continue-on-error'])], [undefined, false], id);
+  }
 });

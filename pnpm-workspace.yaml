@@ -17,7 +17,7 @@ catalog:
   "@fastify/swagger": 9.10.0
   "@axe-core/playwright": 4.14.1
   # the CedarLoom tokens and Albert Sans the UI imports (CedarLoom/brand)
-  "@cedarloom/brand": 2.2.0
+  "@cedarloom/brand": 2.4.0
   ajv: 8.21.0
   ajv-formats: 3.0.1
   "@lingui/format-po": 6.13.0
@@ -73,7 +73,7 @@ savePrefix: ""
 # Dependency cooldown of 3 days: pnpm resolves no version younger than this, transitive ones included.
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
-  - '@cedarloom/brand@1.0.0'
+  - '@cedarloom/brand@2.4.0'
 # One YAML document in pnpm-lock.yaml: with the packageManager pin enforced, pnpm writes a second one first, and GitHub's
 # dependency graph then finds no dependency in the file (no Dependabot alerts). CI installs the pinned version itself.
 pmOnFail: ignore

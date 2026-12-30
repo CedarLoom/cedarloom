@@ -190,9 +190,9 @@ export const SectionControls = ({ client, parts }: { client: Api; parts: Slotted
     </Group>
   );
 
-/** The Board's toolbar slot, `board.toolbar`, matched against the one repository the filter keeps, if it keeps one. */
-export const BoardToolbar = ({ client }: { client: Api }): ReactNode => {
+/** The toolbar slot of Projects, `projects.toolbar`, matched against the one repository the filter keeps, if it keeps one. */
+export const ProjectsToolbar = ({ client }: { client: Api }): ReactNode => {
   const repo = useScopedRepo();
-  const parts = useSlotted({ client, slot: 'board.toolbar', contexts: [repo === undefined ? {} : { repo }] });
+  const parts = useSlotted({ client, slot: 'projects.toolbar', contexts: [repo === undefined ? {} : { repo }] });
   return <ToolbarParts client={client} parts={parts} />;
 };

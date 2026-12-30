@@ -17,7 +17,7 @@ npx @cedarloom/app
 - Started from an agent's session, or from a terminal that one opened, the app only reads: each change it is asked for is refused, as your settings are yours to change. To change something, start it in a new terminal of your own.
 - It prints its URL with a one-time token and opens it in your default browser. The token in the link lets your browser in.
 - Your browser stays signed in at that address alone, port included, over a reload and in a second tab, until the app stops. Another browser, or one whose site data you cleared, needs a new link: start `cedarloom-app` again.
-- The UI reaches only this local server. It follows the light or dark theme of your system, until you pick one with the sun or moon button at the right end of the top bar, the key `t`, or the topic This computer and browser of [Settings](#settings).
+- The UI reaches only this local server. It follows the light or dark theme of your system, until you pick one of the list in the topic This computer and browser of [Settings](#settings): As the system, Light, Dark, Midnight, Paper or High contrast. The sun or moon button at the right end of the top bar and the key `t` switch from a light theme to the dark theme used last, and back.
 - Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch in the topic This computer and browser of [Settings](#settings) sets every usage meter, chart and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
 
 ## The cedarloom command
@@ -34,7 +34,7 @@ The app imports no plugin code. Each button that changes something runs a `cedar
 
 ## Filter
 
-The Filter button under the brand narrows Home, Board, the start order, Pull requests, History, Tasks, Cost, Usage report, Metrics, Bench, Choices made for you, Kaizen and the Logs tab of Health to the organizations and projects you choose. With none chosen, they show everything. The button names the choice: All projects, an organization with how many projects it holds, such as `acme (4)`, one project, or how many.
+The Filter button under the brand narrows Home, Projects, the start order, Pull requests, History, Tasks, Cost, Usage report, Metrics, Bench, Choices made for you, Kaizen and the Logs tab of Health to the organizations and projects you choose. With none chosen, they show everything. The button names the choice: All projects, an organization with how many projects it holds, such as `acme (4)`, one project, or how many.
 
 - The button opens a panel with a search, which has the focus. It lists the projects the watcher polls, grouped by organization, and any other the current view holds; once the view's items arrive, each shows how many it has, where the view counts them. While the watched projects load, the panel says so.
 - Pick an organization to take all its projects, or single projects. Only, or Shift+Enter, keeps just that one; Clear empties the choice. Apply takes it; Esc closes the panel without it and gives the focus back to the button.
@@ -51,7 +51,7 @@ The Filter button under the brand narrows Home, Board, the start order, Pull req
 
 - A read that fails says why, with Try again, which reads again in place. Where it stops for a missing login to GitHub, it shows `gh auth login` with a copy button in place of the failed command, as an Inbox entry or a check of Health that waits for the login does.
 - An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
-- When a read of Home, Board, Pull requests or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
+- When a read of Home, Projects, Pull requests or Health runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
 - What the watcher stores is read again as each of its polls ends, or every minute once the last one is six minutes old, the rest every minute where its section says so. Both wait while their browser tab is hidden, and read once it shows again.
 
 ## Views
@@ -60,7 +60,7 @@ The sidebar lists 12 pages in four groups, and some hold their views as tabs, ea
 
 | Group    | Pages                                                                                                                                    |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Work     | Home, Inbox, Board (Board, Start order, Tickets), Pull requests, Tasks (Tasks, History), Projects                                    |
+| Work     | Home, Inbox, Projects, Pull requests, Tasks (Tasks, History), Tickets                                    |
 | Automate | Flows (Flows, Triggers, Runs)                                                                                                            |
 | Improve  | Kaizen (Scores, Checks, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
 | System   | Health (Overview, Resources, Logs), Settings (All settings, Accounts) |
@@ -69,7 +69,7 @@ The command palette opens each page, and each tab of Tasks, Flows, Metrics and u
 
 Every page stands in one frame. The browser tab names the page, and an address without a page says so and leads to Home. Messages of a page show on the line under its title, and the status line at the bottom holds Undo of the last change and says whether everything is sent, how many changes and answers are on their way, or in how many seconds your next answer goes out; a click there opens [Not sent yet](#inbox). A question before Stop opens in the column at the right, with its buttons at its foot. When the app does not answer, the page keeps what it showed, says once under its title since when, and keeps the answers you give in the Inbox. Up to 900 px wide, a pane fills the screen and Back closes it, and no line stands empty under a title: a message lies above the status line, over the page, until you close it, and keeps clear of the button or field you use; what a page says about itself stays under its title. `?` lists the keys; Settings, Display switches the keys of a single character off.
 
-Approved extensions add to built-in views through [UI slots](../extensions/where-to-hook-in.mdx#slots): widgets below Home's own parts, figures and buttons beside the Board's and Accounts' titles, buttons in the heading row of an agent on Accounts, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in the side column with the command it runs, unless you [granted it](../extensions/publish-and-update.mdx#stop-the-app-from-asking-each-time). An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the filter keeps that one project.
+Approved extensions add to built-in views through [UI slots](../extensions/where-to-hook-in.mdx#slots): widgets below Home's own parts, figures and buttons beside the titles of Projects and Accounts, buttons in the heading row of an agent on Accounts, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in the side column with the command it runs, unless you [granted it](../extensions/publish-and-update.mdx#stop-the-app-from-asking-each-time). An extension's views without a slot have their own entries under Extensions. A Projects action whose `when` names a `repo` shows only while the filter keeps that one project.
 
 In the lists of pull requests, tasks and history, and on the Inbox's entries, a click anywhere on a row opens it, while its links and tick box keep their own action; `j` and `k` move between rows, Enter opens one and `x` ticks it. Up to 900 pixels a row shows as lines, and a list that is loading holds the place of its rows.
 
@@ -85,7 +85,7 @@ The first view when the app opens, at `/`. On top stands the factory map, "Facto
 
 Below the map stand the tasks merged and failed in the last 24 hours, what the tokens cost today (the day in UTC) and in the last 7 days, which opens Cost by group, and the project that cost the most of those. A task counts as failed once it gave up: failed, refused, timed out or stalled. A sum with a part that has no price says so. The cost comes from `cedarloom report`, which is slow: the app shows its last answer while it reads anew, and a dash before the first.
 
-"Running now" has one line per agent: its state, step, task, project, how long it runs, its tokens against the cap and, where the window is wide enough, its agent and its model, which the line opened beside the page always names. All, Working, In review and Stuck filter the lines. A running task whose agent put nothing out for `app.stuckMinutes` (default 30) shows as stuck, with how long it is silent, here, on the Board and on its page. Without a time, as from a [session provider](../../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown. Stuck ones stand first when the page opens. Later no line moves by itself: an agent that ended keeps its line, and the line under the title says how many ended and started, with "Show them" to renew the list. A click on a task, or Enter, opens it beside the page, with the way to its page. "Finished" lists the tasks that ended in the last 14 days, newest first, and opens them the same way.
+"Running now" has one line per agent: its state, step, task, project, how long it runs, its tokens against the cap and, where the window is wide enough, its agent and its model, which the line opened beside the page always names. All, Working, In review and Stuck filter the lines. A running task whose agent put nothing out for `app.stuckMinutes` (default 30) shows as stuck, with how long it is silent, here, on Projects and on its page. Without a time, as from a [session provider](../../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown. Stuck ones stand first when the page opens. Later no line moves by itself: an agent that ended keeps its line, and the line under the title says how many ended and started, with "Show them" to renew the list. A click on a task, or Enter, opens it beside the page, with the way to its page. "Finished" lists the tasks that ended in the last 14 days, newest first, and opens them the same way.
 
 A read that one of its parts needs and that fails says why at the top. What needs you opens from the top bar and stands in the [Inbox](#inbox).
 
@@ -106,11 +106,11 @@ While the watcher watches no project, Home shows only the first steps:
 
 1. Log in to the repository host, listed only while that is missing: with `gh auth login` for GitHub, else as the linked page says.
 2. Add a project with `cedarloom watch add <owner/repo> <path>`.
-3. Set the project to Build on [Projects](#projects).
+3. Set the project to Active on [Projects](#projects).
 4. Start the watcher with `cedarloom start`.
 5. Mark a ticket ready.
 
-Board and Tasks say that no project is watched, the page of a project that the watcher does not watch it, and each links to these steps. A watcher that never ran shows as Not started yet and is no problem.
+Projects and Tasks say that no project is watched, the page of a project that the watcher does not watch it, and each links to these steps. A watcher that never ran shows as Not started yet and is no problem.
 
 ### Inbox
 
@@ -152,7 +152,7 @@ The problems, in red, are one list under the filter Problems and behind the top 
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
 
-The card of a stuck agent or a failed task has the buttons the Board has for it, such as Watch, Stop and Details, or where the Board does not hold the task, the way to its page.
+The card of a stuck agent or a failed task has the buttons Projects has for it, such as Watch, Stop and Details, or where Projects does not hold the task, the way to its page.
 
 Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the low, medium or high choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day, and each bench setup whose newest run did worse than the one before. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
@@ -160,42 +160,51 @@ The Inbox lists new and seen entries; the number at its link counts the new ones
 
 Under Everything, Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 
-### Board
+### Projects
 
-Follow every ticket from ready to merged across your projects.
+See what each project is doing, and set what CedarLoom does there.
 
-![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its work mode.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its work mode.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
+![Projects: each project under its organization with its state, its ready, working, reviewed, waiting and merged tasks, and its work mode switch.](../../../app/docs/screenshots/projects-light.png#gh-light-mode-only)![Projects: each project under its organization with its state, its ready, working, reviewed, waiting and merged tasks, and its work mode switch.](../../../app/docs/screenshots/projects-dark.png#gh-dark-mode-only)
 
-From `cedarloom overview`, `queue` and `watch list`, read again as each poll of the watcher ends: one row per watched project, with how many of its tickets are ready, at work, in review, waiting on you, and merged in the last 24 hours. A stuck task counts apart, with a red triangle. The heads show the totals. A number opens its tasks beside the list: a ready one with its size, its blockers and how many tickets it unblocks, one at work with its age and tokens, a pull request with why it waits on you.
+From `cedarloom overview`, `queue`, `pr` and `watch list`, read again as each poll of the watcher ends. At `/projects`, every watched project stands once under its organization, with its state, five numbers and its [work mode](../../../docs/watcher/config.md#work-mode): how many of its tickets are ready, at work, in review and waiting on you, and merged in the last 24 hours. A ticket is ready only in an Active project, and a pull request no agent made counts under In review. A stuck task counts apart, with a red triangle. With more than one organization the heads show the totals. The state says only what the numbers do not: a main branch that fails, or the tickets that wait for Active. A project with only zeros and no problem is folded into one line under its organization. A project set to Off stays in the list, and an organization with a single project gets no row of its own.
 
-Work mode names the project's [work mode](../../../docs/watcher/config.md#work-mode) and opens the menu that changes it, as in [Projects](#projects). In Maintain no new ticket starts, while running tasks and their pull requests still end. Undo restores the mode it had.
+The switch is three buttons, Off, Maintain and Active: the arrow keys move between them, and Enter, Space or a click sets the mode, with Undo in the status line. An organization's switch, shown where the watcher watches all of it, moves the projects without a setting of their own, and says beside it how many keep theirs. A project you set yourself says **Own setting**, and **Follow** lets it move with its organization again. Before a whole organization becomes Active, the app asks: how many projects change, how many tickets wait, how many start at once and which projects keep their own setting. After an organization goes down to a lower mode, a button beside Undo brings along the projects that stayed above it.
 
-A line below shows the workers against their cap and the next start.
+A number opens its tasks beside the list: a ready one with its size, its blockers and how many tickets it unblocks, one at work with its age and tokens, a pull request with why it waits on you. There, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. The page of a task that did not work, or whose pull request waits for you, has Retry: it runs `cedarloom retry` with your optional note, for a ticket from the commits its last run kept or from the beginning, and a refusal says what to do instead. An app that only reads has no Retry, nor has a ticket of a tracker outside the repository: run `cedarloom retry` with its key. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
 
-Beside a cell's number, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. The page of a task that did not work, or whose pull request waits for you, has Retry: it runs `cedarloom retry` with your optional note, for a ticket from the commits its last run kept or from the beginning, and a refusal says what to do instead. An app that only reads has no Retry, nor has a ticket of a tracker outside the repository: run `cedarloom retry` with its key. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
+Narrow Projects, or any view the Filter covers, to the projects you care about.
 
-Narrow the Board, or any view the Filter covers, to the projects you care about.
+![Projects filtered to one project: the note above it names the project and how many items the counts cover.](../../../app/docs/screenshots/projects-filtered-light.png#gh-light-mode-only)![Projects filtered to one project: the note above it names the project and how many items the counts cover.](../../../app/docs/screenshots/projects-filtered-dark.png#gh-dark-mode-only)
 
-![The Board filtered to one project: the note above it names the project and how many items the counts cover.](../../../app/docs/screenshots/board-filtered-light.png#gh-light-mode-only)![The Board filtered to one project: the note above it names the project and how many items the counts cover.](../../../app/docs/screenshots/board-filtered-dark.png#gh-dark-mode-only)
+While the watcher watches no project, Projects shows the `cedarloom watch add` command with a copy button, and so do [Home](#home), and the Inbox where nothing waits, with a link to Projects.
 
-### Start order
+A project's name opens its page, `/projects/<owner>/<repo>`, headed by that name under **All projects**, with its work mode, whose change has Undo here too, and a **Settings** link to [Settings](#settings) at that project. The page is its overview. What needs you stands first while it has a row, and each row names its issue or pull request by the number alone, such as `#89`, which a screen reader hears with the project. Then what CedarLoom does alone with a ready ticket, one row per risk: whether it starts by itself, which agent and model build it first, who reviews and who merges. Each cell links to the setting behind it, and a line above says what holds the work, such as the work mode or a limit. A limit shows there once it held a ready ticket in the start order of the last poll, not as a live check: one that stops a ticket before it enters that order, as a worker cap can, has no line. `cedarloom project <owner/repo>` prints the same table. Then the checks of the main branch, the last release with the commits not released yet, the median cost per merged pull request in the latest week that has one, and how your local copy stands. Below them what needs you while it has no row, what is in progress, what waits in the queue and the open pull requests. History and Cost open filtered to the project.
+![One project's Overview: its main branch, last release and local copy, the counts of what needs you, runs, waits and is open, and the list of what needs you.](../../../app/docs/screenshots/project-light.png#gh-light-mode-only)![One project's Overview: its main branch, last release and local copy, the counts of what needs you, runs, waits and is open, and the list of what needs you.](../../../app/docs/screenshots/project-dark.png#gh-dark-mode-only)
+
+The link beside an organization's name opens [Settings](#settings) at that organization (`/settings?place=<owner>`).
+
+### Tickets
+
+Decide what the watcher starts next, and see every open ticket. The page `/tickets` has two tabs, Start order and Open tickets.
+
+#### Start order
 
 Decide what the watcher starts next.
 
-The second tab of the Board, from `cedarloom queue`: what starts next from every source, with each ticket's place, when it starts or why it waits, why it stands there, and its risk; where the list is narrow, a ticket opened beside it says why it stands there. A ticket of a project that is not in Build says so and never that it starts now.
+The first tab, from `cedarloom queue`, under the workers against their cap: what starts next from every source, with each ticket's place, when it starts or why it waits, why it stands there, and its risk; where the list is narrow, a ticket opened beside it says why it stands there. A ticket of a project that is not Active says so and never that it starts now.
 
 - Put first moves a ticket of your local queue to its top with `cedarloom queue move`; one that is not in the queue yet goes there with `cedarloom queue add`.
 - Hold and Release run `cedarloom hold` and `cedarloom release`. Tick several rows to put them first, hold or release them at once.
 - A row stays where it is and says its new place, until you sort the list or press Show in the new order. Undo takes the last change back.
 - A click on a ticket opens it beside the list: the reason it is held, its blockers, its model, and To bottom for an entry of your local queue.
 
-### Tickets
+#### Open tickets
 
 See every open ticket, send one to be refined and file an idea as a new one.
 
-The third tab of the Board, from `cedarloom tickets`: every open ticket of the watched projects with its state, priority, risk and first reason. A search and a chip with its count for each state narrow the list, and the address keeps both. A click on a ticket opens it beside the list: its text, all reasons, its open blockers and its link.
+The second tab, from `cedarloom tickets`: every open ticket of the watched projects with its state, priority, risk and first reason. A search and a chip with its count for each state narrow the list, and the address keeps both. A click on a ticket opens it beside the list: its text, all reasons, its open blockers and its link.
 
-- The form above the list files an idea of up to 10,000 characters as a ticket of the project you pick (`cedarloom issue new --idea`). Plan it adds `--plan`, so an agent drafts the spec, and files nothing where planning cannot start. File as it is only files it. The text is filed at once, for everyone who can see the project. A refusal keeps the text. If no answer comes, check Tickets first: the ticket may be filed, and the app does not send it again by itself.
+- The form above the list files an idea of up to 10,000 characters as a ticket of the project you pick (`cedarloom issue new --idea`). Plan it adds `--plan`, so an agent drafts the spec, and files nothing where planning cannot start. File as it is only files it. The text is filed at once, for everyone who can see the project. A refusal keeps the text. If no answer comes, check the open tickets first: the ticket may be filed, and the app does not send it again by itself.
 - Refine and build adds the refine and the ready label (`cedarloom ready --refine`), so an agent refines the ticket and then builds it. Mark ready adds the ready label alone.
 - Put off and Release run `cedarloom hold` and `cedarloom release`.
 - Each acts on one ticket or on the ticked ones. Undo takes off the labels the action added, or reverses the hold. Once the watcher lists a job for the ticket or the ticket has the session label, Undo removes no label and names `cedarloom cancel`, which stops the work. An agent that starts just as you press Undo, or before you reverse a hold, goes on.
@@ -258,21 +267,6 @@ From `cedarloom history`: every write command of the `cedarloom` command, by you
 - Revert on a config edit of your user config runs `cedarloom config set` with the value it replaced, so the config loader checks it like any edit.
 - Only a config edit reverts. An edit of a secret, of another config, one that was refused and one a later edit of the same key, or of a key above or below it, followed has no Revert.
 - The app marks its own writes: it sets `CEDARLOOM_ACTOR=app` for the commands it runs. A write inside an agent's session counts as the agent's, and its entry names the agent where known.
-
-### Projects
-
-See what each project needs, and set how CedarLoom works on it.
-
-![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-light.png#gh-light-mode-only)![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-dark.png#gh-dark-mode-only)
-
-At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Maintain or Active, which opens the menu that changes it, with Undo in the status line; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do. A project set to Off stays in the list.
-
-While the watcher watches no project, Projects shows the `cedarloom watch add` command with a copy button, and so do [Home](#home), and the Inbox where nothing waits, with a link to Projects.
-
-A project's name opens its page, `/projects/<owner>/<repo>`, headed by that name under **All projects**, with its work mode, whose change has Undo here too, and a **Settings** link to [Settings](#settings) at that project. The page is its overview. What needs you stands first while it has a row, and each row names its issue or pull request by the number alone, such as `#89`, which a screen reader hears with the project. Then what CedarLoom does alone with a ready ticket, one row per risk: whether it starts by itself, which agent and model build it first, who reviews and who merges. Each cell links to the setting behind it, and a line above says what holds the work, such as the work mode or a limit. A limit shows there once it held a ready ticket in the start order of the last poll, not as a live check: one that stops a ticket before it enters that order, as a worker cap can, has no line. `cedarloom project <owner/repo>` prints the same table. Then the checks of the main branch, the last release with the commits not released yet, the median cost per merged pull request in the latest week that has one, and how your local copy stands. Below them what needs you while it has no row, what is in progress, what waits in the queue and the open pull requests. History and Cost open filtered to the project.
-![One project's Overview: its main branch, last release and local copy, the counts of what needs you, runs, waits and is open, and the list of what needs you.](../../../app/docs/screenshots/project-light.png#gh-light-mode-only)![One project's Overview: its main branch, last release and local copy, the counts of what needs you, runs, waits and is open, and the list of what needs you.](../../../app/docs/screenshots/project-dark.png#gh-dark-mode-only)
-
-The link beside an organization's name opens [Settings](#settings) at that organization (`/settings?place=<owner>`).
 
 ### Flows
 
@@ -385,9 +379,15 @@ Below the list, Compare runs and files puts 2 to 20 of your ended runs and of su
 
 Below that, What changed sets the newest ended run against the one before it of the same suite and project, from `cedarloom bench diff`: what changed in each setup, and how each measure moved on the tasks both ran, with its likely range.
 
-Start a run has its own page, `/bench/start`, for a watched project with a clone and a suite of it or of yours:
+Start a run has its own page, `/bench/start`, for a watched project with a clone. It starts from one finished task:
 
-![Start a run: today's setup beside two others, the tasks by risk class, and the tries, tokens, cost and time they take.](../../../app/docs/screenshots/bench-start-light.png#gh-light-mode-only)![Start a run: today's setup beside two others, the tasks by risk class, and the tries, tokens, cost and time they take.](../../../app/docs/screenshots/bench-start-dark.png#gh-dark-mode-only)
+- Pick a finished task: those of your suites and those `cedarloom bench suggest` suggests, searched and filtered by risk and size, each with the setup it ran in (As it ran), which every run compares. A task without a recorded setup says so.
+- A card per risk level adds the setup your settings give a ticket of that risk. A table per agent has a price a try for each model and effort, by earlier runs on tasks of that size; the name of a model, an effort or the agent adds all its setups, and a second click takes them out.
+- This run, in the side column, lists the setups with the tries, time, tokens and cost, at most 20 setups. From six setups on it offers one try each first, then only the best three again (`bench run --best 3`). Start asks with the cost first, adds the task to a suite where none holds it, then runs `cedarloom bench run` in the clone.
+
+All options switches to the form for a whole suite:
+
+![Start a run: the finished tasks to pick from, the setups to add, and This run with its sums.](../../../app/docs/screenshots/bench-start-light.png#gh-light-mode-only)![Start a run: the finished tasks to pick from, the setups to add, and This run with its sums.](../../../app/docs/screenshots/bench-start-dark.png#gh-dark-mode-only)
 
 - One row per setup, with its model, effort and flow. The first is today's setup, what most of the suite's tasks run in now by your settings (`cedarloom bench today`); the others are compared with it. Add models lists the known models by agent, each with the efforts it takes: one tap adds a model at an effort, a second takes it out, and a model not listed is typed at the end. Remove takes a row out. Other settings of a row sets another reviewer, the model that checks the fixes, the fix rounds, a file with your rule texts and a token limit.
 - The suite's tasks by risk class, each with a box and one for the whole class, and the tries per task.

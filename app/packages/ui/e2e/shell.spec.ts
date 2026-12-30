@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -28,7 +29,11 @@ import {
 import { unmoved } from './unmoved.ts';
 import { ANSWERS, KAIZEN } from './showcase-data.ts';
 import { NOW } from './showcase-tasks.ts';
-import { lateSettings, settingsRead } from './view-fixtures.ts';
+import { lateSettings, projectAnswers, settingsRead } from './view-fixtures.ts';
+
+const cost = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
+) as unknown;
 
 const served = appServer();
 test.beforeAll(() => {
@@ -69,10 +74,10 @@ const checkPinnedSidebar = async (page: Page, width: number, height: number): Pr
 const DRAWER_LINKS = [
   'Home',
   'Inbox 2',
-  'Board',
+  'Projects',
   'Pull requests',
   'Tasks',
-  'Projects',
+  'Tickets',
   'Flows',
   'Kaizen',
   'Bench',
@@ -334,12 +339,11 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   await expect(drawer).toHaveCount(0);
   await expect(menu).toBeFocused();
   await menu.click();
-  await drawer.getByRole('link', { name: 'Board' }).click();
+  await drawer.getByRole('link', { name: 'Tickets' }).click();
   await expect(drawer).toHaveCount(0);
-  await expect(page).toHaveURL(new URL('/board', target.url).href);
+  await expect(page).toHaveURL(new URL('/tickets', target.url).href);
   await expect(page.getByRole('main')).toBeFocused();
   // A link in a table is a control too: at least 44 px tall on a phone.
-  await page.goto(new URL('/board?tab=queue', target.url).href);
   const box = await page.getByRole('link', { name: '#14' }).boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });
@@ -348,24 +352,97 @@ test('the main content takes the focus, t switches the theme and Display keeps i
   await page.emulateMedia({ colorScheme: 'light' });
   await viewWith(page, { ...dashboards, 'GET /api/settings': () => [200, settingsRead] }, '/');
   // A Tab pressed before the shell renders reaches nothing.
-  await expect(viewLink(page, 'Board')).toBeVisible();
+  await expect(viewLink(page, 'Projects')).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
-  await viewLink(page, 'Board').click();
+  await viewLink(page, 'Projects').click();
   await expect(page.getByRole('main')).toBeFocused();
   await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.goto(new URL('/settings/computer', target.url).href);
-  await page.getByRole('main').getByRole('button', { name: 'Light theme' }).click();
+  await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('dark');
+  await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.getByRole('main').getByRole('button', { name: 'Dark theme' })).toBeVisible();
   await page.getByText('% left', { exact: true }).click();
   await page.reload();
   await expect(page.getByRole('radio', { name: '% left' })).toBeChecked();
   await accessible(page);
   await fitsEverywhere(page);
+});
+
+// Each entry of the list with the scheme it shows in on a light system, and the data-cl-theme it sets.
+for (const [name, scheme, named] of [
+  ['Light', 'light', null],
+  ['Dark', 'dark', null],
+  ['Midnight', 'dark', 'midnight'],
+  ['Paper', 'light', 'paper'],
+  ['High contrast', 'dark', 'contrast'],
+] as const) {
+  test(`the theme ${name} is picked, survives a reload and passes axe on Home, a project and a chart`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    const answers = {
+      ...dashboards,
+      ...projectAnswers,
+      'GET /api/cost': (): Reply => [200, cost],
+      'GET /api/settings': (): Reply => [200, settingsRead],
+    };
+    await viewWith(page, answers, '/settings/computer');
+    const html = page.locator('html');
+    const list = page.getByRole('combobox', { name: 'Theme' });
+    const shows = async (): Promise<void> => {
+      await expect(html).toHaveAttribute('data-theme', scheme);
+      if (named === null) await expect(html).not.toHaveAttribute('data-cl-theme');
+      else await expect(html).toHaveAttribute('data-cl-theme', named);
+      await expect(html).toHaveCSS('color-scheme', scheme);
+    };
+    await expect(list).toHaveValue('auto');
+    await unmoved(page, async () => {
+      await list.selectOption({ label: name });
+      await shows();
+    });
+    await page.reload();
+    await expect(list.locator('option:checked')).toHaveText(name);
+    await shows();
+    for (const path of ['/', '/projects/acme/app', '/cost']) {
+      // oxlint-disable-next-line no-await-in-loop -- one page after another
+      await page.goto(new URL(path, target.url).href);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await shows();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await accessible(page);
+    }
+    await expect(page.getByRole('img', { name: 'Median cost per merged pull request and week' })).toBeVisible();
+  });
+}
+
+test('the button and the key t go to the theme used last on the other side', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await viewWith(page, { ...dashboards, 'GET /api/settings': () => [200, settingsRead] }, '/settings/computer');
+  const html = page.locator('html');
+  const list = page.getByRole('combobox', { name: 'Theme' });
+  await list.selectOption('paper');
+  await list.selectOption('midnight');
+  await list.blur();
+  await page.keyboard.press('t');
+  await expect(list).toHaveValue('paper');
+  await expect(html).toHaveAttribute('data-cl-theme', 'paper');
+  await page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Dark theme' }).click();
+  await expect(list).toHaveValue('midnight');
+  // As the system follows the computer between Light and Dark, whatever was used last.
+  await list.selectOption('auto');
+  await expect(html).not.toHaveAttribute('data-cl-theme');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(html).not.toHaveAttribute('data-cl-theme');
 });
 
 test('each address of a view that is a tab opens it on its page, and a pick keeps the focus on the tabs', async ({
@@ -426,7 +503,7 @@ test('an address without a page and a view whose script does not load say so in 
 test('a lost connection keeps the last list, says since when in the line under the title and sends no change', async ({
   page,
 }) => {
-  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
+  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/tickets');
   const link = page.getByRole('link', { name: '#14' });
   await expect(link).toBeVisible();
   const status = page.getByRole('contentinfo');
@@ -456,9 +533,9 @@ test('a lost connection keeps the last list, says since when in the line under t
 
 const cut = (route: Route) => route.abort();
 
-// The board, read once before the connection went.
-const cutBoard = async (page: Page): Promise<void> => {
-  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
+// The start order, read once before the connection went.
+const cutStartOrder = async (page: Page): Promise<void> => {
+  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/tickets');
   await expect(page.getByRole('link', { name: '#14' })).toBeVisible();
   await page.route('**/api/**', cut);
   await polled(page);
@@ -467,7 +544,7 @@ const cutBoard = async (page: Page): Promise<void> => {
 test('without a connection every page says so in the line under the title alone, until the app answers again', async ({
   page,
 }) => {
-  await cutBoard(page);
+  await cutStartOrder(page);
   const note = page.getByRole('main').getByRole('alert');
   await expect(note).toBeVisible();
   await accessibleInBoth(page);
@@ -619,7 +696,7 @@ test('pages whose answers arrive late shift less than 0.02', async ({ page, brow
     for (const path of [
       '/',
       '/inbox',
-      '/board',
+      '/projects',
       '/pulls',
       '/tasks',
       '/kaizen',
@@ -683,7 +760,7 @@ test('at 390 px with large text the counts stand two by two, clear of the title,
   const menu = page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Open the views' });
   await menu.press('Enter');
   const drawer = page.getByRole('dialog', { name: 'CedarLoom' });
-  await expect(drawer.getByRole('link', { name: 'Board' })).toBeVisible();
+  await expect(drawer.getByRole('link', { name: 'Projects' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(drawer).toHaveCount(0);
   await expect(menu).toBeFocused();
@@ -711,8 +788,9 @@ const messageOnPhone = async (page: Page, width: number): Promise<void> => {
   // The page's last read is there, so the link stands where it stays.
   await expect(page.getByRole('main')).toContainText('cedarloom overview --json');
   await used.focus();
-  // Where the message comes, just above the status line.
-  await used.evaluate((link) => window.scrollBy(0, link.getBoundingClientRect().bottom - innerHeight + 60));
+  // So low that the link stands where the message comes, just above the status line: it is too near the top to scroll there.
+  const place = await boxOf(used);
+  await page.setViewportSize({ width, height: Math.ceil(place.y + place.height + 60) });
   expect(await page.locator('.page-note').evaluate((note) => note.getBoundingClientRect().height)).toBe(0);
   const said = page.locator('.page-said').getByRole('status');
   await unmoved(page, async () => {

@@ -7,7 +7,7 @@ import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { SettingName } from './setting-name.tsx';
 import { OriginText } from './setting-origin.tsx';
 import { setSingleKeys, useSingleKeys } from './single-keys.ts';
-import { ThemeSwitch } from './theme-switch.tsx';
+import { ThemeSelect, useThemeChoice } from './theme-switch.tsx';
 import { chooseUsageShows, UsageSwitch, useUsageShows } from './usage-shows.tsx';
 
 // One choice of this browser; `reset` takes it back to `value`, null where it is the default.
@@ -52,7 +52,7 @@ export const useChangedDisplay = (): string[] => {
 
 /** The settings this browser keeps: the theme, how usage shows and the keys of one character; `only` names those to show. */
 export const Display = ({ only = DISPLAY_KEYS }: { only?: readonly string[] }): ReactNode => {
-  const { colorScheme, setColorScheme } = useMantineColorScheme();
+  const [theme, chooseTheme] = useThemeChoice();
   const shows = useUsageShows();
   const keys = useSingleKeys();
   return (
@@ -64,10 +64,10 @@ export const Display = ({ only = DISPLAY_KEYS }: { only?: readonly string[] }): 
             id="display-theme"
             title={text('ui.display.theme')}
             about={text('ui.display.row', { row: 'theme' })}
-            value=""
-            reset={colorScheme === 'auto' ? null : () => setColorScheme('auto')}
+            value={text('ui.theme.name', { theme: 'auto' })}
+            reset={theme === 'auto' ? null : () => chooseTheme('auto')}
           >
-            <ThemeSwitch />
+            <ThemeSelect />
           </Row>
         )}
         {only.includes('display.usage') && (

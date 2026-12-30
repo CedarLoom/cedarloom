@@ -354,3 +354,16 @@ test('guard: where the host\'s shell keeps its folder, a relative path that may 
   // Another host's hook input names the folder the command starts in.
   await answers(machine(files).shell, [], [...ordinary, 'rm settings.json', 'rm cedarloom.json', 'rm -rf flows', `cd ~/${plugin} && ls`], SWITCH);
 });
+
+test('guard: a request to OpenCode\'s API passes where it is a harmless read alone, however the program is started', async () => {
+  await answers(machine({}).shell, [
+    'opencode api post /api/session', 'opencode api -d {} POST /api/experimental/automation', 'npx @opencode/cli api delete /api/session/a', 'opencode --print-logs api get /api/provider/x', 'opencode api get /api/model',
+    'opencode api get /api/session/a/message', 'opencode api get /api/vcs/../provider', 'opencode api get "/api/session/$ID"', 'opencode api get /api/session/a%2Fmessage', 'opencode api session.list', 'opencode api get /api/credential',
+  ], [
+    'opencode api get /api/session', 'opencode api GET "/api/session?limit=5"', 'opencode api --server http://127.0.0.1:1 get /api/session/a', 'opencode api get /api/vcs/status', 'opencode api --help', 'opencode run api post',
+  ], /\[opencode-api\]$/);
+});
+
+test('guard: a Copilot workflow is not run from the shell', async () => {
+  await answers(machine({}).shell, ['copilot workflow run review', 'gh copilot -- workflow run review'], ['copilot workflow --help', 'copilot -p "workflow run"'], /\[copilot-workflow\]$/);
+});

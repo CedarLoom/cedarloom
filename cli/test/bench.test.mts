@@ -112,6 +112,9 @@ test('cli: bench suggest lists the repository\'s merged tasks with checks by kin
     'fix   S     acme/widget#8  several tries, score 98, merged 2026-11-01  Widget count',
     '',
   ].join('\n'));
+  // The setup each task was built in, by its record.
+  const [row] = JSON.parse(at(repo)('bench', 'suggest', '--repo', 'acme/widget', '--json').stdout);
+  assert.deepEqual(row.ran, { agent: 'claude', model: 'm', variant: 'full' });
   assert.equal(existsSync(join(home, 'config', 'cedarloom', 'bench')), false);
   assert.equal(existsSync(join(repo, '.cedarloom')), false);
 });

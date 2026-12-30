@@ -9,7 +9,7 @@ type Watched = components['schemas']['WatcherOverview'];
 type Queued = components['schemas']['StartQueue'];
 type Journal = components['schemas']['RunList'];
 
-/** Task states shared by the Home factory map and the Board matrix, in display order. */
+/** Task states shared by the Home factory map and the project matrix, in display order. */
 export const TASK_STATES = ['queued', 'working', 'review', 'needs', 'shipped'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
@@ -17,7 +17,7 @@ export type TaskState = (typeof TASK_STATES)[number];
 export const FACTORY_FILTERS = ['all', 'working', 'needs', 'stuck'] as const;
 export type FactoryFilter = (typeof FACTORY_FILTERS)[number];
 
-/** One task in the factory map or Board matrix, appearing in exactly one state. */
+/** One task in the factory map or project matrix, appearing in exactly one state. */
 export interface FactoryTask {
   key: string;
   repo: string;

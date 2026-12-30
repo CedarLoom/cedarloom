@@ -663,9 +663,38 @@
         "kind",
         "select",
         {
-          "use": [["setup"], " nehmen"],
-          "keep": ["Behalten, was Sie haben: ", ["setup"]],
-          "close": ["Zu knapp für eine Empfehlung"],
+          "running": ["Noch nicht entschieden"],
+          "use": [
+            ["setup"],
+            " nehmen",
+            [
+              "risk",
+              "select",
+              {
+                "low": [" für Tickets mit niedrigem Risiko"],
+                "medium": [" für Tickets mit mittlerem Risiko"],
+                "high": [" für Tickets mit hohem Risiko"],
+                "critical": [" für Tickets mit kritischem Risiko"],
+                "other": []
+              }
+            ]
+          ],
+          "keep": [
+            ["setup"],
+            " behalten",
+            [
+              "risk",
+              "select",
+              {
+                "low": [" für Tickets mit niedrigem Risiko"],
+                "medium": [" für Tickets mit mittlerem Risiko"],
+                "high": [" für Tickets mit hohem Risiko"],
+                "critical": [" für Tickets mit kritischem Risiko"],
+                "other": []
+              }
+            ]
+          ],
+          "close": ["Noch lässt sich nichts schließen"],
           "alone": ["Noch nichts zu vergleichen"],
           "other": ["Kein Setup hat eine Aufgabe gelöst"]
         }
@@ -747,7 +776,17 @@
     ],
     "ui.bench.all-runs": ["Alle Läufe"],
     "ui.bench.all-tries": ["Alle Versuche zeigen"],
-    "ui.bench.axis": ["Waagrechte Achse"],
+    "ui.bench.answer.running": [
+      [
+        "ended",
+        "plural",
+        {
+          "0": ["Noch ist kein Setup fertig. Was bekannt ist, steht hier, sobald Versuche enden."],
+          "other": ["#", " von ", ["setups"], " Setups sind fertig. Das kann sich noch ändern."]
+        }
+      ]
+    ],
+    "ui.bench.aside": ["Wie weiter"],
     "ui.bench.beside": [
       [
         "part",
@@ -780,6 +819,14 @@
       ]
     ],
     "ui.bench.chart": [["y"], " gegen ", ["x"], " je Setup, mit wahrscheinlichen Bereichen"],
+    "ui.bench.chart.about": [
+      "Weiter oben und links ist besser. Mit Buchstabe: Kein anderes Setup erreicht für weniger mehr Punkte. Doppelring: empfohlen."
+    ],
+    "ui.bench.chart.dot": [["setup"], ": Bewertung ", ["score"], ", ", ["cost"], " je gelöstem Versuch"],
+    "ui.bench.chart.hint": [
+      "Zeigen Sie auf einen Punkt oder gehen Sie mit den Pfeiltasten durch, um die Zahlen zu lesen. Ein Klick öffnet die Versuche."
+    ],
+    "ui.bench.chart.unbeaten": ["Von keinem Setup geschlagen"],
     "ui.bench.check": [
       [
         "part",
@@ -897,6 +944,20 @@
         }
       ]
     ],
+    "ui.bench.effort": ["Hat sich mehr Aufwand gelohnt?"],
+    "ui.bench.effort.about": ["Die Bewertung eines Modells je Aufwandsstufe, darunter die Kosten je gelöstem Versuch."],
+    "ui.bench.effort.paid": ["Hat es sich gelohnt?"],
+    "ui.bench.effort.verdict": [
+      [
+        "verdict",
+        "select",
+        {
+          "running": ["Noch nicht bekannt."],
+          "upto": ["Bis ", ["effort"], ", darüber hinaus nicht."],
+          "other": ["Keine Stufe gefunden, ab der sich mehr nicht mehr lohnt."]
+        }
+      ]
+    ],
     "ui.bench.empty": [
       "Noch keine Bench-Läufe. Ein Lauf zeigt, welches Setup Ihre Aufgaben am besten, günstigsten und schnellsten löst."
     ],
@@ -968,7 +1029,6 @@
         }
       ]
     ],
-    "ui.bench.legend": ["Setups"],
     "ui.bench.mark": [["mark", "select", { "today": ["Heute"], "recommended": ["Empfohlen"], "other": ["Bestes"] }]],
     "ui.bench.measure": [
       [
@@ -1046,6 +1106,19 @@
     "ui.bench.named.by": [["measure"], ": ", ["value"], ["clear", "select", { "true": [], "other": [", zu knapp"] }]],
     "ui.bench.new-name": ["Name der neuen Suite"],
     "ui.bench.new-suite": ["Neue Suite"],
+    "ui.bench.next": ["Erst mehr erfahren"],
+    "ui.bench.next.about": ["Jeder Schritt füllt die Startseite aus. Noch läuft nichts."],
+    "ui.bench.next.step": [
+      [
+        "step",
+        "select",
+        {
+          "best": ["Die besten drei erneut ausführen"],
+          "task": ["An einer anderen Aufgabe prüfen"],
+          "other": ["Die Bereiche verkleinern"]
+        }
+      ]
+    ],
     "ui.bench.no-findings": [
       [
         "read",
@@ -1056,9 +1129,84 @@
     "ui.bench.no-try": ["Noch kein Versuch ist fertig."],
     "ui.bench.not-scored": ["nicht bewertet"],
     "ui.bench.of": [["part"], " von ", ["whole"]],
+    "ui.bench.one.add": ["Setups zum Vergleich hinzufügen"],
+    "ui.bench.one.add-about": [
+      "Jede Karte führt sie so aus, wie Ihre Einstellungen ein Ticket dieses Risikos ausführen."
+    ],
+    "ui.bench.one.adds": [
+      ["name"],
+      ": fügt ",
+      ["count", "plural", { "one": ["#", " Setup"], "other": ["#", " Setups"] }],
+      " hinzu",
+      [
+        "known",
+        "select",
+        { "yes": [", zusammen etwa ", ["cost"], " je Versuch"], "other": [", Kosten nicht ganz bekannt"] }
+      ],
+      "."
+    ],
+    "ui.bench.one.all": ["Alle Optionen"],
+    "ui.bench.one.as": [
+      "Wie bei ",
+      ["risk", "select", { "low": ["niedrigem"], "medium": ["mittlerem"], "high": ["hohem"], "other": ["kritischem"] }],
+      " Risiko"
+    ],
+    "ui.bench.one.as-ran": ["Wie gelaufen"],
+    "ui.bench.one.card": [
+      [
+        "state",
+        "select",
+        { "same": ["Wie gelaufen"], "in": ["In diesem Lauf"], "full": ["Der Lauf ist voll"], "other": ["Hinzufügen"] }
+      ]
+    ],
+    "ui.bench.one.clear": [["undo", "select", { "true": ["Rückgängig"], "other": ["Leeren"] }]],
+    "ui.bench.one.filter": [
+      [
+        "part",
+        "select",
+        { "risk": ["Risiko"], "size": ["Größe"], "every_risk": ["Jedes Risiko"], "other": ["Jede Größe"] }
+      ]
+    ],
+    "ui.bench.one.full": [
+      ["name"],
+      ": ",
+      ["count", "plural", { "one": ["#", " Setup passt"], "other": ["#", " Setups passen"] }],
+      " nicht, ein Lauf fasst 20."
+    ],
+    "ui.bench.one.hint": [
+      "Ein Preis fügt dieses eine Setup hinzu. Der Name eines Modells, eines Aufwands oder eines Agenten fügt alle seine Setups hinzu, ein zweiter Klick entfernt sie wieder."
+    ],
+    "ui.bench.one.in-run": [["count"], " von ", ["max"], " Setups"],
+    "ui.bench.one.medium": ["Jedes Modell mit medium"],
+    "ui.bench.one.models": ["Oder Modelle und Aufwände hinzufügen"],
+    "ui.bench.one.no-task": ["Noch keine Aufgabe gewählt"],
+    "ui.bench.one.none": ["Keine Aufgabe passt zu diesen Filtern."],
+    "ui.bench.one.pick": ["Eine fertige Aufgabe wählen"],
+    "ui.bench.one.price-a-try": ["Preis je Versuch"],
+    "ui.bench.one.prices": [
+      "Ein Preis ist ein Versuch an einer Aufgabe der Größe ",
+      ["size"],
+      ", nach früheren Läufen."
+    ],
+    "ui.bench.one.quick": ["Zuerst je ein Versuch"],
+    "ui.bench.one.quick-about": ["Danach nur die besten drei erneut."],
+    "ui.bench.one.ran": ["Lief mit ", ["setup"]],
+    "ui.bench.one.same-efforts": ["Gleiche Aufwände für jedes gewählte Modell"],
+    "ui.bench.one.search": ["Aufgaben suchen"],
+    "ui.bench.one.size": ["Größe ", ["size"]],
+    "ui.bench.one.takes": [
+      ["name"],
+      ": entfernt ",
+      ["count", "plural", { "one": ["#", " Setup"], "other": ["#", " Setups"] }],
+      "."
+    ],
+    "ui.bench.one.unpriced": ["kein Preis"],
+    "ui.bench.one.unrecorded": ["Für diese Aufgabe ist kein Setup aufgezeichnet."],
     "ui.bench.open-cell": [["task"], " mit ", ["setup"], ": ", ["score"], ", ", ["solved"]],
     "ui.bench.path": ["Wo Sie sind"],
     "ui.bench.picked": ["Nur die Versuche von ", ["task"], " mit ", ["setup"], "."],
+    "ui.bench.progress": ["Während des Laufs"],
+    "ui.bench.progress.at": [["state", "select", { "working": ["Setups in Arbeit"], "other": ["Setups wartend"] }]],
     "ui.bench.range": [["low"], " bis ", ["high"]],
     "ui.bench.reached": [
       [
@@ -1107,6 +1255,30 @@
         }
       ]
     ],
+    "ui.bench.row.by-run": ["In der Reihenfolge des Laufs"],
+    "ui.bench.row.every": [["part", "select", { "agent": ["Jeder Agent"], "other": ["Jeder Aufwand"] }]],
+    "ui.bench.row.filter": [["part", "select", { "agent": ["Agent"], "other": ["Aufwand"] }]],
+    "ui.bench.row.fold": [["open", "select", { "true": ["Einklappen"], "other": ["Anzeigen"] }]],
+    "ui.bench.row.note": [
+      "Der Balken unter einer Bewertung ist ihr wahrscheinlicher Bereich. Wo sich die Balken zweier Setups überlappen, kann der Unterschied Zufall sein. Ein Name öffnet die Versuche."
+    ],
+    "ui.bench.row.order": ["Reihenfolge der Setups"],
+    "ui.bench.row.rank": ["Rang"],
+    "ui.bench.row.shown": [["shown"], " von ", ["all"], " Setups"],
+    "ui.bench.row.state": [
+      ["state", "select", { "waiting": ["Wartet"], "other": ["In Arbeit, Versuch ", ["tried"], " von ", ["tries"]] }]
+    ],
+    "ui.bench.row.title": [["many", "select", { "true": ["Die Setups nach Rang"], "other": ["Die Setups, gemessen"] }]],
+    "ui.bench.row.worse": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Setup ist klar schlechter als das beste und zu seinem Preis geschlagen."],
+          "other": ["#", " Setups sind klar schlechter als das beste und zu ihrem Preis geschlagen."]
+        }
+      ]
+    ],
     "ui.bench.run-in": ["Projekt: ", ["repo"], "."],
     "ui.bench.run-name": [["bench"], ", ", ["started"]],
     "ui.bench.run-unknown": ["Kein Bench-Lauf mit diesem Namen."],
@@ -1148,11 +1320,22 @@
           "compare": ["Läufe und Dateien vergleichen"],
           "diff": ["Was sich geändert hat"],
           "setups": ["Die Setups im Vergleich"],
-          "chart": ["Punktzahl gegen Kosten, Tokens oder Zeit"],
+          "chart": ["Bewertung gegen Kosten"],
           "other": ["Kosten je Modell"]
         }
       ]
     ],
+    "ui.bench.settle": [
+      ["part", "select", { "tries": ["Weitere Versuche"], "cost": ["Was sie kosten"], "other": ["Noch läuft nichts"] }]
+    ],
+    "ui.bench.settle.all": [
+      "Insgesamt mindestens ",
+      ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }]
+    ],
+    "ui.bench.settle.each": [
+      ["tries", "plural", { "one": ["#", " Versuch mehr je Setup"], "other": ["#", " Versuche mehr je Setup"] }]
+    ],
+    "ui.bench.settle.go": ["Je ", ["tries"], " Versuche vorbereiten"],
     "ui.bench.setup.add": ["Modelle hinzufügen"],
     "ui.bench.setup.add-today": ["Heutiges Setup hinzufügen"],
     "ui.bench.setup.add-typed": ["Hinzufügen"],
@@ -1216,6 +1399,7 @@
           "model": ["Einem Setup fehlt noch das Modell."],
           "twice": ["Zwei Setups sind gleich. Ändern oder entfernen Sie eines."],
           "task": ["Wählen Sie mindestens eine Aufgabe."],
+          "many": ["Ein Lauf fasst 20 Setups. Entfernen Sie eines."],
           "other": ["Geben Sie die Versuche je Aufgabe an, 1 bis 99."]
         }
       ]
@@ -1281,6 +1465,8 @@
       ["size", "select", { "none": ["keine"], "other": [["size"]] }],
       "."
     ],
+    "ui.bench.tries-close": ["Versuche dieses Setups schließen"],
+    "ui.bench.tries-of": ["Die Versuche von ", ["setup"]],
     "ui.bench.try": ["Versuch ", ["number"]],
     "ui.bench.try-tab": [
       [
@@ -1338,6 +1524,13 @@
       ]
     ],
     "ui.bench.use.key": [["key", "select", { "build": ["Build-Modell"], "review": ["Reviewer"], "other": ["Flow"] }]],
+    "ui.bench.use.measured": [
+      "Gemessen an ",
+      ["tasks", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      ", je ",
+      ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+      "."
+    ],
     "ui.bench.use.no-class": ["Kein zählender Versuch dieses Laufs hat eine Risikoklasse."],
     "ui.bench.use.no-pick": ["Kein Setup löste eine Aufgabe, ohne oft zu scheitern."],
     "ui.bench.use.same": ["Das verwenden Sie schon."],
@@ -1391,13 +1584,6 @@
     ],
     "ui.bench.with": ["Mit einem anderen Lauf vergleichen"],
     "ui.board.blocked-by": ["Blockiert durch ", ["blocker"]],
-    "ui.board.done-more": [
-      [
-        "count",
-        "plural",
-        { "one": ["#", " weitere unter Aufgaben zeigen"], "other": ["#", " weitere unter Aufgaben zeigen"] }
-      ]
-    ],
     "ui.board.matrix.action": [
       [
         "state",
@@ -1414,11 +1600,6 @@
     ],
     "ui.board.matrix.details": ["Details"],
     "ui.board.matrix.empty-cell": ["In diesem Feld ist nichts"],
-    "ui.board.next": [
-      ["next", "select", { "null": ["Nächster Start: keiner"], "other": ["Nächster Start: ", ["next"]] }]
-    ],
-    "ui.board.next-label": ["Nächster Start:"],
-    "ui.board.none": ["Kein Projekt wird beobachtet."],
     "ui.board.size": ["Größe ", ["size"]],
     "ui.board.slots": [
       [
@@ -2240,7 +2421,7 @@
         "row",
         "select",
         {
-          "theme": ["Auch die Taste t wechselt es."],
+          "theme": ["Die Taste t wechselt zwischen hell und dunkel."],
           "usage": ["In der rechten Spalte und bei den Konten."],
           "other": ["Aus, wenn Sie Spracheingabe oder einen Screenreader verwenden."]
         }
@@ -4717,17 +4898,6 @@
         }
       ]
     ],
-    "ui.project.needs": [
-      "Braucht Sie: ",
-      [
-        "questions",
-        "select",
-        {
-          "true": [["count", "plural", { "one": ["1 Frage"], "other": ["#", " Fragen"] }]],
-          "other": [["count", "plural", { "one": ["1 Schritt"], "other": ["#", " Schritte"] }]]
-        }
-      ]
-    ],
     "ui.project.no-clone": [
       [
         "kind",
@@ -4756,24 +4926,109 @@
         }
       ]
     ],
-    "ui.project.state": [["state", "select", { "failing": ["Hauptbranch schlägt fehl"], "other": ["Nichts zu tun"] }]],
     "ui.project.switch": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
     "ui.project.unwatched": ["Der Watcher beobachtet ", ["repo"], " nicht. cedarloom watch add nimmt es auf."],
-    "ui.project.waiting": [
-      ["count", "plural", { "one": ["1 Ticket wartet"], "other": ["#", " Tickets warten"] }],
-      ": ",
-      ["reason"]
+    "ui.projects.and-more": [["names"], " und ", ["count"], " weitere"],
+    "ui.projects.ask.about": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Projekt folgt ", ["owner"], " und wird"],
+          "other": ["#", " Projekte folgen ", ["owner"], " und werden"]
+        }
+      ],
+      " aktiv. Dort starten ab jetzt neue Tickets."
     ],
-    "ui.project.working": [
-      ["count", "plural", { "one": ["Arbeitet an 1 Ticket"], "other": ["Arbeitet an ", "#", " Tickets"] }]
+    "ui.projects.ask.busy": [
+      "Alle ",
+      ["max"],
+      " Agenten sind beschäftigt, die Tickets starten, sobald Agenten frei werden."
+    ],
+    "ui.projects.ask.cancel": ["Abbrechen"],
+    "ui.projects.ask.confirm": [
+      ["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }],
+      " auf Aktiv setzen"
+    ],
+    "ui.projects.ask.free": [
+      ["free"],
+      " von ",
+      ["max"],
+      " Agenten sind frei, daher ",
+      ["count", "plural", { "one": ["startet ", "#", " jetzt"], "other": ["starten ", "#", " jetzt"] }],
+      " und die übrigen, sobald Agenten frei werden."
+    ],
+    "ui.projects.ask.keep": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Projekt hat eine eigene Einstellung und ändert"],
+          "other": ["#", " Projekte haben eine eigene Einstellung und ändern"]
+        }
+      ],
+      " sich nicht: ",
+      ["names"],
+      "."
+    ],
+    "ui.projects.ask.none": ["Dort wartet gerade kein Ticket. Spätere Tickets starten von selbst."],
+    "ui.projects.ask.title": [["owner"], " auf Aktiv setzen?"],
+    "ui.projects.ask.undo": [
+      "Rückgängig stellt den Arbeitsmodus wieder her. Ein bis dahin gestarteter Agent beendet seine Aufgabe."
+    ],
+    "ui.projects.ask.unread": ["Wie viele Tickets dort warten, ist noch nicht bekannt."],
+    "ui.projects.ask.waiting": [
+      ["count", "plural", { "one": ["#", " Ticket wartet"], "other": ["#", " Tickets warten"] }],
+      " in ",
+      ["where"],
+      " davon."
+    ],
+    "ui.projects.bring": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["Auch ", ["name"], " auf ", ["mode"], " setzen"],
+          "other": ["Auch diese ", "#", " auf ", ["mode"], " setzen"]
+        }
+      ]
+    ],
+    "ui.projects.brought": [
+      ["names"],
+      " ",
+      ["count", "plural", { "one": ["folgt"], "other": ["folgen"] }],
+      " jetzt ",
+      ["owner"],
+      "."
     ],
     "ui.projects.clone-branch": ["Branch des Clones"],
+    "ui.projects.count": [["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }]],
     "ui.projects.empty": [
       "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Pflegen, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
     ],
+    "ui.projects.failing": [
+      ["count", "plural", { "one": ["Hauptbranch schlägt fehl"], "other": ["#", " Hauptbranches schlagen fehl"] }]
+    ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
     "ui.projects.first-steps": ["Die ersten Schritte zeigen"],
+    "ui.projects.follow": ["Folgen"],
+    "ui.projects.follow-name": [["repo"], ": wieder ", ["owner"], " folgen"],
+    "ui.projects.follows": [
+      "Der Arbeitsmodus einer Organisation gilt für jedes ihrer Projekte ohne eigene Einstellung. Ein Projekt, das Sie selbst einstellen, behält seine Einstellung, bis Sie es wieder folgen lassen."
+    ],
+    "ui.projects.keep": [
+      ["count", "plural", { "one": ["#", " Projekt behält seine"], "other": ["#", " Projekte behalten ihre"] }],
+      " eigene Einstellung: ",
+      ["names"],
+      "."
+    ],
+    "ui.projects.keeps": [
+      ["count", "plural", { "one": ["#", " behält die eigene"], "other": ["#", " behalten die eigene"] }]
+    ],
+    "ui.projects.key": ["Was die Arbeitsmodi tun"],
     "ui.projects.none": ["Der Watcher beobachtet noch kein Projekt."],
+    "ui.projects.own": ["Eigene Einstellung"],
+    "ui.projects.switch-name": ["Arbeitsmodus von ", ["owner"], ", für die Projekte ohne eigene Einstellung"],
     "ui.projects.sync": [
       [
         "sync",
@@ -4788,9 +5043,24 @@
         }
       ]
     ],
+    "ui.projects.table": ["Projekte nach Organisation"],
     "ui.projects.tree": [["tree", "select", { "clean": ["Sauber"], "other": ["Nicht committet"] }]],
+    "ui.projects.tucked": [
+      [
+        "more",
+        "select",
+        {
+          "true": [["count", "plural", { "one": ["#", " weiteres Projekt"], "other": ["#", " weitere Projekte"] }]],
+          "other": [["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }]]
+        }
+      ],
+      ["woke", "plural", { "0": [" ohne Arbeit"], "other": [", davon ", "#", " jetzt mit Arbeit"] }]
+    ],
     "ui.projects.unreleased": [
       ["count", "plural", { "one": ["#", " unveröffentlichter Commit"], "other": ["#", " unveröffentlichte Commits"] }]
+    ],
+    "ui.projects.waiting": [
+      ["count", "plural", { "one": ["#", " Ticket wartet auf Aktiv"], "other": ["#", " Tickets warten auf Aktiv"] }]
     ],
     "ui.proposals.act": [["act", "select", { "file": ["Als Ticket anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.close": ["Schließen"],
@@ -7741,6 +8011,20 @@
     "ui.tell.confirm": ["Anhalten und senden"],
     "ui.tell.note": ["Ihr Hinweis"],
     "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
+    "ui.theme.name": [
+      [
+        "theme",
+        "select",
+        {
+          "light": ["Hell"],
+          "dark": ["Dunkel"],
+          "midnight": ["Mitternacht"],
+          "paper": ["Papier"],
+          "contrast": ["Hoher Kontrast"],
+          "other": ["Wie das System"]
+        }
+      ]
+    ],
     "ui.tickets.action": [
       [
         "action",
@@ -7787,7 +8071,7 @@
         }
       ]
     ],
-    "ui.tickets.tab": ["Tickets"],
+    "ui.tickets.tab": ["Offene Tickets"],
     "ui.tiles": ["Kennzahlen"],
     "ui.title": ["CedarLoom"],
     "ui.top": ["Statusleiste"],
@@ -8405,7 +8689,7 @@
           "accounts": ["Konten"],
           "history": ["Verlauf"],
           "projects": ["Projekte"],
-          "board": ["Board"],
+          "tickets": ["Tickets"],
           "pulls": ["Pull Requests"],
           "inbox": ["Eingang"],
           "home": ["Start"],
@@ -8519,7 +8803,28 @@
         }
       ]
     ],
+    "ui.work-mode.followed": [
+      ["repo"],
+      " folgt wieder ",
+      ["owner"],
+      ": ",
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }]
+    ],
     "ui.work-mode.name": ["Arbeitsmodus von ", ["repo"]],
+    "ui.work-mode.organization": [
+      ["owner"],
+      " ist ",
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
+      " für ",
+      ["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }],
+      "."
+    ],
+    "ui.work-mode.own": [
+      ["repo"],
+      ": Arbeitsmodus ist ",
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
+      ", als eigene Einstellung"
+    ],
     "ui.work-mode.said": [
       ["repo"],
       ": Arbeitsmodus ist ",
@@ -8531,6 +8836,7 @@
       " auf ",
       ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
       " setzen"
-    ]
+    ],
+    "ui.work-mode.undone": ["Rückgängig gemacht. Die Arbeitsmodi sind wie zuvor."]
   }
 }

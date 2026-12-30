@@ -14,7 +14,7 @@ import {
   TICKET_STATES,
   type TicketState,
 } from '@cedarloom/core';
-import type { BoardTab } from './board-tabs.tsx';
+import type { TicketsTab } from './tickets-page.tsx';
 import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
 import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period } from './task-measures.ts';
 
@@ -118,10 +118,10 @@ export const inboxSearch = (search: Record<string, unknown>): InboxSearch => ({
   group: oneOf(INBOX_PICKS, search['group']),
 });
 
-/** The tab of Board other than the board, and the search and state chip of its tickets. */
-export type BoardSearch = { tab?: BoardTab; q?: string | undefined; state?: TicketState | undefined };
-export const boardSearch = (search: Record<string, unknown>): BoardSearch => ({
-  tab: oneOf(['queue', 'tickets'] as const, search['tab']),
+/** The tab of Tickets other than the start order, and the search and state chip of the open tickets. */
+export type TicketsSearch = { tab?: TicketsTab; q?: string | undefined; state?: TicketState | undefined };
+export const ticketsSearch = (search: Record<string, unknown>): TicketsSearch => ({
+  tab: oneOf(['open'] as const, search['tab']),
   // The router reads a bare number as one.
   q: named(typeof search['q'] === 'number' ? String(search['q']) : search['q']),
   state: oneOf(TICKET_STATES, search['state']),
@@ -173,14 +173,10 @@ export const choicesSearch = (search: Record<string, unknown>): ChoicesSearch =>
   level: oneOf(ChoiceLevel.options, search['level']),
 });
 
-/** The measures the chart of a bench run can set the score against. */
-export const BENCH_AXES = ['usdPerSolved', 'tokensPerSolved', 'time'] as const;
-export type BenchAxis = (typeof BENCH_AXES)[number];
-
-/** A bench run's tab but the first, the axis of its chart, and the task and setup whose tries it lists. */
+/** A bench run's tab but the first, the setup whose tries are open, and the task and setup whose tries its tab lists. */
 export type BenchRunSearch = {
   tab?: 'tries' | 'setup' | undefined;
-  x?: BenchAxis | undefined;
+  open?: string | undefined;
   task?: string | undefined;
   setup?: string | undefined;
   /** The run this one is read against, else the run before it. */
@@ -189,9 +185,13 @@ export type BenchRunSearch = {
 // The router writes a run's id in quotes, as its digits are more than a number holds; a typed one without them does not read.
 const runId = (value: unknown): string | undefined =>
   typeof value === 'string' && /^\d{17}$/.test(value) ? value : undefined;
+export const benchStartSearch = ({ all }: Record<string, unknown>): { all?: true | undefined } => ({
+  all: all === true ? true : undefined,
+});
+
 export const benchRunSearch = (search: Record<string, unknown>): BenchRunSearch => ({
   tab: oneOf(['tries', 'setup'] as const, search['tab']),
-  x: oneOf(BENCH_AXES, search['x']),
+  open: named(search['open']),
   task: named(search['task']),
   setup: named(search['setup']),
   vs: runId(search['vs']),

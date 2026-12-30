@@ -639,9 +639,38 @@
         "kind",
         "select",
         {
-          "use": ["Use ", ["setup"]],
-          "keep": ["Keep what you have: ", ["setup"]],
-          "close": ["Too close to call"],
+          "running": ["Not decided yet"],
+          "use": [
+            "Use ",
+            ["setup"],
+            [
+              "risk",
+              "select",
+              {
+                "low": [" for low risk tickets"],
+                "medium": [" for medium risk tickets"],
+                "high": [" for high risk tickets"],
+                "critical": [" for critical risk tickets"],
+                "other": []
+              }
+            ]
+          ],
+          "keep": [
+            "Keep ",
+            ["setup"],
+            [
+              "risk",
+              "select",
+              {
+                "low": [" for low risk tickets"],
+                "medium": [" for medium risk tickets"],
+                "high": [" for high risk tickets"],
+                "critical": [" for critical risk tickets"],
+                "other": []
+              }
+            ]
+          ],
+          "close": ["Nothing can be concluded yet"],
           "alone": ["Nothing to compare yet"],
           "other": ["No setup solved a task"]
         }
@@ -721,7 +750,17 @@
     ],
     "ui.bench.all-runs": ["All runs"],
     "ui.bench.all-tries": ["Show all tries"],
-    "ui.bench.axis": ["Horizontal axis"],
+    "ui.bench.answer.running": [
+      [
+        "ended",
+        "plural",
+        {
+          "0": ["No setup has ended yet. What is known stands here as the tries end."],
+          "other": ["#", " of ", ["setups"], " setups have ended. This can still change."]
+        }
+      ]
+    ],
+    "ui.bench.aside": ["What next"],
     "ui.bench.beside": [
       [
         "part",
@@ -754,6 +793,14 @@
       ]
     ],
     "ui.bench.chart": [["y"], " against ", ["x"], " per setup, with likely ranges"],
+    "ui.bench.chart.about": [
+      "Up and to the left is better. With a letter: no other setup scores higher for less. Double ring: advised."
+    ],
+    "ui.bench.chart.dot": [["setup"], ": score ", ["score"], ", ", ["cost"], " per solved try"],
+    "ui.bench.chart.hint": [
+      "Point at a dot, or step through them with the arrow keys, to read its numbers. A click opens its tries."
+    ],
+    "ui.bench.chart.unbeaten": ["No other setup beats these"],
     "ui.bench.check": [
       [
         "part",
@@ -865,6 +912,20 @@
         }
       ]
     ],
+    "ui.bench.effort": ["Did more effort pay off?"],
+    "ui.bench.effort.about": ["The score of a model at each effort, and the cost per solved try below it."],
+    "ui.bench.effort.paid": ["Did it pay off?"],
+    "ui.bench.effort.verdict": [
+      [
+        "verdict",
+        "select",
+        {
+          "running": ["Not known yet."],
+          "upto": ["Up to ", ["effort"], ", not beyond."],
+          "other": ["No effort found past which more stops paying off."]
+        }
+      ]
+    ],
     "ui.bench.empty": ["No bench runs yet. A run tells you which setup solves your tasks best, cheapest and fastest."],
     "ui.bench.extra": [
       [
@@ -934,7 +995,6 @@
         }
       ]
     ],
-    "ui.bench.legend": ["Setups"],
     "ui.bench.mark": [["mark", "select", { "today": ["Today"], "recommended": ["Recommended"], "other": ["Best"] }]],
     "ui.bench.measure": [
       [
@@ -1017,15 +1077,92 @@
     ],
     "ui.bench.new-name": ["Name of the new suite"],
     "ui.bench.new-suite": ["New suite"],
+    "ui.bench.next": ["Learn more first"],
+    "ui.bench.next.about": ["Each one fills the start page. Nothing runs yet."],
+    "ui.bench.next.step": [
+      [
+        "step",
+        "select",
+        {
+          "best": ["Run the best three again"],
+          "task": ["Check on another task"],
+          "other": ["Make the ranges smaller"]
+        }
+      ]
+    ],
     "ui.bench.no-findings": [
       ["read", "select", { "yes": ["The review found nothing."], "other": ["No review read this try."] }]
     ],
     "ui.bench.no-try": ["No try has ended yet."],
     "ui.bench.not-scored": ["not scored"],
     "ui.bench.of": [["part"], " of ", ["whole"]],
+    "ui.bench.one.add": ["Add setups to compare"],
+    "ui.bench.one.add-about": ["Each card runs it as your settings run a ticket of that risk."],
+    "ui.bench.one.adds": [
+      ["name"],
+      ": adds ",
+      ["count", "plural", { "one": ["#", " setup"], "other": ["#", " setups"] }],
+      [
+        "known",
+        "select",
+        { "yes": [", about ", ["cost"], " a try each together"], "other": [", cost not fully known"] }
+      ],
+      "."
+    ],
+    "ui.bench.one.all": ["All options"],
+    "ui.bench.one.as": [
+      "As ",
+      ["risk", "select", { "low": ["low"], "medium": ["medium"], "high": ["high"], "other": ["critical"] }],
+      " risk"
+    ],
+    "ui.bench.one.as-ran": ["As it ran"],
+    "ui.bench.one.card": [
+      [
+        "state",
+        "select",
+        { "same": ["Same as it ran"], "in": ["In this run"], "full": ["The run is full"], "other": ["Add"] }
+      ]
+    ],
+    "ui.bench.one.clear": [["undo", "select", { "true": ["Undo"], "other": ["Clear"] }]],
+    "ui.bench.one.filter": [
+      ["part", "select", { "risk": ["Risk"], "size": ["Size"], "every_risk": ["Every risk"], "other": ["Every size"] }]
+    ],
+    "ui.bench.one.full": [
+      ["name"],
+      ": ",
+      ["count", "plural", { "one": ["#", " setup does"], "other": ["#", " setups do"] }],
+      " not fit, a run holds 20."
+    ],
+    "ui.bench.one.hint": [
+      "A price adds that one setup. The name of a model, an effort or an agent adds all its setups, and a second click takes them out again."
+    ],
+    "ui.bench.one.in-run": [["count"], " of ", ["max"], " setups"],
+    "ui.bench.one.medium": ["Every model at medium"],
+    "ui.bench.one.models": ["Or add models and efforts"],
+    "ui.bench.one.no-task": ["No task picked yet"],
+    "ui.bench.one.none": ["No task fits these filters."],
+    "ui.bench.one.pick": ["Pick a finished task"],
+    "ui.bench.one.price-a-try": ["Price a try"],
+    "ui.bench.one.prices": ["A price is one try on a task of size ", ["size"], ", by earlier runs."],
+    "ui.bench.one.quick": ["One try each first"],
+    "ui.bench.one.quick-about": ["Then only the best three again."],
+    "ui.bench.one.ran": ["Ran with ", ["setup"]],
+    "ui.bench.one.same-efforts": ["Same efforts for every picked model"],
+    "ui.bench.one.search": ["Search tasks"],
+    "ui.bench.one.size": ["Size ", ["size"]],
+    "ui.bench.one.takes": [
+      ["name"],
+      ": takes out ",
+      ["count", "plural", { "one": ["#", " setup"], "other": ["#", " setups"] }],
+      "."
+    ],
+    "ui.bench.one.unpriced": ["no price"],
+    "ui.bench.one.unrecorded": ["No setup is recorded for this task."],
     "ui.bench.open-cell": [["task"], " with ", ["setup"], ": ", ["score"], ", ", ["solved"]],
     "ui.bench.path": ["Where you are"],
     "ui.bench.picked": ["Only the tries of ", ["task"], " with ", ["setup"], "."],
+    "ui.bench.progress": ["While it runs"],
+    "ui.bench.progress.at": [["state", "select", { "working": ["Setups at work"], "other": ["Setups waiting"] }]],
     "ui.bench.range": [["low"], " to ", ["high"]],
     "ui.bench.reached": [
       [
@@ -1060,6 +1197,30 @@
         "risk",
         "select",
         { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["No risk class"] }
+      ]
+    ],
+    "ui.bench.row.by-run": ["In the order of the run"],
+    "ui.bench.row.every": [["part", "select", { "agent": ["Every agent"], "other": ["Every effort"] }]],
+    "ui.bench.row.filter": [["part", "select", { "agent": ["Agent"], "other": ["Effort"] }]],
+    "ui.bench.row.fold": [["open", "select", { "true": ["Fold them"], "other": ["Show them"] }]],
+    "ui.bench.row.note": [
+      "The bar under a score is its likely range. Where the bars of two setups overlap, the difference may be chance. A name opens its tries."
+    ],
+    "ui.bench.row.order": ["Order of the setups"],
+    "ui.bench.row.rank": ["Rank"],
+    "ui.bench.row.shown": [["shown"], " of ", ["all"], " setups"],
+    "ui.bench.row.state": [
+      ["state", "select", { "waiting": ["Waiting"], "other": ["At work, try ", ["tried"], " of ", ["tries"]] }]
+    ],
+    "ui.bench.row.title": [["many", "select", { "true": ["The setups, ranked"], "other": ["The setups, measured"] }]],
+    "ui.bench.row.worse": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " setup is clearly worse than the best and beaten at its cost."],
+          "other": ["#", " setups are clearly worse than the best and beaten at their cost."]
+        }
       ]
     ],
     "ui.bench.run-in": ["Project: ", ["repo"], "."],
@@ -1103,11 +1264,23 @@
           "compare": ["Compare runs and files"],
           "diff": ["What changed"],
           "setups": ["How the setups compare"],
-          "chart": ["Score against cost, tokens or time"],
+          "chart": ["Score against cost"],
           "other": ["Cost per model"]
         }
       ]
     ],
+    "ui.bench.settle": [
+      ["part", "select", { "tries": ["More tries"], "cost": ["What they cost"], "other": ["Nothing runs yet"] }]
+    ],
+    "ui.bench.settle.all": [
+      "At least ",
+      ["tries", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+      " in all"
+    ],
+    "ui.bench.settle.each": [
+      ["tries", "plural", { "one": ["#", " try more for each setup"], "other": ["#", " tries more for each setup"] }]
+    ],
+    "ui.bench.settle.go": ["Set up ", ["tries"], " tries each"],
     "ui.bench.setup.add": ["Add models"],
     "ui.bench.setup.add-today": ["Add today's setup"],
     "ui.bench.setup.add-typed": ["Add"],
@@ -1168,6 +1341,7 @@
           "model": ["A setup has no model yet."],
           "twice": ["Two setups are the same. Change or remove one."],
           "task": ["Pick at least one task."],
+          "many": ["A run holds 20 setups. Take one out."],
           "other": ["Give the tries per task, 1 to 99."]
         }
       ]
@@ -1228,6 +1402,8 @@
       ["size", "select", { "none": ["none"], "other": [["size"]] }],
       "."
     ],
+    "ui.bench.tries-close": ["Close the tries of this setup"],
+    "ui.bench.tries-of": ["The tries of ", ["setup"]],
     "ui.bench.try": ["Try ", ["number"]],
     "ui.bench.try-tab": [
       [
@@ -1279,6 +1455,13 @@
       ]
     ],
     "ui.bench.use.key": [["key", "select", { "build": ["Build model"], "review": ["Reviewer"], "other": ["Flow"] }]],
+    "ui.bench.use.measured": [
+      "Measured on ",
+      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      ", ",
+      ["tries", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+      " each."
+    ],
     "ui.bench.use.no-class": ["No try of this run that counts has a risk class."],
     "ui.bench.use.no-pick": ["No setup solved a task without failing often."],
     "ui.bench.use.same": ["You use this already."],
@@ -1328,9 +1511,6 @@
     ],
     "ui.bench.with": ["Compare with another run"],
     "ui.board.blocked-by": ["Blocked by ", ["blocker"]],
-    "ui.board.done-more": [
-      ["count", "plural", { "one": ["Show ", "#", " more in Tasks"], "other": ["Show ", "#", " more in Tasks"] }]
-    ],
     "ui.board.matrix.action": [
       [
         "state",
@@ -1347,9 +1527,6 @@
     ],
     "ui.board.matrix.details": ["Details"],
     "ui.board.matrix.empty-cell": ["Nothing in this cell"],
-    "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
-    "ui.board.next-label": ["Next start:"],
-    "ui.board.none": ["No project is watched."],
     "ui.board.size": ["Size ", ["size"]],
     "ui.board.slots": [
       [
@@ -2146,7 +2323,7 @@
         "row",
         "select",
         {
-          "theme": ["The key t switches it too."],
+          "theme": ["The key t switches between light and dark."],
           "usage": ["In the right column and on Accounts."],
           "other": ["Off, if you use speech input or a screen reader."]
         }
@@ -4468,17 +4645,6 @@
         }
       ]
     ],
-    "ui.project.needs": [
-      "Needs you: ",
-      [
-        "questions",
-        "select",
-        {
-          "true": [["count", "plural", { "one": ["1 question"], "other": ["#", " questions"] }]],
-          "other": [["count", "plural", { "one": ["1 step"], "other": ["#", " steps"] }]]
-        }
-      ]
-    ],
     "ui.project.no-clone": [
       [
         "kind",
@@ -4507,24 +4673,99 @@
         }
       ]
     ],
-    "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
     "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
     "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
-    "ui.project.waiting": [
-      ["count", "plural", { "one": ["1 ticket waits"], "other": ["#", " tickets wait"] }],
-      ": ",
-      ["reason"]
+    "ui.projects.and-more": [["names"], " and ", ["count"], " more"],
+    "ui.projects.ask.about": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " project follows ", ["owner"], " and becomes"],
+          "other": ["#", " projects follow ", ["owner"], " and become"]
+        }
+      ],
+      " Active. New tickets start there from now on."
     ],
-    "ui.project.working": [
-      ["count", "plural", { "one": ["Working on 1 ticket"], "other": ["Working on ", "#", " tickets"] }]
+    "ui.projects.ask.busy": ["All ", ["max"], " agents are busy, so they start as agents become free."],
+    "ui.projects.ask.cancel": ["Cancel"],
+    "ui.projects.ask.confirm": [
+      "Make ",
+      ["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
+      " Active"
+    ],
+    "ui.projects.ask.free": [
+      ["free"],
+      " of ",
+      ["max"],
+      " agents are free, so ",
+      ["count", "plural", { "one": ["#", " starts"], "other": ["#", " start"] }],
+      " now and the others as agents become free."
+    ],
+    "ui.projects.ask.keep": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " project has a setting of its own and does"],
+          "other": ["#", " projects have a setting of their own and do"]
+        }
+      ],
+      " not change: ",
+      ["names"],
+      "."
+    ],
+    "ui.projects.ask.none": ["No ticket waits there now. Tickets that come later start by themselves."],
+    "ui.projects.ask.title": ["Make ", ["owner"], " Active?"],
+    "ui.projects.ask.undo": ["Undo brings the work mode back. An agent that has started by then finishes its task."],
+    "ui.projects.ask.unread": ["How many tickets wait there is not known yet."],
+    "ui.projects.ask.waiting": [
+      ["count", "plural", { "one": ["#", " ticket waits"], "other": ["#", " tickets wait"] }],
+      " in ",
+      ["where"],
+      " of them."
+    ],
+    "ui.projects.bring": [
+      [
+        "count",
+        "plural",
+        { "one": ["Set ", ["name"], " to ", ["mode"], " too"], "other": ["Set these ", "#", " to ", ["mode"], " too"] }
+      ]
+    ],
+    "ui.projects.brought": [
+      ["names"],
+      " now ",
+      ["count", "plural", { "one": ["follows"], "other": ["follow"] }],
+      " ",
+      ["owner"],
+      "."
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
+    "ui.projects.count": [["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }]],
     "ui.projects.empty": [
       "The watcher watches no project yet. A new one starts in Maintain, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
+    "ui.projects.failing": [
+      ["count", "plural", { "one": ["Main branch fails"], "other": ["#", " main branches fail"] }]
+    ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.first-steps": ["Show the first steps"],
+    "ui.projects.follow": ["Follow"],
+    "ui.projects.follow-name": [["repo"], ": Follow ", ["owner"], " again"],
+    "ui.projects.follows": [
+      "An organization's work mode holds for each of its projects that has no setting of its own. A project you set yourself keeps its setting until you let it follow again."
+    ],
+    "ui.projects.keep": [
+      ["count", "plural", { "one": ["#", " project keeps its"], "other": ["#", " projects keep their"] }],
+      " own setting: ",
+      ["names"],
+      "."
+    ],
+    "ui.projects.keeps": [["count", "plural", { "one": ["#", " keeps its own"], "other": ["#", " keep their own"] }]],
+    "ui.projects.key": ["What the work modes do"],
     "ui.projects.none": ["The watcher watches no project yet."],
+    "ui.projects.own": ["Own setting"],
+    "ui.projects.switch-name": ["Work mode of ", ["owner"], ", for its projects without a setting of their own"],
     "ui.projects.sync": [
       [
         "sync",
@@ -4539,9 +4780,24 @@
         }
       ]
     ],
+    "ui.projects.table": ["Projects by organization"],
     "ui.projects.tree": [["tree", "select", { "clean": ["Clean"], "other": ["Uncommitted"] }]],
+    "ui.projects.tucked": [
+      [
+        "more",
+        "select",
+        {
+          "true": [["count", "plural", { "one": ["#", " more project"], "other": ["#", " more projects"] }]],
+          "other": [["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }]]
+        }
+      ],
+      ["woke", "plural", { "0": [" with nothing to do"], "other": [", ", "#", " of them with work now"] }]
+    ],
     "ui.projects.unreleased": [
       ["count", "plural", { "one": ["#", " unreleased commit"], "other": ["#", " unreleased commits"] }]
+    ],
+    "ui.projects.waiting": [
+      ["count", "plural", { "one": ["#", " ticket waits for Active"], "other": ["#", " tickets wait for Active"] }]
     ],
     "ui.proposals.act": [["act", "select", { "file": ["File as ticket"], "other": ["Dismiss"] }]],
     "ui.proposals.close": ["Close"],
@@ -7295,6 +7551,20 @@
     "ui.tell.confirm": ["Stop and send"],
     "ui.tell.note": ["Your note"],
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
+    "ui.theme.name": [
+      [
+        "theme",
+        "select",
+        {
+          "light": ["Light"],
+          "dark": ["Dark"],
+          "midnight": ["Midnight"],
+          "paper": ["Paper"],
+          "contrast": ["High contrast"],
+          "other": ["As the system"]
+        }
+      ]
+    ],
     "ui.tickets.action": [
       [
         "action",
@@ -7336,7 +7606,7 @@
         }
       ]
     ],
-    "ui.tickets.tab": ["Tickets"],
+    "ui.tickets.tab": ["Open tickets"],
     "ui.tiles": ["Key numbers"],
     "ui.title": ["CedarLoom"],
     "ui.top": ["Status"],
@@ -7925,7 +8195,7 @@
           "accounts": ["Accounts"],
           "history": ["History"],
           "projects": ["Projects"],
-          "board": ["Board"],
+          "tickets": ["Tickets"],
           "pulls": ["Pull requests"],
           "inbox": ["Inbox"],
           "home": ["Home"],
@@ -8037,7 +8307,28 @@
         }
       ]
     ],
+    "ui.work-mode.followed": [
+      ["repo"],
+      " follows ",
+      ["owner"],
+      " again: ",
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
+    ],
     "ui.work-mode.name": ["Work mode of ", ["repo"]],
+    "ui.work-mode.organization": [
+      ["owner"],
+      " is ",
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }],
+      " for ",
+      ["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
+      "."
+    ],
+    "ui.work-mode.own": [
+      ["repo"],
+      ": work mode is ",
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }],
+      ", as a setting of its own"
+    ],
     "ui.work-mode.said": [
       ["repo"],
       ": work mode is ",
@@ -8048,6 +8339,7 @@
       ["repo"],
       " to ",
       ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
-    ]
+    ],
+    "ui.work-mode.undone": ["Undone. The work modes are as they were before."]
   }
 }

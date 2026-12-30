@@ -84,10 +84,9 @@ const unescaped = (text: string) => text.replace(/\\(?:u\{(1?[\da-fA-F]{1,5})\}|
 // The string literals of a JavaScript text in order, each with the code before it.
 // shortcut: a quote in a comment or a regular expression reads as a literal's start; parse the code once such scripts misread.
 function literals(code: string): { before: string; value: string }[] {
-  let from = 0;
   return [...code.matchAll(/"(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*'|`(?:[^`\\]|\\[^])*`/g)].map((m) => {
-    const before = code.slice(from, m.index), body = m[0].slice(1, -1);
-    from = m.index + m[0].length;
+    // Enough for a key and String.raw; a key in quotes is a literal of its own.
+    const before = code.slice(Math.max(0, m.index - 40), m.index), body = m[0].slice(1, -1);
     return { before, value: /String\.raw\s*$/.test(before) ? body : unescaped(body) };
   });
 }

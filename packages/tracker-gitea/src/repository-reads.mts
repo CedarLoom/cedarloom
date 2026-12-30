@@ -135,19 +135,11 @@ export const giteaReads = (api: GiteaApi) => {
   });
   const forgejo = flavor === 'forgejo';
   const byRef = (ref: string) => `ref=${encodeURIComponent(ref)}`;
-  // Forgejo filters by no head branch, and a pull request's run has the ref refs/pull/<n>/head, so the branch is matched here.
-  // Once that branch is deleted, Forgejo names the pull request's head refs/pull/<n>/head: its own runs have that ref, the push runs
-  // the branch's, which the pull request still names in head.label (empty for an AGit one, which has no branch).
-  const deletedBranchRuns = (repo: string, ref: string, n: string): CiRun[] => {
-    const head = getPr(repo, n).head;
-    const pushed = head?.label && head.repo?.full_name?.toLowerCase() === repo.toLowerCase() ? forgejoRuns(repo, byRef(`refs/heads/${head.label}`)) : [];
-    return [...forgejoRuns(repo, byRef(ref)), ...pushed].sort((a, b) => b.id - a.id);
-  };
+  // Forgejo filters by no head branch, and a pull request's run has the ref refs/pull/<n>/head, so the branch is matched here. An AGit pull
+  // request has no branch and is named by that ref.
   // shortcut: the 200 newest runs of the repository; page further once a closed pull request's runs are older than that.
-  const forgejoBranchRuns = (repo: string, branch: string): CiRun[] => {
-    const n = /^refs\/pull\/(\d+)\/head$/.exec(branch)?.[1];
-    return n === undefined ? forgejoRuns(repo, '', 4, (r) => runBranch(r) === branch) : deletedBranchRuns(repo, branch, n);
-  };
+  const forgejoBranchRuns = (repo: string, branch: string): CiRun[] =>
+    (branch.startsWith('refs/pull/') ? forgejoRuns(repo, byRef(branch)) : forgejoRuns(repo, '', 4, (r) => runBranch(r) === branch));
   // Forgejo lists no workflows: they are the files, at any depth, of the first of these folders its default branch has, each named by
   // its path in the folder. It names no disabled one.
   const filesUnder = (repo: string, folder: string): string[] | null => {

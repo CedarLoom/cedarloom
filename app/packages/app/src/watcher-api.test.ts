@@ -585,6 +585,15 @@ describe("a change of an owner's mode", () => {
     expect(ran.filter((line) => line.startsWith('cedarloom mode'))).toEqual(['cedarloom mode acme/own off', back]);
   });
 
+  it('names the repositories already changed when a later write fails', async () => {
+    // The owner's write has no answer, so it fails after the own mode was written.
+    const { send } = await served({ [LIST]: listed, 'cedarloom mode acme/own off': 'own\n' });
+    expect(await send('POST', '/api/watcher/mode', undo)).toMatchObject([
+      502,
+      { code: 'mode.partial', params: { repos: ['acme/own'], command: back } },
+    ]);
+  });
+
   it('takes the own mode of a repository out with follow', async () => {
     const { send } = await served({ [LIST]: listed, 'cedarloom mode acme/own follow': 'set\n' });
     expect(await send('POST', '/api/watcher/mode', { repo: 'acme/own', workMode: 'follow' })).toEqual([
@@ -1677,7 +1686,15 @@ describe('the bench add routes', () => {
   });
 
   it('suggests tasks from the last read until one is added to a suite', async () => {
-    const task = { task: 'acme/app#7', title: 'Fix it', kind: 'fix', size: 'S', risk: 'low', reason: 'merged at once' };
+    const task = {
+      task: 'acme/app#7',
+      title: 'Fix it',
+      kind: 'fix',
+      size: 'S',
+      risk: 'low',
+      reason: 'merged at once',
+      ran: null,
+    };
     const { send, ran } = await served({
       ...IN_APP,
       'cedarloom bench suggest --pick 12 --json': [JSON.stringify([task]), '[]'],

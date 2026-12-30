@@ -6,7 +6,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { blockerOf } from './board-matrix.ts';
+import { blockerOf } from './project-matrix.ts';
 import { FilterChips } from './filter-chips.tsx';
 import { WithFindings } from './findings.tsx';
 import { SidePane } from './frame.tsx';
@@ -228,7 +228,7 @@ const Found = ({
   act: Act;
   open: (ref: string) => void;
 }): ReactNode => {
-  const { q = '', state = 'all' } = useSearch({ from: '/board' });
+  const { q = '', state = 'all' } = useSearch({ from: '/tickets' });
   const navigate = useNavigate();
   const keep = (next: { q?: string | undefined; state?: TicketState | undefined }): void =>
     void navigate({ to: '.', search: (before) => ({ ...before, ...next }), replace: true });
