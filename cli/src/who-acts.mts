@@ -36,12 +36,12 @@ function flowOf(repo: string, cfg: Resolved, setFlow: string | null, risk: Risk)
 }
 
 export function whoActs(repo: string, cfg: Resolved): Acts {
-  const mode = cfg.workMode ?? 'fix';
+  const mode = cfg.workMode ?? 'maintain';
   const implement = triggerState(cfg as Resolved & { sources: Parameters<typeof triggerState>[0]['sources'] }, 'implement');
   const auto = implement.on;
   const spec = cfg.flow.triggers['implement']!;
   const holds: Acts['holds'] = [];
-  if (mode !== 'build') holds.push({ code: 'mode', value: mode, key: 'workMode' });
+  if (mode !== 'active') holds.push({ code: 'mode', value: mode, key: 'workMode' });
   else if (!auto) holds.push({ code: 'off', value: implement.onLayer, key: 'flow.triggers.implement.enabled' });
   else {
     if (!inActiveHours(spec, new Date())) holds.push({ code: 'hours', value: spec.activeHours ?? '', key: 'flow.triggers.implement.activeHours' });
@@ -49,8 +49,7 @@ export function whoActs(repo: string, cfg: Resolved): Acts {
     const held = startOrder().flatMap((r) => (r.class === 'ready' && sameRepo(r.repo, repo) && r.held !== null ? [r.held] : []));
     for (const value of new Set(held)) holds.push({ code: 'held', value, key: LIMITS.exec(value)?.[0] ?? null });
   }
-  // watch and off write nothing, so nothing merges by itself.
-  const writes = mode === 'fix' || mode === 'build';
+  const writes = mode !== 'off';
   const gates = gatesByRisk(cfg.flow.gates);
   const rows = RISKS.map((risk) => {
     const role = cfg.models.levels.build[risk];
@@ -76,7 +75,7 @@ export function whoActs(repo: string, cfg: Resolved): Acts {
       varies: gated && (flow.varies || (mayReview(flow.id) && !flow.id.startsWith('builtin/'))),
     };
     const merge = { auto: writes && cfg.answers.merge[risk] !== 'ask', key: !writes ? 'workMode' : levelOf(cfg.answers.merge) === cfg.autonomy.level ? 'autonomy.level' : 'autonomy.actions' };
-    return { risk, start: { auto, key: auto || mode !== 'build' ? 'workMode' : 'flow.triggers.implement.enabled' }, build, review, merge };
+    return { risk, start: { auto, key: auto || mode !== 'active' ? 'workMode' : 'flow.triggers.implement.enabled' }, build, review, merge };
   });
   return { holds, rows };
 }

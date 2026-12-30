@@ -463,7 +463,7 @@ test('flow draft builtin/refine repositories: the parts land in the repositories
   const config = configWith(), named = ['o/r', 'o/web', 'o/app'];
   const idea = { title: 'Add dates', body: 'The API gives dates and its clients show them.\n\n**Repositories:** o/r, o/web, `o/app`' };
   const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8'), own = JSON.parse(kept);
-  writeFileSync(user, JSON.stringify({ ...own, repos: { ...own.repos, 'o/web': { workMode: 'fix' }, 'o/app': { workMode: 'fix' } } }));
+  writeFileSync(user, JSON.stringify({ ...own, repos: { ...own.repos, 'o/web': { workMode: 'maintain' }, 'o/app': { workMode: 'maintain' } } }));
   for (const repo of named) remember(repo, { ...config, providers: { ...config.providers, repository: 'gitlab', issues: 'gitlab' } });
   t.after(() => {
     writeFileSync(user, kept);

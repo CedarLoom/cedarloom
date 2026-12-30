@@ -57,7 +57,7 @@ type Decided = { d: Decision; runHeld: boolean; all: Text[]; waiting: Lost | nul
 // queueOf: its standing to its base's merge queue, read once.
 export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState): Decided {
   const { r, pr, at, flowRuns, riskOf, ours, reviewAfter, drafted } = p;
-  const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, watchOnly, red, adoptedRed, redFixes, rulesOf } = r;
+  const { repo, poll, cfg, names, base, defaultHead, clone, writes, owners, repoBot, isOff, red, adoptedRed, redFixes, rulesOf } = r;
   const { running, waits, release, newest, stage, capRaised, redo, retry, unpushed, cut, openThreads, skipped } = h;
   let d: Decision;
   // A skip for the run that holds the pull request, which lasts only as long as the run: never kept for a later poll.
@@ -88,7 +88,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
     // gets a full review whatever its verdicts say.
     const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? gate : undefined;
-    return { threads: openThreads, approves, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, lastEnd: () => lastEnd(repo, pr.headRefOid, headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid)), cfg.reviewBots.logins.map(authorLogin), pr.isCrossRepository), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, watchOnly, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ...(retry?.after !== undefined && !retry.used ? { retry: { after: retry.after } } : {}), unpushed, answers: cfg.answers, risk: riskOf(), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
+    return { threads: openThreads, approves, rules, headSeen: seen?.head === pr.headRefOid ? seen.since : undefined, lastEnd: () => lastEnd(repo, pr.headRefOid, headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid)), cfg.reviewBots.logins.map(authorLogin), pr.isCrossRepository), texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, isOff, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ...(retry?.after !== undefined && !retry.used ? { retry: { after: retry.after } } : {}), unpushed, answers: cfg.answers, risk: riskOf(), release, followUps: cfg.flow.followUps, contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), requiredChecks: () => rulesOf(pr.baseRefName).requiredChecks, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) };
   })();
   if (skipped) {
     d = { action: 'skip', reason: skipped };
@@ -151,9 +151,9 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   // Whether it is the watcher's to act on, whoever works on it: not one a person took, a person's draft or an outsider's.
   const mine = COMMIT.test(pr.headRefOid) && !prTaken(poll, repo, pr.number, pr.headRefName) && held({ ...pr, isDraft: pr.isDraft && !drafted, labels: pr.labels.filter((l) => !sameLabel(l.name, names.session)) }, false, false, false, r.mergers, names, release) === null;
   // The watcher's own draft is ready again once its objections are settled, whatever comes next, a run that waits for its checks too: a
-  // workflow may run only then. Also while a session works on its branch, which may wait for just that. Not in the work mode watch, which
+  // workflow may run only then. Also while a session works on its branch, which may wait for just that. Not in the work mode off, which
   // changes nothing.
-  if (mine && drafted && !watchOnly && !running && !waits) {
+  if (mine && drafted && !isOff && !running && !waits) {
     const c = contextOf();
     if (!objections(c).length) {
       if (settled(drafted, pr.headRefOid, c.texts, c.needsOwner.unlabelled, cut)) {
@@ -190,7 +190,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
   // An objection makes it a draft, whatever holds it, as a merge queue, an auto-merge or a person could merge it meanwhile; not in the work
   // mode watch, which changes nothing. A pull request left alone is read again only once it changed.
   let objected: Text[] = [];
-  if (mine && (drafted || !watchOnly) && (read || poll.unobjected?.get(at) !== pr.updatedAt)) try {
+  if (mine && (drafted || !isOff) && (read || poll.unobjected?.get(at) !== pr.updatedAt)) try {
     const standing = objections(contextOf());
     if (newObjection(repo, pr.number, standing, drafted ? [] : poll.undrafted?.get(at))) objected = standing;
     else (poll.unobjected ??= new Map()).set(at, pr.updatedAt);

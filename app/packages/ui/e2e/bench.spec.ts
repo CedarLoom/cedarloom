@@ -50,7 +50,7 @@ const startAnswers = () => {
     'GET /api/bench/diff': () => [200, diff],
     'GET /api/watcher/repos': () => [
       200,
-      { repos: [{ repo: 'acme/site', workMode: 'build', clone: '/home/me/src/site' }], findings: [] },
+      { repos: [{ repo: 'acme/site', workMode: 'active', clone: '/home/me/src/site' }], findings: [] },
     ],
     'GET /api/flows': () => [200, recordedRead('flow-list.json')],
     'GET /api/bench/suites': () => [200, ANSWERS['GET /api/bench/suites']],

@@ -127,7 +127,7 @@ const ownerStepOf = (repo: string, base: string, poll: Poll) => {
   };
 };
 // The fix of repo's default branch base, red at oid (its entry in poll.red) with the failed checks failed. While the repository is in work mode
-// watch, only the note of the red branch (redLine), which says so. Runs that failed outside the
+// off, only the note of the red branch (redLine), which says so. Runs that failed outside the
 // code only are rerun once: the runs are read until that is decided, on RUN_READS polls at most where the read fails, and
 // a rerun still running decides whether the commit stays red.
 // Then the note of the red branch (redLine), which says what the watcher does: when an open

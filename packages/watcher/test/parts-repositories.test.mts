@@ -10,7 +10,7 @@ const { recordJson } = await import('../src/runs/facts.mts');
 const { writeTicket } = await import('../src/runs/ticket.mts');
 
 const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), own = JSON.parse(readFileSync(user, 'utf8'));
-writeFileSync(user, JSON.stringify({ ...own, repos: { ...own.repos, 'o/web': { workMode: 'fix' }, 'o/hub': { workMode: 'fix' }, 'o/off': { workMode: 'off' } } }));
+writeFileSync(user, JSON.stringify({ ...own, repos: { ...own.repos, 'o/web': { workMode: 'maintain' }, 'o/hub': { workMode: 'maintain' }, 'o/alone': { path: '/srv/alone', watched: false } } }));
 // o/hub stays on GitHub.
 const config = configWith();
 for (const repo of ['o/r', 'o/web']) remember(repo, { ...config, providers: { ...config.providers, repository: 'gitlab', issues: 'gitlab' } });
@@ -35,7 +35,7 @@ const refused = (output: string) => ({ out: { outcome: 'rejected', output }, sen
 
 test('parts in other repositories: each failed check writes nothing and gives its reason', async () => {
   assert.deepEqual(await written('**Repositories:** o/web, web'), refused('the line Repositories holds web: write each repository as owner/repo, separated by commas'));
-  assert.deepEqual(await written('**Repositories:** o/web, o/new, o/off'), refused('not watched by CedarLoom: o/new, o/off'));
+  assert.deepEqual(await written('**Repositories:** o/web, o/new, o/alone'), refused('not watched by CedarLoom: o/new, o/alone'));
   assert.deepEqual(await written('**Repositories:** o/web, o/hub'), refused('the code and the tickets of o/r, o/web, o/hub are not all on one host'));
   assert.deepEqual(await written('**Repositories:** o/web', { access: 20 }), refused('me added the label cl:refine and has no write access to o/web'));
   assert.deepEqual(await written('**Repositories:** o/web', { visibility: 'public' }), refused('the repositories are not all public or all private: o/r is private, o/web is public'));

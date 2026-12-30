@@ -111,7 +111,7 @@ const withOrigin = async (fn: () => void | Promise<void>) => {
 };
 
 // The user config: o/a watched in its clone, on the provider above, with the implement trigger on unless build is false, recheckShare 0.4 and the limits given.
-const configure = (limits: { host: object; repo: object }, build = true, flow = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', repos: { 'o/a': { workMode: 'build', path: clone, ...limits.repo } }, flow: { triggers: { implement: { enabled: build } }, recheckShare: 0.4, ...flow } }));
+const configure = (limits: { host: object; repo: object }, build = true, flow = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', repos: { 'o/a': { workMode: 'active', path: clone, ...limits.repo } }, flow: { triggers: { implement: { enabled: build } }, recheckShare: 0.4, ...flow } }));
 // The issues of the open flow runs.
 const runIssues = () => openFlowRuns().map((r) => r.issue).sort((a, b) => a! - b!);
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };

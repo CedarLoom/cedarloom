@@ -182,7 +182,7 @@ async function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed,
   }
   return { unread, newlyFailed };
 }
-// A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
+// A repository of jobs.json that is not polled (left alone, say) still frees the jobs of its merged and closed pull requests.
 function retireUnpolled(poll: Poll, repos: Listed) {
   const { jobs } = poll;
   const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));

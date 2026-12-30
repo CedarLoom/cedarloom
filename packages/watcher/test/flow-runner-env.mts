@@ -200,7 +200,7 @@ mkdirSync(watched);
 execFileSync(git, ['-C', watched, 'init', '-q']);
 execFileSync(git, ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, repos: { 'o/r': { path: watched, workMode: 'build' } } }));
+writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, repos: { 'o/r': { path: watched, workMode: 'active' } } }));
 mkdirSync(watcher, { recursive: true });
 // One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
 // The labels made, kept over the polls of a file: making them again costs a dozen processes a poll.

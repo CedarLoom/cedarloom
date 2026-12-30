@@ -10,7 +10,7 @@ const isMode = (value: string | undefined): value is Mode => (MODES as readonly 
 
 export default command({
   help: { order: 220, text: `  mode <owner | owner/repo> <${MODES.join('|')}>
-                                   what the watcher does there: nothing, only show it, only fix open pull requests and a red default
+                                   what the watcher does there: only show it, only fix open pull requests and a red default
                                    branch (merging where the level of autonomy allows it, security alerts only with the trigger
                                    alerts) and refine labelled issues, or build new issues too; a repository's own beats its owner's` },
   parse(args) {
@@ -21,7 +21,7 @@ export default command({
   },
   async run(c) {
     // The entry it makes would have the watcher poll it, which is watch add's to start.
-    if (c.mode !== 'off' && c.target.includes('/')) await refuseUndiscovered(resolved(), c.target);
+    if (c.target.includes('/')) await refuseUndiscovered(resolved(), c.target);
     write(c);
   },
   action: (c) => ({ command: `mode ${c.mode}`, target: c.target }),
