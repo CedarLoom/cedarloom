@@ -140,7 +140,7 @@ With `containerEngine` set in the user config, the watcher runs its machine chec
 
 A failed check opens a machine incident; the first poll on which no check fails ends it, also one that no longer reads the failed check, as once no Podman machine runs. The log notes each failed check on every poll.
 
-- **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to each [notify provider](../decisions/0009-providers-by-capability.md): a desktop notification, `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the user config, the watcher also posts it to that ntfy topic, one HTTP POST per notification that follows no redirect, with the notice's link, where it has one, as the `Click` header, so a tap opens the issue or pull request ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
+- **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to each [notify provider](../decisions/0009-providers-by-capability.md): a desktop notification, `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the user config, the watcher also posts it to the ntfy topic [whose URL it names](#addresses-for-notices), one HTTP POST per notification that follows no redirect, with the notice's link, where it has one, as the `Click` header, so a tap opens the issue or pull request ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
   - **Command.** With `notify.command` in the user config, the watcher also runs that program, by its absolute path and with no shell, and writes each notification on its stdin as one JSON line, the [notice](#the-notice). One command reaches many services through a [relay](#relay-to-chat-and-mail). A command that exits non-zero or runs past 30 seconds (then killed) is logged once per notification, by its exit or signal alone, and the poll goes on.
   - **Extensions.** With `notify.providers` in the user config, the watcher also sends each notification to those notify providers of approved extensions ([Config](config.md#keys)); one that fails is logged and the poll goes on.
 - **Restart.** When Podman does not answer, the watcher runs `podman machine start` once per incident, and the poll goes on without waiting for it. It never prunes and removes nothing.
@@ -151,11 +151,26 @@ A failed check opens a machine incident; the first poll on which no check fails 
 
 A machine incident is reported by the machine itself, so a crashed watcher, a sleeping laptop or a dead machine reports nothing. With `notify.heartbeat` in the user config, an outside service notices that silence:
 
-- After each finished poll, the watcher sends one HTTP GET to that URL, which follows no redirect. While a machine incident is open, it sends it to `<url>/fail` instead, so the service shows the failure too ([signaling failures](https://healthchecks.io/docs/signaling_failures/)). A poll that fails sends nothing.
-- A failed ping is logged as `heartbeat not sent` and the poll goes on. The log never names the URL.
-- Example with [healthchecks.io](https://healthchecks.io/), whose free plan monitors 20 checks: add a check with a period of 3 minutes, the watcher's poll interval, and a grace time of your choice, such as 15 minutes for a few missed polls. Set its ping URL, `https://hc-ping.com/<uuid>`, as `notify.heartbeat`, and pick how the service alerts you. The URL is the secret: anyone who has it can ping the check.
+- After each finished poll, the watcher sends one HTTP GET to the URL [it names](#addresses-for-notices), which follows no redirect. While a machine incident is open, it sends it to `<url>/fail` instead, so the service shows the failure too ([signaling failures](https://healthchecks.io/docs/signaling_failures/)). A poll that fails sends nothing.
+- A failed ping, also one whose URL cannot be read, is logged as `heartbeat not sent` and the poll goes on. The log never names the URL.
+- Example with [healthchecks.io](https://healthchecks.io/), whose free plan monitors 20 checks: add a check with a period of 3 minutes, the watcher's poll interval, and a grace time of your choice, such as 15 minutes for a few missed polls. Save its ping URL, `https://hc-ping.com/<uuid>`, in a file that `notify.heartbeat` names, and pick how the service alerts you. The URL is the secret: anyone who has it can ping the check.
 - The watcher keeps the last ping's time and whether it was sent in `heartbeat.json` in its state folder; why a ping failed is in `watcher.log` only. `cedarloom doctor` shows them in its heartbeat row, a failed ping as a failure, and notes a missing `notify.heartbeat`.
 - Route the service's alerts where you look: healthchecks.io sends them to an ntfy topic or a Slack channel through an integration of the check ([Slack integration](https://healthchecks.io/integrations/add_slack/)), so a dead watcher reaches the same place as its notices.
+
+### Addresses for notices
+
+The URLs of `notify.ntfy` and `notify.heartbeat` are secrets: whoever knows one can post or read there. The user config names each by a file or a command and never holds it, and the loader refuses a URL in its place with an error that does not show it:
+
+```json
+{
+  "notify": {
+    "ntfy": { "file": "/Users/me/.local/share/cedarloom-secrets/ntfy-topic" },
+    "heartbeat": { "command": ["/usr/bin/security", "find-generic-password", "-s", "cedarloom-heartbeat", "-w"] }
+  }
+}
+```
+
+The watcher reads them as a sandboxed worker's credentials, with the same [rules for files and commands](../providers/sandbox.md#the-keys) and 10 seconds for a command: a file only you can read (`chmod 600`), in no folder a worker reads or writes, so not in your CedarLoom config folder. It reads the URL again for each notice and ping. One it cannot read, or that is no `https` URL with a path, sends nothing, and the log says why. To see it at once, run `cedarloom notify test`.
 
 ## The notice
 

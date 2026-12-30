@@ -39,9 +39,9 @@ export function below(prs: Part[], pr: Part, def: string): Part[] | null {
 // Blocked by edge, also the chain `issue split --chain` writes between the parts of a split L ticket. With no blocker, the one pull
 // request its Starts after line names alone stacks it: an ordered series of issues names its order there. repo: the issue's repository. A dropped
 // blocker (ready.mts Holding) stacks nothing, even while its pull request is still open.
-export function lowerOf({ repo, blockers, after }: { repo: string; blockers: Holding[]; after: { times: unknown[]; pulls: string[]; bad: unknown[] } }, closing: (n: number) => number | null): number | null {
+export function lowerOf({ repo, blockers, after }: { repo: string; blockers: Holding[]; after: { times: unknown[]; pulls: string[]; tickets: unknown[]; bad: unknown[] } }, closing: (n: number) => number | null): number | null {
   const here = (ref: string) => { const [, name, n] = /^(.+)#(\d+)$/.exec(ref) ?? []; return name?.toLowerCase() === repo.toLowerCase() ? Number(n) : null; };
-  const alone = !after.times.length && !after.bad.length;
+  const alone = !after.times.length && !after.tickets.length && !after.bad.length;
   if (blockers.length === 1 && blockers[0]!.dropped === null && alone && !after.pulls.length) { const n = here(blockers[0]!.ref); return n === null ? null : closing(n); }
   if (!blockers.length && alone && after.pulls.length === 1) return here(after.pulls[0]!);
   return null;
