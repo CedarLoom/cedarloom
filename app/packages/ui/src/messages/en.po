@@ -1493,7 +1493,7 @@ msgstr "{all, select, true {None of these setups has run yet, so tokens, cost an
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.missing"
-msgstr "{part, select, setup {Add a setup to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} other {Give the tries per task, 1 to 99.}}"
+msgstr "{part, select, setup {Add models to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} other {Give the tries per task, 1 to 99.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
@@ -1513,7 +1513,19 @@ msgstr "Setup {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add"
-msgstr "Add a setup"
+msgstr "Add models"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.another"
+msgstr "Another model"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.add-typed"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.close"
+msgstr "Close"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add-today"

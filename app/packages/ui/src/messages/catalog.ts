@@ -174,8 +174,11 @@ export const MESSAGE_IDS = [
   'ui.bench.section',
   'ui.bench.setup.add',
   'ui.bench.setup.add-today',
+  'ui.bench.setup.add-typed',
+  'ui.bench.setup.another',
   'ui.bench.setup.cap',
   'ui.bench.setup.checker',
+  'ui.bench.setup.close',
   'ui.bench.setup.flow',
   'ui.bench.setup.no-flow',
   'ui.bench.setup.number',
@@ -1726,8 +1729,11 @@ export interface MessagePlaceholders {
   'ui.bench.section': 'section';
   'ui.bench.setup.add': never;
   'ui.bench.setup.add-today': never;
+  'ui.bench.setup.add-typed': never;
+  'ui.bench.setup.another': never;
   'ui.bench.setup.cap': never;
   'ui.bench.setup.checker': never;
+  'ui.bench.setup.close': never;
   'ui.bench.setup.flow': never;
   'ui.bench.setup.no-flow': never;
   'ui.bench.setup.number': 'number';

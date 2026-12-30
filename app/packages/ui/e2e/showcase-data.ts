@@ -265,6 +265,7 @@ export const ANSWERS: Record<string, unknown> = {
       { agent: 'claude', model: 'sonnet', effort: 'medium' },
       { agent: 'codex', model: 'gpt-6', effort: 'high' },
     ],
+    efforts: { claude: ['medium', 'high', 'xhigh', 'max'], codex: ['medium', 'high', 'xhigh'] },
     k: 2,
   }),
   'GET /api/bench/suggested': BenchSuggested.parse([

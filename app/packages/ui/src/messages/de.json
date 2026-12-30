@@ -1148,10 +1148,13 @@
         }
       ]
     ],
-    "ui.bench.setup.add": ["Setup hinzufügen"],
+    "ui.bench.setup.add": ["Modelle hinzufügen"],
     "ui.bench.setup.add-today": ["Heutiges Setup hinzufügen"],
+    "ui.bench.setup.add-typed": ["Hinzufügen"],
+    "ui.bench.setup.another": ["Anderes Modell"],
     "ui.bench.setup.cap": ["Token-Limit je Versuch"],
     "ui.bench.setup.checker": ["Ein anderes Modell prüft die Korrekturen"],
+    "ui.bench.setup.close": ["Schließen"],
     "ui.bench.setup.flow": ["Flow"],
     "ui.bench.setup.no-flow": ["Eine Sitzung, ohne Flow"],
     "ui.bench.setup.number": ["Setup ", ["number"]],
@@ -1204,7 +1207,7 @@
         "part",
         "select",
         {
-          "setup": ["Fügen Sie ein Setup hinzu."],
+          "setup": ["Fügen Sie Modelle hinzu."],
           "model": ["Einem Setup fehlt noch das Modell."],
           "twice": ["Zwei Setups sind gleich. Ändern oder entfernen Sie eines."],
           "task": ["Wählen Sie mindestens eine Aufgabe."],

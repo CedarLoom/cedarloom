@@ -1493,7 +1493,7 @@ msgstr "{all, select, true {Keines dieser Setups lief bisher, daher sind Tokens,
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.missing"
-msgstr "{part, select, setup {Fügen Sie ein Setup hinzu.} model {Einem Setup fehlt noch das Modell.} twice {Zwei Setups sind gleich. Ändern oder entfernen Sie eines.} task {Wählen Sie mindestens eine Aufgabe.} other {Geben Sie die Versuche je Aufgabe an, 1 bis 99.}}"
+msgstr "{part, select, setup {Fügen Sie Modelle hinzu.} model {Einem Setup fehlt noch das Modell.} twice {Zwei Setups sind gleich. Ändern oder entfernen Sie eines.} task {Wählen Sie mindestens eine Aufgabe.} other {Geben Sie die Versuche je Aufgabe an, 1 bis 99.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
@@ -1513,7 +1513,19 @@ msgstr "Setup {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add"
-msgstr "Setup hinzufügen"
+msgstr "Modelle hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.another"
+msgstr "Anderes Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.add-typed"
+msgstr "Hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.close"
+msgstr "Schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add-today"

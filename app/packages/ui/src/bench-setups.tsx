@@ -1,15 +1,16 @@
 import './bench.css';
-import type { BenchConfiguration } from '@cedarloom/core';
-import { Button, Group, Modal, NativeSelect, Stack, Text } from '@mantine/core';
+import type { BenchConfiguration, BenchToday } from '@cedarloom/core';
+import { Button, Group, Modal, NativeSelect, Stack, Table, Text } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
-import { extrasText } from './bench-format.ts';
-import { ModelFields, type Models, OtherSettings } from './bench-other-settings.tsx';
+import { extrasText, modelText, setupText } from './bench-format.ts';
+import { ModelList } from './bench-model-list.tsx';
+import { type Model, type Models, OtherSettings } from './bench-other-settings.tsx';
 import { text } from './message.ts';
 
 /** A setup of the run to start; today's own is fixed, as the others are compared with it. */
 export type SetupRow = { id: number; today: boolean; configuration: BenchConfiguration };
 
-type Shared = { models: Models; flows: readonly string[]; change: (rows: SetupRow[]) => void };
+type Shared = { models: Models; flows: readonly string[] };
 
 // The flow a setup runs; one it names stays among those to pick.
 const FlowSelect = ({
@@ -24,9 +25,8 @@ const FlowSelect = ({
   change: (flow: string | undefined) => void;
 }): ReactNode => (
   <NativeSelect
-    label={text('ui.bench.setup.flow')}
+    aria-label={text('ui.bench.setup.flow')}
     size="xs"
-    w={220}
     // Only the full plugin runs a flow.
     disabled={disabled || variant !== 'full'}
     value={flow}
@@ -77,92 +77,136 @@ const OtherButton = ({
   );
 };
 
-type SetupProps = Omit<Shared, 'change'> & {
+type SetupProps = Shared & {
   row: SetupRow;
   name: string;
   update: (configuration: BenchConfiguration) => void;
   remove: () => void;
 };
 
-// One setup: its name and what else differs in a line that keeps its height, then its fields.
+// One setup: its model, then its name and what else differs in a line that keeps its height, then its effort and controls.
 const Setup = ({ row, name, models, flows, update, remove }: SetupProps): ReactNode => {
-  const { id, today, configuration } = row;
+  const { today, configuration } = row;
+  const { agent, model, effort } = configuration;
   const extras = extrasText({ ...configuration, flow: undefined });
   return (
-    <Stack gap={4} className="bench-setup" role="group" aria-label={name}>
-      <Text size="sm" truncate title={extras}>
-        <Text span inherit fw={600}>
-          {name}
-        </Text>{' '}
-        <Text span inherit c="dimmed">
-          {extras}
+    <Table.Tr aria-label={name}>
+      <Table.Th scope="row">
+        <Text size="sm" fw={600}>
+          {modelText({ agent, model })}
         </Text>
-      </Text>
-      <Group gap="xs" align="flex-end">
-        <ModelFields
-          id={`bench-setup-${String(id)}`}
-          model={configuration}
-          models={models}
-          disabled={today}
-          change={({ agent, model, effort }) => update({ ...configuration, agent, model, effort })}
-        />
+        <Text size="sm" c="dimmed" truncate title={extras}>
+          {[name, extras].filter(Boolean).join(', ')}
+        </Text>
+      </Table.Th>
+      <Table.Td data-label={text('ui.agents.effort')}>{effort ?? text('ui.settings.none')}</Table.Td>
+      <Table.Td data-label={text('ui.bench.setup.flow')}>
         <FlowSelect
           configuration={configuration}
           flows={flows}
           disabled={today}
           change={(flow) => update({ ...configuration, flow })}
         />
-        <OtherButton name={name} disabled={today} configuration={configuration} models={models} update={update} />
-        <Button size="xs" variant="default" aria-label={`${text('ui.agents.remove-agent')}: ${name}`} onClick={remove}>
-          {text('ui.agents.remove-agent')}
-        </Button>
-      </Group>
-    </Stack>
+      </Table.Td>
+      <Table.Td>
+        <Group gap="xs" justify="flex-end">
+          <OtherButton name={name} disabled={today} configuration={configuration} models={models} update={update} />
+          <Button
+            size="xs"
+            variant="default"
+            aria-label={`${text('ui.agents.remove-agent')}: ${name}`}
+            onClick={remove}
+          >
+            {text('ui.agents.remove-agent')}
+          </Button>
+        </Group>
+      </Table.Td>
+    </Table.Tr>
   );
 };
 
-/** The setups a run compares, one row each: today's first and fixed, the others with their agent, model, effort, flow and other settings. */
+/**
+ * The setups a run compares, one table row each: today's first and fixed, the others with their model, effort, flow and
+ * other settings. No setup is added twice.
+ */
 export const SetupRows = ({
   rows,
   today,
   models,
+  efforts,
   flows,
   change,
-}: Shared & { rows: readonly SetupRow[]; today: BenchConfiguration | null }): ReactNode => {
+}: Shared & {
+  rows: readonly SetupRow[];
+  today: BenchConfiguration | null;
+  efforts: BenchToday['efforts'];
+  change: (rows: SetupRow[]) => void;
+}): ReactNode => {
+  const [adding, setAdding] = useState(false);
   const nextId = Math.max(0, ...rows.map(({ id }) => id)) + 1;
-  const first = models[0];
-  const added = rows.at(-1)?.configuration ?? (first === undefined ? null : { ...first, variant: 'full' });
+  const todays = today === null ? null : setupText(today);
+  const picked = new Set(rows.map(({ configuration }) => setupText(configuration)));
+  // The setup of a model picked from the list: a plain run of it.
+  const plain = (model: Model): BenchConfiguration => ({ ...model, variant: 'full' });
+  const addToday = (configuration: BenchConfiguration): void =>
+    change([{ id: nextId, today: true, configuration }, ...rows]);
+  const toggle = (model: Model): void => {
+    const configuration = plain(model);
+    const key = setupText(configuration);
+    if (picked.has(key)) change(rows.filter((row) => setupText(row.configuration) !== key));
+    else if (today !== null && key === todays) addToday(today);
+    else change([...rows, { id: nextId, today: false, configuration }]);
+  };
   return (
     <Stack gap="md">
-      {rows.map((row, index) => (
-        <Setup
-          key={row.id}
-          row={row}
-          name={row.today ? text('ui.bench.setup.today') : text('ui.bench.setup.number', { number: index + 1 })}
-          models={models}
-          flows={flows}
-          update={(configuration) => change(rows.map((one) => (one.id === row.id ? { ...one, configuration } : one)))}
-          remove={() => change(rows.filter(({ id }) => id !== row.id))}
-        />
-      ))}
+      <div className="bench-setups">
+        <Table verticalSpacing="xs">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{text('ui.agents.model')}</Table.Th>
+              <Table.Th w={80}>{text('ui.agents.effort')}</Table.Th>
+              <Table.Th w="30%">{text('ui.bench.setup.flow')}</Table.Th>
+              <Table.Td w="17rem" />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {rows.map((row, index) => (
+              <Setup
+                key={row.id}
+                row={row}
+                name={row.today ? text('ui.bench.setup.today') : text('ui.bench.setup.number', { number: index + 1 })}
+                models={models}
+                flows={flows}
+                update={(configuration) =>
+                  change(rows.map((one) => (one.id === row.id ? { ...one, configuration } : one)))
+                }
+                remove={() => change(rows.filter(({ id }) => id !== row.id))}
+              />
+            ))}
+          </Table.Tbody>
+        </Table>
+      </div>
       <Group gap="xs">
-        <Button
-          size="xs"
-          variant="default"
-          disabled={added === null}
-          onClick={() => added !== null && change([...rows, { id: nextId, today: false, configuration: added }])}
-        >
+        <Button size="xs" variant="default" onClick={() => setAdding(true)}>
           {text('ui.bench.setup.add')}
         </Button>
         <Button
           size="xs"
           variant="default"
-          disabled={today === null || rows.some((row) => row.today)}
-          onClick={() => today !== null && change([{ id: nextId, today: true, configuration: today }, ...rows])}
+          disabled={todays === null || picked.has(todays) || rows.some((row) => row.today)}
+          onClick={() => today !== null && addToday(today)}
         >
           {text('ui.bench.setup.add-today')}
         </Button>
       </Group>
+      <ModelList
+        opened={adding}
+        close={() => setAdding(false)}
+        models={models}
+        efforts={efforts}
+        picked={(model) => picked.has(setupText(plain(model)))}
+        toggle={toggle}
+      />
     </Stack>
   );
 };

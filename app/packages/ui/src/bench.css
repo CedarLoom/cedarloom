@@ -47,9 +47,40 @@
   font-weight: 400;
 }
 
-.bench-setup {
-  padding-bottom: var(--cl-space-sm);
-  border-bottom: 1px solid var(--cl-line);
+/* The setups of a run to start, a row each; its name's line stays one, so a saved setting moves nothing. */
+.bench-setups {
+  container: setups / inline-size;
+}
+
+.bench-setups table {
+  table-layout: fixed;
+}
+
+.bench-setups th {
+  overflow-wrap: anywhere;
+}
+
+/* Narrower, a setup is lines: its model, then its effort, flow and controls. */
+@container setups (max-width: 44rem) {
+  .bench-setups :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+
+  /* Over the widths Mantine sets on a head. */
+  .bench-setups :is(th, td) {
+    width: auto !important;
+  }
+
+  .bench-setups thead {
+    display: none;
+  }
+
+  .bench-setups td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--cl-type-small-font-size);
+    color: var(--cl-ink-2);
+  }
 }
 
 /* What of the settings changes: the setting, then its value now and then. */
@@ -264,7 +295,7 @@ a.bench-cell:hover {
 }
 
 /* Today's setup is fixed, and still what the others are read against. */
-.bench-setup :is(input, select):disabled {
+.bench-setups select:disabled {
   opacity: 1;
   color: var(--cl-ink-2);
 }
@@ -357,6 +388,7 @@ a.bench-cell:hover {
 }
 
 @media (max-width: 56.25em), (pointer: coarse) {
+  .bench-models button,
   .bench-plan button {
     min-height: 2.75rem;
   }
