@@ -9,10 +9,18 @@ import { covers } from './setting-rows.ts';
 /** The settings that projects and organizations set themselves, as Settings reads them; none outside of it. */
 export const OverridesContext = createContext<SettingOverrides['overrides']>([]);
 
-/** The projects and organizations that set `settingKey` themselves, each a link to it on their page; nothing without one. */
-export const Overridden = ({ settingKey }: { settingKey: string }): ReactNode => {
+/** The projects and organizations that set `settingKey` or one of `others` in its row themselves, each a link to it on their page; nothing without one. */
+export const Overridden = ({
+  settingKey,
+  others = [],
+}: {
+  settingKey: string;
+  others?: readonly string[];
+}): ReactNode => {
   const overrides = use(OverridesContext);
-  const names = new Set(overrides.filter(({ key }) => covers(key, settingKey)).flatMap(({ by }) => by));
+  const names = new Set(
+    overrides.filter(({ key }) => [settingKey, ...others].some((one) => covers(key, one))).flatMap(({ by }) => by),
+  );
   if (names.size === 0) return null;
   return (
     <Text size="xs" c="dimmed">

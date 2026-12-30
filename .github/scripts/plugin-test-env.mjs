@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MODEL_ENV } from '../../packages/contracts/src/model.mts';
 import { LOCK_FOLDER } from '../../packages/hosts/src/host.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
@@ -11,6 +12,8 @@ for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE',
 delete process.env.GH_HOST;
 // The other providers' hosts likewise, as the fixtures use each provider's default host.
 for (const name of ['GITLAB_HOST', 'GITEA_HOST', 'FORGEJO_HOST', 'AZURE_DEVOPS_ORG_URL']) delete process.env[name];
+// A developer's model keys would have a test ask the vendors' hosts for a route.
+for (const name of Object.values(MODEL_ENV).flatMap((env) => Object.values(env))) delete process.env[name];
 
 // Node.js 22 keeps no stripped TypeScript in its compile cache (ts-strip-cache.mjs): the test process and every child it starts read it
 // from one cache, a private folder the first test process of a run makes and removes on exit.

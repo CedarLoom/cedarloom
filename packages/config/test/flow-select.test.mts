@@ -68,8 +68,8 @@ void test('flow select: each review choice, set from any other, picks its flow f
   const shipped: SelectFloor = { flow: FLOW, load: (id) => ({ id, steps: [{ id: 'build' }], ...(id === plain ? { noReviews: true } : {}) }) as unknown as ReturnType<SelectFloor['load']> };
   type Written = { default?: string; select?: unknown };
   const picks = (flow: Written) => (['low', 'medium', 'high', 'critical'] as const).map((risk) => selectTemplate(layers(['user', flow.select]), flow.default ?? plain, run({ risk }), shipped).template);
-  const expected = { none: [plain, plain, plain, plain], high: [plain, plain, review, review], all: [review, review, review, review] };
-  const reached = { none: [], high: ['high', 'critical'], all: ['low', 'medium', 'high', 'critical'] };
+  const expected = { low: [review, review, review, review], medium: [plain, review, review, review], high: [plain, plain, review, review], critical: [plain, plain, plain, review], never: [plain, plain, plain, plain] };
+  const reached = { low: ['low', 'medium', 'high', 'critical'], medium: ['medium', 'high', 'critical'], high: ['high', 'critical'], critical: ['critical'], never: [] };
   const set = (flow: Written, { key, value }: { key: string; value: unknown }): Written => { const { [key as 'select']: _held, ...rest } = flow; return value === null ? rest : { ...rest, [key]: value }; };
   for (const from of REVIEW_CHOICES) {
     const before = reviewWrites({}, from).reduce(set, {} as Written);
@@ -89,10 +89,11 @@ void test('flow select: each review choice, set from any other, picks its flow f
     { select: [rule, { when: { risk: ['critical'] }, template: 'strict' }] },
     { select: [{ ...rule, step: 'build' }] },
     { select: [{ ...rule, '//': 'mine' }] },
+    { select: [{ when: { risk: ['low', 'high', 'critical'] }, template: review }] },
     { default: 'builtin/shape' },
     { triggers: { implement: { flow: review } } },
     { batch: { flow: plain } },
-  ]) assert.deepEqual([reviewChoice(own), ...REVIEW_CHOICES.map((choice) => reviewWrites(own, choice))], ['custom', [], [], []], JSON.stringify(own));
+  ]) assert.deepEqual([reviewChoice(own), ...REVIEW_CHOICES.map((choice) => reviewWrites(own, choice))], ['custom', [], [], [], [], []], JSON.stringify(own));
 });
 
 void test('flow select: the risks a flow with a review can run for, over the configs that hold together', () => {

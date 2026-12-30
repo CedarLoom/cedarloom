@@ -52,7 +52,12 @@ export const hookForms = (d: HookSettings): Record<string, Schema> => ({
         alert: field('Field that names the alert', 'What tells one alert from another in the JSON body; the link when unset, else the title.'),
       }, 'A sender of alerts.'),
       required: ['repo', 'secret', 'title'],
-      oneOf: [{ required: ['standard'] }, { required: ['hmac'] }, { required: ['token'] }],
+      // Each choice forbids the other two. A oneOf says the same, but its validator holds an assignment nothing reads, which code scanning reports.
+      anyOf: [
+        { required: ['standard'], properties: { hmac: { not: {} }, token: { not: {} } } },
+        { required: ['hmac'], properties: { standard: { not: {} }, token: { not: {} } } },
+        { required: ['token'], properties: { standard: { not: {} }, hmac: { not: {} } } },
+      ],
     }), 'The senders of alerts, by name.')),
   }, 'Experimental. The services and scripts whose alerts the watcher files as tickets.')),
 });

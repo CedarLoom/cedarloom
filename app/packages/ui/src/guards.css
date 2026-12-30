@@ -139,8 +139,7 @@
 .guards-result:focus-visible,
 .guards-said:focus-visible,
 .guard-sure-words:focus-visible,
-.rule-text:focus-visible,
-.branch-rules:focus-visible {
+.rule-text:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
@@ -154,14 +153,6 @@
 .rule-text {
   max-height: 20rem;
   overflow-y: auto;
-}
-
-/* As high before the host's answer as after it, so nothing below moves. */
-.branch-rules {
-  height: 33rem;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  scrollbar-gutter: stable;
 }
 
 /* Fixed columns but the rule's, so no text or badge moves another. */

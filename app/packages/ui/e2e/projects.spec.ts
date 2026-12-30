@@ -337,8 +337,12 @@ const offered = async (page: Page): Promise<string[]> => {
   await expect(rows.first()).toBeVisible();
   return rows.evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''));
 };
-// The keys of the schema the scope may set, but models, which have cards of their own, triggers, which have a page, and gates, which
-// hide while no flow with a review can run.
+// The rows of the gates, each a step of the review.
+const STEPS = ['spec', 'securityReview', 'recheck', 'fixRounds', 'criticalFixRounds', 'review'].map(
+  (gate) => `flow.gates.${gate}`,
+);
+// The keys of the schema the scope may set, but models, which have cards of their own, triggers, which have a page, and gates, whose
+// rows STEPS names.
 const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
     .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers' && path[1] !== 'gates')
@@ -360,7 +364,11 @@ const openGroups = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: /^Everything else/ }).click();
   await expect(page.getByRole('main').getByRole('group', { name: 'Review', exact: true })).toBeVisible();
   await expect(page.getByRole('main').getByRole('switch', { name: 'guard' })).toBeVisible();
-  await expect(page.getByText('tickets of these risk levels: Low, Medium, High, Critical.')).toBeVisible();
+  await page.getByRole('button', { name: /^Rarely needed/ }).click();
+  await expect(page.getByText('No ticket is reviewed, so these steps change no ticket now.')).toBeVisible();
+  // axe measures every target, so the window takes the whole page: none lies under the top bar or the status line.
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: 1280, height });
 };
 
 test('project: the settings offer every setting the project may hold, each with where its value comes from', async ({
@@ -375,7 +383,7 @@ test('project: the settings offer every setting the project may hold, each with 
   await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('From acme');
   await openGroups(page);
   const here = new Set(await offered(page));
-  expect([...allowed('local'), ...entryKeys(ENTRY)].filter((key) => !here.has(key))).toEqual([]);
+  expect([...allowed('local'), ...entryKeys(ENTRY), ...STEPS].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
 
   await workers.getByRole('button', { name: 'Back to Automatic: maxWorkers' }).press('Enter');
@@ -492,7 +500,6 @@ for (const path of [
     const rules: Answers = {
       'GET /api/guard': () => [200, recordedRead('guard-list.json')],
       'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
-      'GET /api/branch-rules': () => [200, { read: null }],
     };
     await viewWith(page, { ...pageAnswers().answers, ...rules }, path);
     await expect(page.getByRole('main').getByText('acme').first()).toBeVisible();
