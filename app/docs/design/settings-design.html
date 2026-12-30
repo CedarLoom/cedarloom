@@ -749,6 +749,7 @@ S('features.ponytail', 'Ponytail (less code)', 'sw', false, 'Sessions are told t
 /* ---------- This computer and browser ---------- */
 set('computer', 'Notifications');
 S('notify.ntfy', 'Notify through ntfy', 'sel', 'none', 'Where the address of the topic is read from. CedarLoom never shows the address itself.', { o: [['none', 'Not given'], ['file', 'From a file'], ['command', 'From a command']] });
+S('notify.chat', 'Chats to notify', 'list', [], 'Slack, Discord, Teams and Google Chat. CedarLoom never shows the address of a chat.', { ph: 'Service and file' });
 S('notify.heartbeat', 'Heartbeat check address', 'sel', 'none', 'Where the address is read from that CedarLoom calls while the watcher is alive.', { o: [['none', 'Not given'], ['file', 'From a file'], ['command', 'From a command']] });
 S('notify.command', 'Program to notify with', 'text', '', 'The whole command, saved as one.', { ph: 'No program' });
 S('notify.providers', 'Extensions to notify with', 'list', [], 'Extensions that pass on notifications.', { ph: 'Extension name' });

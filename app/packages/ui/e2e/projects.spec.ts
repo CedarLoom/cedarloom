@@ -9,6 +9,7 @@ import {
   target,
   viewLink,
   viewWith,
+  boxOf,
 } from './fixtures.ts';
 import { accessibleWhole, question } from './setting-question.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
@@ -404,6 +405,15 @@ test('project: the settings offer every setting the project may hold, each with 
     { repo: 'acme/app', setting: 'maxWorkers', value: null },
     { path: ['stacks'], scope: 'project', value: null },
   ]);
+});
+
+test('project: on a wide screen name and control of a setting stay within 60rem', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1200 });
+  await viewWith(page, pageAnswers().answers, '/projects/acme/app?tab=settings');
+  const row = page.getByRole('main').getByRole('group', { name: 'maxWorkers', exact: true });
+  const name = await boxOf(row.getByRole('heading'));
+  const control = await boxOf(row.locator('.setting-line-control'));
+  expect(control.x + control.width - name.x).toBeLessThanOrEqual(960);
 });
 
 test('project: a looser level picked for it alone is asked about with its own decisions before it is saved', async ({
