@@ -15138,7 +15138,7 @@ export interface components {
         kind: 'action' | 'task' | 'choice' | 'refusal' | 'decision';
         task: string | null;
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'telegram' | 'slack' | 'agent' | 'watcher' | 'owner';
+        actor: 'cli' | 'app' | 'telegram' | 'discord' | 'slack' | 'agent' | 'watcher' | 'owner';
         agent: string | null;
         session: string | null;
         repo: string | null;
@@ -21304,7 +21304,7 @@ export interface components {
         kind: 'action' | 'task' | 'choice' | 'refusal' | 'decision';
         task: string | null;
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'telegram' | 'slack' | 'agent' | 'watcher' | 'owner';
+        actor: 'cli' | 'app' | 'telegram' | 'discord' | 'slack' | 'agent' | 'watcher' | 'owner';
         agent: string | null;
         session: string | null;
         repo: string | null;

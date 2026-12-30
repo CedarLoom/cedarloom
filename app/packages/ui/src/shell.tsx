@@ -28,7 +28,16 @@ import { type Api, api, nothingWhile, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
 import { Carrying } from './carried-change.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
-import { FrameSlots, InNote, LostContext, PageNote, StatusLine, unansweredLeft, useLostSince } from './frame.tsx';
+import {
+  FrameSlots,
+  InCalm,
+  InNote,
+  LostContext,
+  PageNote,
+  StatusLine,
+  unansweredLeft,
+  useLostSince,
+} from './frame.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { CommandPalette } from './command-palette.tsx';
 import { usePaletteActions } from './palette-actions.tsx';
@@ -240,11 +249,11 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
               </InNote>
             )}
             {readOnly && (
-              <InNote>
+              <InCalm>
                 <Text size="sm" c="dimmed">
                   {text('ui.read-only')}
                 </Text>
-              </InNote>
+              </InCalm>
             )}
             {client !== null && (
               <Trying client={client}>

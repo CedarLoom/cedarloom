@@ -14,7 +14,7 @@ import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
 import { ChartFrame, type Place, type Tip } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
-import { InNote } from './frame.tsx';
+import { InCalm } from './frame.tsx';
 import { Empty } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
@@ -242,9 +242,9 @@ export const Cost = ({ client }: { client: Api }): ReactNode => {
         </Group>
       }
     >
-      <InNote>
+      <InCalm>
         <Text size="sm">{text('ui.cost.basis', { unit })}</Text>
-      </InNote>
+      </InCalm>
       <Load
         key={JSON.stringify(scope)}
         queryKey={['cost', scope]}

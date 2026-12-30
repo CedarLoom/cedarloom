@@ -1,7 +1,7 @@
 // The two things a chat message can do (chat.mts), each in a process of its own: answer a question on its ticket, with the check `cedarloom
 // answer` makes, and file an idea as a ticket. Neither merges, releases, removes or sets anything. `cedarloom history` lists both.
+import { CHAT_TITLES, type ChatName } from '@cedarloom/contracts/chat';
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import { CHAT_SERVICES } from '@cedarloom/providers/chat/registry';
 import { dispatchedWorker } from '@cedarloom/providers/session/registry';
 import { checkAnswer } from '@cedarloom/shared/question';
 import { redactShapes } from '@cedarloom/shared/redact';
@@ -12,8 +12,8 @@ import { type Config, labelsOf, loader, message, repositoryOf, trackerOf, watchE
 import { recordAction } from './history.mts';
 import { readTokens } from './provider-tokens.mts';
 
-type Answer = { service: string; repo: string; n: number; question: string; letter: string; label: string };
-type Idea = { service: string; idea: string };
+type Answer = { service: ChatName; repo: string; n: number; question: string; letter: string; label: string };
+type Idea = { service: ChatName; idea: string };
 export type Act = Answer | Idea;
 // text: what the owner reads in the chat; again: nothing is known to be posted, so the same tap may try again.
 export type Done = { text: string; again?: true };
@@ -41,7 +41,7 @@ function file({ service }: Idea, { repo, text }: ReturnType<typeof placeOf>): st
   const line = Array.from(redactShapes(text.split('\n')[0]!.trim())), title = line.length > TITLE ? `${line.slice(0, TITLE - 3).join('').trimEnd()}...` : line.join('');
   // A line that starts with a slash is a command on some hosts, which could close the ticket or label it as ready.
   const body = redactShapes(text).replace(/^(\s*)\//gm, '$1\\/');
-  return trackerOf(repo).create(repo, title, [], `${body}\n\nAn idea sent from ${CHAT_SERVICES[service]?.title ?? service}. CedarLoom starts no work on it until you remove the last line of this text.\n\n${OUTSIDE_LINE}`);
+  return trackerOf(repo).create(repo, title, [], `${body}\n\nAn idea sent from ${CHAT_TITLES[service]}. CedarLoom starts no work on it until you remove the last line of this text.\n\n${OUTSIDE_LINE}`);
 }
 
 export function doAct(act: Act): Done {

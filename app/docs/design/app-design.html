@@ -186,7 +186,7 @@ html[data-keys=off] kbd{visibility:hidden}
 .tabs a{min-height:32px;padding:0 9px;display:flex;align-items:center;text-decoration:none;color:var(--cl-ink-2);border-bottom:2px solid transparent;margin-bottom:-1px;font-size:.8125rem}
 .tabs a:hover{color:var(--cl-ink)}.tabs a[aria-current]{color:var(--cl-ink);font-weight:600;border-color:var(--cl-accent)}
 .note{min-height:40px;display:flex;align-items:center;gap:10px;font-size:.8125rem;line-height:18px;color:var(--cl-ink-2);flex:none;padding:2px 0}
-.note[data-t=bad]{color:var(--bad);font-weight:600}.note .btn{flex:none}
+.note[data-t=bad]{color:var(--bad);font-weight:600}.note .btn{flex:none}.note .hush{display:none}
 .counts{display:flex;flex-wrap:wrap;gap:2px 18px;font-size:.8125rem;color:var(--cl-ink-2);flex:none;min-height:24px;align-items:center}.counts b{color:var(--cl-ink)}.counts>span{display:inline-flex;align-items:center;gap:4px;min-height:24px}
 .fbar{display:flex;align-items:center;gap:6px 10px;min-height:30px;flex:none;margin:6px 0;flex-wrap:wrap}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -292,7 +292,8 @@ dialog{border:1px solid var(--cl-line);border-radius:12px;background:var(--cl-pa
   .main{padding:10px 12px 20px}
   .foot0{padding:0 12px;gap:8px}.foot0 kbd{display:none}.undo,html[lang=de] .undo{min-width:0;padding:2px 8px}.said{white-space:normal;line-height:17px;height:34px}.bar2 .cnt{flex-basis:100%;min-height:38px;display:flex;align-items:center;gap:6px}.bar2.picks .cnt{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}.pn{display:inline-block;min-width:1.3em;margin-left:4px}.outb{width:104px;line-height:16px;font-size:.75rem;padding:0}
   aside.pane{top:96px;bottom:52px;width:100vw;border:0}
-  .head{flex-wrap:wrap}.note{min-height:58px;align-items:center}
+  .head{flex-wrap:wrap}.note{min-height:0;align-items:center}.note:has(>span:empty){display:none}
+  .note.msg{position:fixed;left:0;right:0;bottom:52px;z-index:3;min-height:52px;padding:4px 12px;background:var(--cl-surface);border-top:1px solid var(--cl-line);box-shadow:var(--cl-shadow-raised)}.note.msg>span{flex:1}.note .hush{display:inline-flex}
   .field.find{max-width:none;flex-basis:100%}
   table,tbody,caption{display:block}colgroup,thead{display:none}
   tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;padding:8px 12px;border-top:1px solid var(--cl-line)}tbody tr:first-child{border-top:0}
@@ -315,7 +316,7 @@ dialog{border:1px solid var(--cl-line);border-radius:12px;background:var(--cl-pa
   .keys{grid-template-columns:auto minmax(0,1fr)}dialog{height:min(560px,calc(100dvh - 48px))}
   .seg{flex-wrap:wrap}
 }
-@media (max-width:360px){.note{min-height:78px}.two{min-height:62px}.next .fl{min-height:40px}.next>li>a,.next .rowlink{min-height:38px}.sr{min-height:72px}.facts .mark{display:none!important}}
+@media (max-width:360px){.two{min-height:62px}.next .fl{min-height:40px}.next>li>a,.next .rowlink{min-height:38px}.sr{min-height:72px}.facts .mark{display:none!important}}
 @media (forced-colors:active){.meter i,.bar i{background:Highlight;forced-color-adjust:none}.sw i::after{background:ButtonText}}
 @media (prefers-reduced-motion:no-preference){.sw i::after{transition:left .12s}}
 </style></head><body><script>// Invented work of one team, 10 to 100 agents, in English and German. No real project, person or account.
@@ -558,7 +559,9 @@ const footHtml = () => {
 };
 const outWords = () => { const w = st.held.length; if (!w) return L('Everything is sent', 'Alles ist gesendet'); if (st.state === 'offline') return L(`${w} not sent, kept here`, `${w} nicht gesendet, hier behalten`); const s = Math.min(...st.held.map((h) => h.s)); return w === 1 ? L(`1 goes out in ${s} s`, `1 geht in ${s} s raus`) : L(`${w} go out in ${s} s`, `${w} gehen in ${s} s raus`); };
 
-/* One line under every title. It is always there, so no message pushes the page. */
+/* One line under every title. It is always there, so no message pushes the page. Up to 900 px there is no empty line: a
+   message lies over the page above the status line until it is closed. */
+const hush = () => btn(icon('close'), 'hush', '', { cls: 'plain sq hush', aria: L('Close', 'Schließen') });
 const pageNote = (calm = '') => {
   const S = {
     loading: ['', L('Reading from GitHub. This takes about 4 seconds.', 'Lese von GitHub. Das dauert etwa 4 Sekunden.')],
@@ -567,8 +570,8 @@ const pageNote = (calm = '') => {
     stopped: ['bad', L('The watcher stopped at 13:52. Nothing new starts.', 'Der Watcher ist um 13:52 Uhr gestoppt. Nichts Neues startet.'), ['Start the watcher', 'Watcher starten'], 'normal'],
     read: ['', L('This window only reads. Change something on the computer that runs the app.', 'Dieses Fenster liest nur. Ändern können Sie auf dem Rechner, auf dem die App läuft.')],
   }[st.state];
-  if (S) return `<div class="note" data-t="${S[0]}" role="${S[0] ? 'alert' : 'status'}"><span>${S[1]}</span>${S[2] ? btn(L(S[2]), 'mend', S[3], { cls: 'sm' }) : ''}</div>`;
-  if (st.fresh && PAGE === 'home') return `<div class="note" role="status"><span>${L('1 finished and 1 started since you opened this list.', '1 beendet und 1 gestartet, seit Sie die Liste geöffnet haben.')}</span>${btn(L('Show them', 'Zeigen'), 'fresh', '', { cls: 'sm' })}</div>`;
+  if (S) return `<div class="note msg" data-t="${S[0]}" role="${S[0] ? 'alert' : 'status'}"><span>${S[1]}</span>${S[2] ? btn(L(S[2]), 'mend', S[3], { cls: 'sm' }) : ''}${hush()}</div>`;
+  if (st.fresh && PAGE === 'home') return `<div class="note msg" role="status"><span>${L('1 finished and 1 started since you opened this list.', '1 beendet und 1 gestartet, seit Sie die Liste geöffnet haben.')}</span>${btn(L('Show them', 'Zeigen'), 'fresh', '', { cls: 'sm' })}${hush()}</div>`;
   return `<div class="note"><span>${calm}</span></div>`;
 };
 const TABS = {
@@ -1178,6 +1181,7 @@ const DEC = { yes: ['Approved', 'Freigegeben'], no: ['Rejected', 'Abgelehnt'], d
 const flowDraft = (what, f) => { const l = [...flowSteps()]; st.draft = { steps: f ? f(l) : l, what }; draw(); };
 
 const ACT = {
+  hush: () => { document.querySelector('.note.msg')?.remove(); },
   menu: () => { st.menu = !st.menu; draw(); }, palette: () => palette(), keys: () => keysSheet(), preview: () => preview(),
   deck: (k) => { if (st.deck === k) return ACT.close(); st.from = document.activeElement?.dataset?.fid; Object.assign(st, { deck: k, out: false, ask: null, menu: false, paneNew: true }); st.at = Math.max(0, asksOf(k).findIndex((a) => !st.done[a.id])); draw('pane'); },
   step: (d) => { const n = asksOf(st.deck).length; st.at = (st.at + +d + n) % n; st.ask = null; st.paneNew = true; draw(); },
