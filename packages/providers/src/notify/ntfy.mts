@@ -1,4 +1,4 @@
-// The ntfy notify provider: with notify.ntfy in the user config, one POST of the notice's text to that topic. Its link, where it has
+// The ntfy notify provider: with notify.ntfy in the user config, one POST of the notice's text to the topic it names. Its link, where it has
 // one, is the Click header: a tap opens it.
 import type { NotifyProvider } from '@cedarloom/contracts/notify';
 import { notifyUrl, send } from './url.mts';

@@ -44,7 +44,8 @@ export const JudgeWrong = z.strictObject({
 export type JudgeWrong = z.infer<typeof JudgeWrong>;
 
 /**
- * `cedarloom scores --json`: each rubric scorer's graded and passed runs per UTC day with a run, the judge and kaizen
+ * `cedarloom scores --json`: each rubric scorer's graded, passed and partly passed runs per UTC day with a run, what it
+ * looks at, whether a script grades it, the tasks it graded and the share passed in full in the window before; the judge and kaizen
  * run tokens of the window, and the failed runs, newest first, each with the judge's reason
  * and its repository, issue, pull request and job (null for a local session), whether a judge graded it and whether the
  * owner called that wrong. Of all time: the owner's score of each task, and each judge's share of verdicts the owner agrees
@@ -56,7 +57,18 @@ export const RubricScores = z.object({
   scorers: z.array(
     z.object({
       scorer: z.string(),
-      days: z.array(z.object({ day: z.iso.date(), graded: z.int().positive(), passed: z.int().nonnegative() })),
+      description: z.string().nullable(),
+      script: z.boolean(),
+      tasks: z.int().positive(),
+      before: z.number().min(0).max(1).nullable(),
+      days: z.array(
+        z.object({
+          day: z.iso.date(),
+          graded: z.int().positive(),
+          passed: z.int().nonnegative(),
+          partly: z.int().nonnegative(),
+        }),
+      ),
     }),
   ),
   failed: z.array(

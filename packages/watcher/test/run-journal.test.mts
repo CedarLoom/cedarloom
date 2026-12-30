@@ -308,6 +308,22 @@ test('run journal: run list says why an open gate takes no answer once a worker 
   assert.equal(JSON.parse(listed.stdout).runs.find((l: { runId: string }) => l.runId === 'refused').gateRefusal, 'worker loose ran without a sandbox');
 });
 
+test("run journal: run list leaves out an open owner gate on a head that is no longer the pull request's", () => {
+  const [older, head] = ['a'.repeat(40), 'b'.repeat(40)];
+  appendEvent('pushed', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'high', pr: 12, taskKeys: ['o/r#12'] });
+  for (const sha of [older, head]) appendEvent('pushed', { event: 'gate.opened', gateId: `owner-${sha}`, kind: 'owner', headSha: sha, summary: 's' });
+  const home = mkdtempSync(join(root, 'home-'));
+  const open = (sha: string) => {
+    writeFileSync(join(dir, 'pulls.json'), JSON.stringify({ pulls: { 'o/r#12': { headRefOid: sha } } }));
+    const listed = spawnSync(process.execPath, [fileURLToPath(new URL('../src/run-show.mts', import.meta.url)), 'list', '--json'], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
+    assert.equal(listed.status, 0, listed.stderr);
+    return Object.keys(JSON.parse(listed.stdout).runs.find((l: { runId: string }) => l.runId === 'pushed').gates);
+  };
+  assert.deepEqual(open(head), [`owner-${head}`]);
+  assert.deepEqual(open('c'.repeat(40)), []);
+  rmSync(join(dir, 'pulls.json'));
+});
+
 test('run journal: a job and a flow run of a class this version does not name count as critical, so nothing of theirs merges or answers by a looser one', () => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ ...job('severe-job'), role: { build: 'high', risk: 'severe' } }]));
   assert.equal(readJobs().jobs[0]?.role?.risk, 'critical');

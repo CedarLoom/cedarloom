@@ -72,6 +72,6 @@ jobs:
     needs: [contract, gitlab, opencode]
     if: ${{ !cancelled() && github.event_name == 'schedule' && github.repository == 'CedarLoom/cedarloom' }}
     permissions: { issues: write }
-    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
     with:
       failed: ${{ contains(needs.*.result, 'failure') }}

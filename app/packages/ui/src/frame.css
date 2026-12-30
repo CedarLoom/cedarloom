@@ -182,7 +182,7 @@
   margin: 0;
 }
 
-html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
+html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
   visibility: hidden;
 }
 
@@ -296,4 +296,17 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
   margin: 0;
   padding-left: 1.2em;
   overflow-wrap: anywhere;
+}
+
+/* A refusal can name long ids. */
+.failed {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.refused-output pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: var(--cl-font-mono);
+  font-size: var(--cl-type-ui-small-font-size);
 }
