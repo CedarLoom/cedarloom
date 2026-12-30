@@ -11,6 +11,7 @@ import {
   endedOverview,
   fitsEverywhere,
   endedTask,
+  boxOf,
   polled,
   postedPaths,
 } from './fixtures.ts';
@@ -205,6 +206,13 @@ test('running agents open with the stuck one first, move no line later, and open
   await list.getByRole('button', { name: 'All 10' }).click();
   await accessibleInBoth(page);
   await fitsEverywhere(page);
+  // On a phone a running agent is short and leads with its title.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(rows).toHaveCount(10);
+  const first = rows.first();
+  expect((await boxOf(first)).height).toBeLessThanOrEqual(180);
+  const [name, badge] = [await boxOf(first.locator('td[data-name]')), await boxOf(first.locator('td').first())];
+  expect(name.y + name.height).toBeLessThanOrEqual(badge.y);
 });
 
 test('the home view pauses in a hidden tab and asks again once it shows', async ({ page }) => {

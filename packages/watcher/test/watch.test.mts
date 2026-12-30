@@ -1206,19 +1206,19 @@ test('watch: a failed job whose runner log says no runner took it is rerun in pl
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);
 });
 
-test('watcher rate gate: hold stops every GitHub call until its time and names the budget; a rate limit after it names the limit', () => {
+test('watcher rate gate: a pause of its host stops every GitHub call until its time and names its reason; a rate limit after it names the limit', () => {
+  const pauses = new Map<string, { until: number; wait?: number; why?: string }>();
   let clock = Date.parse('2026-12-13T21:00:00Z');
   const call = rateGate((name) => {
     if (name === 'limited') throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit already exceeded for user ID 1. (HTTP 403)' });
     return 'ok';
-  }, () => {}, () => clock);
-  assert.equal(call.hold(clock + 600_000), true);
+  }, () => {}, () => clock, 'GitHub', () => 'github.com', pauses);
+  pauses.set('github.com', { until: clock + 600_000, why: 'to keep the GitHub budget' });
   assert.throws(() => call('a'), /^Error: GitHub calls paused until 2026-12-13T21:10:00.000Z to keep the GitHub budget$/);
   clock += 600_000;
   assert.equal(call('b'), 'ok');
   assert.throws(() => call('limited'));
-  assert.equal(call.hold(clock + 30_000), false);
-  assert.equal(call.why(), 'after a rate limit');
+  assert.throws(() => call('a'), /^Error: GitHub calls paused until 2026-12-13T21:11:00.000Z after a rate limit$/);
 });
 
 test('watcher pace stretches the poll as a GitHub budget runs short, and waits for the reset with nothing above the reserve', () => {
@@ -1316,7 +1316,7 @@ ${providerBody}
     terminalCommand: ['my-term', '-e'],
     flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-    watch: { repos: { 'o/r': { workMode: 'build', path: clone } } },
+    repos: { 'o/r': { workMode: 'build', path: clone } },
     ...configOver,
   }));
   const bin = join(root, 'bin');
@@ -1444,7 +1444,7 @@ if (args[0] === 'start') {
     autonomy: { level: 'high' },
     flow: { triggers: { implement: { enabled: true } } },
     models: { build: { high: [{ agent: 'claude', model: 'opus', effort: 'high' }], medium: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] } },
-    watch: { repos: { 'o/high': { workMode: 'build', path: makeClone('o/high') }, 'o/medium': { workMode: 'build', path: makeClone('o/medium') } } },
+    repos: { 'o/high': { workMode: 'build', path: makeClone('o/high') }, 'o/medium': { workMode: 'build', path: makeClone('o/medium') } },
   }));
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const issue = (risk: string) => ({ number: 1, title: 'Issue 1', state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: `cl:risk:${risk}` }], repo: `o/${risk}`, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: '2026-12-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', url: `https://github.com/o/${risk}/issues/1` });
@@ -1500,7 +1500,7 @@ esac
   assert.equal(hook({}), '');
 });
 
-test('watcher: session per repository: starts each repository with its watch entry session provider and keeps top-level session as default', () => {
+test('watcher: session per repository: starts each repository with its entry session provider and keeps top-level session as default', () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-session-repo-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1526,20 +1526,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
     session: defaultProvider,
     flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-    watch: {
-      owners: {
-        acme: {
-          session: ownerProvider,
-          repos: {
-            'acme/a': { workMode: 'build', path: makeClone('acme/a') },
-            'acme/b': { workMode: 'build', path: makeClone('acme/b'), session: repoProvider },
-          },
-        },
-      },
-      repos: {
-        'other/c': { workMode: 'build', path: makeClone('other/c') },
-      },
-    },
+    owners: { acme: { workMode: 'fix', session: ownerProvider } }, repos: { 'acme/a': { workMode: 'build', path: makeClone('acme/a') }, 'acme/b': { workMode: 'build', path: makeClone('acme/b'), session: repoProvider }, 'other/c': { workMode: 'build', path: makeClone('other/c') } },
   }));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -1612,7 +1599,7 @@ appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
 const result = { pr: 7, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null };
 console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'a' ? 'done' : 'running', result: args[1] === 'a' ? result : null } : { job: args[1], stopped: true }));
 `, { id: 'taken-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/r': { path: clone } } }));
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([
     { job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: ago(120), agent: 'claude' },
@@ -1821,7 +1808,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
     appendEvent('rev', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'fail', treeSha: String(git('rev-parse', `${head}^{tree}`)).trim(), baseSha: MAIN, headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical), findings: { blocking: 1, important: 0, minor: 0 } }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, autonomy: { actions: { merge: { upTo: 'critical' } } }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { autonomy: { level: 'medium' } } : {}) } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, autonomy: { actions: { merge: { upTo: 'critical' } } }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/r': { path: clone, ...(noPr ? { autonomy: { level: 'medium' } } : {}) } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../../flow/src/journal.mts', import.meta.url).href)};
@@ -1976,7 +1963,7 @@ const args = process.argv.slice(2);
 if (args[0] === 'stop') { writeFileSync(${JSON.stringify(stopped)}, ''); console.log(JSON.stringify({ job: args[1], stopped: true, containers: { stopped: [], kept: ${JSON.stringify(kept)} } })); process.exit(0); }
 console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(stopped)}) ? 'stopped' : 'running', worktree: '/w/a', result: null }));
 `, { id: 'take-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, repos: { 'o/r': { path: clone } } }));
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), agent: 'claude', worktree: '/w/a' }]));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -2114,14 +2101,15 @@ test('watch: a stale issue claim goes after sessionHours with no worker, run, ta
   assert.equal(staleClaim({ ...c, labelled: '2026-12-01T10:00:00Z' }), true);
   assert.equal(staleClaim({ ...c, labelled: '2026-12-01T10:01:00Z' }), false);
   assert.equal(staleClaim({ ...c, labelled: null }), false);
-  // The newest claim comment of a trusted author since the label counts, by its own time whatever time it names.
+  // The newest claim comment of an author who counts since the label counts, by its own time whatever time it names.
   const claim = (owner: string, named: string) => `CedarLoom claim by \`${owner}\` at ${named}.\n\n<!-- cedarloom: agent -->`;
-  const post = (owner: string, at: string, association = 'OWNER') => ({ body: claim(owner, '2030-01-01T00:00:00Z'), at, association });
+  const post = (owner: string, at: string, by = 'me') => ({ body: claim(owner, '2030-01-01T00:00:00Z'), at, by });
+  const counts = (p: { by: string }) => p.by === 'me';
   const since = '2026-12-01T09:00:00Z';
-  assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z')], since), { owner: 'b', at: '2026-12-01T10:00:00Z' });
-  assert.equal(claimOf([post('a', '2026-12-01T08:00:00Z')], since), null);
-  assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z', 'NONE')], since), { owner: 'a', at: '2026-12-01T09:10:00Z' });
-  assert.equal(claimOf([{ body: 'CedarLoom claim by `a` at 2026-12-01T09:00:00Z.', at: '2026-12-01T09:10:00Z', association: 'OWNER' }], since), null);
+  assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z')], since, counts), { owner: 'b', at: '2026-12-01T10:00:00Z' });
+  assert.equal(claimOf([post('a', '2026-12-01T08:00:00Z')], since, counts), null);
+  assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z', 'outsider')], since, counts), { owner: 'a', at: '2026-12-01T09:10:00Z' });
+  assert.equal(claimOf([{ body: 'CedarLoom claim by `a` at 2026-12-01T09:00:00Z.', at: '2026-12-01T09:10:00Z', by: 'me' }], since, counts), null);
 });
 
 test('watch: a release pull request is the owner\'s step while a check is red or it is 12 hours open, with the cause and its page', () => {

@@ -49,7 +49,7 @@ interface SettingControlProps {
   asked?: JsonValue | undefined;
 }
 
-// The level of autonomy of a watch entry or a cedarloom.json, which takes no level of one's own.
+// The level of autonomy of an owners or repos entry or a cedarloom.json, which takes no level of one's own.
 const LevelControl = ({
   field: { node },
   headedBy,

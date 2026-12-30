@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AGY_INSTALL, PLUGIN_AGENTS } from '../../../cli/src/plugin.mts';
+import { COPILOT_READS } from '../src/copilot.mts';
 import { AGENTS, HOSTS } from '../src/registry.mts';
 
 type Group = { matcher?: string; hooks: { args: string[] }[] };
@@ -22,10 +23,24 @@ test('each host names what it runs each Claude Code hook on, or why it lacks it,
 
 test('the guard runs on each host\'s shell, file and MCP tools, and away on Codex\'s prompt submit', () => {
   const guard = (matcher: 'Bash|Monitor|PowerShell' | 'Write|Edit|MultiEdit|NotebookEdit' | 'mcp__.*') => AGENTS.map((agent) => HOSTS[agent].hooks.tools[`hooks/guard/guard.mts ${matcher}`]);
-  assert.deepEqual(guard('Bash|Monitor|PowerShell'), [true, 'Bash', 'run_command', 'shell', ['bash', 'powershell']]);
+  assert.deepEqual(guard('Bash|Monitor|PowerShell'), [true, 'Bash', 'run_command', 'shell', ['bash', 'powershell', 'write_bash', 'write_powershell', 'stop_bash', 'stop_powershell', 'task', 'write_agent']]);
   assert.deepEqual(guard('Write|Edit|MultiEdit|NotebookEdit'), [true, 'apply_patch', ['write_file', 'edit_file'], ['write', 'edit', 'patch'], ['create', 'edit', 'str_replace_editor', 'apply_patch']]);
   assert.deepEqual(guard('mcp__.*'), [true, 'mcp__.*', ['call_mcp_tool', 'mcp_.*'], '<server>_<tool>', '.+-.+']);
   assert.equal(HOSTS.codex.hooks.events.UserPromptSubmit, true);
+});
+
+// The shell, file and agent tools of https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#tool-availability-values,
+// read on 2026-12-29. Bring it up to date with the reference: a tool added here fails until the host file names it.
+const COPILOT_REFERENCE = [
+  'bash', 'powershell', 'list_bash', 'list_powershell', 'read_bash', 'read_powershell', 'stop_bash', 'stop_powershell', 'write_bash', 'write_powershell',
+  'apply_patch', 'create', 'edit', 'view',
+  'list_agents', 'read_agent', 'task', 'write_agent',
+];
+
+test('each shell, file and agent tool of Copilot\'s reference reaches the guard or is named as one that only reads', () => {
+  const { tools } = HOSTS.copilot.hooks;
+  const judged = [tools['hooks/guard/guard.mts Bash|Monitor|PowerShell'], tools['hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit']].flat();
+  assert.deepEqual(COPILOT_REFERENCE.filter((tool) => judged.includes(tool) === COPILOT_READS.includes(tool)), [], 'judged and reading, or neither');
 });
 
 test('a change to the package counts as sensitive, and only the owner merges one to the host facts', () => {

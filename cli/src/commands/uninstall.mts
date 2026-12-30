@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } f
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { inSession } from '@cedarloom/hosts/agents';
-import { openCodeConfig, openCodeInstall } from '@cedarloom/hosts/agent/installs';
+import { openCodeInstall } from '@cedarloom/hosts/agent/installs';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
 import { running } from '@cedarloom/shared/lock';
@@ -89,7 +89,7 @@ function leftToUser(unreached: Omit<Found, 'bin'>[]): string[] {
   const settings = claudeUserSettings(), line = (readJson(settings) as { statusLine?: { command?: unknown } } | undefined)?.statusLine?.command;
   return [
     ...unreached.map(({ agent, plugins }) => `${PLUGIN_AGENTS[agent].name}: ${PLUGIN_AGENTS[agent].program} is not on PATH, so ${plugins.join(' and ')} stays there`),
-    ...(open ? [`OpenCode: take ${open.path} out of plugins in ${openCodeConfig(process.env)}, then delete that clone and cedarloom-*.md in ${join(configHome(), 'opencode', 'agents')}`] : []),
+    ...(open ? [`OpenCode: take ${open.path} out of plugins in ${open.file}, then delete that clone and cedarloom-*.md in ${join(configHome(), 'opencode', 'agents')}`] : []),
     ...(typeof line === 'string' && line.includes('cedarloom statusline') ? [`Claude Code: take statusLine, which runs cedarloom statusline, out of ${settings}`] : []),
   ];
 }

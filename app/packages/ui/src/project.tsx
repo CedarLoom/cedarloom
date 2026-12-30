@@ -8,6 +8,7 @@ import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { focused, Shown } from './load.tsx';
 import { text } from './message.ts';
+import { FirstStepsLink } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { ProjectOverview } from './project-overview.tsx';
 import { ProjectSettingsTab } from './project-settings.tsx';
@@ -98,7 +99,10 @@ export const ProjectPage = ({ repo, ...page }: PageProps & { repo: string }): Re
           // GitHub names repositories without case, so an address in another case finds its project.
           const project = repos.find((one) => one.repo.toLowerCase() === repo.toLowerCase());
           return project === undefined ? (
-            <Empty>{text('ui.project.unwatched', { repo })}</Empty>
+            // The list holds no project that is Off, so an empty one is also the state after turning the last one off.
+            <Empty below={repos.length === 0 ? <FirstStepsLink /> : undefined}>
+              {text('ui.project.unwatched', { repo })}
+            </Empty>
           ) : (
             <Project {...page} done={done} project={project} />
           );

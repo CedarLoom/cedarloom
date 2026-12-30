@@ -27,7 +27,7 @@ async function answering(home: string, env: NodeJS.ProcessEnv, answer: string, .
   return { out, questions };
 }
 
-test('cli: setup basic path writes the missing user-config keys, the watch entry and the labels after one yes, and a second run changes nothing', () => {
+test('cli: setup basic path writes the missing user-config keys, the entry of the repository and the labels after one yes, and a second run changes nothing', () => {
   const { home, file, env } = setup('{}\n');
   const { folder } = inRepository(env);
   const bin = join(home, 'bin');
@@ -48,7 +48,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', folder, ...args], { env: { ...env, PATH: bin }, encoding: 'utf8' });
   const creates = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)[2]) : []);
 
-  // Only the agents --agents selects: Antigravity alone gets the watch entry too, and no Claude Code steps.
+  // Only the agents --agents selects: Antigravity alone gets an entry too, and no Claude Code steps.
   const selected = run('--agents', 'antigravity');
   assert.equal(selected.status, 0, selected.stderr);
   assert.match(selected.stdout, /^agents found: antigravity;/m);
@@ -70,7 +70,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
 
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], repos: { 'Acme/Site': { path: folder } } });
   assert.deepEqual(creates().toSorted((a, b) => a.localeCompare(b)), ['cl:deferred', 'cl:effort:high', 'cl:effort:max', 'cl:effort:medium', 'cl:effort:xhigh', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:model:fast', 'cl:model:frontier', 'cl:model:standard', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:ready-for-agent', 'cl:refine', 'cl:removal-ok', 'cl:risk:critical', 'cl:risk:high', 'cl:risk:low', 'cl:risk:medium', 'cl:uncapped']);
   assert.match(applied.stdout, /^warnings:$/m);
   assert.match(applied.stdout, /\nnext: cedarloom start\n$/);
@@ -78,7 +78,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], repos: { 'Acme/Site': { path: folder } } });
 });
 
 test('cli: setup --apply applies the plan --plan saved only while a new plan is the same, without asking', () => {
@@ -100,8 +100,8 @@ if (args[0] === 'label' && args[1] === 'list') console.log(JSON.stringify(names(
 else if (args[0] === 'label' && args[1] === 'create') appendFileSync(${JSON.stringify(existing)}, '\\n' + args[2]);
 else { console.error('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
-  // The watch entry is in the user config, so the labels are the whole plan.
-  writeFileSync(file, JSON.stringify({ agents: ['claude'], watch: { repos: { 'Acme/Site': { path: folder } } } }));
+  // The entry is in the user config, so the labels are the whole plan.
+  writeFileSync(file, JSON.stringify({ agents: ['claude'], repos: { 'Acme/Site': { path: folder } } }));
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', ...args], { env: { ...env, PATH: bin }, encoding: 'utf8', cwd: folder });
   const plan = join(home, 'plan.json');
   const planned = run(folder, '--agents', 'claude', '--plan', plan);
@@ -121,6 +121,30 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   assert.deepEqual(readFileSync(existing, 'utf8').split('\n').filter(Boolean).sort(), [...all].sort());
 });
 
+test('cli: setup names the command that adds a requested extension and both commits of one installed at another, and installs nothing', () => {
+  const { home, env } = setup('{}\n');
+  const { folder, project } = inRepository(env);
+  const bin = join(home, 'bin'), store = join(home, 'state', 'cedarloom', 'extensions');
+  mkdirSync(bin);
+  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.354\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" = "label list" ]; then echo "[]"; elif [ "$1 $2" = "label create" ]; then exit 0; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
+  const [asked, held, added] = ['a'.repeat(40), 'b'.repeat(40), '2026-12-16T00:00:00Z'];
+  const source = 'https://git.example.com/acme/held.git';
+  writeFileSync(project, JSON.stringify({ extensions: [{ source: 'https://git.example.com/acme/absent.git', commit: asked }, { source, commit: asked }] }));
+  mkdirSync(store, { recursive: true });
+  const records = JSON.stringify({ held: { source, commit: held, approved: true, approvedCommit: held, approvedAt: added, added, manifest: { schemaVersion: 1, id: 'held', version: '1.0.0', description: 'Held.' } } });
+  writeFileSync(join(store, 'extensions.json'), records);
+  const offline = join(home, 'offline.mjs');
+  writeFileSync(offline, "globalThis.fetch = async () => new Response('', { status: 404 });\n");
+  const { status, stdout, stderr } = spawnSync(process.execPath, [CLI, 'setup', folder, '--yes'], { env: { ...env, PATH: bin, NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${offline}` }, encoding: 'utf8' });
+  assert.ok(stdout.includes(`Extension absent: missing (no rating); run cedarloom ext add https://git.example.com/acme/absent.git --commit ${asked}\n`), stdout + stderr);
+  assert.ok(stdout.includes(`Extension held: installed at ${held}, and this repository asks for ${asked}\n`), stdout);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(readdirSync(store), ['extensions.json']);
+  assert.equal(readFileSync(join(store, 'extensions.json'), 'utf8'), records);
+});
+
 test('cli: setup writes nothing when the user config changed after it read it', () => {
   const { home, file, env } = setup('{}\n');
   const { folder } = inRepository(env);
@@ -129,7 +153,7 @@ test('cli: setup writes nothing when the user config changed after it read it', 
   symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.354\n', { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = models ]; then echo '{"agents":["claude"]}' > '${file}'; printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n`, { mode: 0o755 });
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" = "label list" ]; then echo "[]"; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" = "label list" ]; then echo "[]"; elif [ "$1 $2" = "label create" ]; then exit 0; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
   const applied = spawnSync(process.execPath, [CLI, 'setup', folder, '--yes'], { env: { ...env, PATH: bin }, encoding: 'utf8' });
   assert.equal(applied.status, 1, applied.stdout);
   assert.match(applied.stderr, /changed since the plan/);
@@ -215,7 +239,7 @@ test('cli: setup in a terminal ends on each No, names mode fix and the next comm
   // A source tree's scripts import from two folders up.
   symlinkSync(join(PLUGINS, '..', 'packages'), join(plugin, '..', '..', 'packages'));
   writeFileSync(join(codex, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\nif [ "$1 $2" = "label list" ]; then echo "[]"; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\nif [ "$1 $2" = "label list" ]; then echo "[]"; elif [ "$1 $2" = "label create" ]; then exit 0; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n`, { mode: 0o755 });
   const { out, questions } = await answering(home, { ...env, PATH: bin, CODEX_HOME: codex }, 'n', folder);
   assert.equal(questions, 2, out);
   assert.match(out, /set agents codex$/m);

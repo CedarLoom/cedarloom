@@ -61,6 +61,10 @@ export type Decision = {
 };
 // The hosts' tools that run a command, each host's own in packages/hosts: a file such a call names does not stand for its command.
 const SHELL_TOOLS = new Set<unknown>(['Bash', 'Monitor', 'PowerShell', ...Object.values(HOSTS).flatMap(({ hooks }) => hooks.tools['hooks/guard/guard.mts Bash|Monitor|PowerShell'])]);
+// Copilot's tools that run no command and write no file themselves: they end a shell of the session, or start or message a subagent, whose own calls reach the guard.
+const HARMLESS = new Set<unknown>(['stop_bash', 'stop_powershell', 'task', 'write_agent']);
+// Copilot's tools that type into a running program. The guard sees neither that program nor what was typed before.
+const TYPES = new Set<unknown>(['write_bash', 'write_powershell']);
 // Fails closed: a call the guard could not check is refused, one that fills the stack as one too long to read.
 const failed = (error: unknown): Pick<Decision, 'refused' | 'question' | 'met'> => {
   const refused: Refused = error === OVER || error instanceof RangeError ? refuse('shell-budget') : { rule: 'guard-error', text: `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.` };
@@ -152,8 +156,8 @@ export async function decide(rawInput: string | (() => Promise<string>), loaded:
       targets = tool !== null && typeof tool === 'object' ? writeTargets(input?.tool_name, tool) : [];
       if (decision.source) decision.source.paths = targets;
       // Each hooked tool names a shell command or the files it writes; Claude Code's Monitor may open a WebSocket in place of a command.
-      const read = (targets.length > 0 && !SHELL_TOOLS.has(input?.tool_name)) || typeof tool?.command === 'string' || typeof tool?.patchText === 'string' || (input?.tool_name === 'Monitor' && tool?.command === undefined && Object(tool?.ws) === tool?.ws);
-      if (!read) throw new Error('the call names no command and no file');
+      const read = HARMLESS.has(input?.tool_name) || (targets.length > 0 && !SHELL_TOOLS.has(input?.tool_name)) || typeof tool?.command === 'string' || typeof tool?.patchText === 'string' || (input?.tool_name === 'Monitor' && tool?.command === undefined && Object(tool?.ws) === tool?.ws);
+      if (!read) throw new Error(TYPES.has(input?.tool_name) ? 'it types into a running program, which the guard cannot see; give the whole command, with its input, to a new shell call' : 'the call names no command and no file');
       const keys = disk();
       const rule = writesOwnerFile(targets, folder, env, keys) ?? switchedByFile(input?.tool_name, tool, folder, env, keys);
       return { refused: rule ? refuse(rule) : null };

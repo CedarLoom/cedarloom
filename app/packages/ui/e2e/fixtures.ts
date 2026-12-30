@@ -373,11 +373,11 @@ export const dashboards: Answers = {
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
   // The sidebar changes its markup some frames after a new width, so what counts is the width the page settles at.
-  // What scrolls, and with the page what reaches past its edge, by its text.
+  // What scrolls, but for the Inbox's line of filters, and with the page what reaches past its edge, by its text.
   const wide = () =>
     page.getByRole('main').evaluate((main) => {
       const { scrollWidth, clientWidth } = document.documentElement;
-      const boxes = [main, ...main.querySelectorAll('*')].filter((box) => {
+      const boxes = [main, ...main.querySelectorAll('*:not(.inbox-groups ul)')].filter((box) => {
         const { display, overflowX } = getComputedStyle(box);
         // Inline text never scrolls, but Firefox gives it a scroll width beside a client width of 0.
         const scrolls = display !== 'inline' && ['auto', 'scroll'].includes(overflowX);

@@ -1,14 +1,19 @@
 import { expect, it } from 'vitest';
 import { offProjects } from './off-projects.ts';
 
-it('names each repository of a watch entry whose own mode, or else its owner’s, is off', () => {
-  const watch = {
-    owners: {
-      acme: { repos: { 'acme/site': { workMode: 'off' }, 'acme/app': {}, '//acme/old': 'moved' } },
-      beta: { workMode: 'off', repos: { 'beta/docs': { path: '/work/docs' }, 'beta/api': { workMode: 'fix' } } },
+it('names each repository with an entry whose own mode, or else its watched owner’s, is off', () => {
+  const user = {
+    owners: { acme: { workMode: 'fix' }, beta: { workMode: 'off' }, gone: { stacks: false } },
+    repos: {
+      'acme/site': { workMode: 'off' },
+      'acme/app': {},
+      '//acme/old': 'moved',
+      'beta/docs': { path: '/work/docs' },
+      'beta/api': { workMode: 'fix' },
+      'solo/tool': { path: '/work/tool', workMode: 'off' },
+      'gone/app': { stacks: true },
     },
-    repos: { 'solo/tool': { path: '/work/tool', workMode: 'off' }, 'Acme/Site': { path: '/work/site' } },
   };
-  expect(offProjects({ watch })).toEqual(['acme/site', 'beta/docs', 'solo/tool']);
+  expect(offProjects(user)).toEqual(['acme/site', 'beta/docs', 'solo/tool']);
   expect(offProjects({})).toEqual([]);
 });

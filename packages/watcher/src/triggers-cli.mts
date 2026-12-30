@@ -264,7 +264,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     const reasons: string[] = [];
     if (repo === null) reasons.push('no repository');
     if (!row.enabled) reasons.push(offWhy);
-    if (repo !== null && whoseWork(cfg.watch, repo) === 'mine' && heldByMine(name)) reasons.push(`held: ${NOT_MINE}`);
+    if (repo !== null && whoseWork(cfg, repo) === 'mine' && heldByMine(name)) reasons.push(`held: ${NOT_MINE}`);
     if (name === 'alerts' && !cfg.alerts.enabled) reasons.push(`alerts.enabled is off (${cfg.sources['alerts.enabled'] ?? 'default'})`);
     if (!row.supported && row.unsupportedReason !== null) reasons.push(row.unsupportedReason);
     if (!inActiveHours(spec, now)) reasons.push(`outside activeHours ${spec.activeHours ?? ''}`);
@@ -311,7 +311,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   // A manual run writes no cursor, so unseen events are not skipped and a cursor the poll moved meanwhile keeps its place.
   const cursor = row.cursor;
   // A flow run of no issue, on a branch of its own from the default branch, in the watched clone, which the watcher's poll advances.
-  const clone = cloneOf(repo, watchEntries(cfg.watch).get(repo.toLowerCase())?.[1]);
+  const clone = cloneOf(repo, watchEntries(cfg).get(repo.toLowerCase())?.[1]);
   const base = hosted({ issues: cfg.providers.issues, repository: cfg.providers.repository }, standalone()).repository.repository(repo).defaultBranch;
   let started: { started: boolean; runId: string };
   try {

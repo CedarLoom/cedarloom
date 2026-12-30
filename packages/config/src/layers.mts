@@ -8,7 +8,7 @@ import type { PointLayer } from './flow.mts';
 import { checkedForms } from './forms.mts';
 import { originOnce } from './origin.mts';
 import { rowRefusals } from './per-class.mts';
-import { NOT_PROJECT, OFF_ONLY, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
+import { NOT_PROJECT, OFF_ONLY, OWNER_KEYS, PLACED, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
 import { ownLevels } from './action-rows.mts';
 import { autonomyErrors } from './settings-actions.mts';
 import { notifyErrors } from './settings-alerts.mts';
@@ -22,8 +22,8 @@ import { extensionsErrors, issueMapErrors } from './settings-providers.mts';
 import { agentsErrors, gradeErrors, type Grades, modelErrors } from './settings-roles.mts';
 import { rulesErrors, rulesFolder } from './settings-rules.mts';
 import { sandboxErrors } from './settings-session.mts';
-import { LOGIN, mergeHoursErrors, repoKeyErrors, watchErrors } from './settings-watch.mts';
-import { entries, type Env, type Found, isObject, type Layer, Refused, shown, unknownKeys, valueAt } from './values.mts';
+import { entryErrors, LOGIN, mergeHoursErrors, repoKeyErrors } from './settings-watch.mts';
+import { entries, type Env, type Found, isObject, type Layer, MIGRATE, Refused, shown, unknownKeys, valueAt } from './values.mts';
 
 export const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 
@@ -60,21 +60,25 @@ export function settingErrors(section: Record<string, unknown>, prefix: string, 
 }
 
 // The error of a config that holds the key merge at places, null for none: left out as an unknown key, one that was off would let the merge
-// row start to merge. keep: the command that takes it out and leaves what merges as it was.
-const mergeKeyError = (places: string[], keep: string): string | null =>
-  (places.length ? `${places.join(', ')}: no setting: the row autonomy.actions.merge alone decides what merges by itself; to keep what merges now: ${keep}` : null);
+// row start to merge. fix: the command that takes it out and leaves what merges as it was.
+const mergeKeyError = (places: string[], fix = MIGRATE): string | null =>
+  (places.length ? `${places.join(', ')}: no setting: the row autonomy.actions.merge alone decides what merges by itself; to keep what merges now: ${fix}` : null);
+const placedError = (watch: unknown): string | null => {
+  const held = isObject(watch) ? PLACED.filter((key) => watch[key] !== undefined).map((key) => `watch.${key}`) : [];
+  return held.length ? `${held.join(', ')}: no setting: each project has one place, its entry of owners or repos; to move it there, with a backup and the same settings in force: ${MIGRATE}` : null;
+};
 // The places of the user config doc that hold it.
 const mergeKeys = (doc: Record<string, unknown>): string[] => [
   ...(doc['merge'] === undefined ? [] : ['merge']),
   ...['owners', 'repos'].flatMap((key) => (isObject(doc[key]) ? entries(doc[key]) : []).flatMap(([name, entry]) => (isObject(entry) && entry['merge'] !== undefined ? [`${key}[${JSON.stringify(shown(name))}].merge`] : []))),
 ];
 
-// The errors of the user config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
-// and watch.repos keyed by owner/repo.
-export function userErrors(doc: unknown, rulesIn?: string): string[] {
-  if (!isObject(doc)) return ['must be a JSON object'];
+// The errors of the user config: only its own keys, owners keyed by login and repos keyed by owner/repo.
+export function userErrors(given: unknown, rulesIn?: string): string[] {
+  if (!isObject(given)) return ['must be a JSON object'];
+  const doc = isObject(given['watch']) ? { ...given, watch: Object.fromEntries(Object.entries(given['watch']).filter(([key]) => !PLACED.includes(key))) } : given;
   const errors = [
-    ...[mergeKeyError(mergeKeys(doc), 'cedarloom merge keep')].filter((e) => e !== null),
+    ...[placedError(given['watch']), mergeKeyError(mergeKeys(doc))].filter((e) => e !== null),
     ...entries(doc).filter(([k]) => k !== 'merge' && !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`),
     ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models')),
     ...(doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades')),
@@ -88,24 +92,23 @@ export function userErrors(doc: unknown, rulesIn?: string): string[] {
     ...modelServerErrors(doc['modelServers']),
     ...serverBuildErrors(doc['models'], 'models', doc['modelServers']),
     ...notifyErrors(doc['notify']),
-    ...watchErrors(doc),
-    ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner', [doc]))),
-    ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at, name) => sectionErrors(entry, at, 'local', [doc, ownerSection(doc['owners'], name)?.[1]].filter(isObject), rulesIn))),
+    ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner', doc, [doc]))),
+    ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at, name) => sectionErrors(entry, at, 'local', doc, [doc, ownerSection(doc['owners'], name)?.[1]].filter(isObject), rulesIn))),
   ];
   // They read every place a row holds in, so what is around the rows must fit.
-  if (!errors.some((e) => /^(autonomy|watch)/.test(e))) errors.push(...rowRefusals(doc));
+  if (!errors.some((e) => /^(autonomy|watch|(owners|repos)\[.*\]\.autonomy)/.test(e))) errors.push(...rowRefusals(doc));
   // An example is tried on a rule that is whole.
   return errors.length ? errors : ownExampleErrors([['', doc], ...['owners', 'repos'].flatMap((key) => (isObject(doc[key]) ? entries(doc[key]).map(([name, entry]): [string, unknown] => [`${key}[${JSON.stringify(shown(name))}].`, entry]) : []))]);
 }
 
 // The owners section of a repository's owner with its key, matched without case as GitHub names are.
 const ownerSection = (owners: unknown, repo: string | undefined) => (isObject(owners) ? entries(owners).find(([login]) => login.toLowerCase() === repo?.split('/')[0]!.toLowerCase()) : undefined);
-// The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them over the sections before it, the user config's own settings first.
-function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local', before: Record<string, unknown>[], rulesIn?: string): string[] {
+// The errors of an owners or repos section of the user config doc at at: a repository section's keys, checked as layer sets them over the sections before it.
+function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local', doc: Record<string, unknown>, before: Record<string, unknown>[], rulesIn?: string): string[] {
   // merge has its own error (mergeKeyError).
   const bad = unknownKeys(isObject(entry) ? Object.fromEntries(entries(entry).filter(([k]) => k !== 'merge')) : entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
   if (bad.length || !isObject(entry)) return bad;
-  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...serverBuildErrors(entry['models'], `${at}.models`, before[0]?.['modelServers']), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer, undefined, before)];
+  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...serverBuildErrors(entry['models'], `${at}.models`, doc['modelServers']), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer, undefined, before), ...entryErrors(entry, at, layer === 'owner' ? 'owners' : 'repos', doc)];
 }
 
 // The errors of owners, keyed by a GitHub login, each owner once ignoring case; value checks an entry.
@@ -127,8 +130,8 @@ function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => 
 function projectErrors(doc: Record<string, unknown>, ignored: string[], before: Record<string, unknown>[]): string[] {
   for (const [k] of entries(doc)) if (k !== 'merge' && !PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
-  const held = mergeKeyError(doc['merge'] === undefined ? [] : ['merge'], 'cedarloom merge keep --scope project');
-  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored, before), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  const held = mergeKeyError(doc['merge'] === undefined ? [] : ['merge'], `${MIGRATE} --scope project`);
+  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions'], ignored), ...settingErrors(doc, '', 'project', ignored, before), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
   return errors.length ? errors : ownExampleErrors([['', doc]]);
 }
 

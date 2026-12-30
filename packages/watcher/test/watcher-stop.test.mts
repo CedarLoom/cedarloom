@@ -105,8 +105,9 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
 
 test('watcher stop: a watcher that exited counts as not running while nothing reaps it', async (t) => {
   const { watcherDir, run } = setup();
-  // sh forks a child that exits at once, then becomes sleep, which never reaps it: the child stays a zombie.
-  const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; exec sleep 120'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  // sh forks a child, then becomes sleep, which never reaps it: the child, exiting a second later, stays a zombie.
+  // A child that exits before the exec is reaped by dash after its echo.
+  const parent = spawn('sh', ['-c', 'sleep 1 & echo $!; exec sleep 120'], { stdio: ['ignore', 'pipe', 'ignore'] });
   t.after(() => parent.kill('SIGKILL'));
   const pid = Number(await new Promise((resolve) => parent.stdout.once('data', resolve)));
   const state = () => execFileSync('ps', ['-o', 'state=', '-p', String(pid)], { encoding: 'utf8' }).trim();

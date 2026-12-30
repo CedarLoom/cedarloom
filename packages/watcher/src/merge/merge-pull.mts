@@ -7,17 +7,14 @@ import { inForce } from '@cedarloom/contracts/tracker-rules';
 import { MAX_SUMMARY } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { heldRows } from '@cedarloom/shared/issue-text';
-import { sameRepo } from '@cedarloom/shared/repository';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { byAgent } from '@cedarloom/shared/thread';
 import { comment, message, note, repositoryOf } from '../common.mts';
 import { chose, defaulted, recordAsk, texts } from '../ends.mts';
 import { type On, ownerTakes, type PullAct } from '../poll/pull-poll.mts';
 import { kaizenIssues } from '../proposals.mts';
-import { runsOf } from '../records/flow-runs.mts';
 import { gateSummary, ownerGate, unsandboxed } from '../run-journal.mts';
-import { isFlowRun, stackParent } from '../runs/facts.mts';
-import { stacksOn } from '../stack.mts';
+import { stackParent } from '../runs/facts.mts';
 import { lastPost } from '../watch.mts';
 import { MERGE_WAITS, mergeComment, ROWS_HELD, rowsComment, TOOK } from './comments.mts';
 import { issuesOfPull, mergeGrade, mergeRisk } from './grade.mts';
@@ -29,12 +26,9 @@ import { refusedRules } from './rule-check.mts';
 
 // Merges the pull request, or puts it in its base's merge queue, once its base holds still and nothing holds it.
 export function mergePull(a: PullAct, d: On<'merge'>): string {
-  const { r: { repo, poll, cfg, names, base, defaultHead }, pr, flowRuns, queueOf, fence } = a;
-  // A part of a stack, one a run stacked on the part below or one with a run's part on it, merges by the asynchronous merge, which takes
-  // every open part below it too: so only once the part below merged, never while it is open (a retarget by hand, say).
-  const parents = flowRuns.flatMap((r) => stackParent(r) ?? []);
-  const stacked = stacksOn(cfg) && (parents.length > 0 || runsOf(poll).some((r) => r.status === 'open' && isFlowRun(r.runId) && sameRepo(r.repo, repo) && stackParent(r) === pr.number));
-  const lower = parents.at(-1);
+  const { r: { repo, names, base, defaultHead }, pr, flowRuns, queueOf, fence } = a;
+  // A part a run stacked on another merges only once that one merged, also where the host lists it in no stack (a retarget by hand, say).
+  const lower = flowRuns.flatMap((r) => stackParent(r) ?? []).at(-1);
   if (lower !== undefined && repositoryOf(repo).pullRequest(repo, lower).state !== 'MERGED') throw new NextPoll(`not merged: the part below it, #${lower}, has not merged`);
   const tip = baseTipOf(repo, base);
   // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
@@ -55,7 +49,7 @@ export function mergePull(a: PullAct, d: On<'merge'>): string {
     return line;
   }
   if (!required && outdated(a, tip)) return updateHead(a, tip);
-  return judgeMerge(a, d, { tip, queue: required, stacked });
+  return judgeMerge(a, d, { tip, queue: required });
 }
 // Whether pr's head must get the base's tip merged in before it merges: the host says it is behind, or the base's rules ask for an
 // up-to-date branch and it does not hold the tip. Rules that cannot be read ask for none, as the host still says behind.
@@ -81,8 +75,8 @@ function updateHead(a: PullAct, tip: string): string {
 // merged into it, and before the owner takes one that this did not help.
 const STALE_WAIT = 10 * 60_000;
 const STALE_HOLD = 60 * 60_000;
-// How the base takes the merge: at tip, through its merge queue or not, and as part of a stack or not.
-type MergeWay = { tip: string; queue: boolean; stacked: boolean };
+// How the base takes the merge: at tip, and through its merge queue or not.
+type MergeWay = { tip: string; queue: boolean };
 // The most held rows a comment, a gate and a log line name, the most characters of them all, which fit a gate's summary, and of each.
 const ROWS_SHOWN = 10;
 const ROWS_LENGTH = 1620;
@@ -220,7 +214,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     // Last, so that nothing else but mergeHours holds what the owner is asked to merge. The comment first, once per pull request: one that
     // fails leaves the label off, so the next poll posts it. A gate the owner cannot approve (unsandboxed) is not offered.
     fence();
-    const byHost = way.queue || way.stacked;
+    const byHost = way.queue || repositoryOf(repo).stackBelow(repo, pr.number) !== null;
     if (!lastPost(all, poll.self ?? '', MERGE_WAITS)) comment(repo, pr.number, mergeComment(risk, names.needsHuman, gate && asked === '' && unsandboxed(poll.jobs, gate.since) === null ? at : null, byHost));
     fence();
     // The head and the way, which cedarloom merge reads (waitsForMerge).
@@ -233,16 +227,20 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
 }
 type Judged = { hold: ReturnType<typeof mergeHold>; body: string; graded: Graded | null; why: string; risk: Risk; approvedHigh: boolean; approvedMerge: boolean; accepted: string | null; holds: Hold[]; approves: boolean };
 // Merges it, and says on it what the merge went past.
-function landMerge(a: PullAct, { queue, stacked }: MergeWay, { hold, body, graded, why, risk, approvedHigh, approvedMerge, accepted, holds, approves }: Judged): string {
+function landMerge(a: PullAct, { queue }: MergeWay, { hold, body, graded, why, risk, approvedHigh, approvedMerge, accepted, holds, approves }: Judged): string {
   const { r, pr, at, releaseFor, release, takenNow, all } = a;
   const { repo, poll, cfg, base } = r;
   // The merge.before steps take time: a comment or review that came since the poll read them may ask for changes.
   if (cfg.flow.points.merge.before.length && texts(repo, pr.number).some((t) => !byAgent(t.body) && !all.some((x) => x.url === t.url && x.body === t.body))) return 'not merged: a new text came while its merge.before steps ran, judged on the next poll';
+  // The host says whether it is part of a stack, whatever the runs say. Such a part merges by the asynchronous merge, which takes every open
+  // part below it too, unjudged: so only once those merged. Read here, so that only a merge costs the call.
+  const below = repositoryOf(repo).stackBelow(repo, pr.number);
+  if (below?.length) throw new NextPoll(`not merged: the part below it, #${below.at(-1)}, has not merged`);
   const enqueued = (poll.enqueued ??= new Map());
   const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
   // Set first: a merge can land and the read after it fail. An enqueue or an approval moves no base, so the next pull request enqueues too.
   r.merged = true;
-  let line = merge(repo, pr.number, pr.headRefOid, { body, labels: pr.labels }, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked, (text) => r.learn(base, refusedRules(text)), approves, r.queueFixes.has(pr.number));
+  let line = merge(repo, pr.number, pr.headRefOid, { body, labels: pr.labels }, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, below !== null, (text) => r.learn(base, refusedRules(text)), approves, r.queueFixes.has(pr.number));
   if (line === 'skip: taken' || line.startsWith('queued ') || line.startsWith('approved ')) r.merged = false;
   // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
   const entered = line.startsWith('queued ') || line.startsWith('pending ');

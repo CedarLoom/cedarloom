@@ -640,17 +640,17 @@ test('settings: an entry of a map is added and undone, and a watched repository 
     ]);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(new URL('/settings/connect', target.url).href);
-  const repos = page.getByRole('group', { name: 'watch.repos', exact: true });
-  await repos.getByRole('textbox', { name: 'New key for watch.repos' }).fill('acme/site.io');
+  const repos = page.getByRole('group', { name: 'repos', exact: true });
+  await repos.getByRole('textbox', { name: 'New key for repos' }).fill('acme/site.io');
   await repos.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(repos.getByRole('textbox', { name: 'path' })).toBeFocused();
   await repos.getByRole('textbox', { name: 'path' }).fill('/work/site.io');
   await repos.getByRole('button', { name: 'Save' }).click();
   await question(page).getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toBeVisible();
-  await repos.getByRole('button', { name: 'Remove acme/site.io from watch.repos' }).click();
-  await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toHaveCount(0);
-  const repoPath = ['watch', 'repos', 'acme/site.io'];
+  await expect(page.getByRole('group', { name: 'repos.acme/site.io.path' })).toBeVisible();
+  await repos.getByRole('button', { name: 'Remove acme/site.io from repos' }).click();
+  await expect(page.getByRole('group', { name: 'repos.acme/site.io.path' })).toHaveCount(0);
+  const repoPath = ['repos', 'acme/site.io'];
   expect(sent.slice(3)).toEqual([
     { path: repoPath, scope: 'user', value: { path: '/work/site.io' } },
     { path: repoPath, scope: 'user', value: null },
@@ -952,16 +952,11 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   expect(sent.slice(3)).toEqual([{ path: ['maxWorkers'], scope: 'user', value: 4 }]);
 });
 
-test('settings: a limit of this computer is saved in host.json and undone, beside the user config that wins over one', async ({
-  page,
-}) => {
+test('settings: a limit of this computer is saved in host.json and undone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const sent = await editedSettings(page, '/settings/limits', { maxWorkers: 3 });
-  const host = page.getByRole('group', { name: 'This computer', exact: true });
-  const wins = 'Your user config sets maxWorkers to 3, which wins over the value here.';
-  await expect(host.getByRole('group', { name: 'maxWorkers', exact: true })).toContainText(wins);
   // Rarely needed: its address opens the fold.
-  await page.goto(new URL('/settings/computer?key=cpu.holdPct', target.url).href);
+  const sent = await editedSettings(page, '/settings/computer?key=cpu.holdPct');
+  const host = page.getByRole('group', { name: 'This computer', exact: true });
   const hold = host.getByRole('group', { name: 'cpu.holdPct', exact: true });
   await expect(hold).toContainText('Default');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
@@ -974,7 +969,7 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   await accessible(page);
   await page.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
-  await page.goto(new URL('/settings/limits', target.url).href);
+  await page.goto(new URL('/settings/limits?key=usage.enabled', target.url).href);
   await host.getByRole('combobox').selectOption('Off');
   await question(page).getByRole('button', { name: 'Turn it off' }).click();
   await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Set here');
@@ -1183,9 +1178,9 @@ const replayed = Object(recordedRead('choices-as.json'));
 
 // The topic of what runs without asking, with the autonomy group of a user config, and what it watches, that a POST changes as `cedarloom config set` does, and
 // the bodies it was sent.
-const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) => {
+const autonomyWith = async (page: Page, autonomy: object, watched: object = {}) => {
   const sent: unknown[] = [];
-  let user = { ...settingsRead.values.user, watch, autonomy };
+  let user = { ...settingsRead.values.user, ...watched, autonomy };
   const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
   await viewWith(
     page,
@@ -1421,10 +1416,10 @@ test('autonomy: the actions of a watched organization have the same rows, and a 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { repos: {} } } });
+  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { workMode: 'fix' } } });
   // What a project or organization is allowed lies under the connections.
   await page.goto(new URL('/settings/connect', target.url).href);
-  const key = 'watch.owners.acme.autonomy.actions';
+  const key = 'owners.acme.autonomy.actions';
   const actions = page.getByRole('group', { name: key, exact: true });
   await actions.getByRole('button', { name: `Change ${key}` }).press('Enter');
   const row = actionRow(page, 'questions', key);

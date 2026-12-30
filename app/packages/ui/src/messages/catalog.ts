@@ -1040,6 +1040,8 @@ export const MESSAGE_IDS = [
   'ui.projects.clone-branch',
   'ui.projects.empty',
   'ui.projects.fetched',
+  'ui.projects.first-steps',
+  'ui.projects.none',
   'ui.projects.sync',
   'ui.projects.tree',
   'ui.projects.unreleased',
@@ -1263,7 +1265,6 @@ export const MESSAGE_IDS = [
   'ui.settings.undo-changed',
   'ui.settings.undone',
   'ui.settings.unfinished',
-  'ui.settings.user-wins',
   'ui.settings.worth',
   'ui.show-all',
   'ui.show-more',
@@ -2603,6 +2604,8 @@ export interface MessagePlaceholders {
   'ui.projects.clone-branch': never;
   'ui.projects.empty': never;
   'ui.projects.fetched': never;
+  'ui.projects.first-steps': never;
+  'ui.projects.none': never;
   'ui.projects.sync': 'ahead' | 'behind' | 'sync';
   'ui.projects.tree': 'tree';
   'ui.projects.unreleased': 'count';
@@ -2826,7 +2829,6 @@ export interface MessagePlaceholders {
   'ui.settings.undo-changed': 'key' | 'removed' | 'value';
   'ui.settings.undone': 'key';
   'ui.settings.unfinished': never;
-  'ui.settings.user-wins': 'key' | 'value';
   'ui.settings.worth': never;
   'ui.show-all': 'count';
   'ui.show-more': 'count' | 'step';

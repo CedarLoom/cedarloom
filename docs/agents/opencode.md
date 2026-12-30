@@ -31,6 +31,8 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 The worker provider is `packages/hosts/src/agent/opencode.mts`, built from OpenCode's source and untested against a live model.
 
 - **The main interface takes no model**, so every worker runs `opencode run`, also in a terminal window, where you watch it but cannot answer it. Orca launches the main interface, so the `orca` session provider refuses an OpenCode worker.
+- **A shared server:** `opencode run` joins the user's background server when one runs, whose tools keep the environment that server started with. A worker passes `--standalone`, which starts a private one for the run.
+- **Version:** a worker needs OpenCode 2.3.0 (`openCode` in the plugin's `release.json`), as it passes `--archived`, which 2.2.6 brought. The npm package is `@opencode/cli`; `opencode-ai` ends with version 1.
 - **Project config loads from every folder up to the root**: `.opencode`, `opencode.json` and `opencode.jsonc`, each able to add plugins. A worker refuses a branch or main checkout that holds one.
 - **`OPENCODE_CONFIG_DIR` replaces the global config folder**, which the worker's hook check reads, so the terminal provider sets it for the window.
-- **Usage limits** end a run with an `error` event whose `error.type` is a `provider.*` limit type; OpenCode retries a passing rate limit itself.
+- **Usage limits** end a run with an `error` event whose `error.type` is a `provider.*` limit type (`LIMITS` in `opencode.mts`); OpenCode retries a passing rate limit itself.

@@ -45,7 +45,7 @@ for (const name of ['gitea', 'forgejo']) {
       try {
         const { repository: on, issues } = hosted({ repository: name, issues: name });
         writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.invalid\n[commit]\n\tgpgsign = false\n[http "${url}/"]\n\textraHeader = Authorization: Basic ${Buffer.from(`${on.login()}:${token}`).toString('base64')}\n`);
-        writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ providers: { repository: name, issues: name }, watch: { repos: { [repo]: { autonomy: { level } } } } }));
+        writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ providers: { repository: name, issues: name }, repos: { [repo]: { autonomy: { level } } } }));
         const lines: string[] = [];
         const judged = new Set<string>();
         // One poll once the host settled pull request n, which the watcher's wait of 3 minutes for a green head gives it time for: whether

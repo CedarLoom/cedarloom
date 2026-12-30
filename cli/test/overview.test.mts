@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { fakeHost, hostAnswer, openPr, ranCheck, setup } from './fixtures.mts';
 
 test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   // The watcher's last poll names the review bots its config of o/r lists, cedarloom.json's too.

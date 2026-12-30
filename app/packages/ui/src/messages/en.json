@@ -3009,7 +3009,7 @@
           "starts_after": ["Starts after another ticket"],
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
-          "rate_limit": ["GitHub rate limit"],
+          "rate_limit": ["Rate limit"],
           "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
@@ -3176,7 +3176,19 @@
         { "working": ["Working"], "review": ["In review"], "finished": ["Finished"], "other": [["state"]] }
       ]
     ],
-    "ui.home.step": [["step", "select", { "build": ["Set the project to Build"], "other": ["Mark a ticket ready"] }]],
+    "ui.home.step": [
+      [
+        "step",
+        "select",
+        {
+          "login": ["Log in to the repository host"],
+          "add": ["Add a project"],
+          "start": ["Start the watcher"],
+          "build": ["Set the project to Build"],
+          "other": ["Mark a ticket ready"]
+        }
+      ]
+    ],
     "ui.home.task": ["Task"],
     "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
@@ -3979,7 +3991,16 @@
       ]
     ],
     "ui.overview.watcher": [
-      ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
+      [
+        "running",
+        "select",
+        {
+          "pid": ["Running, process ", ["pid"]],
+          "yes": ["Running"],
+          "never": ["Not started yet"],
+          "other": ["Stopped"]
+        }
+      ]
     ],
     "ui.owner-score.kept": ["Saved"],
     "ui.owner-score.note": ["Note (optional)"],
@@ -4323,6 +4344,8 @@
       "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
+    "ui.projects.first-steps": ["Show the first steps"],
+    "ui.projects.none": ["The watcher watches no project yet."],
     "ui.projects.sync": [
       [
         "sync",
@@ -5196,7 +5219,19 @@
     "ui.settings.row-add": ["Add a row to ", ["key"]],
     "ui.settings.row-down": ["Move down row ", ["n"], " of ", ["key"]],
     "ui.settings.row-kind": ["Kind"],
-    "ui.settings.row-kinds": [["kind", "select", { "run": ["Command"], "ext": ["Extension"], "other": [["kind"]] }]],
+    "ui.settings.row-kinds": [
+      [
+        "kind",
+        "select",
+        {
+          "run": ["Command"],
+          "ext": ["Extension"],
+          "id": ["Ships with CedarLoom"],
+          "source": ["Git repository"],
+          "other": [["kind"]]
+        }
+      ]
+    ],
     "ui.settings.row-remove": ["Remove row ", ["n"], " from ", ["key"]],
     "ui.settings.row-up": ["Move up row ", ["n"], " of ", ["key"]],
     "ui.settings.save": ["Save"],
@@ -5386,13 +5421,6 @@
     ],
     "ui.settings.undone": [["key"], " is as it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
-    "ui.settings.user-wins": [
-      "Your user config sets ",
-      ["key"],
-      " to ",
-      ["value"],
-      ", which wins over the value here."
-    ],
     "ui.settings.worth": ["Worth a look"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.show-more": ["Show ", ["step"], " more of ", ["count"]],
@@ -5869,6 +5897,7 @@
           "waiting": ["Waiting"],
           "paused": ["Paused"],
           "look": ["Needs a look"],
+          "unstarted": ["Not started yet"],
           "other": ["Stopped"]
         }
       ]
@@ -5879,6 +5908,7 @@
         "select",
         {
           "watching": ["CedarLoom only watches your projects, so no new task starts"],
+          "unstarted": ["CedarLoom has not started yet, so no task starts"],
           "stopped": ["CedarLoom is stopped, so no task starts"],
           "crashed": ["CedarLoom stopped unexpectedly"],
           "missing": ["CedarLoom is not installed on this computer"],

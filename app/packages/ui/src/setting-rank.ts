@@ -7,7 +7,7 @@ import {
   sameSaved,
   type SettingField,
 } from '@cedarloom/core';
-import { isObject } from './setting-rows.ts';
+import { isInEntry, isObject } from './setting-rows.ts';
 
 /** What a looser change lets happen, as the question before it names it. */
 type Why =
@@ -190,11 +190,13 @@ const always = (): boolean => true;
 const startsLater = order('low', 'medium', 'high', 'critical', 'never');
 const isNever = (after: JsonValue): boolean => after === 'never';
 
-// What is looser for each setting, by its key without the `watch` entry it may stand in. The first that fits counts.
+// What is looser for each setting, by its key without the owners or repos entry it may stand in. The first that fits counts.
 const RULES: readonly [RegExp, Rule][] = [
   [/^workMode$/, { why: 'work', looser: order('off', 'watch', ['fix', null], 'build'), marked: true }],
   [/^whoseWork$/, { why: 'others', looser: order('mine', 'mine-and-shared', ['all', null]), marked: true }],
-  [/^watch\.(owners|repos)$/, { why: 'watched', looser: watches }],
+  [/^(owners|repos)$/, { why: 'watched', looser: watches }],
+  // The path of a clone alone has the watcher work on its repository.
+  [/^path$/, { why: 'watched', looser: (before, after) => before === null && after !== null }],
   [/^autonomy\.(actions|levels)$/, { why: 'answers', looser: changes, critical: always }],
   [/^trustedAuthors$/, { why: 'trusted', looser: adds }],
   [/^reviewBots\.logins$/, { why: 'bots', looser: adds }],
@@ -287,16 +289,10 @@ const RULES: readonly [RegExp, Rule][] = [
 
 // The settings no value of which is looser than another: what they change is seen and taken back.
 const NEUTRAL =
-  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|path|areas|watch\.(cleanupTime|logLevel)|containerEngine|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
+  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|areas|watch\.(cleanupTime|logLevel)|containerEngine|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
 
-// The key of a setting without the `watch` entry it stands in, as an owner or a repository may have dots in its name.
-const plainKey = (path: readonly string[]): string => {
-  const isEntry = path[0] === 'watch' && (path[1] === 'owners' || path[1] === 'repos') && path.length > 3;
-  if (!isEntry) return path.join('.');
-  if (path[1] === 'repos') return path.slice(3).join('.');
-  if (path[3] !== 'repos') return path.slice(3).join('.');
-  return path.length === 4 ? 'watch.repos' : path.slice(5).join('.');
-};
+// The key of a setting without the owners or repos entry it stands in, as an owner or a repository may have dots in its name.
+const plainKey = (path: readonly string[]): string => (isInEntry(path) ? path.slice(2) : path).join('.');
 
 // Any change of a setting that is not known counts as looser.
 const UNKNOWN: Rule = { why: 'other', looser: changes };

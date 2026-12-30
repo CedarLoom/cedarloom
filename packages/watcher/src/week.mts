@@ -40,7 +40,7 @@ function weekOf(poll: Poll, limit: number | false | undefined, match: (repo: str
 }
 // The use of each weekly token limit over repo: the host's, its owner's and its own.
 export function weeksOf(poll: Poll, repo: string): Record<'host' | 'owner' | 'repo', { week?: Week }> {
-  const limits = weekLimitsOf(poll.cfg.watch, repo), name = repo.toLowerCase(), owner = `${name.split('/')[0] ?? ''}/`;
+  const limits = weekLimitsOf(poll.cfg, repo), name = repo.toLowerCase(), owner = `${name.split('/')[0] ?? ''}/`;
   return { host: weekOf(poll, poll.cfg.maxTokensPerWeek, () => true), owner: weekOf(poll, limits.owner, (r) => r.startsWith(owner)), repo: weekOf(poll, limits.repo, (r) => r === name) };
 }
 // The weekly token limit that holds new work in repo, or with null the host's own; null while none does.
