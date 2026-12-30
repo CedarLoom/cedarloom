@@ -82,11 +82,29 @@ import {
 const benchRun = '20261209070000000';
 // The tasks of its suite.
 const benchTasks: BenchSuites['suites'][number]['tasks'] = [
-  { title: `${TIDE}#61`, heading: 'Export a survey as CSV', risk: 'medium', size: 'S' },
-  { title: `${TIDE}#64`, heading: 'Correct the year in the footer', risk: 'medium', size: 'XS' },
-  { title: `${TIDE}#70`, heading: 'Retry a failed upload twice', risk: 'high', size: 'M' },
-  { title: `${TIDE}#73`, heading: 'Keep a draft while offline', risk: 'high', size: 'L' },
-  { title: `${TIDE}#75`, heading: 'Sign in with a passkey', risk: 'critical', size: 'M' },
+  {
+    title: `${TIDE}#61`,
+    heading: 'Export a survey as CSV',
+    risk: 'medium',
+    size: 'S',
+    ran: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
+  },
+  {
+    title: `${TIDE}#64`,
+    heading: 'Correct the year in the footer',
+    risk: 'medium',
+    size: 'XS',
+    ran: { agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' },
+  },
+  {
+    title: `${TIDE}#70`,
+    heading: 'Retry a failed upload twice',
+    risk: 'high',
+    size: 'M',
+    ran: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
+  },
+  { title: `${TIDE}#73`, heading: 'Keep a draft while offline', risk: 'high', size: 'L', ran: null },
+  { title: `${TIDE}#75`, heading: 'Sign in with a passkey', risk: 'critical', size: 'M', ran: null },
 ];
 const mergeCosts: object = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
@@ -267,8 +285,37 @@ export const ANSWERS: Record<string, unknown> = {
       { agent: 'codex', model: 'gpt-6', effort: 'high' },
     ],
     efforts: { claude: ['medium', 'high', 'xhigh', 'max'], codex: ['medium', 'high', 'xhigh'] },
+    levels: {
+      low: { agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' },
+      medium: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
+      high: { agent: 'claude', model: 'opus', effort: 'xhigh', variant: 'full' },
+      critical: null,
+    },
     k: 2,
-    prices: [],
+    prices: [
+      { agent: 'claude', model: 'opus', effort: 'high', size: 'M', tries: 6, usd: 3.4, ms: 900_000, tokens: 1_400_000 },
+      {
+        agent: 'claude',
+        model: 'opus',
+        effort: 'xhigh',
+        size: 'M',
+        tries: 2,
+        usd: 4.8,
+        ms: 1_200_000,
+        tokens: 1_900_000,
+      },
+      {
+        agent: 'claude',
+        model: 'sonnet',
+        effort: 'medium',
+        size: 'M',
+        tries: 6,
+        usd: 1.25,
+        ms: 600_000,
+        tokens: 800_000,
+      },
+      { agent: 'codex', model: 'gpt-6', effort: 'high', size: 'M', tries: 4, usd: 2.1, ms: 720_000, tokens: 1_100_000 },
+    ],
   }),
   'GET /api/bench/suggested': BenchSuggested.parse([
     {
@@ -278,6 +325,7 @@ export const ANSWERS: Record<string, unknown> = {
       size: 'M',
       risk: 'high',
       reason: 'several tries, score 62, merged 2026-12-04',
+      ran: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
     },
     {
       task: `${TIDE}#81`,
@@ -286,6 +334,7 @@ export const ANSWERS: Record<string, unknown> = {
       size: 'S',
       risk: 'medium',
       reason: 'first try, score 96, merged 2026-12-02',
+      ran: null,
     },
   ]),
   [`GET /api/bench/runs/${benchRun}/use`]: BenchUse.parse({

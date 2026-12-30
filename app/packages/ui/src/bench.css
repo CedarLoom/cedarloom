@@ -445,3 +445,102 @@ a.bench-cell:hover {
     white-space: normal;
   }
 }
+
+.bench-finished {
+  max-height: 20rem;
+  overflow-y: auto;
+  padding: var(--cl-space-xs);
+}
+
+.bench-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--cl-space-xs);
+}
+
+.bench-card {
+  height: auto;
+  padding: var(--cl-space-xs);
+  text-align: left;
+  line-height: 1.4;
+}
+
+/* Over Mantine's one clipped line in a button. */
+.bench-card * {
+  height: auto;
+  overflow: visible;
+}
+
+.bench-card span {
+  display: block;
+  white-space: normal;
+}
+
+.bench-grids {
+  container: listing / inline-size;
+}
+
+.bench-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--cl-type-small-font-size);
+}
+
+.bench-grid :is(th, td) {
+  padding: 2px;
+  text-align: left;
+}
+
+.bench-pick {
+  width: 100%;
+}
+
+.bench-run-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bench-run-rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cl-space-xs);
+  padding-block: 4px;
+}
+
+.bench-hidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 56.25em), (pointer: coarse) {
+  .bench-pick {
+    min-height: 2.5rem;
+  }
+}
+
+/* Narrow, a model's efforts stand in lines under its name, each with its own name. */
+@container listing (max-width: 36rem) {
+  .bench-grid,
+  .bench-grid :is(thead, tbody) {
+    display: block;
+  }
+
+  .bench-grid tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  .bench-grid th:first-child {
+    flex-basis: 100%;
+  }
+
+  .bench-grid td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+  }
+}

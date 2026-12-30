@@ -11,6 +11,7 @@ import { hosted, runner } from '@cedarloom/providers/registry';
 import type { SolvedIssue } from '@cedarloom/contracts/tracker';
 import { escaped } from '@cedarloom/shared/child';
 import { ENTRY } from '@cedarloom/watcher/queue';
+import type { Task as Logged } from '@cedarloom/shared/task-record';
 import { firstTry, fold, medians, read, score, tasksFile } from '@cedarloom/watcher/tasks';
 import { type Grade, GRADES, type Grades, hookSettings, originRepo, plainFile, projectFolder, resolveConfig, rowsOn } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
@@ -145,6 +146,9 @@ function suiteFolder(scope: Scope, env: Env): string {
   try { top = git(process.cwd(), 'rev-parse', '--show-toplevel'); } catch { throw new Error('the project suite folder: the current folder is in no git repository'); }
   return projectFolder(top, 'bench');
 }
+
+// Whether a suite folder holds a suite named name.
+export const hasSuite = (name: string): boolean => SCOPES.some((scope) => plainFile(join(suiteFolder(scope), `${name}.json`)) !== null);
 
 // The file of the suite named name: the project's, else the user's.
 export function namedSuite(name: string, env: Env = process.env): string {
@@ -299,7 +303,20 @@ export function listSuites(env: Env = process.env): { lines: string[]; refused: 
 
 // The merged tasks with an issue of the watcher's task log, by owner/repo#n in lower case: whether each merged on the first try, its
 // task score (as cedarloom tasks and kaizen give it), when it merged and why bench suggest ranks it where it does.
-type Merged = { repo: string; issue: number; first: boolean; score: number; end: string; why: string };
+type Merged = { repo: string; issue: number; first: boolean; score: number; end: string; why: string; ran: Configuration | null };
+
+// The setup a task was built in, by its record: the agent, model, effort and flow of its first build job that names a model of an
+// agent the bench reads; null without one.
+function ranOf({ jobs }: Logged): Configuration | null {
+  for (const { kind, agent, model, effort, flow } of jobs) {
+    if (kind !== 'build' || agent === null || model === null || !Object.hasOwn(BENCH_HOSTS, agent) || BENCH_HOSTS[agent as Configuration['agent']].unread !== undefined) continue;
+    return { agent: agent as Configuration['agent'], model, ...(effort === null ? {} : { effort }), variant: 'full', ...(flow === null || flow === 'builtin/implement' ? {} : { flow }) };
+  }
+  return null;
+}
+
+// The recorded setup of each merged task, by its owner/repo#n in lower case.
+export const recordedSetups = (): Map<string, Configuration | null> => new Map([...mergedTasks()].map(([ref, { ran }]) => [ref, ran]));
 function mergedTasks(): Map<string, Merged> {
   const all = fold(read(tasksFile()));
   const kinds = medians(all);
@@ -308,7 +325,7 @@ function mergedTasks(): Map<string, Merged> {
   for (const t of all.toSorted((a, b) => (a.end ?? '').localeCompare(b.end ?? ''))) {
     if (t.outcome !== 'merged' || !Number.isSafeInteger(t.issue) || t.issue! < 1 || !REPO_NAME.test(t.repo)) continue;
     const first = firstTry(t), s = score(t, kinds, scores)!;
-    found.set(`${t.repo.toLowerCase()}#${t.issue}`, { repo: t.repo, issue: t.issue!, first, score: s, end: t.end!, why: `${first ? 'first try' : 'several tries'}, score ${s}, merged ${t.end!.slice(0, 10)}` });
+    found.set(`${t.repo.toLowerCase()}#${t.issue}`, { repo: t.repo, issue: t.issue!, first, score: s, end: t.end!, why: `${first ? 'first try' : 'several tries'}, score ${s}, merged ${t.end!.slice(0, 10)}`, ran: ranOf(t) });
   }
   return found;
 }
@@ -386,7 +403,7 @@ export function suggest(repo: string, pick?: number, env: Env = process.env): Su
 }
 
 // The suggestions as bench suggest --json gives them.
-export const suggestions = (rows: Suggestion[]) => rows.map((s) => ({ task: s.task.title, title: s.title, kind: tagged(s.task, 'kind') ?? null, size: tagged(s.task, 'size') ?? null, risk: tagged(s.task, 'risk') ?? null, reason: s.why }));
+export const suggestions = (rows: Suggestion[]) => rows.map((s) => ({ task: s.task.title, title: s.title, kind: tagged(s.task, 'kind') ?? null, size: tagged(s.task, 'size') ?? null, risk: tagged(s.task, 'risk') ?? null, reason: s.why, ran: s.ran }));
 
 // The suggestions as a table: kind, size, task, why and the issue's title.
 export function suggestLines(rows: Suggestion[], repo: string): string[] {

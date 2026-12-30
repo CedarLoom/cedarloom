@@ -6770,7 +6770,7 @@ export interface paths {
       parameters: {
         query: {
           repo: string;
-          suite: string;
+          suite?: string;
         };
         header?: never;
         path?: never;
@@ -12771,6 +12771,7 @@ export interface components {
         version?: string;
       }[];
       k: number;
+      best?: number;
     };
     BenchPlanInput: {
       suite: string;
@@ -12804,6 +12805,76 @@ export interface components {
         };
         version?: string;
       } | null;
+      levels: {
+        low: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValueInput'];
+          };
+          version?: string;
+        } | null;
+        medium: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValueInput'];
+          };
+          version?: string;
+        } | null;
+        high: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValueInput'];
+          };
+          version?: string;
+        } | null;
+        critical: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValueInput'];
+          };
+          version?: string;
+        } | null;
+      };
       models: {
         agent: string;
         model: string;
@@ -12831,6 +12902,23 @@ export interface components {
       size: string | null;
       risk: ('low' | 'medium' | 'high' | 'critical') | null;
       reason: string;
+      ran: {
+        agent: string;
+        model: string;
+        effort?: string;
+        variant: string;
+        review?: {
+          agent: string;
+          model: string;
+          effort?: string;
+        };
+        flow?: string;
+        tokenCap?: number;
+        settings?: {
+          [key: string]: components['schemas']['JsonValueInput'];
+        };
+        version?: string;
+      } | null;
     }[];
     BenchUseInput: {
       run: string;
@@ -12961,6 +13049,23 @@ export interface components {
           heading: string | null;
           risk: ('low' | 'medium' | 'high' | 'critical') | null;
           size: string | null;
+          ran: {
+            agent: string;
+            model: string;
+            effort?: string;
+            variant: string;
+            review?: {
+              agent: string;
+              model: string;
+              effort?: string;
+            };
+            flow?: string;
+            tokenCap?: number;
+            settings?: {
+              [key: string]: components['schemas']['JsonValueInput'];
+            };
+            version?: string;
+          } | null;
         }[];
         configurations: {
           agent: string;
@@ -18910,6 +19015,7 @@ export interface components {
         version?: string;
       }[];
       k: number;
+      best?: number;
     };
     BenchPlan: {
       suite: string;
@@ -18943,6 +19049,76 @@ export interface components {
         };
         version?: string;
       } | null;
+      levels: {
+        low: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValue'];
+          };
+          version?: string;
+        } | null;
+        medium: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValue'];
+          };
+          version?: string;
+        } | null;
+        high: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValue'];
+          };
+          version?: string;
+        } | null;
+        critical: {
+          agent: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          review?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          };
+          flow?: string;
+          tokenCap?: number;
+          settings?: {
+            [key: string]: components['schemas']['JsonValue'];
+          };
+          version?: string;
+        } | null;
+      };
       models: {
         agent: string;
         model: string;
@@ -18970,6 +19146,23 @@ export interface components {
       size: string | null;
       risk: ('low' | 'medium' | 'high' | 'critical') | null;
       reason: string;
+      ran: {
+        agent: string;
+        model: string;
+        effort?: string;
+        variant: string;
+        review?: {
+          agent: string;
+          model: string;
+          effort?: string;
+        };
+        flow?: string;
+        tokenCap?: number;
+        settings?: {
+          [key: string]: components['schemas']['JsonValue'];
+        };
+        version?: string;
+      } | null;
     }[];
     BenchUse: {
       run: string;
@@ -19100,6 +19293,23 @@ export interface components {
           heading: string | null;
           risk: ('low' | 'medium' | 'high' | 'critical') | null;
           size: string | null;
+          ran: {
+            agent: string;
+            model: string;
+            effort?: string;
+            variant: string;
+            review?: {
+              agent: string;
+              model: string;
+              effort?: string;
+            };
+            flow?: string;
+            tokenCap?: number;
+            settings?: {
+              [key: string]: components['schemas']['JsonValue'];
+            };
+            version?: string;
+          } | null;
         }[];
         configurations: {
           agent: string;

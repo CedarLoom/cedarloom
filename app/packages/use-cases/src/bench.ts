@@ -48,13 +48,19 @@ const tagOf = (tags: readonly string[], name: string): string | null =>
 
 // A task of a suite, whose own risk class counts before the suite's.
 const taskOf = (
-  { title, heading, tags }: { title: string; heading?: string | undefined; tags: string[] },
+  {
+    title,
+    heading,
+    tags,
+    ran,
+  }: { title: string; heading?: string | undefined; tags: string[]; ran: BenchConfiguration | null },
   risk: ChoiceRisk | undefined,
 ) => ({
   title,
   heading: heading ?? null,
   risk: ChoiceRisk.safeParse(tagOf(tags, 'risk')).data ?? risk ?? null,
   size: tagOf(tags, 'size'),
+  ran,
 });
 
 // Each suite file of `cedarloom bench list --json` with its scope, or with why the command refused it. bench add --suite
@@ -67,7 +73,14 @@ export const BenchList = z
       error: z.string().optional(),
       risk: ChoiceRisk.optional(),
       tasks: z
-        .array(z.object({ title: z.string(), heading: z.string().optional(), tags: z.array(z.string()).default([]) }))
+        .array(
+          z.object({
+            title: z.string(),
+            heading: z.string().optional(),
+            tags: z.array(z.string()).default([]),
+            ran: BenchConfiguration.nullable().default(null),
+          }),
+        )
         .default([]),
       configurations: z.array(BenchConfiguration).default([]),
     }),
@@ -86,7 +99,7 @@ export const benchSuites = (exec: Exec): Promise<Opened<BenchSuites>> =>
   partial(exec, ['bench', 'list', '--json'], BenchList);
 
 // The arguments of `cedarloom bench run` for the picks; the clone it runs in is the repository's.
-const benchRunArgs = ({ suite, tasks, configs, k }: BenchRunPicks): string[] => [
+const benchRunArgs = ({ suite, tasks, configs, k, best }: BenchRunPicks): string[] => [
   'bench',
   'run',
   suite,
@@ -94,6 +107,7 @@ const benchRunArgs = ({ suite, tasks, configs, k }: BenchRunPicks): string[] => 
   ...configs.flatMap((config) => ['--config', JSON.stringify(config)]),
   '--k',
   String(k),
+  ...(best === undefined ? [] : ['--best', String(best)]),
 ];
 
 /** The runs a bench run of the picks would start, from `cedarloom bench run --dry-run --json`, which starts none. */
@@ -101,8 +115,8 @@ export const benchPlan = (exec: Exec, picks: BenchRunPicks): Promise<Opened<Benc
   whole(exec, 'cedarloom', [...benchRunArgs(picks), '--dry-run', '--json'], BenchPlan);
 
 /** The configuration most tasks of a suite run in now, and the models a run can take, from `cedarloom bench today --json`. */
-export const benchToday = (exec: Exec, suite: string): Promise<Opened<BenchToday>> =>
-  whole(exec, 'cedarloom', ['bench', 'today', suite, '--json'], BenchToday);
+export const benchToday = (exec: Exec, suite?: string): Promise<Opened<BenchToday>> =>
+  whole(exec, 'cedarloom', ['bench', 'today', ...(suite === undefined ? [] : [suite]), '--json'], BenchToday);
 
 // The finished tasks the app suggests at once, as many as `cedarloom bench init` takes.
 const SUGGESTED = 12;
