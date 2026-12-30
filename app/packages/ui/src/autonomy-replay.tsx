@@ -7,6 +7,7 @@ import type { Api } from './api.ts';
 import { type Asked, answeredOf, dataOf, received, Shown } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { shownName } from './schema-text.ts';
 import { When } from './when.tsx';
 
 type Replayed = components['schemas']['ChoicesReplayed'];
@@ -44,7 +45,7 @@ const Changed = ({
   <li>
     <Text size="sm">
       {text('ui.autonomy.replay.changed', {
-        action: actionTitle(action),
+        action: shownName(actionTitle(action)),
         risk: text('ui.agents.risk', { risk }),
         would: answerText(would),
         answer: answerText(answer),
