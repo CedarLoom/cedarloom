@@ -8,21 +8,19 @@ import { ChecksView } from './checks.tsx';
 import { ChoicesView } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
 import { InNote } from './frame.tsx';
-import { useLinks } from './github-page.ts';
-import { PageLink } from './page-link.tsx';
 import { KaizenAuto } from './kaizen-auto.tsx';
 import { KaizenCards } from './kaizen-cards.tsx';
+import { Checks, scorerName } from './kaizen-checks.tsx';
 import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
-import { Empty, Listing } from './listing.tsx';
+import { Listing } from './listing.tsx';
 import { dataOf, Load, Shown, useAnswer, useOnceTrue } from './load.tsx';
 import { text } from './message.ts';
 import { Mishaps } from './mishaps.tsx';
-import { judgeWrong } from './owner-score.tsx';
 import { ProposalsView } from './proposals.tsx';
 import type { components } from './openapi.d.ts';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { Section } from './section.tsx';
-import { numberText, percentText, timeText, tokensText } from './task-format.ts';
+import { numberText, percentText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import { TriageView } from './triage.tsx';
 import { ViewTabs } from './view-tabs.tsx';
@@ -32,22 +30,20 @@ import { WindowPicker } from './window-picker.tsx';
 type Scores = components['schemas']['RubricScores'];
 type Improvements = components['schemas']['Improvements'];
 
-// A scorer's passed and failed runs per day, stacked.
+// A scorer's passed, partly passed and failed runs per day, stacked.
 const ScorerChart = ({ days, timeline }: { days: string[]; timeline: Timeline }): ReactNode => {
   const series = [
     { name: text('ui.kaizen.result', { result: 'passed' }), color: chartColor(0), counts: timeline.perDay.passed },
+    { name: text('ui.kaizen.result', { result: 'partly' }), color: chartColor(1), counts: timeline.perDay.partly },
     { name: text('ui.kaizen.result', { result: 'failed' }), color: chartColor(2), counts: timeline.perDay.failed },
   ];
+  const scorer = scorerName(timeline.scorer);
   return (
     <Stack gap={4}>
-      <Text fw={600}>{timeline.scorer}</Text>
+      <Text fw={600}>{scorer}</Text>
       <DayBars
-        summary={text('ui.kaizen.summary', {
-          scorer: timeline.scorer,
-          passed: timeline.passed,
-          graded: timeline.graded,
-        })}
-        label={text('ui.kaizen.chart', { scorer: timeline.scorer })}
+        summary={text('ui.kaizen.summary', { scorer, passed: timeline.passed, graded: timeline.graded })}
+        label={text('ui.kaizen.chart', { scorer })}
         days={days}
         series={series}
         stacked
@@ -57,60 +53,26 @@ const ScorerChart = ({ days, timeline }: { days: string[]; timeline: Timeline })
   );
 };
 
-// Each scorer's passed and failed runs per day, then its graded and passed runs of the window.
-const PassRates = ({ scores }: { scores: Scores }): ReactNode => {
+// One row per check, then each scorer's runs per day.
+const CheckResults = ({ client, scores }: { client: Api; scores: Scores }): ReactNode => {
   const { days, timelines } = scoreTimelines(scores);
-  if (timelines.length === 0) return <Empty>{text('ui.kaizen.empty', { section: 'rates' })}</Empty>;
   return (
-    <Stack>
-      <SimpleGrid cols={{ base: 1, xl: 2 }}>
-        {timelines.map((timeline) => (
-          <ScorerChart key={timeline.scorer} days={days} timeline={timeline} />
-        ))}
-      </SimpleGrid>
-      <Listing
-        columns={['scorer', 'graded', 'passed', 'rate']}
-        numbers={['graded', 'passed', 'rate']}
-        rows={timelines.map(({ scorer, graded, passed }) => [
-          scorer,
-          scorer,
-          String(graded),
-          String(passed),
-          percentText(passed / graded),
-        ])}
-      />
-    </Stack>
+    <>
+      <Section title={text('ui.kaizen.section', { section: 'checks' })}>
+        <Checks client={client} timelines={timelines} failed={scores.failed} />
+      </Section>
+      {timelines.length > 0 && (
+        <Section title={text('ui.kaizen.section', { section: 'rates' })}>
+          <SimpleGrid cols={{ base: 1, xl: 2 }}>
+            {timelines.map((timeline) => (
+              <ScorerChart key={timeline.scorer} days={days} timeline={timeline} />
+            ))}
+          </SimpleGrid>
+        </Section>
+      )}
+    </>
   );
 };
-
-// A run's issue, else its pull request, linked on its host; its repository alone without either, a local session without one.
-const RunPlace = ({ repo, issue, pr }: Pick<Scores['failed'][number], 'repo' | 'issue' | 'pr'>): ReactNode => {
-  const links = useLinks();
-  if (repo === null) return text('ui.kaizen.local');
-  const number = issue ?? pr;
-  const name = number === null ? repo : `${repo}#${String(number)}`;
-  return <PageLink href={links.page(repo, number, issue === null ? 'pullRequest' : 'issue')}>{name}</PageLink>;
-};
-
-// The failed runs, newest first, each with the judge's label, score and reason.
-const FailedRuns = ({ client, failed }: { client: Api; failed: Scores['failed'] }): ReactNode => (
-  <Listing
-    dense
-    columns={['time', 'scorer', 'task', 'label', 'score', 'reason', 'action']}
-    numbers={['score']}
-    empty={text('ui.kaizen.empty', { section: 'failed' })}
-    rows={failed.map((run, index) => [
-      String(index),
-      timeText(run.at),
-      run.scorer,
-      <RunPlace repo={run.repo} issue={run.issue} pr={run.pr} />,
-      run.label,
-      numberText(run.score),
-      run.reason,
-      judgeWrong(client, run),
-    ])}
-  />
-);
 
 // Each judge with the tasks both it and the owner scored, of all time, and how often the owner agrees with its verdicts.
 const Judges = ({ judges }: { judges: Scores['judges'] }): ReactNode => (
@@ -226,13 +188,8 @@ const Graded = ({
             matched={scores.scorers.some(({ days }) => days.length > 0) || scores.failed.length > 0}
           >
             <Stack gap="xl">
+              <CheckResults client={client} scores={scores} />
               <RunTokens scores={scores} />
-              <Section title={text('ui.kaizen.section', { section: 'rates' })}>
-                <PassRates scores={scores} />
-              </Section>
-              <Section title={text('ui.kaizen.section', { section: 'failed' })}>
-                <FailedRuns client={client} failed={scores.failed} />
-              </Section>
               <Judges judges={scores.judges} />
             </Stack>
           </ServerScoped>
@@ -265,7 +222,7 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
 
 /**
  * Kaizen, on the tab the address names. Scores: the four things the owner can do, the switch that lets Kaizen work by itself, then for the picked window and filter scope each
- * rubric scorer's passed and failed runs per UTC day from `cedarloom scores`, the failed runs with the judge's reason and how often each judge agrees with the
+ * check's shares from `cedarloom scores` with its failed runs by reason, each scorer's runs per UTC day and how often each judge agrees with the
  * owner; plus the unfiltered
  * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`
  * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Checks: the

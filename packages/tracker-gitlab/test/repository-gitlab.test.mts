@@ -115,6 +115,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     // https://docs.gitlab.com/api/project_push_rules/#get-project-push-rules
     'projects/:id/push_rule': { id: 1, project_id: 3, commit_message_regex: 'Fixed \\d+\\..*', commit_message_negative_regex: '', branch_name_regex: '^(feat|fix)/', deny_delete_tag: false, member_check: false, prevent_secrets: false, author_email_regex: '', file_name_regex: '', max_file_size: 5, reject_unsigned_commits: true },
     'projects/:id/approval_rules': [{ id: 1, name: 'security', rule_type: 'regular', approvals_required: 3 }, { id: 2, name: 'docs', rule_type: 'regular', approvals_required: 1 }],
+    'projects/:id/deployments': [],
     'projects/:id/releases': [{ tag_name: 'v0.2', name: 'Awesome app v0.2 beta', released_at: '2019-01-03T01:56:19.539Z' }],
     'projects/:id/members/all': [...API['projects/:id/members/all'], { id: 9, username: 'owner_user', state: 'active', access_level: 50 }, { id: 10, username: 'blocked_owner', state: 'blocked', access_level: 50 }],
     'projects/:id/repository/tree': [...API['projects/:id/repository/tree'], { id: 'lnk1', name: 'link', type: 'blob', path: 'files/link', mode: '120000' }],
@@ -149,7 +150,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['ownerAccount', ['o/r'], { type: 'Organization', id: 3 }],
     ['rateLimits', [], { core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }],
     ['repository', ['o/r'], { admin: true, defaultBranch: 'main' }],
-    ['isPublic', ['o/r'], false],
+    ['visibility', ['o/r'], 'private'],
     ['repositorySettings', ['o/r'], { mergeNeedsPipeline: false }],
     ['rulesets', ['o/r'], [
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
@@ -159,6 +160,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['branchRules', ['o/r', 'release/1/x'], { ...NO_RULES, approvals: 3, noDeletion: true, noForcePush: true, signedCommits: true, commitPattern: [{ operator: 'regex', pattern: 'Fixed \\d+\\..*', negate: false }], branchPattern: [{ operator: 'regex', pattern: '^(feat|fix)/', negate: false }] }],
     ['branchRules', ['o/r', 'maintenance'], { ...NO_RULES, approvals: 3, signedCommits: true, commitPattern: [{ operator: 'regex', pattern: 'Fixed \\d+\\..*', negate: false }], branchPattern: [{ operator: 'regex', pattern: '^(feat|fix)/', negate: false }] }],
     ['latestRelease', ['o/r'], 'v0.2'],
+    ['previewUrl', ['o/r', SHA], null],
     ['branchTip', ['o/r', 'main'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
     ['branchHead', ['o/r', 'main'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
     ['commit', ['o/r', SHA], { message: 'Sanitize for network graph', date: '2021-09-20T09:06:12.300+03:00' }],
@@ -646,4 +648,15 @@ test('gitlab branch rules: a refused read of the approval rules is named unread 
   };
   const premium = { ...free, approvals_before_merge: 0 };
   assert.deepEqual([read(premium, 403), read(premium, 404), read(free, 403)], [[0, true], [0, false], [0, false]]);
+});
+
+test('gitlab previewUrl: the newest deployment of the commit with an https address, of the successful ones alone', () => {
+  const deployment = (sha: string, external_url: string | null) => ({ sha, status: 'success', environment: { id: 9, name: 'review', external_url } });
+  const { on, calls } = provider({ 'projects/:id/deployments': [
+    deployment('a91957a858320c0e17f3a0eca7cfacbff50ea29a', 'https://other.example.com'), deployment(SHA, null), deployment(SHA, 'http://plain.example.com'),
+    deployment(SHA, 'https://new.example.com/app'), deployment(SHA, 'https://old.example.com'),
+  ] });
+  assert.equal(on.previewUrl('o/r', SHA), 'https://new.example.com/app');
+  assert.equal(on.previewUrl('o/r', 'b'.repeat(40)), null);
+  assert.match(calls[0]!.call, /\/deployments\?status=success&order_by=id&sort=desc&/);
 });

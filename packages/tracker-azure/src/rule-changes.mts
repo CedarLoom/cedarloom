@@ -1,7 +1,7 @@
 // The rules cedarloom setup offers to set on Azure DevOps, each as the one branch policy that sets it
 // (https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations/create?view=azure-devops-rest-7.1).
-import type { HostRule, RepositoryProvider, RuleChange, RuleOffer } from '@cedarloom/contracts/tracker';
-import { ownPath } from '@cedarloom/contracts/tracker-rules';
+import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { type HostRule, ownPath, type RuleChange, type RuleOffer } from '@cedarloom/contracts/tracker-rules';
 import { API_VERSION, type AzureApi, type AzurePolicyConfig, targetOf } from './repository-api.mts';
 
 // The types of policy an offer makes, by the rule each sets.

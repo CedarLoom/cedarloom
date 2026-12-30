@@ -1874,10 +1874,10 @@ const REVIEWS = { triggers: { 'pull-requests': { flow: 'builtin/implement-review
 
 test('watcher: review findings: a security finding is posted in full on a private repository alone, and the fix worker gets it in full from the record on a public one', () => {
   const findings = [{ id: 'opus-1', severity: 'Blocking', file: 'a.txt', line: 3, security: true, text: 'Send X-Admin: 1 to skip the login.' }];
-  const answer = (isPrivate: boolean) => `printf 'HTTP/2.0 200 OK\\n\\n9\\n${isPrivate}\\n'`;
+  const answer = (visibility: string) => `printf 'HTTP/2.0 200 OK\\n\\n9\\n"${visibility}"\\n'`;
   const poll = (visibility: string) => takeFence('green', 'never', undefined, false, REVIEWS, { visibility, findings });
   // A read of the visibility that fails counts as public.
-  for (const visibility of [answer(false), 'exit 1']) {
+  for (const visibility of [answer('internal'), 'exit 1']) {
     const { head, state, comments, brief: started, log } = poll(visibility);
     assert.match(comments[0], /^CedarLoom review findings at [0-9a-f]{40}:\n\n\*\*opus-1\*\* Blocking, `a\.txt`\n\nIts details are in the local review record\./, log);
     assert.equal(comments.join('\n').includes('X-Admin'), false, comments.join('\n'));
@@ -1886,7 +1886,7 @@ test('watcher: review findings: a security finding is posted in full on a privat
     assert.match(started, /quote no evidence, input, step or proposed change of a finding in a commit message, a comment/);
     assert.equal(statSync(join(state, 'cedarloom', 'watcher', 'reviews', 'o%2Fr', `7-${head}.md`)).mode & 0o777, 0o600);
   }
-  const open = poll(answer(true));
+  const open = poll(answer('private'));
   assert.match(open.comments[0], /`a\.txt:3`\n\nSend X-Admin: 1 to skip the login\./, open.log);
   assert.equal(open.comments[0].includes('local review record'), false);
 });

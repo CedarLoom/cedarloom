@@ -242,7 +242,13 @@ const ApprovePicked = ({
   picked: InboxPick | undefined;
 }): ReactNode => {
   if (picked === 'dismissed') return null;
-  const chosen = asks.filter((ask) => inGroup(ask) && pick.keys.has(ask.key) && takes({ ask, gone: false }, answers));
+  const chosen = asks.filter(
+    (ask) =>
+      inGroup(ask) &&
+      pick.keys.has(ask.key) &&
+      typeof ask.gate?.refusal !== 'string' &&
+      takes({ ask, gone: false }, answers),
+  );
   return (
     <Button
       size="compact-sm"

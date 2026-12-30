@@ -82,9 +82,11 @@ type Column =
   | 'open_pulls'
   | 'held'
   | 'scorer'
-  | 'graded'
   | 'passed'
-  | 'rate'
+  | 'partly'
+  | 'failed'
+  | 'change'
+  | 'tasks'
   | 'label'
   | 'cause'
   | 'surface'
@@ -315,6 +317,11 @@ const HeaderCell = <C extends Column>({
   );
 };
 
+interface Opened {
+  key: string;
+  detail: ReactNode;
+}
+
 interface ListingProps<C extends Column> {
   columns: readonly C[];
   rows: readonly (readonly [string, ...ReactNode[]])[];
@@ -322,7 +329,7 @@ interface ListingProps<C extends Column> {
   /** Columns left out while the table's own box is too narrow for them; what opens beside the list shows them too. */
   wide?: readonly C[];
   empty?: string;
-  open?: { key: string; detail: ReactNode } | undefined;
+  open?: Opened | readonly Opened[] | undefined;
   sortable?: readonly C[];
   sort?: { column: C; direction: 'asc' | 'desc' } | null | undefined;
   onSort?: ((column: C) => void) | undefined;
@@ -453,7 +460,7 @@ const Body = ({
   columns: readonly Column[];
   rows: readonly (readonly [string, ...ReactNode[]])[];
   align: (column: Column | undefined) => CellProps;
-  open: { key: string; detail: ReactNode } | undefined;
+  open: readonly Opened[];
   tickOf: ((key: string) => ReactNode) | undefined;
   group: ((key: string) => string) | undefined;
 }): ReactNode => (
@@ -462,13 +469,15 @@ const Body = ({
       <Fragment key={key}>
         <Heading rows={rows} at={at} group={group} span={columns.length + (tickOf ? 1 : 0)} />
         <Row cells={cells} columns={columns} align={align} tick={tickOf?.(key)} />
-        {open?.key === key && (
-          <Table.Tr role="row">
-            <Table.Td role="cell" colSpan={columns.length + (tickOf ? 1 : 0)}>
-              {open.detail}
-            </Table.Td>
-          </Table.Tr>
-        )}
+        {open
+          .filter((opened) => opened.key === key)
+          .map(({ detail }) => (
+            <Table.Tr role="row" key="detail">
+              <Table.Td role="cell" colSpan={columns.length + (tickOf ? 1 : 0)}>
+                {detail}
+              </Table.Td>
+            </Table.Tr>
+          ))}
       </Fragment>
     ))}
   </Table.Tbody>
@@ -505,7 +514,7 @@ const densely = (dense: boolean) => (dense ? { horizontalSpacing: 4, fz: 'xs', '
 
 /**
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
- * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
+ * under each row of a key of `open`, if given, its detail across every column; the `numbers` columns align right; `empty`,
  * if given, for none; a narrow box shows each row as two columns under its name; `dense` sets cells closer and smaller, for a
  * table of many columns; with `pick`, rows take ticks, and a bar below holds the actions for the ticked; `heads` adds
  * to a column's head, such as its total. A cell's link or button with `data-opens` is what a click on its row and Enter
@@ -543,7 +552,14 @@ export const Listing = <C extends Column>({
             picks={ticks.cell !== undefined}
             heads={heads}
           />
-          <Body columns={columns} rows={rows} align={align} open={open} tickOf={ticks.cell} group={group} />
+          <Body
+            columns={columns}
+            rows={rows}
+            align={align}
+            open={[open ?? []].flat()}
+            tickOf={ticks.cell}
+            group={group}
+          />
         </Table>
       </Table.ScrollContainer>
       {ticks.bar}

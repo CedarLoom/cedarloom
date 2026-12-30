@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { Incident } from '../src/machine.mts';
@@ -69,7 +69,7 @@ test('watcher machine check: with containerEngine docker, a Podman incident ends
   assert.equal(readFileSync(calls, 'utf8').includes('podman'), false);
 });
 
-test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a machine incident, none without the key; a failed ping is logged without the URL', async (t) => {
+test('watcher heartbeat: one GET to the URL notify.heartbeat names, to <url>/fail during a machine incident, none without the key; a failed ping is logged without the URL', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-heartbeat-'));
   process.env['XDG_STATE_HOME'] = join(root, 'state');
   process.env['XDG_CONFIG_HOME'] = join(root, 'config');
@@ -82,7 +82,9 @@ test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a mac
   writeFileSync(file, JSON.stringify({}));
   await heartbeat(file, false);
   await heartbeat(undefined, false);
-  writeFileSync(file, JSON.stringify({ notify: { heartbeat: 'https://hc-ping.com/secret-uuid' } }));
+  const address = join(root, 'ping-url');
+  writeFileSync(address, 'https://hc-ping.com/secret-uuid\n', { mode: 0o600 });
+  writeFileSync(file, JSON.stringify({ notify: { heartbeat: { file: address } } }));
   await heartbeat(file, false);
   await heartbeat(file, true);
   assert.deepEqual(sent, ['GET https://hc-ping.com/secret-uuid', 'GET https://hc-ping.com/secret-uuid/fail']);
@@ -90,14 +92,17 @@ test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a mac
   await heartbeat(file, false);
   answer = () => new Response('', { status: 404 });
   await heartbeat(file, false);
-  // A URL changed since the loader checked it sends nothing.
-  writeFileSync(file, JSON.stringify({ notify: { heartbeat: 'http://hc-ping.com/secret-uuid' } }));
+  // A file that holds no https URL sends nothing, and the ping counts as failed.
+  writeFileSync(address, 'http://hc-ping.com/secret-uuid');
+  const { HEARTBEAT } = await import('../src/common.mts');
+  mkdirSync(dirname(HEARTBEAT), { recursive: true });
   await heartbeat(file, true);
+  assert.equal(JSON.parse(readFileSync(HEARTBEAT, 'utf8')).sent, false);
   assert.ok(sent.every((s) => !s.includes('http://')), sent.join('\n'));
   const lines = logged.mock.calls.map((c) => String(c.arguments[0]));
   assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: getaddrinfo ENOTFOUND hc-ping.com')), lines.join('\n'));
   assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: HTTP 404')), lines.join('\n'));
-  assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: notify.heartbeat is no https URL as the config needs')), lines.join('\n'));
+  assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: notify.heartbeat gives no https URL with a path and no user, query or fragment')), lines.join('\n'));
   assert.ok(lines.every((l) => !l.includes('secret-uuid')), lines.join('\n'));
 });
 

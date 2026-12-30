@@ -227,12 +227,13 @@ test('azure repository: exercises all RepositoryProvider operations against offi
 
     // Repo, rules, git objects (15)
     assert.deepEqual(call('repository', repo), { admin: true, defaultBranch: 'main' });
-    assert.equal(call('isPublic', repo), false);
+    assert.equal(call('visibility', repo), 'private');
     assert.deepEqual(call('repositorySettings', repo), {});
     assert.equal(call('rulesets', repo).length, 3);
     assert.deepEqual(call('branchRules', repo, 'main'), { ...NO_RULES, approvals: 1, lastPushApproval: true, requiredChecks: ['CI Build'], mergeMethods: ['squash', 'rebase'], linearHistory: true,
       bypassed: ['the branch policies'], bypassable: ['linearHistory', 'mergeMethods', 'requiredChecks', 'approvals', 'lastPushApproval'] });
     assert.equal(call('latestRelease', repo), null);
+    assert.equal(call('previewUrl', repo, BASE_SHA), null);
     assert.equal(call('branchTip', repo, 'main'), BASE_SHA);
     assert.equal(call('branchHead', repo, 'main'), BASE_SHA);
     assert.deepEqual(call('commit', repo, HEAD_SHA), { message: 'feat: add widget', date: '2026-12-16T07:55:00Z' });

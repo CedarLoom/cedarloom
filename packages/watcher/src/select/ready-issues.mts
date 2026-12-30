@@ -20,7 +20,7 @@ import { pickAt, pickReadyFlow, triages } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, slotsTaken } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
-import { textToOwner, labelerOf, holdingBlockers, taskRisk } from './issue-reads.mts';
+import { textToOwner, labelerOf, holdingBlockers, taskRisk, ticketHold } from './issue-reads.mts';
 import { type ListedIssue, overrideOf, pulledBy, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
 
 type Limit = { room: number; waits: string };
@@ -120,7 +120,7 @@ function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList, flowOf: 
   };
 }
 type PickOptions = Parameters<typeof pick>[1] & Required<Pick<Parameters<typeof pick>[1], 'areaRoom' | 'formless'>>;
-// What the pick judges the issues by, each pull request a body names read once.
+// What the pick judges the issues by, each pull request and ticket a body's Starts after line names read once.
 function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): PickOptions {
   const { repo, cfg, poll, names } = l;
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
@@ -134,7 +134,13 @@ function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): Pi
     pullStates.set(k, state);
     return state;
   };
-  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickReadyFlow(cfg, l.home, { risk, repo, paths: [], labels }, at).template) };
+  const ticketHolds = new Map<string, string | null>();
+  const ticket: PickOptions['ticket'] = (item) => {
+    const k = `${item.ref.toLowerCase()} ${item.until}`;
+    if (!ticketHolds.has(k)) ticketHolds.set(k, ticketHold(item));
+    return ticketHolds.get(k) ?? null;
+  };
+  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, ticket, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickReadyFlow(cfg, l.home, { risk, repo, paths: [], labels }, at).template) };
 }
 // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
 // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a kaizen run (hostWaits) nor a scheduled run (readyWaits).

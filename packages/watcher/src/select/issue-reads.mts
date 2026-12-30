@@ -5,6 +5,7 @@ import { labelRisk } from '@cedarloom/config/flow';
 import { classModels, labelSources, type OverrideStep, resolveRunModels, type RunModels, shownIgnored, type Source, storedSources } from '@cedarloom/config/model-override';
 import { ISSUE_PROVIDERS, type LabelHistory, type ListedIssue, type Post } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
+import type { AwaitedTicket } from '@cedarloom/shared/issue-text';
 import { whoseWork } from '@cedarloom/shared/order';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
@@ -12,7 +13,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { fromOutside } from '@cedarloom/shared/thread';
 import { issueLoginAt } from '../branch-rules.mts';
 import { keysOf } from '../caps.mts';
-import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, TASKS, trackerOf } from '../common.mts';
+import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
 import { OUTSIDE, startAnyway } from '../issue-trust.mts';
 import type { AnyCandidate } from '../model-servers.mts';
@@ -117,7 +118,7 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
 }
 // The class of an issue or pull request of home by its risk labels (labelRisk), high without one.
 export const taskRisk = (home: string, labels: string[]): Risk => labelRisk(labels, [labelsOf(home).risk]) ?? 'high';
-export const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
+export const labelerOf = (repo: string, label: string, poll: Pick<Poll, 'labelers'>) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
   const known = poll.labelers.get(at);
   if (known?.updatedAt === updatedAt) return known.login;
@@ -165,3 +166,25 @@ export const holdingBlockers = (repo: string, n: number, key = false): Holding[]
   const dropped = b.state === 'OPEN' ? null : DROPPED[b.stateReason ?? ''];
   return dropped === undefined ? [] : [{ ref: refOf(b.repo, b.number, key), dropped }];
 });
+// What a ticket item of a Starts after line still waits for, or null, read on every ready read. closed: the ticket was closed as holdingBlockers
+// frees one. released: the newest merged pull request of its repository that closes it is in the newest release too. A failed read holds it
+// with its error. The state comes first, so a ticket that is open costs one read.
+export function ticketHold({ ref, until }: AwaitedTicket): string | null {
+  const [, repo = '', number = ''] = /^(.+)#(\d+)$/.exec(ref) ?? [], n = Number(number);
+  const waits = (why: string) => `${ref} ${until} (${why})`;
+  try {
+    const tracker = trackerOf(repo);
+    const found = tracker.closing(repo, n);
+    if (found === null) return waits('no such ticket, or the watcher cannot read it');
+    if (found.state === 'OPEN') return waits('the ticket is open');
+    const dropped = DROPPED[tracker.view(repo, n).stateReason ?? ''];
+    if (dropped !== undefined) return waits(dropped);
+    if (until === 'closed') return null;
+    const { repo: name, issues } = tracker.solved(repo, [n]);
+    const commit = issues.get(n)?.closedBy.filter((p) => p.merged && sameRepo(p.baseRepository, name)).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1)?.mergeCommit;
+    if (!commit) return waits(`no merged pull request of ${repo} closed it`);
+    const tag = repositoryOf(repo).latestRelease(repo);
+    if (tag === null) return waits(`${repo} has no release`);
+    return ['ahead', 'identical'].includes(repositoryOf(repo).compareStatus(repo, commit, tag, true)) ? null : waits(`its pull request is not in ${tag}, the newest release`);
+  } catch (e) { return waits(`the watcher cannot read it: ${message(e)}`); }
+}

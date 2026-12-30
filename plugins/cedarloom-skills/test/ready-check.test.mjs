@@ -169,7 +169,7 @@ test('readyCheck gives the same verdict across valid, invalid and drifted bare-n
       size: 'S',
       doneCount: 1,
       problems: [
-        'starts after: not-a-date, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+        'starts after: not-a-date, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released',
         'an unclosed HTML comment (<!--) hides the text after it: close it or delete it',
         'open question (decide it before ready): "**Goal:** Fix #12 \u2014 should we change the..."',
         'body: an em dash (use a comma, colon, parentheses or two sentences)',
@@ -212,8 +212,8 @@ test('readyCheck gives the same verdict across valid, invalid and drifted bare-n
       size: 'S',
       doneCount: 1,
       problems: [
-        'starts after: owner/repo.git#2, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
-        'starts after: owner/../repo#3, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+        'starts after: owner/repo.git#2, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released',
+        'starts after: owner/../repo#3, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released',
       ],
       warnings: [],
     },
