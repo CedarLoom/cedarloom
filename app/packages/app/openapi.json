@@ -10432,7 +10432,7 @@
               "anyOf": [
                 {
                   "type": "object",
-                  "properties": { "progress": { "type": "string" } },
+                  "properties": { "progress": { "type": "string" }, "url": { "type": "string" } },
                   "required": ["progress"],
                   "additionalProperties": false
                 },
@@ -10440,6 +10440,19 @@
                   "type": "object",
                   "properties": { "ask": { "type": "string" } },
                   "required": ["ask"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "ask": { "type": "string" },
+                    "target": { "type": "string" },
+                    "title": { "type": "string" },
+                    "author": { "type": "string" },
+                    "commit": { "type": "string" },
+                    "commands": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+                  },
+                  "required": ["ask", "target", "title", "author", "commit", "commands"],
                   "additionalProperties": false
                 }
               ]
@@ -10610,6 +10623,17 @@
           "commit": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" }
         },
         "required": ["confirm", "commit"],
+        "additionalProperties": false
+      },
+      "PullTryInput": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          }
+        },
+        "required": ["ref"],
         "additionalProperties": false
       },
       "ExtensionConfirmInput": {
@@ -23083,7 +23107,7 @@
               "anyOf": [
                 {
                   "type": "object",
-                  "properties": { "progress": { "type": "string" } },
+                  "properties": { "progress": { "type": "string" }, "url": { "type": "string" } },
                   "required": ["progress"],
                   "additionalProperties": false
                 },
@@ -23091,6 +23115,19 @@
                   "type": "object",
                   "properties": { "ask": { "type": "string" } },
                   "required": ["ask"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "ask": { "type": "string" },
+                    "target": { "type": "string" },
+                    "title": { "type": "string" },
+                    "author": { "type": "string" },
+                    "commit": { "type": "string" },
+                    "commands": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+                  },
+                  "required": ["ask", "target", "title", "author", "commit", "commands"],
                   "additionalProperties": false
                 }
               ]
@@ -23261,6 +23298,17 @@
           "commit": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" }
         },
         "required": ["confirm", "commit"],
+        "additionalProperties": false
+      },
+      "PullTry": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          }
+        },
+        "required": ["ref"],
         "additionalProperties": false
       },
       "ExtensionConfirm": {
@@ -25651,6 +25699,28 @@
             "required": true
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/pulls/try": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PullTryInput" } } }
+        },
         "responses": {
           "200": {
             "description": "Default Response",

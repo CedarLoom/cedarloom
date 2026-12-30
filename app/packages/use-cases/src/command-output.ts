@@ -14,8 +14,8 @@ import type { Opened } from './opened.ts';
 
 type Command = 'cedarloom';
 
-// The most of a command's text a refusal carries, so a long crash output stays a short message and header.
-const SAID = 500;
+/** The most of a command's text a refusal carries, so a long crash output stays a short message and header. */
+export const SAID = 500;
 
 const cut = (text: string): string => (text.length > SAID ? `${text.slice(0, SAID)}…` : text);
 

@@ -6383,6 +6383,32 @@
         }
       ]
     ],
+    "ui.try.action": ["Try this change"],
+    "ui.try.ask": [
+      "The commands run on this computer as you, outside any sandbox, with your files, your sign-ins and your network."
+    ],
+    "ui.try.commands": ["Commands:"],
+    "ui.try.commit": ["Commit"],
+    "ui.try.ended": ["It ended: its processes are stopped and its folder is deleted."],
+    "ui.try.facts": ["What runs"],
+    "ui.try.hint": [
+      "Once started, it goes on when you change the page or close this column, until you stop it here or leave or reload the app. One pull request runs at a time."
+    ],
+    "ui.try.of": ["Try ", ["pull"]],
+    "ui.try.preview": ["This pull request has a preview, so nothing runs here. Its address is below."],
+    "ui.try.reading": ["Reading the pull request."],
+    "ui.try.step": [["step", "select", { "start": ["Start"], "stop": ["Stop"], "other": ["Try again"] }]],
+    "ui.try.waiting": [
+      [
+        "step",
+        "select",
+        {
+          "start": ["Nothing of it runs before you press Start."],
+          "stop": ["The commands run. The address shows here once the page answers."],
+          "other": ["Nothing of it runs."]
+        }
+      ]
+    ],
     "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
     "ui.uptime.band": [
       "Watcher runs of the last 7 days: ",

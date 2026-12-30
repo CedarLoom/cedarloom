@@ -6767,6 +6767,32 @@
         }
       ]
     ],
+    "ui.try.action": ["Diese Änderung ausprobieren"],
+    "ui.try.ask": [
+      "Die Befehle laufen auf diesem Rechner in Ihrem Namen, außerhalb jeder Sandbox, mit Ihren Dateien, Ihren Anmeldungen und Ihrem Netzwerk."
+    ],
+    "ui.try.commands": ["Befehle:"],
+    "ui.try.commit": ["Commit"],
+    "ui.try.ended": ["Beendet: Seine Prozesse sind gestoppt und sein Ordner ist gelöscht."],
+    "ui.try.facts": ["Was ausgeführt wird"],
+    "ui.try.hint": [
+      "Einmal gestartet, läuft er weiter, wenn Sie die Seite wechseln oder diese Spalte schließen, bis Sie ihn hier stoppen oder die App verlassen oder neu laden. Es läuft immer nur ein Pull Request."
+    ],
+    "ui.try.of": [["pull"], " ausprobieren"],
+    "ui.try.preview": ["Dieser Pull Request hat eine Vorschau, daher läuft hier nichts. Die Adresse steht unten."],
+    "ui.try.reading": ["Der Pull Request wird gelesen."],
+    "ui.try.step": [["step", "select", { "start": ["Starten"], "stop": ["Stoppen"], "other": ["Erneut versuchen"] }]],
+    "ui.try.waiting": [
+      [
+        "step",
+        "select",
+        {
+          "start": ["Nichts davon läuft, bevor Sie Starten drücken."],
+          "stop": ["Die Befehle laufen. Die Adresse erscheint hier, sobald die Seite antwortet."],
+          "other": ["Nichts davon läuft."]
+        }
+      ]
+    ],
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
     ],

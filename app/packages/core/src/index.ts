@@ -85,6 +85,7 @@ export {
   ExtensionActionPath,
   ExtensionActionRun,
   ExtensionAdded,
+  ExtensionRunLine,
   ExtensionRunPath,
   ExtensionRunReply,
   ExtensionRunState,
