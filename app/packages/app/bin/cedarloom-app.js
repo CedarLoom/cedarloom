@@ -59,16 +59,19 @@ function report(document, problem) {
   else process.stderr.write(messageOf(problem.code, problem.params) + '\n');
 }
 
-// A plain module of core, from the workspace package or from the copy the build ships beside the bundle.
-function coreModule(file) {
-  return import('@cedarloom/core/' + file).catch(function () {
+// A plain module, from its workspace package or from the copy the build ships beside the bundle.
+function plainModule(name, file) {
+  return import(name).catch(function () {
     return import('@cedarloom/app/' + file);
   });
 }
 
-// The range check and the language of core; a failure to load them ends as cli.internal, as a failure to load the
+// The range check of shared and the language of core; a failure to load them ends as cli.internal, as a failure to load the
 // bundle does.
-Promise.all([coreModule('node-range.js'), coreModule('language.js')])
+Promise.all([
+  plainModule('@cedarloom/shared/node-range', 'node-range.js'),
+  plainModule('@cedarloom/core/language.js', 'language.js'),
+])
   .then(function (modules) {
     language = modules[1].localeLanguage(process.env);
     if (modules[0].nodeSupported(found, required)) {

@@ -12,7 +12,6 @@
     "./messages/en.json": "./src/messages/en.json",
     "./messages/de.json": "./src/messages/de.json",
     "./language.js": "./src/language.js",
-    "./node-range.js": "./src/node-range.js",
     "./task-samples": "./src/task-samples.ts",
     "./zod-jitless": "./src/zod-jitless.ts"
   },

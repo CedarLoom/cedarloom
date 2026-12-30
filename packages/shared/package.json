@@ -27,6 +27,7 @@
     "./lock": "./src/lock.mts",
     "./log": "./src/log.mts",
     "./metrics": "./src/metrics.mts",
+    "./node-range": "./src/node-range.js",
     "./order": "./src/order.mts",
     "./plugin-folder": "./src/plugin-folder.mts",
     "./precheck": "./src/precheck.mts",
