@@ -420,9 +420,7 @@ test('settings: a looser change asks first and a stricter one saves at once; ref
   await page.goto(new URL('/settings/sessions', target.url).href);
   const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
   await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('dontAsk');
-  await expect(page.getByRole('status')).toHaveText(
-    'Saved workerPermissionMode in the user config. It holds for tasks that start from now on.',
-  );
+  await expect(page.getByRole('status')).toHaveText('Saved. It holds for tasks that start from now on.');
   expect(sent.at(-1)).toEqual({ path: ['workerPermissionMode'], scope: 'user', value: 'dontAsk' });
   await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('bypassPermissions');
   await expect(question(page)).toContainText('Critical work is included.');
@@ -459,11 +457,11 @@ test('settings: a change is saved as its field is left, and Undo writes the form
     await input.press('Enter');
     await expect(undo).toBeVisible();
   });
-  await expect(page.getByRole('status')).toHaveText('Saved daysKept in the user config. It holds from now on.');
+  await expect(page.getByRole('status')).toHaveText('Saved. It holds from now on.');
   await undo.click();
   // Fewer days delete more, so the way back asks.
   await question(page).getByRole('button', { name: 'Change to 7' }).click();
-  await expect(page.getByRole('status')).toHaveText('daysKept is as it was before.');
+  await expect(page.getByRole('status')).toHaveText('As it was before.');
   await expect(undo).toHaveCount(0);
   // The default shows as the value in force, and typing it takes the own value out instead of storing it.
   await expect(input).toHaveValue('7');
@@ -611,6 +609,45 @@ const editedSettings = async (page: Page, path: string, own: Record<string, unkn
   );
   return sent;
 };
+
+for (const width of [390, 1280])
+  test(`settings: no row moves as a value is changed, refused or undone, and Back to works, at ${String(width)} px`, async ({
+    page,
+  }) => {
+    const reason = 'daysKept: must be at least 1';
+    const refused: Reply = [409, { code: 'config.refused', params: { key: 'daysKept', reason } }];
+    const user = { ...settingsRead.values.user, daysKept: 30 };
+    const saved: Reply = [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+    await page.setViewportSize({ width, height: 900 });
+    await settingsWith(page, [saved, refused, [200, settingsRead]], '/settings/sessions');
+    const days = page.getByRole('group', { name: 'daysKept', exact: true }).last();
+    const input = days.getByLabel('daysKept', { exact: true });
+    const back = days.getByRole('button', { name: /^Back to .*: daysKept$/ });
+    await input.scrollIntoViewIfNeeded();
+    await unmoved(page, async () => {
+      await input.fill('30');
+      await input.press('Enter');
+      await expect(days.getByRole('status')).toHaveText('Saved. It holds from now on.');
+    });
+    await unmoved(page, async () => {
+      await input.fill('60');
+      await input.press('Enter');
+      await expect(days.getByRole('alert')).toContainText(reason);
+    });
+    await unmoved(page, async () => {
+      await back.click();
+      // Fewer days delete more, so the way back asks.
+      await question(page).getByRole('button', { name: 'Change to 7' }).click();
+      await expect(input).toHaveValue('7');
+    });
+  });
+
+test('settings: the limits and accounts stay short on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await editedSettings(page, '/settings/limits');
+  await expect(page.getByRole('group', { name: 'maxWorkers', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(4200);
+});
 
 test('settings: an entry of a map is added and undone, and a watched repository is added and removed', async ({
   page,
@@ -1170,15 +1207,13 @@ test('the models topic edits model roles in the user config', async ({ page }) =
   await light.getByRole('combobox', { name: 'In the user config' }).selectOption('Grade');
   await light.getByRole('combobox', { name: 'Grade', exact: true }).selectOption('fast');
   await light.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toHaveText(
-    'Saved Light tasks in the user config. It holds for tasks that start from now on.',
-  );
+  await expect(page.getByRole('status')).toHaveText('Saved. It holds for tasks that start from now on.');
   await expect(light).toHaveCount(0);
   // One risk of a role gets another model than the others.
   const build = page.getByRole('group', { name: 'Build', exact: true });
   await expect(build.getByRole('checkbox', { name: 'Different per risk' })).toBeChecked();
   await build.getByRole('combobox', { name: 'Low', exact: true }).selectOption('Fast');
-  await expect(page.getByRole('status').filter({ hasText: 'Saved Build' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   expect(sent).toEqual([
     ['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }],
     ['/api/settings', { path: ['models', 'build'], scope: 'user', value: { low: 'fast' } }],

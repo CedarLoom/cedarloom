@@ -149,8 +149,11 @@ export const Outcome = ({
   const line = (): string => {
     if (last === null) return '';
     if (moved !== null) return text('ui.settings.undo-changed', { key, ...moved });
-    if (last.undo) return text('ui.settings.undone', { key });
-    return savedText({ path: field.path, scope }, last.value, field);
+    // The row names the setting already.
+    if (last.undo) return text('ui.settings.undone-here');
+    const saved =
+      field.words?.(last.value) ?? text('ui.settings.saved-here', { scope, removed: `${last.value === null}` });
+    return `${saved} ${holdsFrom(field.path)}`;
   };
   return (
     <>

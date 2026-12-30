@@ -12,7 +12,7 @@ import {
   type SettingValues,
   withAutonomy,
 } from '@cedarloom/core';
-import { Anchor, Stack, Text } from '@mantine/core';
+import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
@@ -25,7 +25,7 @@ import { text } from './message.ts';
 import { Overridden } from './overridden.tsx';
 import { OwnLevels, useLevelsChange } from './own-levels.tsx';
 import { LevelSlider } from './level-slider.tsx';
-import { namedBy, SettingName } from './setting-name.tsx';
+import { namedBy, KeyLabel, SettingName } from './setting-name.tsx';
 import { valueAt } from './setting-rows.ts';
 import { type Rate, saveSetting } from './setting-change.tsx';
 import { AskedValues } from './setting-question.tsx';
@@ -93,7 +93,7 @@ const LevelForm = ({
   return (
     <div className="autonomy-level">
       <Stack gap="xs" className="asked-at">
-        <SettingName id="autonomy-level" title={title} settingKey="autonomy.level" />
+        <SettingName id="autonomy-level" title={title} settingKey={null} jumpKey="autonomy.level" />
         <Text size="sm" component="div">
           <SteadyLine id="autonomy-level-says" shown={aboutLevel(picked)} all={levels.map(aboutLevel)} />
         </Text>
@@ -106,9 +106,12 @@ const LevelForm = ({
           disabled={disabled || change.saving.sending}
           pick={(next) => (next === picked ? change.asked !== null && change.cancel() : change.start(next, true))}
         />
-        <Anchor size="sm" href={YOURS_URL}>
-          {text('ui.autonomy.yours')}
-        </Anchor>
+        <Group gap="sm">
+          <KeyLabel id="autonomy-level" name="autonomy.level" />
+          <Anchor size="sm" href={YOURS_URL}>
+            {text('ui.autonomy.yours')}
+          </Anchor>
+        </Group>
         <ChangeBar change={change} name="autonomy.level" words={levelWords} hint={text('ui.autonomy.level.hint')} />
         {asked !== null && <LevelQuestion key={asked} {...{ client, change, picked, asked }} />}
       </Stack>

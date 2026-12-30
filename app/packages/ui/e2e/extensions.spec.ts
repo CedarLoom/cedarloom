@@ -669,7 +669,7 @@ test('extension settings form: each setting by its schema, a change goes through
   await accessibleInBoth(page);
   await threshold.fill('85');
   await threshold.press('Enter');
-  await expect(page.getByRole('status')).toHaveText('Saved threshold. It holds from now on.');
+  await expect(page.getByRole('status')).toHaveText('Saved. It holds from now on.');
   const newKey = limits.getByRole('textbox', { name: 'New key for account-thresholds' });
   await newKey.fill('0');
   await limits.getByRole('button', { name: 'Add' }).click();
@@ -678,7 +678,7 @@ test('extension settings form: each setting by its schema, a change goes through
   await limits.getByRole('button', { name: 'Add' }).click();
   await limits.getByRole('spinbutton', { name: 'Value of 4 in account-thresholds' }).fill('75');
   await limits.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toHaveText('Saved account-thresholds. It holds from now on.');
+  await expect(page.getByRole('status')).toHaveText('Saved. It holds from now on.');
   expect(sent).toEqual([
     ['/api/extensions/cswap/settings/threshold', { value: 85 }],
     ['/api/extensions/cswap/settings/account-thresholds', { value: { '2': 85, '4': 75 } }],

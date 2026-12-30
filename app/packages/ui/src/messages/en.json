@@ -5301,6 +5301,19 @@
         }
       ]
     ],
+    "ui.settings.saved-here": [
+      [
+        "scope",
+        "select",
+        {
+          "project": [
+            ["removed", "select", { "true": ["Removed from cedarloom.json."], "other": ["Saved in cedarloom.json."] }]
+          ],
+          "host": [["removed", "select", { "true": ["Removed from host.json."], "other": ["Saved in host.json."] }]],
+          "other": [["removed", "select", { "true": ["Removed."], "other": ["Saved."] }]]
+        }
+      ]
+    ],
     "ui.settings.search": ["Search settings"],
     "ui.settings.search-placeholder": ["Name, key or a common word"],
     "ui.settings.section-count": [
@@ -5463,6 +5476,7 @@
       ]
     ],
     "ui.settings.undone": [["key"], " is as it was before."],
+    "ui.settings.undone-here": ["As it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
     "ui.settings.worth": ["Worth a look"],
     "ui.show-all": ["Show all (", ["count"], ")"],
