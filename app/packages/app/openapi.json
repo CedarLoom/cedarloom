@@ -6722,6 +6722,19 @@
               "required": ["as", "setup", "measure", "value", "clear"]
             }
           },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "model": { "type": "string" },
+                "upTo": { "type": "string" },
+                "setup": { "type": "string" }
+              },
+              "required": ["agent", "model", "upTo", "setup"]
+            }
+          },
           "setups": {
             "type": "array",
             "items": {
@@ -6759,13 +6772,31 @@
                   },
                   "required": ["agent", "model", "variant"]
                 },
+                "state": { "type": "string", "enum": ["waiting", "working", "ended"] },
+                "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "msLeft": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "unbeaten": { "type": "boolean" },
+                "worse": { "type": "boolean" },
                 "today": { "type": "boolean" },
                 "models": { "type": "array", "items": { "type": "string" } },
                 "reviewModels": { "type": "array", "items": { "type": "string" } },
                 "cedarloom": { "type": ["string", "null"] },
                 "agentVersions": { "type": "array", "items": { "type": "string" } }
               },
-              "required": ["setup", "configuration", "today", "models", "reviewModels", "cedarloom", "agentVersions"]
+              "required": [
+                "setup",
+                "configuration",
+                "state",
+                "tries",
+                "msLeft",
+                "unbeaten",
+                "worse",
+                "today",
+                "models",
+                "reviewModels",
+                "cedarloom",
+                "agentVersions"
+              ]
             }
           },
           "tasks": {
@@ -7032,7 +7063,7 @@
             }
           }
         },
-        "required": ["run", "advice", "named", "setups", "tasks", "parts", "judge", "tries"]
+        "required": ["run", "advice", "named", "efforts", "setups", "tasks", "parts", "judge", "tries"]
       },
       "BenchShowTryInput": {
         "type": "object",
@@ -7739,9 +7770,26 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "array", "items": { "type": "string" } }
           },
-          "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+          "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "prices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "model": { "type": "string" },
+                "effort": { "type": "string" },
+                "size": { "type": ["string", "null"] },
+                "tries": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "ms": { "type": "number", "minimum": 0 },
+                "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+              },
+              "required": ["agent", "model", "size", "tries", "usd", "ms", "tokens"]
+            }
+          }
         },
-        "required": ["suite", "today", "models", "efforts", "k"]
+        "required": ["suite", "today", "models", "efforts", "k", "prices"]
       },
       "BenchSuggestedInput": {
         "type": "array",
@@ -19366,6 +19414,20 @@
               "additionalProperties": false
             }
           },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "model": { "type": "string" },
+                "upTo": { "type": "string" },
+                "setup": { "type": "string" }
+              },
+              "required": ["agent", "model", "upTo", "setup"],
+              "additionalProperties": false
+            }
+          },
           "setups": {
             "type": "array",
             "items": {
@@ -19405,13 +19467,31 @@
                   "required": ["agent", "model", "variant"],
                   "additionalProperties": false
                 },
+                "state": { "type": "string", "enum": ["waiting", "working", "ended"] },
+                "tries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "msLeft": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "unbeaten": { "type": "boolean" },
+                "worse": { "type": "boolean" },
                 "today": { "type": "boolean" },
                 "models": { "type": "array", "items": { "type": "string" } },
                 "reviewModels": { "type": "array", "items": { "type": "string" } },
                 "cedarloom": { "type": ["string", "null"] },
                 "agentVersions": { "type": "array", "items": { "type": "string" } }
               },
-              "required": ["setup", "configuration", "today", "models", "reviewModels", "cedarloom", "agentVersions"],
+              "required": [
+                "setup",
+                "configuration",
+                "state",
+                "tries",
+                "msLeft",
+                "unbeaten",
+                "worse",
+                "today",
+                "models",
+                "reviewModels",
+                "cedarloom",
+                "agentVersions"
+              ],
               "additionalProperties": false
             }
           },
@@ -19692,7 +19772,7 @@
             }
           }
         },
-        "required": ["run", "advice", "named", "setups", "tasks", "parts", "judge", "tries"],
+        "required": ["run", "advice", "named", "efforts", "setups", "tasks", "parts", "judge", "tries"],
         "additionalProperties": false
       },
       "BenchShowTry": {
@@ -20429,9 +20509,27 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "array", "items": { "type": "string" } }
           },
-          "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+          "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "prices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "model": { "type": "string" },
+                "effort": { "type": "string" },
+                "size": { "type": ["string", "null"] },
+                "tries": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                "ms": { "type": "number", "minimum": 0 },
+                "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+              },
+              "required": ["agent", "model", "size", "tries", "usd", "ms", "tokens"],
+              "additionalProperties": false
+            }
+          }
         },
-        "required": ["suite", "today", "models", "efforts", "k"],
+        "required": ["suite", "today", "models", "efforts", "k", "prices"],
         "additionalProperties": false
       },
       "BenchSuggested": {

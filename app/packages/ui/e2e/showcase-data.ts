@@ -267,6 +267,7 @@ export const ANSWERS: Record<string, unknown> = {
     ],
     efforts: { claude: ['medium', 'high', 'xhigh', 'max'], codex: ['medium', 'high', 'xhigh'] },
     k: 2,
+    prices: [],
   }),
   'GET /api/bench/suggested': BenchSuggested.parse([
     {

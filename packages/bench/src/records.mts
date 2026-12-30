@@ -6,10 +6,11 @@ import { escaped } from '@cedarloom/shared/child';
 import { holder } from '@cedarloom/shared/lock';
 import { redact } from '@cedarloom/shared/redact';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { median } from '@cedarloom/shared/task-record';
 import { benchLines, type Configuration, counts, isObject, labelOf, type Run, rowsOf, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { stateFolder } from '@cedarloom/shared/state';
 import { trialsOf } from './grade.mts';
-import { type Advice, adviceOf, type Agreement, agreementOf, brokenOf, cellScore, type Named, namedOf, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, usdOf } from './measures.mts';
+import { type Advice, adviceOf, type Agreement, agreementOf, brokenOf, cellScore, marksOf, type Named, namedOf, type PaidOff, type Owner, type Part, partsOf, type Score, scoreOf, severitiesOf, stateOf, usdOf } from './measures.mts';
 import { type Regression, regressionLine, regressionsOf } from './regression.mts';
 import { adviceLine, agreementLines, partLines, shown, table } from './report.mts';
 import { BENCH_LOCK, BENCH_RUN } from './run.mts';
@@ -21,8 +22,9 @@ import { type Changed, changedSince, configOf, regressionPercent, type Today } f
 // unseen before its first try. setups: each configuration by the name the report gives it, also a planned one without a try. tokens: null where those of a try that counts were not read. usd: null where a try has no price.
 export type Summary = { run: string; suite: string; repo: string | null; started: string; ended: string | null; state: 'running' | 'done' | 'stopped'; stopped: string | null; setups: { setup: string; configuration: Configuration }[]; tasks: number; planned: number | null; tries: number; solved: number; ms: number | null; tokens: number | null; usd: number | null };
 type Cells = Run['cells'];
-type Latest = { suite: string; started: string; pid?: number; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells; basis?: unknown };
-type Recorded = { summary: Summary; lines: Run[]; k: number | null; cells: Cells };
+type Latest = { suite: string; started: string; pid?: number; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells; basis?: unknown; at?: { setup: string; since: string }; cut?: string[] };
+// live: the state of a run that still runs.
+type Recorded = { summary: Summary; lines: Run[]; k: number | null; cells: Cells; live: Latest | null };
 
 export const idOf = (started: string) => started.replace(/\D/g, '');
 
@@ -55,7 +57,7 @@ function recorded(env: Env, now: number): Recorded[] {
     const ended = running ? null : own?.latest.ended ?? lines.at(-1)?.at ?? null;
     const stopped = own?.latest.stopped ?? null, row = rowsOf(lines);
     const costs = lines.map(usdOf);
-    return { lines, k, cells, summary: {
+    return { lines, k, cells, live: running ? own.latest : null, summary: {
       run: idOf(started), suite: first?.suite ?? own!.latest.suite, repo: first?.repo ?? own?.latest.repo ?? null, started, ended,
       state: running ? 'running' : stopped !== null || planned === null || lines.length < planned ? 'stopped' : 'done', stopped,
       setups: setupsOf(lines, cells, row), tasks: new Set([...cells, ...lines].map((c) => c.task)).size, planned, tries: lines.length, solved: lines.filter((r) => counts(r) && r.solved).length,
@@ -110,10 +112,32 @@ function gridOf({ summary, lines, k, cells }: Recorded, owner: Owner): TaskRow[]
   });
 }
 
-// One bench run in full: the document of bench show <run> --json. setups: today says whether the owner's config uses it now. advice: what
+// Where each setup of a run stands: at work on the try the run started last, ended once its planned tries are recorded, the run is over or
+// cut it off, else waiting; its recorded tries; and what those left would likely take, by the median time of the error-free runs of its
+// configuration in the suite and repository (all), null without one.
+type Progress = { setup: string; state: 'waiting' | 'working' | 'ended'; tries: number; msLeft: number | null };
+function progressOf({ summary, lines, k, cells, live }: Recorded, all: Run[], now: number): (setup: Summary['setups'][number]) => Progress {
+  const row = rowsOf(lines);
+  return ({ setup, configuration }) => {
+    const label = labelOf(configuration), here = lines.filter((r) => labelOf(r.configuration) === label), tries = here.filter((r) => row(r) === setup).length;
+    const left = cells.filter((c) => labelOf(c.configuration) === label).length * (k ?? 0) - here.length;
+    // Under two names, as after a new model, the tries still to come are those of the newest.
+    const newest = here.length === 0 || row(here.at(-1)!) === setup;
+    if (live === null || !newest || left <= 0 || live.cut?.includes(label)) return { setup, state: 'ended', tries, msLeft: 0 };
+    const at = live.at?.setup === label ? live.at : undefined;
+    const times = all.filter((r) => r.error === null && r.suite === summary.suite && sameRepo(r.repo, summary.repo) && labelOf(r.configuration) === label).map((r) => r.wallMs);
+    const each = times.length ? median(times) : null;
+    // What the try under way has taken counts off; between two tries, the one the run names is recorded already.
+    const spent = at && here.every((r) => r.at < at.since) ? Math.max(0, now - Date.parse(at.since)) : 0;
+    return { setup, state: at ? 'working' : 'waiting', tries, msLeft: each === null ? null : Math.round(each * left - Math.min(each, spent)) };
+  };
+}
+
+// One bench run in full: the document of bench show <run> --json. setups: today says whether the owner's config uses it now, unbeaten and
+// worse its marks (marksOf), with where it stands (progressOf); efforts up to which effort more paid off. advice: what
 // the numbers say to do (adviceOf). named: the best, cheapest and fastest setup (namedOf). tasks: each task with its cell per configuration. parts holds the measures of all its tries, then per risk class, size
 // and language; judge how often the judge's score is the owner's, over the tries of every run.
-export type Shown = { run: Summary; advice: Advice; named: Named[]; setups: { setup: string; configuration: Configuration; today: boolean; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] }[]; tasks: TaskRow[]; parts: Part[]; judge: Agreement; tries: Try[] };
+export type Shown = { run: Summary; advice: Advice; named: Named[]; efforts: PaidOff[]; setups: (Progress & { configuration: Configuration; today: boolean; unbeaten: boolean; worse: boolean; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] })[]; tasks: TaskRow[]; parts: Part[]; judge: Agreement; tries: Try[] };
 // One try in full: the document of bench show <run> <try> --json. kept says whether its folder is there; output, changes and log are its checks'
 // output, its final diff and its transcript from there, each with every secret of a known shape redacted; cut names those longer than
 // SHOWN characters, of which the document holds the last ones, of the diff the first.
@@ -129,13 +153,14 @@ const distinct = (lists: (string[] | undefined)[]) => [...new Set(lists.flatMap(
 
 export function showRun(env: Env, id: string, owner: Owner, today: Today, now = Date.now()): Shown {
   const run = recordedRun(env, id, now), { summary, lines } = run, row = rowsOf(lines), used = usesToday(today);
+  const all = benchLines(env), progress = progressOf(run, all, now), { unbeaten, worse, efforts } = marksOf(lines, owner);
   return {
-    run: summary, advice: adviceOf(lines, owner, used), named: namedOf(lines, owner),
-    setups: summary.setups.map(({ setup, configuration }) => {
-      const own = lines.filter((r) => row(r) === setup);
-      return { setup, configuration, today: own.length > 0 && own.every(used), models: distinct(own.map((r) => r.models)), reviewModels: distinct(own.map((r) => r.reviewModels)), cedarloom: own[0]?.plugin?.version ?? null, agentVersions: distinct(own.map((r) => (r.agentVersion ? [r.agentVersion] : []))) };
+    run: summary, advice: adviceOf(lines, owner, used), named: namedOf(lines, owner), efforts,
+    setups: summary.setups.map((one) => {
+      const { setup, configuration } = one, own = lines.filter((r) => row(r) === setup);
+      return { ...progress(one), configuration, unbeaten: unbeaten.includes(setup), worse: worse.includes(setup), today: own.length > 0 && own.every(used), models: distinct(own.map((r) => r.models)), reviewModels: distinct(own.map((r) => r.reviewModels)), cedarloom: own[0]?.plugin?.version ?? null, agentVersions: distinct(own.map((r) => (r.agentVersion ? [r.agentVersion] : []))) };
     }),
-    tasks: gridOf(run, owner), parts: partsOf(lines, owner), judge: agreementOf(benchLines(env), owner), tries: lines.map((r, i) => tryOf(r, i, row(r), owner)),
+    tasks: gridOf(run, owner), parts: partsOf(lines, owner), judge: agreementOf(all, owner), tries: lines.map((r, i) => tryOf(r, i, row(r), owner)),
   };
 }
 
@@ -168,9 +193,22 @@ export function runsLines({ runs, changed, regressions }: ReturnType<typeof runs
   return table([['RUN', 'SUITE', 'STATE', 'SETUPS', 'SOLVED', 'TRIES', 'TIME', 'TOKENS', 'COST'], ...runs.map((s) => [s.run, escaped(s.suite), s.state, String(s.setups.length), String(s.solved), `${s.tries}/${s.planned ?? '-'}`, minutes(s.ms), String(s.tokens ?? '-'), shown(s.usd, 'usd')])]).concat(regressions.map(regressionLine), changed === null ? [] : ['', `changed since the last run: ${[...changed.parts, ...changed.models.map((m) => `new model ${escaped(m)}`)].join(', ')}`]);
 }
 
-export function showLines({ run, advice, named, parts, judge, tries }: Shown): string[] {
+const STATE = { waiting: 'waiting', working: 'at work', ended: 'ended' };
+// While the run runs, where each setup stands; then its marks.
+function setupLines({ run, setups, tasks, efforts }: Shown): string[] {
+  const planned = (setup: string) => tasks.reduce((n, t) => n + t.cells.find((c) => c.setup === setup)!.planned, 0);
+  const marked = (title: string, mark: 'unbeaten' | 'worse') => { const own = setups.filter((s) => s[mark]); return own.length ? [`${title}: ${own.map((s) => s.setup).join(', ')}`] : []; };
   return [
-    `${escaped(run.suite)} ${run.run}: ${summaryLine(run)}`, adviceLine(advice), ...named.map((n) => `${n.as}${n.clear ? '' : ', too close to call'}: ${n.setup}`), '',
+    ...(run.state === 'running' ? setups.map((s) => `${s.setup}: ${STATE[s.state]}, ${s.tries} of ${planned(s.setup)} tries ended${s.state === 'ended' ? '' : s.msLeft === null ? ', time left unknown' : `, about ${minutes(s.msLeft)} left`}`) : []),
+    ...marked('no other beats in score and cost', 'unbeaten'), ...marked('clearly worse than the best and beaten at its cost', 'worse'),
+    ...efforts.map((e) => `more effort paid off up to ${escaped(e.upTo)} for ${escaped(`${e.agent}/${e.model}`)}: ${e.setup}`),
+  ];
+}
+
+export function showLines(one: Shown): string[] {
+  const { run, advice, named, parts, judge, tries } = one;
+  return [
+    `${escaped(run.suite)} ${run.run}: ${summaryLine(run)}`, adviceLine(advice), ...named.map((n) => `${n.as}${n.clear ? '' : ', too close to call'}: ${n.setup}`), ...setupLines(one), '',
     ...partLines(parts.filter((p) => p.by === 'all' && p.setups.length)),
     ...table([['TRY', 'TASK', 'SETUP', 'STATE', 'SCORE', 'TIME', 'TOKENS', 'COST'], ...tries.map((t) => [String(t.try), escaped(t.heading === null ? t.task : `${t.task} ${t.heading}`), t.setup, `${t.state}${t.uncounted === null ? '' : t.uncounted === 'contaminated' ? ', not counted: contaminated' : ', not counted'}`, t.score === null ? 'not scored' : t.score.value.toFixed(2), minutes(t.ms), String(t.tokens ?? '-'), shown(t.usd, 'usd')])]),
     ...agreementLines(judge),
