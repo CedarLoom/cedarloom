@@ -168,7 +168,8 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   // Under none the runner passes the folders checked above: a lookup of its own would miss the skills plugin, which its environment names.
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs: credentials ? dirs : folders, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
-  const env = { ...workerEnv(), ...(account ? accountPlugins(plugin) : {}), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
+  const env: NodeJS.ProcessEnv = { ...workerEnv(), ...(account ? accountPlugins(plugin) : {}), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
+  for (const name of agent(worker.agent).unset ?? []) delete env[name];
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
   if (credentials) probe(box, boxJob, cli, credentials.tokens, boxEnv);
   // Detached: the worker outlives this call in its own process group.

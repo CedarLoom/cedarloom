@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { clonedRepo } from '../../shared/test/git-repo.mts';
 import { copilot } from '../src/agent/copilot.mts';
 
 const folder = (...files: string[]) => {
@@ -74,4 +78,26 @@ test('copilot worker: only the run\'s own usage-limit error counts as its limit'
   assert.equal(copilot.limitOf(lines({ type: 'session.error', data: { errorType: 'authentication' } })), null);
   assert.equal(copilot.limitOf(lines({ type: 'session.error', agentId: 'a', data: { errorType: 'quota' } })), null);
   assert.equal(copilot.limitOf(lines({ type: 'assistant.message', data: { errorType: 'quota' } })), null);
+});
+
+test('copilot worker: it does not get a GitHub token meant for another tool, which Copilot would take over its own sign-in', async () => {
+  const root = folder('brief.md'), bin = join(root, 'bin'), seen = join(root, 'seen');
+  mkdirSync(bin);
+  // Answers what a start asks of the CLI; a worker writes its tokens down.
+  writeFileSync(join(bin, 'copilot'), `#!/bin/sh
+case "$*" in
+  --version) echo 1.0.129 ;;
+  'plugin list --json') echo '[{"name":"cedarloom","marketplace":"cedarloom","enabled":true}]' ;;
+  *) echo "$COPILOT_GITHUB_TOKEN,$GH_TOKEN,$GITHUB_TOKEN" > "$SEEN.part" && mv "$SEEN.part" "$SEEN" ;;
+esac
+`, { mode: 0o755 });
+  const clone = clonedRepo(root);
+  for (const [name, ...options] of [['plain', '--sandbox', 'none'], ['terminal', '--terminal-command', '["/bin/sh"]']]) {
+    const env = { ...process.env, PATH: `${bin}:${process.env['PATH']}`, COPILOT_HOME: join(root, 'home'), XDG_STATE_HOME: join(root, 'state'), SEEN: `${seen}-${name}`, COPILOT_GITHUB_TOKEN: 'own', GH_TOKEN: 'other', GITHUB_TOKEN: 'other' };
+    const provider = (...args: string[]) => execFileSync(process.execPath, [fileURLToPath(new URL(`../../providers/src/session/${name}.mts`, import.meta.url)), ...args], { env, encoding: 'utf8' });
+    const { job } = JSON.parse(provider('start', '--repo', clone, '--branch', `feat/${name}`, '--base', 'main', '--brief-file', join(root, 'brief.md'), '--agent', 'copilot', '--permission-mode', 'auto', ...options)) as { job: string };
+    for (let i = 0; i < 100 && !existsSync(env.SEEN); i++) await sleep(100);
+    provider('stop', job);
+    assert.equal(readFileSync(env.SEEN, 'utf8'), 'own,,\n', name);
+  }
 });

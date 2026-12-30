@@ -149,6 +149,7 @@ function start(argv: string[]) {
         ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
         // Only a worker on an account is named its plugin's folder: the window's own may be another worker's.
         'unset CEDARLOOM_PLUGIN_DIR',
+        ...(agent(worker.agent).unset ?? []).map((name) => `unset ${name}`),
         ...Object.entries(account ? accountPlugins(workerPlugin(worker.agent)) : {}).map(([k, v]) => `export ${k}=${quoted(v)}`),
         // The state folder whose CedarLoom hooks or plugins the start checked (refuseHooksOff), which the window's own may differ from.
         ...(stateVar !== null && !CLAUDE_VARS.includes(stateVar) ? [`export ${stateVar}=${quoted(hostFolder(process.env))}`] : []),
