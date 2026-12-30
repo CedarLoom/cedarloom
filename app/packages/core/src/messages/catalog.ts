@@ -78,6 +78,7 @@ export const MESSAGE_IDS = [
   'journal.unreadable',
   'kaizen.running',
   'login.missing',
+  'mode.partial',
   'node.version-unsupported',
   'project.clone-unknown',
   'rule-text.unknown',
@@ -177,6 +178,7 @@ export interface MessagePlaceholders {
   'journal.unreadable': 'count';
   'kaizen.running': 'kind';
   'login.missing': 'command';
+  'mode.partial': 'command' | 'message' | 'repos';
   'node.version-unsupported': 'found' | 'required';
   'project.clone-unknown': 'clone';
   'rule-text.unknown': 'name';

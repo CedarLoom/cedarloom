@@ -452,6 +452,14 @@
       ["command"],
       " in einem Terminal aus und laden Sie diese Seite dann neu."
     ],
+    "mode.partial": [
+      "Die Änderung ist mittendrin fehlgeschlagen. Bereits geändert: ",
+      ["repos"],
+      ". ",
+      ["command"],
+      " ist fehlgeschlagen",
+      ["message", "select", { "null": ["."], "other": [": ", ["message"]] }]
+    ],
     "node.version-unsupported": [
       "Node.js ",
       ["found"],
