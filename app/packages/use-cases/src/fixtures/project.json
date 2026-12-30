@@ -78,6 +78,11 @@
       "layer": "default",
       "key": ["repos", "acme/site", "areas"]
     },
+    "try": {
+      "value": [],
+      "layer": "default",
+      "key": ["repos", "acme/site", "try"]
+    },
     "flow.default": {
       "value": "builtin/implement",
       "layer": "project",
