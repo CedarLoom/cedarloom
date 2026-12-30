@@ -22,7 +22,7 @@ Files a rough idea as one issue, without the ready check: its first line, withou
 Reads an issue, its comments and its blockers through the configured `IssueProvider` (`github`, `linear`, `jira`, `gitlab`, `gitea`, `forgejo` or `azure`) via the plugin's `issue.mts`.
 
 - `<ref>` is `<repo>#<n>` (`owner/repo#42`, `group/sub/project#42`, `org/project/repo#42`) or `<KEY>-<n>` (`ENG-42`, `PROJ-42`).
-- `--json` prints `{ provider, repo, number, ref, state, stateReason, title, body, labels, milestone, createdAt, updatedAt, comments, blockers }`.
+- `--json` prints `{ provider, repo, number, ref, state, stateReason, title, body, labels, milestone, createdAt, updatedAt, comments, blockers }`, each blocker with its `repo`, `number`, `state` and `stateReason`.
 
 ## `cedarloom issue edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json]`
 

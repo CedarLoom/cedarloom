@@ -12,6 +12,7 @@ import {
 import { Anchor, Stack, Text, TextInput, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
+import { AccountLimits } from './account-limits.tsx';
 import { RoleCards } from './agents.tsx';
 import type { Api } from './api.ts';
 import { AutonomyBlock } from './autonomy.tsx';
@@ -49,6 +50,7 @@ import {
   topicOf,
   TOPICS,
 } from './settings-topics.ts';
+import { usageLineOf } from './usage-now.tsx';
 import type { TopicSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -186,9 +188,12 @@ interface TopicProps extends Reads {
 const After = ({ client, topic, search }: TopicProps): ReactNode => {
   if (topic === 'limits')
     return (
-      <Anchor size="sm" renderRoot={(props) => <Link to="/accounts" {...props} />}>
-        {text('ui.settings.accounts-link')}
-      </Anchor>
+      <>
+        <Anchor size="sm" renderRoot={(props) => <Link to="/accounts" {...props} />}>
+          {text('ui.settings.accounts-link')}
+        </Anchor>
+        <AccountLimits client={client} />
+      </>
     );
   if (topic === 'guards') return <GuardRules client={client} search={search} />;
   if (topic === 'sessions') return <Config client={client} />;
@@ -246,7 +251,10 @@ const isRare = (key: string): boolean => topicOf(key)?.rare === true;
 // of them are rarely needed.
 const rowsOf = (props: TopicProps) => {
   const { read, states, topic } = props;
-  const fields = rowFields(props).filter(inTopic(topic));
+  const fields = rowFields(props)
+    .filter(inTopic(topic))
+    // The usage lines first.
+    .toSorted((a, b) => Number(usageLineOf(b) !== null) - Number(usageLineOf(a) !== null));
   const host = settingFields(read, 'host').filter(inTopic(topic));
   const features = Object.keys(states.features).filter((feature) => topicOf(`features.${feature}`)?.topic === topic);
   const foldedHost = host.every((field) => isRare(keyOf(field))) ? host : [];

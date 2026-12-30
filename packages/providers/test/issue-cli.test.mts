@@ -41,7 +41,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     issues: {
       view: (repo, n) => { calls.push(['view', repo, n]); return { state: 'OPEN', stateReason: null, title: 'T', body: existing.body, labels: existing.labels, milestone: null, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }; },
       comments: (repo, n) => { calls.push(['comments', repo, n]); return []; },
-      blockers: (repo, n) => { calls.push(['blockers', repo, n]); return [{ repo: 'ENG', number: 2, state: 'OPEN' }]; },
+      blockers: (repo, n) => { calls.push(['blockers', repo, n]); return [{ repo: 'ENG', number: 2, state: 'OPEN', stateReason: null }]; },
       edit: (...args) => { calls.push(['edit', ...args]); },
       create: (repo, title, labels, body) => { calls.push(['create', repo, title, labels, body]); return `https://linear.app/acme/issue/${repo}-${100 + calls.length}/slug`; },
       id: (repo, n) => {

@@ -179,7 +179,7 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
     ];
     assert.deepEqual(p.events('octocat/Hello-World', 42, false), expectedEvents);
     assert.deepEqual(p.timeline('octocat/Hello-World', 42), expectedEvents);
-    assert.deepEqual(p.blockers('octocat/Hello-World', 42, false), [{ repo: 'octocat/Hello-World', number: 10, state: 'OPEN' }]);
+    assert.deepEqual(p.blockers('octocat/Hello-World', 42, false), [{ repo: 'octocat/Hello-World', number: 10, state: 'OPEN', stateReason: null }]);
     p.addBlocker('octocat/Hello-World', 42, 'octocat/Hello-World#10');
     assert.deepEqual(calls[26]!.body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
     p.removeBlocker('octocat/Hello-World', 42, 'octocat/Hello-World#10');

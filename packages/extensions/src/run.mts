@@ -199,7 +199,7 @@ function readExtensionSettings(realStore: string, id: string, manifest: Record<s
   return out;
 }
 
-function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, string> = {}): Record<string, string> {
+export function buildScrubbedEnv(sourceEnv: NodeJS.ProcessEnv, extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = { ...extra };
   for (const name of EXT_ENV_ALLOWLIST) {
     const val = sourceEnv[name];

@@ -26,6 +26,10 @@ export {
   type RoleCandidate,
   switchedChoice,
   valueOf,
+  isPerRisk,
+  modelAt,
+  modelOffers,
+  withModelAt,
 } from './model-choice.ts';
 export {
   TriggerDisabled,

@@ -71,6 +71,7 @@ const project: ProjectSettings = {
     maxOpenPullRequests: { value: 20, ...by('default', 'maxOpenPullRequests') },
     maxTokensPerWeek: { value: false, ...by('default', 'maxTokensPerWeek') },
     areas: { value: {}, ...by('default', 'areas') },
+    try: { value: [], ...by('default', 'try') },
     'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
     'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
   },

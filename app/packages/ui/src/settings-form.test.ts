@@ -1,4 +1,4 @@
-import { SchemaNode, type SettingsRead } from '@cedarloom/core';
+import { SchemaNode, settingFields, type SettingsRead } from '@cedarloom/core';
 import createClient from 'openapi-fetch';
 import { createElement } from 'react';
 import { beforeAll, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { configKey } from './config-clone.ts';
 import type { paths } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
+import { currentDraftValue, initialDraft } from './settings-form.tsx';
 import { Settings, type SettingsPage } from './settings.tsx';
 import { schemaSettings, settingAt } from './settings-topics.ts';
 import type { TopicSearch } from './view-search.ts';
@@ -150,6 +151,7 @@ it('what the search finds leads to a page that shows its row, also a folded one 
     'whoseWork',
     'priority',
     'areas',
+    'try',
     'extensions',
     'limits',
   ]);
@@ -172,4 +174,16 @@ it('what is changed names an automatic run the user config switches on, and lead
   expect(run).toContain('>flow.triggers.maintain.enabled</code>');
   expect(run).not.toContain('href="/triggers"');
   expect(await render(withTriggers({ nightly: { template: 'docs' } }), {}, 'changed')).toContain('href="/triggers"');
+});
+
+it('a limit is written as false or its number, and one that is only switched on writes nothing', () => {
+  const recordedRead = { ...read, schema: SchemaNode.parse(JSON.parse(recorded)) };
+  const field = settingFields(recordedRead, 'user').find(({ path }) => path.join('.') === 'maxTokensPerWeek');
+  if (field === undefined) throw new Error('the schema has a weekly limit');
+  const draft = initialDraft(field);
+  if (draft.kind !== 'offOr') throw new Error('the weekly limit is off or a number');
+  expect(currentDraftValue(field, { ...draft, on: true, by: 'switch' })).toBeUndefined();
+  const inner = { kind: 'integer', text: '5000000' } as const;
+  expect(currentDraftValue(field, { ...draft, on: true, inner, by: 'value' })).toBe(5_000_000);
+  expect(currentDraftValue(field, { ...draft, on: false, by: 'switch' })).toBe(false);
 });

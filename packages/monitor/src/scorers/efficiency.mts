@@ -4,7 +4,7 @@
 import { events, isEdit } from './transcript.mts';
 
 export const name = 'efficiency';
-export const version = 1;
+export const version = 2;
 export const description = 'Whether the run reached its result without wasted tool calls.';
 export const passingScore = 0.5;
 export const samplingRate = 100;
