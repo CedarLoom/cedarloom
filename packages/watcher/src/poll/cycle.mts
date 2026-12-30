@@ -9,6 +9,7 @@ import { onOf } from '@cedarloom/shared/metrics';
 import { loginAt } from '../branch-rules.mts';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
 import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, pending, type Poll, readJobs, repositoryOf, setUserConfig, unlistedOwners, watched, writeJobs, writeJson } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { openFlowRuns, queueFlowSteps } from '../flow-runner.mts';
@@ -149,6 +150,8 @@ async function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed,
     // It counts as neither read nor failed: its token's note says why.
     if (lacksRights(repo)) continue;
     try {
+      const pause = hostPause(repo, false);
+      if (pause) throw new Error(`${pause}, it waits for the next poll`);
       // The watcher's login at the repository's provider; without it no repository there is polled, while the workers above are still handled.
       await pollRepo(repo, path, { ...poll, self: loginAt(repo, memory) });
       poll.seen.delete(repo);

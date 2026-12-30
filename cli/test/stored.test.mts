@@ -10,7 +10,7 @@ const POLL = fileURLToPath(new URL('../../packages/watcher/src/poll/cycle.mts', 
 const MEMORY = fileURLToPath(new URL('../../packages/watcher/test/poll-memory.mts', import.meta.url));
 
 test('cli: after a poll of the watcher, what a page of the app loads asks GitHub for nothing', () => {
-  const { home, env, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': {} } }, monitor: { issues: false } }));
+  const { home, env, cli } = setup(JSON.stringify({ repos: { 'o/r': { workMode: 'fix' } }, monitor: { issues: false } }));
   const state = join(home, 'state', 'cedarloom', 'watcher'), bin = join(home, 'bin'), log = join(home, 'gh.log');
   // Files the fake gh looks for: GitHub answers nothing, not the page read, or gives every pull request a later update.
   const [down, broken, moved] = ['down', 'broken', 'moved'].map((name) => join(home, name)) as [string, string, string];

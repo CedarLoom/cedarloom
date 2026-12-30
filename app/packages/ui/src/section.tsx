@@ -13,7 +13,8 @@ export const Section = ({
   aside?: ReactNode;
   children: ReactNode;
 }): ReactNode => (
-  <Stack gap="xs" id={id}>
+  // Full width also in a stack that shrinks its parts, else a list's box has no width and it stands as cards.
+  <Stack gap="xs" id={id} w="100%">
     <Group justify="space-between" gap="xs">
       <Title order={2} size="h4">
         {title}

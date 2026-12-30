@@ -106,6 +106,7 @@
         "src/hooks-cli.mts",
         "src/replay.mts",
         "src/run-show.mts",
+        "src/try.mts",
         "test/*.test.mts"
       ]
     },

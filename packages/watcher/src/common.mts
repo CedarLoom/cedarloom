@@ -33,7 +33,7 @@ import { ASKS_ALL, Refused, resolveConfig, type Answers, type DecisionTarget, ty
 import type { DiskUse } from './disk-use.mts';
 import type { Pull } from './events.mts';
 import type { Incident } from './machine.mts';
-import { type Limits, type Mode, modeOf, type Priority, type Scope, type Source, type Start, type Watch } from '@cedarloom/shared/order';
+import { type Limits, type Mode, modeOf, type Priority, type Scope, type Source, type Start, type Watch, watchedEntries } from '@cedarloom/shared/order';
 import type { Caps } from './caps.mts';
 import type { AnyCandidate, ServerPools } from './model-servers.mts';
 import type { FableFallback } from '@cedarloom/config/model-pick';
@@ -98,7 +98,7 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 // override: build's candidates are a task's model override (model-override.mts), which start on no other candidate: no fableFallback.
 export type Role = { build: Build; risk?: Risk; session?: string; noModelServer?: true; fix?: true; critical?: true; retry?: true; judge?: true; override?: true };
-export type Config = { files: { user?: string }; workers: Resolved['workers']; sources: Resolved['sources']; branchRules: OwnBranchRules; agents: Agent[]; grades: Grades; kaizen: Resolved['kaizen']; monitor: { scripts: boolean; issues: boolean }; containerEngine: string | null; modelServers: Record<string, string>; ignored: string[]; errors: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; reviewFindings: ReviewFindings | null; decisions: { target: DecisionTarget }; sensitivePaths: string[]; generated: string[]; ownerPaths: OwnerPaths; trustedAuthors: string[]; reviewBots: { logins: string[] }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean }; hooks: Resolved['hooks']; resumeOnReply: boolean; stacks: boolean; labels: Labels; priority: Priority | null; workMode: Mode | null; autonomy: { level: string }; answers: Answers; scopes: Record<Scoped, ActionScope>; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; maxTokensPerWeek: number | false; mergeHours: string | false; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { cleanupTime: string; logLevel: LogLevel; logDays: number } };
+export type Config = Watch & { files: { user?: string }; workers: Resolved['workers']; sources: Resolved['sources']; branchRules: OwnBranchRules; agents: Agent[]; grades: Grades; kaizen: Resolved['kaizen']; monitor: { scripts: boolean; issues: boolean }; containerEngine: string | null; modelServers: Record<string, string>; ignored: string[]; errors: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; reviewFindings: ReviewFindings | null; decisions: { target: DecisionTarget }; sensitivePaths: string[]; generated: string[]; ownerPaths: OwnerPaths; trustedAuthors: string[]; reviewBots: { logins: string[] }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean }; hooks: Resolved['hooks']; resumeOnReply: boolean; stacks: boolean; labels: Labels; priority: Priority | null; workMode: Mode | null; autonomy: { level: string }; answers: Answers; scopes: Record<Scoped, ActionScope>; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; maxTokensPerWeek: number | false; mergeHours: string | false; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { cleanupTime: string; logLevel: LogLevel; logDays: number } };
 export const HOUR = 60 * 60_000;
 // The rules that end each step's brief (ready.mts workerRules).
 export const WORKER = join(PLUGIN, 'instructions/worker.md');
@@ -201,7 +201,7 @@ const providerNames = new Map<string, Record<Hosted, string>>();
 let user: Pick<Config, 'providers' | 'issueMap'> | undefined;
 export const setUserConfig = (cfg: Pick<Config, 'providers' | 'issueMap'>) => { user = { providers: cfg.providers, issueMap: cfg.issueMap }; };
 const userConfig = () => (user ??= loader());
-const userNames = () => userConfig().providers;
+export const userNames = () => userConfig().providers;
 // The providers.issueMap entry of an outside tracker by its key, case aside; undefined for any other name.
 export function mappedOf(name: string): TrackerEntry | undefined {
   const map = userConfig().issueMap;
@@ -246,6 +246,8 @@ export function labelsOf(repo: string): Labels {
 export const repositoryOf = (repo: string) => hosted(namesOf(repo)).repository;
 export const trackerOf = (repo: string) => posting(namesOf(repo)).issues;
 export const ownRepository = () => hosted(userNames()).repository;
+// The provider names of repo, or without one those of the user config.
+export const namesFor = (repo: string | null) => (repo === null ? userNames() : namesOf(repo));
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();
 export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
@@ -508,7 +510,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
 // labelled: the repositories whose labels the watcher read; alerted: when each repository's alerts were last read; issuesRead:
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began; beat: writes the watcher's sign of life and ends it where a stop is pending (loop.mts); save: writes the round's jobs before that end;
-// discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; logins: the
+// discovered: each watched owner's repository listing and when it was read; cleaned: when the last cleanup started; logins: the
 // watcher's login at each repository and issue provider it read (branch-rules.mts loginAt, issueLoginAt); unanswered: each needs-human pull request that waits, by the state it was last read at (its updatedAt, merge
 // state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each label the watcher knows is there, by repository and name;
 // labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; retried: whether each issue has the watcher's retry comment, by issue, and the updatedAt it was read at; red: each repository whose
@@ -560,10 +562,10 @@ export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, C
 // first entry starts it; tracker: the outside tracker (providers.issueMap) that holds it, absent for an issue of the repository itself,
 // and key: its entry is KEY-number.
 export type Queued = { number: number; title: string; labels: { name: string }[]; assignees?: string[]; createdAt: string; updatedAt: string; body: string; queued: number; head?: true; tracker?: string; key?: boolean };
-// A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
+// A start for startAll: tier, age and queued as order.mts reads them; home, where the issue of a ready one lives; at, its log key; number and title, of its issue or pull request
 // (an alert; a red fix has none), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
 // start without being held, or tells idle it had nothing to start, which leaves it out of order.json.
-export type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void | Promise<void> };
+export type Queuing = Start & { repo: string; home?: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void | Promise<void> };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level: Level = 'info', hold: Hold | null = null) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`, level, hold); poll.seen.set(at, line); };
 // Whether job's task is taken now, as the poll marked it (markTaken).
@@ -676,7 +678,7 @@ export function repoConfig(repo: string) {
   return { base, defaultHead, pushOnly: head ? head.pushOnly : [], codeowners, providers, cfg };
 }
 // repo's config as its default branch's cedarloom.json sets it (repoConfig), read once per poll: never a clone's working tree, which a
-// watch entry's path makes the owner's checkout.
+// repos entry's path makes the owner's checkout.
 export function committedConfig(poll: Pick<Poll, 'configs'>, repo: string): Config {
   const kept = poll.configs.get(repo.toLowerCase());
   if (kept) return kept;
@@ -685,7 +687,7 @@ export function committedConfig(poll: Pick<Poll, 'configs'>, repo: string): Conf
   poll.configs.set(repo.toLowerCase(), read.cfg);
   return read.cfg;
 }
-// The clone of repo: the path of its watch entry, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
+// The clone of repo: the path of its repos entry, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
 // only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the provider and the
 // merge in code fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
 // call completes. Its origin must name repo.
@@ -718,17 +720,17 @@ export function isClone(repo: string, path: string | undefined): boolean {
   try { return cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ return false; }
 }
 // Each watched repository with the clone the watcher works in, where isClone holds: the repositories of the watcher's last poll
-// (pulls.json) of a watch.owners login whose work mode is not off and those with a watch entry, of them those whose work mode is not off, by name. It reads the config,
+// (pulls.json) of a watched owner whose work mode is not off and those its own entry watches (watchedEntries), of them those whose work mode is not off, by name. It reads the config,
 // pulls.json and git, no GitHub.
 export function watchedClones(): { repo: string; clone: string }[] {
-  const { watch } = loader();
-  const entries = watchEntries(watch);
+  const cfg = loader();
+  const entries = watchEntries(cfg);
   const polled = readJson<{ repos?: unknown } | null>(PULLS, null)?.repos;
   // A poll's repository of an owner no longer watched stays in pulls.json until the next poll.
-  const owners = new Set(Object.keys(watch.owners).filter((owner) => watch.owners[owner]?.workMode !== 'off').map((owner) => owner.toLowerCase()));
+  const owners = new Set(Object.keys(cfg.owners).filter((owner) => cfg.owners[owner]?.workMode !== 'off').map((owner) => owner.toLowerCase()));
   const all = new Map(Object.keys(polled !== null && typeof polled === 'object' ? polled : {}).filter((repo) => REPO_NAME.test(repo) && owners.has((repo.split('/')[0] ?? '').toLowerCase())).map((repo) => [repo.toLowerCase(), repo]));
   for (const [lower, [repo]] of entries) all.set(lower, repo);
-  const repos = [...all.values()].filter((repo) => modeOf(watch, repo) !== 'off').sort();
+  const repos = [...all.values()].filter((repo) => modeOf(cfg, repo) !== 'off').sort();
   rememberAll(repos);
   return repos.flatMap((repo) => {
     const path = entries.get(repo.toLowerCase())?.[1];
@@ -746,23 +748,21 @@ export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T &
 // The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
 // watcher itself; null when neither runs.
 export const lead = (w: Watcher | null): Proc | null => (isUp(w?.supervisor) ? w.supervisor : isUp(w) ? w : null);
-// How often each watch.owners login's repositories are listed again.
+// How often each watched owner's repositories are listed again.
 const DISCOVERY = 60 * 60_000;
 // Above this many discovered repositories the log warns of the API cost (docs/watcher/config.md#limits).
 const MANY = 50;
-// Each repository with a watch entry, by its name in lower case: its name as the entry spells it and the entry's path. An owner's
-// repositories go first, so a watch.repos entry of the same name wins.
-export const watchEntries = (watch: Config['watch']) => new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)]
-  .map(([repo, entry]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, entry.path]]));
+// Each repository its own entry watches, by its name in lower case: its name as the entry spells it and the entry's path.
+export const watchEntries = (cfg: Pick<Watch, 'repos'>) => new Map(watchedEntries(cfg).map(([repo, { path }]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, path]]));
 // What watched() reads and keeps of the memory, and the watcher's logins.
 export type Listing = Pick<Memory, 'seen' | 'discovered' | 'logins'>;
-// The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
-// start, then hourly and when the poll of one of its repositories fails with a new error (dropUnlisted), and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
+// The repositories to poll, each with the path of its entry or none: each watched owner's repositories (watchable), listed at
+// start, then hourly and when the poll of one of its repositories fails with a new error (dropUnlisted), and every repository its own entry watches, whose path wins; of them those
 // whose work mode is not off. An owner whose listing fails keeps its last one and is listed again next poll.
 export function watched(cfg: Config, memory: Listing): [string, string | undefined][] {
   let listed = false;
   // An owner of work mode off is not listed: its repositories with a mode of their own have their entries.
-  const owners = Object.keys(cfg.watch.owners).filter((o) => cfg.watch.owners[o]?.workMode !== 'off');
+  const owners = Object.keys(cfg.owners).filter((o) => cfg.owners[o]?.workMode !== 'off');
   for (const owner of owners) {
     const known = memory.discovered.get(owner.toLowerCase());
     if (known && Date.now() - known.at < DISCOVERY) continue;
@@ -773,14 +773,14 @@ export function watched(cfg: Config, memory: Listing): [string, string | undefin
     } catch (e) { note(memory, `${owner} listing`, `repositories not listed, tried again each poll: ${message(e)}`, 'warn'); }
   }
   const all = new Map<string, [string, string | undefined]>();
-  for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (modeOf(cfg.watch, repo) !== 'off') all.set(repo.toLowerCase(), [repo, undefined]);
+  for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (modeOf(cfg, repo) !== 'off') all.set(repo.toLowerCase(), [repo, undefined]);
   if (listed) log(`watching ${all.size} repositories of ${owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher/config.md#limits)` : ''}`);
-  for (const [lower, [repo, path]] of watchEntries(cfg.watch)) if (modeOf(cfg.watch, repo) !== 'off') all.set(lower, [repo, path]);
+  for (const [lower, [repo, path]] of watchEntries(cfg)) if (modeOf(cfg, repo) !== 'off') all.set(lower, [repo, path]);
   return [...all.values()];
 }
-// The watch.owners logins, in lower case, whose repositories were not listed since the watcher started: which of them it watches is unknown.
+// The watched owners, in lower case, whose repositories were not listed since the watcher started: which of them it watches is unknown.
 export const unlistedOwners = (cfg: Config, memory: Pick<Memory, 'discovered'>) =>
-  new Set(Object.entries(cfg.watch.owners).flatMap(([owner, o]) => (o?.workMode !== 'off' && !memory.discovered.has(owner.toLowerCase()) ? [owner.toLowerCase()] : [])));
+  new Set(Object.entries(cfg.owners).flatMap(([owner, o]) => (o?.workMode !== 'off' && !memory.discovered.has(owner.toLowerCase()) ? [owner.toLowerCase()] : [])));
 // A provider's cleanup output: the built-in providers name the containers of the job's worktree they stopped and removed, the images
 // built for them and the package cache volumes that they removed, and those they kept; an extension session provider may leave out stopped,
 // images and volumes. Each line starts with its count, for a leak trend.

@@ -10,7 +10,7 @@ const root = mkdtempSync(join(tmpdir(), 'watcher-calls-'));
 process.env['XDG_STATE_HOME'] = join(root, 'state');
 mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/idle': { path: join(root, 'idle') }, 'o/busy': { path: join(root, 'busy') }, 'o/full': { path: join(root, 'full') } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/idle': { path: join(root, 'idle') }, 'o/busy': { path: join(root, 'busy') }, 'o/full': { path: join(root, 'full') } } }));
 
 // o/full lists 11 drafts of another author, as many as its count of 1 plus 10 asks for; o/busy lists one release-please pull request with a GitHub Actions run.
 const drafts = join(root, 'drafts');

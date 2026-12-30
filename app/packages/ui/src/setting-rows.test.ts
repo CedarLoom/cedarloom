@@ -1,6 +1,6 @@
 import { type ProjectSettings, type SchemaNode, type SettingsRead } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { ownerRows, projectRows, type SettingRow, unreviewedRisks } from './setting-rows.ts';
+import { appliesWithout, ownerRows, projectRows, type SettingRow, unreviewedRisks } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
 const risk: SchemaNode = { enum: ['critical', 'high'] };
@@ -13,7 +13,7 @@ const entry: SchemaNode = {
     maxOpenPullRequests: count,
   },
 };
-const repos: SchemaNode = { patternProperties: { '.': entry } };
+const entries: SchemaNode = { patternProperties: { '.': entry } };
 const schema: SchemaNode = {
   properties: {
     autonomy: {
@@ -30,10 +30,8 @@ const schema: SchemaNode = {
     maxOpenPullRequests: { ...count, default: 20, 'x-scopes': ['user'] },
     daysKept: { ...count, 'x-scopes': ['user', 'owner', 'local'] },
     limits: { properties: { maxWorkers: count }, 'x-scopes': ['project'] },
-    watch: {
-      properties: { repos, owners: { patternProperties: { '.': { properties: { ...entry.properties, repos } } } } },
-      'x-scopes': ['user'],
-    },
+    repos: { ...entries, 'x-scopes': ['user'] },
+    owners: { ...entries, 'x-scopes': ['user'] },
   },
 };
 const read: SettingsRead = {
@@ -45,7 +43,8 @@ const read: SettingsRead = {
   values: {
     user: {
       stacks: true,
-      watch: { owners: { acme: { maxOpenPullRequests: 8, repos: { 'acme/site': { maxWorkers: 2 } } } } },
+      owners: { acme: { workMode: 'fix', maxOpenPullRequests: 8 } },
+      repos: { 'acme/site': { maxWorkers: 2 } },
     },
     owner: { daysKept: 21 },
     local: {},
@@ -57,7 +56,7 @@ const read: SettingsRead = {
 
 const by = (layer: 'default' | 'user', name: string) => ({
   layer,
-  key: ['watch', 'owners', 'acme', 'repos', 'acme/site', name],
+  key: ['repos', 'acme/site', name],
 });
 const project: ProjectSettings = {
   repo: 'acme/site',
@@ -72,6 +71,7 @@ const project: ProjectSettings = {
     maxOpenPullRequests: { value: 20, ...by('default', 'maxOpenPullRequests') },
     maxTokensPerWeek: { value: false, ...by('default', 'maxTokensPerWeek') },
     areas: { value: {}, ...by('default', 'areas') },
+    try: { value: [], ...by('default', 'try') },
     'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
     'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
   },
@@ -94,7 +94,7 @@ it('a limit in the repository is written to its key of cedarloom.json, and one o
 });
 
 it('the level of autonomy of an entry goes over the one of the user config', () => {
-  const user = { autonomy: { level: 'high' }, watch: { owners: { acme: { autonomy: { level: 'critical' } } } } };
+  const user = { autonomy: { level: 'high' }, owners: { acme: { workMode: 'fix', autonomy: { level: 'critical' } } } };
   const set = { ...read, values: { ...read.values, user } };
   expect(shown(ownerRows(set, 'acme'), 'autonomy.level')).toEqual(['critical', 'owner', 'critical']);
   expect(back(ownerRows(set, 'acme'), 'autonomy.level')).toEqual({ value: 'high', origin: 'user' });
@@ -105,15 +105,11 @@ it('the level of autonomy of an entry goes over the one of the user config', () 
 it('actions show what each layer sets, as one setting for this machine and in the repository', () => {
   const actions = { merge: { upTo: 'high' }, ready: { block: [{ label: 'x' }] }, release: 'ask' };
   const site = { autonomy: { actions } };
-  const watch = {
-    owners: {
-      acme: {
-        autonomy: { actions: { merge: { upTo: 'low', answer: 'allow' }, ready: { upTo: 'low' } } },
-        repos: { 'acme/site': site },
-      },
-    },
+  const user = {
+    owners: { acme: { autonomy: { actions: { merge: { upTo: 'low', answer: 'allow' }, ready: { upTo: 'low' } } } } },
+    repos: { 'acme/site': site },
   };
-  const set = { ...read, values: { ...read.values, user: { watch } } };
+  const set = { ...read, values: { ...read.values, user } };
   const local = projectRows(set, project, 'local').filter(({ id }) => id.startsWith('autonomy.actions'));
   expect(local.map(({ id, value, origin }) => [id, value, origin])).toEqual([
     [
@@ -138,4 +134,17 @@ it('the gates of a project count by its own rules over yours, and of an organiza
   expect(unreviewedRisks({ values }, [])).toEqual(['low', 'medium', 'high']);
   expect(unreviewedRisks({ values }, [{ key: 'flow.gates.review', by: ['acme/app'] }])).toHaveLength(3);
   expect(unreviewedRisks({ values }, [{ key: 'flow.select', by: ['acme/app'] }])).toEqual([]);
+});
+
+it('without a work mode an entry follows its owner, and is off where nothing else has the watcher poll it', () => {
+  const user = {
+    owners: { Acme: { workMode: 'build' }, idle: { stacks: false } },
+    repos: { 'acme/site': {}, 'idle/site': {}, 'idle/app': { path: '/work/app' } },
+  };
+  const without = (...path: string[]) =>
+    appliesWithout({ ...read, values: { ...read.values, user } }, { path: [...path, 'workMode'], node: {} });
+  expect(without('repos', 'acme/site')).toBe('build');
+  expect(without('owners', 'idle')).toBe('off');
+  expect(without('repos', 'idle/site')).toBe('off');
+  expect(without('repos', 'idle/app')).toBeUndefined();
 });

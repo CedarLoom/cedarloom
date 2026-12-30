@@ -1,7 +1,7 @@
 {
   "//": "The setup areas and their questions (docs/decisions/0016-guided-setup.md). An area writes the config keys it names, so its scopes are those the schema's x-scopes allows for all of them, or the scopes it lists. missing: the detection fact (a path, parts joined by /) whose empty value (null, false, none, []) recommends the area. A question opens when its area, or an area its also names, is chosen and each answer its when names matches; a list of recommendations takes the first option the agents keep; options with agents need one of those agents; from: the detection fact whose value, when an option, is recommended. A note is a settled decision that a missing fact opens.",
   "areas": {
-    "cedarloom": { "title": "CedarLoom config and labels", "text": "the model roles of the agents, the repository's watch entry and the labels, by cedarloom setup", "scopes": ["user"], "recommend": true },
+    "cedarloom": { "title": "CedarLoom config and labels", "text": "the model roles of the agents, the repository's entry in the user config and the labels, by cedarloom setup", "scopes": ["user"], "recommend": true },
     "sandbox": { "title": "Worker sandbox", "text": "what the watcher's workers run inside", "keys": ["sandbox"], "missing": "sandbox/value" },
     "tracker": { "title": "Issue tracker", "text": "where the issues live", "keys": ["providers"], "scope": "local" },
     "models": { "title": "Models", "text": "the model grade of each role", "keys": ["models"], "scope": "project" },

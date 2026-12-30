@@ -42,7 +42,7 @@ const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, is
 const { home, cli: inHome } = setup(JSON.stringify({
   features: { bench: true, judge: true, kaizen: true },
   accounts: { claude: 'pool/acc' },
-  watch: { repos: { [REPO]: { workMode: 'build' } } },
+  repos: { [REPO]: { workMode: 'build' } },
   flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } },
 }));
 const clone = join(home, 'widget');

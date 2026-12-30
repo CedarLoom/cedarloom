@@ -5,30 +5,31 @@ import { fakeHost, fakeHostRules, type HostData, hostAnswer, setup } from './fix
 
 test('cli: project prints each setting of a watched repository with the layer it comes from and the key that sets it there', () => {
   const { home, cli } = setup(JSON.stringify({
-    maxWorkers: 4, autonomy: { level: 'full' }, repos: { 'Acme/site': { flow: { default: 'builtin/implement' } } },
-    watch: { owners: { acme: { workMode: 'watch', priority: 'low', repos: { 'acme/site': { workMode: 'fix', maxWorkers: 'auto', areas: { web: { paths: ['web/**'], maxWorkers: 1 } } } } } } },
+    maxWorkers: 4, autonomy: { level: 'full' },
+    owners: { acme: { workMode: 'watch', priority: 'low' } }, repos: { 'Acme/site': { flow: { default: 'builtin/implement' }, workMode: 'fix', maxWorkers: 'auto', areas: { web: { paths: ['web/**'], maxWorkers: 1 } }, try: [['pnpm', 'dev']] } },
   }));
   fakeHost<HostData>(home, hostAnswer, { owned: {}, files: { 'acme/site/cedarloom.json': '{ "autonomy": { "actions": { "merge": { "upTo": "high" } } } }' } });
   const project = (repo: string) => cli.env({ PATH: '/usr/bin:/bin' })('project', repo, '--json');
   const out = project('acme/site');
   assert.equal(out.status, 0, out.stderr);
-  const entry = ['watch', 'owners', 'acme', 'repos', 'acme/site'];
+  const entry = ['repos', 'Acme/site'];
   const { acts: _acts, ...printed } = JSON.parse(out.stdout);
   assert.deepEqual(printed, { repo: 'acme/site', settings: {
-    workMode: { value: 'fix', layer: 'user', key: [...entry, 'workMode'] },
+    workMode: { value: 'fix', layer: 'local', key: [...entry, 'workMode'] },
     whoseWork: { value: 'all', layer: 'default', key: [...entry, 'whoseWork'] },
-    priority: { value: 'low', layer: 'user', key: [...entry, 'priority'] },
+    priority: { value: 'low', layer: 'owner', key: [...entry, 'priority'] },
     // Set at the top level, and changed for this repository in its entry.
     'autonomy.level': { value: 'full', layer: 'user', key: [...entry, 'autonomy', 'level'] },
     'autonomy.actions.merge': { value: 'high', layer: 'project', key: [...entry, 'autonomy', 'actions', 'merge'] },
     session: { value: 'plain', layer: 'default', key: [...entry, 'session'] },
     // The entry's own, though the default is the same.
-    maxWorkers: { value: 'auto', layer: 'user', key: [...entry, 'maxWorkers'] },
+    maxWorkers: { value: 'auto', layer: 'local', key: [...entry, 'maxWorkers'] },
     maxOpenPullRequests: { value: 20, layer: 'default', key: [...entry, 'maxOpenPullRequests'] },
     maxTokensPerWeek: { value: false, layer: 'default', key: [...entry, 'maxTokensPerWeek'] },
-    areas: { value: { web: { paths: ['web/**'], maxWorkers: 1 } }, layer: 'user', key: [...entry, 'areas'] },
-    'flow.default': { value: 'builtin/implement', layer: 'local', key: ['repos', 'Acme/site', 'flow', 'default'] },
-    'flow.select': { value: [], layer: 'default', key: ['repos', 'Acme/site', 'flow', 'select'] },
+    areas: { value: { web: { paths: ['web/**'], maxWorkers: 1 } }, layer: 'local', key: [...entry, 'areas'] },
+    try: { value: [['pnpm', 'dev']], layer: 'local', key: [...entry, 'try'] },
+    'flow.default': { value: 'builtin/implement', layer: 'local', key: [...entry, 'flow', 'default'] },
+    'flow.select': { value: [], layer: 'default', key: [...entry, 'flow', 'select'] },
   } });
   const unwatched = project('o/r');
   assert.equal(unwatched.status, 1);
@@ -36,8 +37,8 @@ test('cli: project prints each setting of a watched repository with the layer it
 });
 
 test('cli: project says per risk class what happens alone, for each work mode and autonomy level', () => {
-  const repos = { 'o/off': { workMode: 'off' }, 'o/watch': { workMode: 'watch' }, 'o/fix': {}, ...Object.fromEntries(['none', 'low', 'medium', 'high', 'full'].map((level) => [`o/${level}`, { workMode: 'build', autonomy: { level } }])) };
-  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'full' }, watch: { repos: { ...repos, 'o/reviews': { workMode: 'build' } } }, repos: { 'o/high': { flow: { select: [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }] } }, 'o/reviews': { flow: { select: [{ when: { risk: ['low', 'medium'] }, template: 'builtin/implement-review', step: 'reviews' }] } } } }));
+  const repos = { 'o/off': { workMode: 'off' }, 'o/watch': { workMode: 'watch' }, 'o/fix': { workMode: 'fix' }, ...Object.fromEntries(['none', 'low', 'medium', 'high', 'full'].map((level) => [`o/${level}`, { workMode: 'build', autonomy: { level } }])) };
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'full' }, repos: { ...repos, 'o/high': { workMode: 'build', autonomy: { level: 'high' }, flow: { select: [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }] } }, 'o/reviews': { workMode: 'build', flow: { select: [{ when: { risk: ['low', 'medium'] }, template: 'builtin/implement-review', step: 'reviews' }] } } } }));
   fakeHost<HostData>(home, hostAnswer, { owned: {}, files: {} });
   const project = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('project', ...args);
   type Row = { start: { auto: boolean }; review: { model: string | null }; merge: { auto: boolean } };
@@ -69,8 +70,7 @@ test('cli: project says per risk class what happens alone, for each work mode an
 
 test("cli: project --branch-rules names each rule in which CedarLoom's own differs from the host's", () => {
   const { home, cli } = setup(JSON.stringify({
-    watch: { repos: { 'o/r': {}, 'o/part': {}, 'o/free': {} } },
-    repos: { 'o/r': { branchRules: { signedCommits: true, linearHistory: false, approvals: 2, requiredChecks: ['test'] } }, 'o/part': { branchRules: { signedCommits: true, approvals: 2 } } },
+    repos: { 'o/r': { branchRules: { signedCommits: true, linearHistory: false, approvals: 2, requiredChecks: ['test'] }, workMode: 'fix' }, 'o/part': { branchRules: { signedCommits: true, approvals: 2 }, workMode: 'fix' }, 'o/free': { workMode: 'fix' } },
   }));
   fakeHost<HostData>(home, hostAnswer, {});
   fakeHostRules(home, {

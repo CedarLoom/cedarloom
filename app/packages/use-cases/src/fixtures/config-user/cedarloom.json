@@ -5,12 +5,32 @@
   "workerPermissionMode": "auto",
   "daysKept": 10,
   "watch": {
-    "owners": {
-      "acme": { "priority": "normal", "repos": { "acme/site.github.io": { "priority": "low" } } }
-    },
-    "repos": { "acme/app": { "path": "/work/acme/app", "priority": "high", "areas": { "ui": ["packages/ui/**"] } } },
     "logLevel": "info"
   },
-  "notify": { "ntfy": { "file": "/home/sam/.local/share/cedarloom-secrets/ntfy-topic" } },
-  "repos": { "Acme/App": { "mode": "away", "daysKept": 14 }, "other/repo": { "stacks": true } }
+  "notify": {
+    "ntfy": { "file": "/home/sam/.local/share/cedarloom-secrets/ntfy-topic" }
+  },
+  "repos": {
+    "Acme/App": {
+      "mode": "away",
+      "daysKept": 14,
+      "path": "/work/acme/app",
+      "priority": "high",
+      "areas": {
+        "ui": ["packages/ui/**"]
+      }
+    },
+    "other/repo": {
+      "stacks": true
+    },
+    "acme/site.github.io": {
+      "priority": "low"
+    }
+  },
+  "owners": {
+    "acme": {
+      "workMode": "fix",
+      "priority": "normal"
+    }
+  }
 }

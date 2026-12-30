@@ -27,7 +27,7 @@ export { levelOf, mergesItself } from './action-rows.mts';
 export type { Taking, Thing } from './settings-actions.mts';
 export type { LabelRole, Labels, OwnerLabels } from './settings-guard.mts';
 export type { DecisionTarget, OwnerPaths, ReviewFindings } from './settings-merge.mts';
-export type { TrackerEntry } from './settings-providers.mts';
+export type { ExtensionRequest, TrackerEntry } from './settings-providers.mts';
 export type { Grade, Grades, Reviewer } from './settings-roles.mts';
 
 export { runCommand };

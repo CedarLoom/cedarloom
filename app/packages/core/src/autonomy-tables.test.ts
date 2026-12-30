@@ -3,21 +3,15 @@ import { type ActionsOf, actionTable, levelChange, withList } from './autonomy-t
 import type { JsonValue } from './canonical-json.ts';
 import type { SettingValues } from './settings.ts';
 
-const site = ['watch', 'owners', 'acme', 'repos', 'acme/site'];
+const site = ['repos', 'acme/site'];
 const user: SettingValues = {
   autonomy: {
     level: 'medium',
     actions: { merge: { upTo: 'high' } },
     levels: { careful: { merge: { upTo: 'low', answer: 'allow' } } },
   },
-  watch: {
-    owners: {
-      acme: {
-        autonomy: { actions: { merge: 'ask' } },
-        repos: { 'acme/site': {} },
-      },
-    },
-  },
+  owners: { acme: { workMode: 'fix', autonomy: { actions: { merge: 'ask' } } } },
+  repos: { 'acme/site': { workMode: 'fix' } },
 };
 const table = (of: ActionsOf, actions?: JsonValue) => actionTable(user, of, actions);
 const merge = (of: ActionsOf, actions?: JsonValue) => {
@@ -25,10 +19,10 @@ const merge = (of: ActionsOf, actions?: JsonValue) => {
   return [answer, upTo, isOwn];
 };
 const most = (of: ActionsOf, action: string) => table(of).rows.find((row) => row.action === action)?.most;
-const at = (level?: string): ActionsOf => ({ kind: 'project', path: ['watch', 'repos', 'other/app'], level });
+const at = (level?: string): ActionsOf => ({ kind: 'project', path: ['repos', 'other/app'], level });
 
-it('the actions of a watch entry stand over those of its organization and of the user config', () => {
-  expect(merge({ kind: 'entry', path: ['watch', 'owners', 'acme'] })).toEqual(['notify', 'high', false]);
+it('the actions of an entry stand over those of its organization and of the user config', () => {
+  expect(merge({ kind: 'entry', path: ['owners', 'acme'] })).toEqual(['notify', 'high', false]);
   expect(merge({ kind: 'entry', path: site })).toEqual(['ask', null, false]);
   expect(merge({ kind: 'entry', path: site }, { merge: { upTo: 'low' } })).toEqual(['notify', 'low', true]);
 });
@@ -43,10 +37,11 @@ it('cedarloom.json shows its own answers over what applies without it, stricter 
   expect(merge(at())).toEqual(['notify', 'high', false]);
   expect(merge(at('low'))).toEqual(['notify', 'low', false]);
   expect(merge(at(), { merge: { upTo: 'low', answer: 'allow' } })).toEqual(['notify', 'low', true]);
+  // A looser answer that it holds does not count, so what does is shown.
   const questions = table(at(), { questions: { upTo: 'critical', answer: 'allow' } }).rows.find(
     ({ action }) => action === 'questions',
   );
-  expect(questions).toMatchObject({ answer: 'allow', upTo: 'critical', isOwn: true });
+  expect(questions).toMatchObject({ answer: 'notify', upTo: 'medium', isOwn: true });
 });
 
 it('cedarloom.json answers no looser than what applies without it, whatever it holds', () => {

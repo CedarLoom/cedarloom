@@ -30,7 +30,7 @@ function ownerGate() {
   };
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nread -r head < '${join(home, 'head.txt')}'\ncase "$*" in\n  "pr view 9 -R o/r --json "*) echo '{"number":9,"url":"https://github.com/o/r/pull/9","state":"OPEN","author":{"login":"me"},"body":"","headRefName":"feat/5-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","reviewDecision":"","autoMergeRequest":null,"createdAt":"2026-12-16T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nread -r head < '${join(home, 'head.txt')}'\ncase "$*" in\n  "pr view 9 -R o/r --json "*) echo '{"number":9,"url":"https://github.com/o/r/pull/9","state":"OPEN","author":{"login":"me"},"body":"","headRefName":"feat/5-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","reviewDecision":"","autoMergeRequest":null,"createdAt":"2026-12-16T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;\n  "api user "*) echo '{"id":583231,"login":"octocat"}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
   const cli = plain.env({ PATH: `${bin}:${process.env['PATH']}` });
   const refused = (r: SpawnSyncReturns<string>, text: RegExp) => { assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, text); };
   writeFileSync(join(home, 'head.txt'), `${a}\n`);
@@ -58,7 +58,7 @@ test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate
   const approved = cli('gate', 'approve', 'o/r#5', '--head', a, '--json');
   assert.equal(approved.status, 0, approved.stderr);
   assert.deepEqual(JSON.parse(approved.stdout), { task: 'o/r#5', pr: 9, run: 'flow-5', gate: `owner-${a}`, head: a, decision: 'approved' });
-  assert.deepEqual(events().slice(3).map((e) => [e.event, e.decision, e.headSha, e.authenticated]), [['gate.resolved', 'approved', a, true]]);
+  assert.deepEqual(events().slice(3).map((e) => [e.event, e.decision, e.headSha, e.authenticated, e.account]), [['gate.resolved', 'approved', a, true, { host: 'github.com', id: '583231', login: 'octocat' }]]);
   refused(cli('gate', 'reject', 'o/r#5'), /no open gate/);
   // The run of an outside tracker's issue, by its KEY-n.
   events = gates('srt');

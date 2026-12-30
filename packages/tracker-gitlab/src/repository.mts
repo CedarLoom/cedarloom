@@ -237,7 +237,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
   const project = (repo: string) => get<Project>(at(repo));
   const mergeRequest = (repo: string | null, n: number | string) => get<MergeRequest>(mrAt(repo, n));
   const commit = (repo: string, ref: string) => get<Commit>(commitAt(repo, ref));
-  const userId = (login: string) => (validLogin(login) ? get<User[]>(`users?username=${encodeURIComponent(login)}`)[0]?.id : undefined);
+  const userOf = (login: string) => (validLogin(login) ? get<User[]>(`users?username=${encodeURIComponent(login)}`)[0] : undefined);
+  const userId = (login: string) => userOf(login)?.id;
   // Every entry of a commit's tree.
   const treeOf = (repo: string, sha: string) => all<{ id: string; path: string; type: string; mode: string }>(`${at(repo)}/repository/tree?recursive=true&pagination=keyset&ref=${encodeURIComponent(sha)}`);
   const fileText = (repo: string, name: string, ref: string) => glab(`${at(repo)}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(ref)}`);
@@ -318,6 +319,11 @@ export const gitlab = (run: Run): RepositoryProvider => {
   const provider: RepositoryProvider = {
     ...gitlabLinks,
     login: () => get<User>('user').username,
+    account: (of) => {
+      const user = of ? userOf(of.login) : get<User>('user');
+      if (!user) throw new Error('GitLab names no such account');
+      return { host: host(), id: String(user.id), login: user.username };
+    },
     viewerPermission: (repo) => permissionOf(level(project(repo))) ?? '',
     permission: (repo, login) => {
       const id = userId(login);
@@ -505,6 +511,12 @@ export const gitlab = (run: Run): RepositoryProvider => {
       const entry = provider.enqueuePullRequest(repo, n, head);
       if (entry !== head) throw new Error(entry === null ? 'the merge train gave no entry' : `its head was ${entry} after it joined the merge train, not ${head}`);
       return 'queued';
+    },
+    // A fork's branch may share its name with one of the project, and stacks nothing.
+    stackBelow: (repo, n) => {
+      const mr = mergeRequest(repo, n), open = (filter: string, branch: string) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&${filter}=${encodeURIComponent(branch)}`, 100);
+      const below = mr.target_branch === project(repo).default_branch ? [] : open('source_branch', mr.target_branch).filter((m) => !cross(m)).map((m) => m.iid);
+      return below.length || (!cross(mr) && open('target_branch', mr.source_branch).length) ? below : null;
     },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },

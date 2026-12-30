@@ -28,7 +28,7 @@ export function readPulls() {
     answersOf: (repo: string): HostAnswers => entry.get(repo.toLowerCase())?.answers ?? {},
   };
 }
-// pulls.json: per watched repository its poll time, config and answers for the pages, per discovered watch.owners login its poll time, per
+// pulls.json: per watched repository its poll time, config and answers for the pages, per discovered watched owner its poll time, per
 // open pull request (owner/repo#n) its listed fields, its checks and updatedAt, and the answers no repository's entry holds (own). A watched
 // repository whose poll failed this cycle keeps its previous entry with its old poll time so it ages out after two polls; an unwatched
 // repository is dropped. An answer not read this poll stays with its old time.
@@ -56,9 +56,9 @@ export function writePulls(cfg: Config, repos: [string, string | undefined][], p
   const recorded = new Set(Object.keys(nextRepos).map((r) => r.toLowerCase()));
   const now = new Date().toISOString();
   const owners: Record<string, string> = {};
-  for (const owner of Object.keys(cfg.watch.owners)) {
+  for (const owner of Object.keys(cfg.owners)) {
     const lower = owner.toLowerCase();
-    if (cfg.watch.owners[owner]?.workMode !== 'off' && discovered.has(lower) && repos.every(([r]) => r.split('/')[0]?.toLowerCase() !== lower || recorded.has(r.toLowerCase()))) owners[owner] = now;
+    if (cfg.owners[owner]?.workMode !== 'off' && discovered.has(lower) && repos.every(([r]) => r.split('/')[0]?.toLowerCase() !== lower || recorded.has(r.toLowerCase()))) owners[owner] = now;
   }
   try { writeJson(PULLS, { owners, own: own ?? prev.own, repos: nextRepos, pulls: nextPulls }); } catch (e) { log(`pulls.json not written: ${message(e)}`, 'error'); }
 }

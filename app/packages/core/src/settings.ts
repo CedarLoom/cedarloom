@@ -1,3 +1,4 @@
+import { ENTRY_KEYS } from '@cedarloom/config/setting-keys';
 import { ANSWERS } from '@cedarloom/shared/ranks';
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
@@ -166,8 +167,15 @@ export type SettingSet = z.infer<typeof SettingSet>;
 const SECRET_SETTINGS: ReadonlySet<string> = new Set(['notify']);
 // The credentials of a sandboxed worker and the secrets of the senders of alerts, each named by a file, a command or an app.
 const CREDENTIALS = ['workers', 'hooks'];
-// The keys other views or scopes own: the feature switches write features, owners holds the owner scope and repos the local scope.
-const NOT_SETTINGS: ReadonlySet<string> = new Set(['features', 'owners', 'repos']);
+// The keys other views own: the feature switches write features.
+const NOT_SETTINGS: ReadonlySet<string> = new Set(['features']);
+// Whether a path runs through an owners or repos entry of the user config to a key the owner or local scope holds as its own setting: only
+// what the watcher reads of an entry is a setting of the user config.
+const isOfSection = ([top, , key]: readonly string[]): boolean =>
+  (top === 'owners' || top === 'repos') && key !== undefined && !ENTRY_KEYS.includes(key);
+// Whether the top-level key `name` is a setting of `scope`: what the watcher reads of an entry is one of the user config, by the entry's path.
+const isSettingOf = (scope: SettingScope, name: string): boolean =>
+  !NOT_SETTINGS.has(name) && !((scope === 'owner' || scope === 'local') && ENTRY_KEYS.includes(name));
 // A $ref chain longer than this is refused rather than followed.
 const REF_HOPS = 32;
 
@@ -286,7 +294,8 @@ export const settingFields = (read: SettingsRead, scope: SettingScope): SettingF
       });
     }
     // The names a map spells out are entries of it, which it holds itself.
-    for (const [key, child] of Object.entries(isField(node) ? {} : (node.properties ?? {})))
+    const named = Object.entries(isField(node) ? {} : (node.properties ?? {}));
+    for (const [key, child] of named.filter(([name]) => !isOfSection([...path, name])))
       walk(resolved(schema, child), [...path, key], isObject(value) ? own(value, key) : undefined, effects);
     for (const { key, entry, child } of heldEntries(node, value)) {
       const entryNode = resolved(schema, child);
@@ -294,7 +303,7 @@ export const settingFields = (read: SettingsRead, scope: SettingScope): SettingF
     }
   };
   for (const [key, top] of Object.entries(schema.properties ?? {})) {
-    if (NOT_SETTINGS.has(key) || !(top['x-scopes'] ?? []).includes(scope)) continue;
+    if (!isSettingOf(scope, key) || !(top['x-scopes'] ?? []).includes(scope)) continue;
     walk(topNode(schema, top, scope), [key], own(values, key), top['x-effect'] ?? []);
   }
   return fields;
@@ -318,13 +327,11 @@ const fixedAt = (schema: SchemaNode, node: SchemaNode, key: string, isEntry: boo
 };
 
 // Whether cedarloom config set reads the entry key at `index` of a path back as this one. It splits a key at its dots, but takes an
-// owner/repo name in watch, whose owner has no dot, up to the last segment, or up to the one before where the last names a key of the
-// repository's entry.
+// owner/repo name in repos up to the first segment that names a key of the repository's entry.
 const isReadBack = (path: string[], index: number, entry: SchemaNode): boolean => {
   const key = path[index] ?? '';
-  if (path[0] !== 'watch' || !/^[^./]+\//.test(key)) return !key.includes('.');
-  if (index === path.length - 2 || path[index + 1] === 'autonomy') return true;
-  return index === path.length - 1 && own(entry.properties, key.slice(key.lastIndexOf('.') + 1)) === undefined;
+  if (path[0] !== 'repos' || index !== 1 || !key.includes('/')) return !key.includes('.');
+  return key.split('.').every((part) => own(entry.properties, part) === undefined);
 };
 
 // What the segments of a path up to one name: its schema node and value, whether it is a map's entry, and whether the path runs
@@ -427,11 +434,11 @@ export const settingRefusal = (
   const key = path.join('.');
   const name = path[0] ?? '';
   if (name === 'features' && value === null) return featureNullRefusal({ schema, repo }, path, scope, key);
-  const top = NOT_SETTINGS.has(name) ? undefined : own(schema.properties, name);
+  const top = isSettingOf(scope, name) ? own(schema.properties, name) : undefined;
   if (top === undefined) return { code: 'setting.unknown', params: { key } };
   const reason = scopeReason(top, scope, repo);
   if (reason !== null) return { code: 'config.scope', params: { key, scope, reason, layer: null } };
-  const target = targetAt(schema, topNode(schema, top, scope), path, values);
+  const target = isOfSection(path) ? null : targetAt(schema, topNode(schema, top, scope), path, values);
   return target !== null && takes(schema, target, path, value) ? null : { code: 'setting.unknown', params: { key } };
 };
 

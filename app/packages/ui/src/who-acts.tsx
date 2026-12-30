@@ -11,7 +11,7 @@ type Acts = ProjectSettings['acts'];
 type Who = Acts['rows'][number]['build'];
 
 // `children` as the link to the setting `key`: a trigger's on the Triggers page, the project's own where its page lists it,
-// which without a local copy are those of its `watch` entry alone, else in Settings.
+// which without a local copy are those of its entry alone, else in Settings.
 const Setting = ({
   repo,
   cloned,

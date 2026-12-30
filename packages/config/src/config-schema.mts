@@ -20,7 +20,7 @@ import { PROVIDER_EFFECTS } from './settings-providers.mts';
 import { type Grades, ROLE_EFFECTS } from './settings-roles.mts';
 import { RULES_EFFECTS } from './settings-rules.mts';
 import { SESSION_EFFECTS } from './settings-session.mts';
-import { LOGIN, WATCH_EFFECTS } from './settings-watch.mts';
+import { ENTRY_FORMS, LOGIN, WATCH_EFFECTS } from './settings-watch.mts';
 import { type Effect, entries, fields, isObject, keyed, named, Refused, REPOSITORY, type Schema } from './values.mts';
 
 // The keys of each effect, as --schema labels them; features and repos carry the effects of what they hold.
@@ -57,8 +57,8 @@ export function configSchema(): Schema {
   const defaults = readJson(DEFAULTS) as { models: Record<string, unknown>; grades: Grades };
   const project = JSON.parse(readFileSync(fileURLToPath(new URL('cedarloom.schema.json', import.meta.url)), 'utf8').replaceAll('"#/$defs/', '"#/$defs/project/$defs/')) as { properties: Record<string, Schema> } & Schema;
   const forms = settingForms(d, defaults.models);
-  forms['repos'] = named('Settings per repository', keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.'));
-  forms['owners'] = named('Settings per owner', keyed(LOGIN, fields(Object.fromEntries(OWNER_KEYS.map((k) => [k, forms[k] ?? {}])), 'An owner\'s settings, for each of its repositories.'), 'The owner config: settings each repository of an owner takes, by login, under its repos section.'));
+  forms['repos'] = named('Settings per repository', keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, ENTRY_FORMS.repos[k] ?? forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.'));
+  forms['owners'] = named('Settings per owner', keyed(LOGIN, fields(Object.fromEntries(OWNER_KEYS.map((k) => [k, ENTRY_FORMS.owners[k] ?? forms[k] ?? {}])), 'An owner\'s settings, for each of its repositories.'), 'The owner config: settings each repository of an owner takes, by login, under its repos entry.'));
   const effects: Record<string, Effect[]> = {
     ...EFFECTS,
     features: [...new Set(Object.keys(FEATURES).flatMap((k) => EFFECTS[`features.${k}`] ?? []))],
@@ -71,13 +71,13 @@ export function configSchema(): Schema {
   const properties = Object.fromEntries(keys.map((key) => {
     const own = PROJECT_KEYS.includes(key) ? project.properties[key] : undefined;
     if (PROJECT_KEYS.includes(key) && !own) throw new Refused(`--schema: cedarloom.schema.json has no ${key}`);
-    const form = USER_KEYS.includes(key) ? forms[key] : { ...(own?.['title'] ? { title: own['title'] } : {}), $ref: `#/$defs/project/properties/${key}` };
+    const form = USER_KEYS.includes(key) ? forms[key] : ENTRY_FORMS.repos[key] ?? { ...(own?.['title'] ? { title: own['title'] } : {}), $ref: `#/$defs/project/properties/${key}` };
     if (!form) throw new Refused(`--schema: no definition of ${key}`);
     return [key, {
       ...form,
       'x-scopes': [...(USER_KEYS.includes(key) ? ['user'] : []), ...(OWNER_KEYS.includes(key) ? ['owner'] : []), ...(REPO_KEYS.includes(key) ? ['local'] : []), ...(PROJECT_KEYS.includes(key) ? ['project'] : [])],
       ...(effects[key]?.length ? { 'x-effect': effects[key] } : {}),
-      ...(own && USER_KEYS.includes(key) ? { 'x-project': { $ref: `#/$defs/project/properties/${key}` } } : {}),
+      ...(own && (USER_KEYS.includes(key) || key in ENTRY_FORMS.repos) ? { 'x-project': { $ref: `#/$defs/project/properties/${key}` } } : {}),
     }];
   }));
   for (const key of Object.keys(forms)) if (!keys.includes(key)) throw new Refused(`--schema: a definition of ${key}, which no layer takes`);

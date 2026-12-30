@@ -16,7 +16,7 @@ const WATCHER = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts'
 const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   merge: ['merge', /refused cedarloom merge/],
   'merge on': ['merge on o/r', /refused a change of the owner's settings/],
-  'merge keep': ['merge keep', /refused a change of the owner's settings/],
+  'config migrate': ['config migrate', /refused a change of the owner's settings/],
   'gate approve': ['gate approve o/r#1', /refused cedarloom merge or a cedarloom gate decision/],
   'gate reject': ['gate reject o/r#1 --reason no', /refused cedarloom merge or a cedarloom gate decision/],
   ready: ['ready o/r#1', /refused an addition of the ready label/],
@@ -32,6 +32,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'model set': ['model set o/r#1 model:frontier', /refused cedarloom model/],
   tell: ['tell o/r#1 note', /refused cedarloom tell/],
   retry: ['retry o/r#1', /refused cedarloom retry/],
+  try: ['try o/r#1', /refused cedarloom try/],
   uninstall: ['uninstall', /\[guard-switch\]$/],
   'model clear': ['model clear o/r#1', /refused cedarloom model/],
   'ext approve': ['ext approve x', /refused cedarloom ext approve/],
@@ -91,6 +92,10 @@ test('cli: each subcommand of the watcher script is listed here too', async () =
   const known = new Set([...Object.keys(OWNER), ...SESSION].map((name) => name.split(' ')[0]));
   assert.deepEqual([...first].filter((name) => !known.has(name)).toSorted((a, b) => a.localeCompare(b)), SCRIPT);
   for (const call of ['gate approve o/r#1', 'gate reject o/r#1']) assert.match(await guardCommand(`node ${WATCHER} ${call}`) ?? '', /refused cedarloom merge or a cedarloom gate decision/, call);
+});
+
+test('cli: try is refused to a session also by its script, whose --json takes the answer from any program', async () => {
+  for (const command of [`node ${WATCHER.replace(/cedarloom\.mts$/, 'try.mts')} o/r#1 --json`, 'echo x | npx @cedarloom/cli try o/r#1 --json', 'cedarloom "$VERB" o/r#1']) assert.match(await guardCommand(command) ?? '', /refused/, command);
 });
 
 test('cli: a gate decision is refused to a session however it is run', async () => {
