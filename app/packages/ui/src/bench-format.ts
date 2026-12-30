@@ -85,7 +85,7 @@ export const setupNames = (
 };
 
 /** A run by its suite and start. */
-export const nameOfRun = ({ suite, started }: BenchRunSummary): string =>
+export const nameOfRun = ({ suite, started }: Pick<BenchRunSummary, 'suite' | 'started'>): string =>
   text('ui.bench.run-name', { bench: suite, started: timeText(started) });
 
 /** How often the Bench pages read their runs again, so a running one fills in, in milliseconds. */

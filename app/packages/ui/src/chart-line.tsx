@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Place } from './chart-frame.tsx';
+import { fitting } from './chart-labels.ts';
 
 // The line through the points, broken at a band without a value.
 const lineOf = (points: readonly ({ x: number; y: number } | null)[]): string =>
@@ -20,47 +21,55 @@ const Dots = ({ points, color }: { points: readonly ({ x: number; y: number } | 
       ),
   );
 
+type Line = { values: readonly (number | null)[]; color: string };
+
+// The text of a line's last value, above its point, or below it where that would cross the top of the chart.
+const lastOf = ({ xOf, yOf, em }: Place, values: Line['values'], format: (value: number) => string) => {
+  const index = values.findLastIndex((value) => value !== null);
+  const value = values[index];
+  if (value === null || value === undefined) return [];
+  const y = yOf(value);
+  return [{ x: xOf(index), y: y < 1.7 * em ? y + 8 + em : y - 8, text: format(value) }];
+};
+
 /**
- * A line in `color` through the value of each band, a dot on each, broken at a band without a value, and the last value's
- * text.
+ * A line per series through the value of each band, a dot on each, broken at a band without a value, and the text of each
+ * last value that fits.
  */
-export const ChartLine = ({
-  place: { xOf, yOf },
-  values,
-  color,
+export const ChartLines = ({
+  place,
+  lines,
   format,
 }: {
   place: Place;
-  values: readonly (number | null)[];
-  color: string;
+  lines: readonly Line[];
   format: (value: number) => string;
 }): ReactNode => {
-  const last = values.findLastIndex((value) => value !== null);
-  const points = values.map((value, index) => (value === null ? null : { x: xOf(index), y: yOf(value) }));
-  const end = points[last];
+  const { xOf, yOf, left, width } = place;
+  const ends = lines.flatMap(({ values }) => lastOf(place, values, format));
   return (
     <>
-      <path
-        d={lineOf(points)}
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      <Dots points={points} color={color} />
-      {end !== null && end !== undefined && (
-        // Above the point, or below it where the text of the caption size would cross the top of the chart.
-        <text
-          x={end.x}
-          y={end.y < 20 ? end.y + 8 : end.y - 8}
-          dominantBaseline={end.y < 20 ? 'hanging' : undefined}
-          textAnchor="middle"
-          style={{ fill: 'var(--cl-ink)' }}
-        >
-          {format(values[last] ?? 0)}
+      {lines.map(({ values, color }, line) => {
+        const points = values.map((value, index) => (value === null ? null : { x: xOf(index), y: yOf(value) }));
+        return (
+          <g key={line}>
+            <path
+              d={lineOf(points)}
+              fill="none"
+              stroke={color}
+              strokeWidth={2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            <Dots points={points} color={color} />
+          </g>
+        );
+      })}
+      {fitting(ends, place, [left, width]).map(({ x, y, text: value }, at) => (
+        <text key={at} x={x} y={y} textAnchor="middle" style={{ fill: 'var(--cl-ink)' }}>
+          {value}
         </text>
-      )}
+      ))}
     </>
   );
 };

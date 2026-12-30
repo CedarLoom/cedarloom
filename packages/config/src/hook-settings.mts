@@ -1,7 +1,7 @@
 // The config as a hook reads it: a refused file is left out, never an error. hookConfig (hook-config.mts) and the away hook load this
 // module, not config.mts, whose schema, model picks and hook output they do not need.
 import { type Agent, DEFAULT_AGENT } from '@cedarloom/hosts/agents';
-import { modeOf, watchedEntries } from '@cedarloom/shared/order';
+import { isLeftAlone, watchedEntries } from '@cedarloom/shared/order';
 import { type Answer, type Autonomy, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { GuardRules, GuardTool, OwnRule } from './guard-rules.mts';
@@ -88,9 +88,9 @@ export function hookSettings(project = '.', env: Env = process.env, lock?: strin
     const ready = (thing: Thing, risk: Risk) => ({ answer: inScope(scopes.ready, thing) ? readyAt[risk] : 'ask' as const, level: levelOf(readyAt) });
     // Whether the watcher reads repo, without repo whether it reads any; the user config left out may name every repository.
     const owned = Object.keys(result.owners).map((o) => o.toLowerCase());
-    const entries = watchedEntries(result).map(([r]) => r).filter((r) => modeOf(result, r) !== 'off');
-    const any = entries.length > 0 || Object.values(result.owners).some((o) => o.workMode !== 'off');
-    const watches = (repo?: string) => user || (repo === undefined ? any : modeOf(result, repo) !== 'off' && (owned.includes(repo.split('/')[0]!.toLowerCase()) || entries.some((r) => sameRepo(r, repo))));
+    const entries = watchedEntries(result).map(([r]) => r);
+    const any = entries.length > 0 || owned.length > 0;
+    const watches = (repo?: string) => user || (repo === undefined ? any : !isLeftAlone(result, repo) && (owned.includes(repo.split('/')[0]!.toLowerCase()) || entries.some((r) => sameRepo(r, repo))));
     // Whichever host the folder's repository is on, as a call may name one on GitHub; the user config left out may set it.
     const approves = user || approvingApp({ workers: result.workers, providers: { repository: 'github' } }) !== null;
     return { agents, features, monitor, mode, dispatchWorkflows, passes, ready, watches, approves, rules: warnings.length ? Object.fromEntries(Object.entries(result.guard.rules).filter(([, { layers }]) => Object.values(layers).includes('lock'))) : result.guard.rules, own: result.guard.own, tools: result.guard.tools.filter(({ reads, layer }) => !reads || !warnings.length || layer === 'lock'), owners: user ? null : ownersOf(env), actionLayers, leftOut: warnings.map((w) => w.shown) };

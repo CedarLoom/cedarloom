@@ -11,7 +11,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/a': { workMode: 'fix' } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/a': { workMode: 'maintain' } } }));
 
 // gh for issue #7 of o/a, open, its labels in labels.json, the pull requests that close it in closed-by.json, and its pull request #8, whose added labels it keeps in pr-labels: it keeps each comment posted in comments.jsonl and lists them, and fails each
 // call that adds a label with HTTP 502 while the file down exists.
@@ -181,7 +181,7 @@ test('flow run of a reopened issue: a failed run goes to its owner though a pull
 
 test('flow run of a chain: one whose worker stalled goes to its owner, as a retry would start the default flow; one of no chain is retried', (t) => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), repos: { 'o/a': { workMode: 'fix', autonomy: { level: 'medium' } } } }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), repos: { 'o/a': { workMode: 'maintain', autonomy: { level: 'medium' } } } }));
   t.after(() => writeFileSync(config, before));
   const stalled = [{ event: 'step.started', step: 'build', kind: 'skill' }, { event: 'step.ended', step: 'build', outcome: 'failed', transition: 'fail', failure: 'stalled' }] as Parameters<typeof appendEvent>[1][];
   flowEnded(ended('flow-alone-7', 'failed', { before: stalled }));

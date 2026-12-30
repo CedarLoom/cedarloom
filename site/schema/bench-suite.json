@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/bench-suite.json",
+  "title": "CedarLoom bench suite",
+  "description": "<name>.json in a bench folder: the tasks the bench runs and the configurations it runs them in. The loader also checks what this schema cannot state: the model and effort fit the agent, no configuration or title comes twice, and settings hold no // comment at any depth.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "The version of this form."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "The suite's name."
+    },
+    "configurations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "enum": ["claude", "codex", "antigravity", "opencode", "copilot"],
+            "description": "The agent that runs the model."
+          },
+          "model": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "A model, as a build candidate names it on that agent."
+          },
+          "effort": {
+            "type": "string",
+            "description": "An effort, as a build candidate names it on that agent."
+          },
+          "variant": {
+            "enum": ["full", "no-plugins", "no-rules", "no-review", "no-recheck"],
+            "default": "full",
+            "description": "What of the harness is switched off."
+          },
+          "review": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "enum": ["claude", "codex", "antigravity", "opencode", "copilot"],
+                "description": "The agent that runs the model."
+              },
+              "model": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "A model, as a build candidate names it on that agent."
+              },
+              "effort": {
+                "type": "string",
+                "description": "An effort, as a build candidate names it on that agent."
+              }
+            },
+            "required": ["agent", "model"],
+            "description": "The one reviewer of its runs."
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(?:pull\\/[1-9]\\d{0,9}|[A-Za-z0-9][\\w./-]{0,199})$",
+            "description": "The CedarLoom version its workers run: a release tag, a branch, a full commit id or pull/<n>."
+          },
+          "flow": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+            "description": "The flow its runs follow."
+          },
+          "settings": {
+            "$ref": "user-config.json",
+            "properties": {
+              "features": {
+                "properties": {
+                  "guard": false
+                }
+              },
+              "guard": false,
+              "workerPermissionMode": false,
+              "sandbox": false,
+              "sandboxDomains": false,
+              "sandboxNetwork": false,
+              "sandboxRuntime": false,
+              "dispatchWorkflows": false,
+              "watch": false,
+              "maxWorkers": false,
+              "caps": false,
+              "autonomy": false,
+              "mergeHours": false,
+              "resumeOnReply": false,
+              "stacks": false,
+              "notify": false,
+              "providers": false,
+              "labels": false,
+              "bench": false,
+              "owners": false,
+              "repos": false,
+              "$schema": false
+            },
+            "propertyNames": {
+              "not": {
+                "pattern": "^//"
+              }
+            },
+            "description": "The settings its runs take in place of your user config's."
+          },
+          "tokenCap": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The token limit of its runs, in place of the suite's."
+          }
+        },
+        "required": ["agent", "model"],
+        "dependentSchemas": {
+          "flow": {
+            "properties": {
+              "variant": {
+                "const": "full"
+              },
+              "version": false
+            }
+          },
+          "review": {
+            "properties": {
+              "variant": {
+                "not": {
+                  "const": "no-review"
+                }
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "agent": {
+              "enum": ["codex", "antigravity", "opencode", "copilot"]
+            }
+          },
+          "required": ["agent"]
+        },
+        "then": {
+          "properties": {
+            "variant": {
+              "enum": ["full", "no-review", "no-recheck"]
+            },
+            "version": false
+          }
+        }
+      },
+      "minItems": 1,
+      "description": "The ways each task runs."
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The task's name: owner/repo#n for an issue."
+          },
+          "heading": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The issue's title."
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+            "description": "The task's owner/repo, else the one its title names."
+          },
+          "prompt": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The task as the worker gets it."
+          },
+          "install": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "A shell command."
+            },
+            "description": "Shell commands that prepare each clone."
+          },
+          "successCriteria": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "A shell command."
+            },
+            "minItems": 1,
+            "description": "The task's checks: a run solves it when each exits 0."
+          },
+          "startingRepoRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "A commit."
+            },
+            "minItems": 1,
+            "maxItems": 1,
+            "description": "The commit each run starts at."
+          },
+          "mergeRef": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The commit that solved the task."
+          },
+          "referencePaths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!(?:[^]*/)?(?:\\.\\.?|\\.[Gg][Ii][Tt])?(?:/|$))[^\\\\\\0]+$"
+            },
+            "description": "Files of mergeRef that grade a run, copied over its clone before the checks."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:(?!risk:)[^]*\\S[^]*|risk:(?:low|medium|high|critical))$"
+            },
+            "description": "Tags such as split:heldout and risk:high."
+          }
+        },
+        "required": ["title", "prompt", "successCriteria", "startingRepoRefs"],
+        "dependentRequired": {
+          "referencePaths": ["mergeRef"]
+        }
+      },
+      "minItems": 1,
+      "description": "The changes to build."
+    },
+    "risk": {
+      "enum": ["low", "medium", "high", "critical"],
+      "description": "The risk class of each task without a risk: tag."
+    },
+    "tokenCap": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "The tokens past which a run stops unsolved.",
+      "default": 2000000
+    }
+  },
+  "required": ["schemaVersion", "name", "configurations", "tasks"]
+}

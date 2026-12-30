@@ -6,7 +6,7 @@ CedarLoom has four parts: the plugin [cedarloom](../plugins/cedarloom) with its 
 
 ## Supported agents
 
-CedarLoom supports Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. Copilot CLI is experimental: built from GitHub's documentation, with no recorded real run yet ([GitHub Copilot CLI](plugins/copilot.md)). What each feature does on each of them: [Agents](plugins/index.md#agents).
+CedarLoom supports Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. Copilot CLI is experimental: no real model has built a ticket on it yet ([GitHub Copilot CLI](plugins/copilot.md#what-a-real-run-has-shown)). What each feature does on each of them: [Agents](plugins/index.md#agents).
 
 Other agents that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the guard and the workers are not enforced there.
 

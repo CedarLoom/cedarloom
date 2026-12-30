@@ -76,24 +76,22 @@ const poll = async (mode: string, owner: string) => {
 const STARTS = [' main: ', '#1: ', ' dependabot alert #7: ', '#3: ', '#2: ', ' trigger analyze: '];
 const TABLE = {
   //        red default branch, follow-up, alert fix, queued issue, ready issue, weekly analysis
-  build: ['due', 'due', 'due', 'due', 'due', 'due'],
-  fix: ['due', 'due', 'due', 'none', 'none', 'none'],
-  watch: ['held', 'held', 'held', 'none', 'none', 'none'],
-  off: ['none', 'none', 'none', 'none', 'none', 'none'],
+  active: ['due', 'due', 'due', 'due', 'due', 'due'],
+  maintain: ['due', 'due', 'due', 'none', 'none', 'none'],
+  off: ['held', 'held', 'held', 'none', 'none', 'none'],
 };
 
-test('mode: build starts everything, fix only what exists, watch and off nothing, and a repository\'s mode beats its owner\'s', async () => {
+test('mode: active starts everything, maintain only what exists, off nothing, and a repository\'s mode beats its owner\'s', async () => {
   for (const [mode, starts] of Object.entries(TABLE)) {
-    const lines = await poll(mode, mode === 'off' ? 'build' : 'off');
+    const lines = await poll(mode, mode === 'off' ? 'active' : 'off');
     const outcome = (start: string) => {
       const line = lines.find((l) => l.startsWith(start));
       return line === undefined ? 'none' : line.includes(`the repository is in work mode ${mode}`) ? 'held' : /ceiling|worker cap|goes first|a ready issue of the repository waits/.test(line) ? 'due' : line;
     };
     assert.deepEqual(STARTS.map(outcome), starts, `${mode}\n${lines.join('\n')}`);
     // The issues say in one line that they wait for the mode.
-    assert.equal(lines.includes(` ready issues: held: the repository is in work mode ${mode}`), mode === 'fix' || mode === 'watch', mode);
+    assert.equal(lines.includes(` ready issues: held: the repository is in work mode ${mode}`), mode !== 'active', mode);
     const gh = readFileSync(calls, 'utf8');
-    if (mode === 'off') assert.ok(!gh.includes(REPO), gh);
-    if (mode === 'watch') assert.deepEqual(gh.split('\n').filter((l) => /^(issue|pr|run) (?!list|view)/.test(l) || /--method|-X |mutation/.test(l)), []);
+    if (mode === 'off') assert.deepEqual(gh.split('\n').filter((l) => /^(issue|pr|run) (?!list|view)/.test(l) || /--method|-X |mutation/.test(l)), []);
   }
 });

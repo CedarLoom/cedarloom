@@ -87,15 +87,15 @@ void test('mergeTriggers: the user, owner and local configs switch a trigger, th
   assert.equal(mergeTriggers({}, { constructor: { enabled: false } }, 'project').errors.length, 1);
 });
 
-void test('mode: build leaves every trigger as set, fix only the care of what exists and refine, watch and off none, and no mode turns one on', () => {
+void test('mode: active leaves every trigger as set, maintain only the care of what exists and refine, off none, and no mode turns one on', () => {
   const names = ['implement', 'refine', 'shape', 'maintain', 'backlog', 'triage', 'nightly', 'red-main', 'alerts', 'pull-requests'];
   const triggers = Object.fromEntries(names.map((name) => [name, name === 'refine' ? { ...weekly, flow: 'builtin/refine' } : weekly]));
-  const on = (workMode: 'off' | 'watch' | 'fix' | 'build', enabled = true) => names.filter((name) => triggerState({ workMode, sources: {}, flow: { triggers: { ...triggers, [name]: { ...triggers[name]!, enabled } } } }, name).on);
-  assert.deepEqual({ off: on('off'), watch: on('watch'), fix: on('fix'), build: on('build') }, { off: [], watch: [], fix: ['refine', 'red-main', 'alerts', 'pull-requests'], build: names });
-  for (const mode of ['off', 'watch', 'fix', 'build'] as const) assert.deepEqual(on(mode, false), [], mode);
-  // Another flow of refine may write code, which fix holds.
-  const refine = triggerState({ workMode: 'fix', sources: {}, flow: { triggers: { refine: { ...weekly, flow: 'builtin/implement' } } } }, 'refine');
-  assert.deepEqual([refine.on, refine.mode], [false, 'fix']);
+  const on = (workMode: 'off' | 'maintain' | 'active', enabled = true) => names.filter((name) => triggerState({ workMode, sources: {}, flow: { triggers: { ...triggers, [name]: { ...triggers[name]!, enabled } } } }, name).on);
+  assert.deepEqual({ off: on('off'), maintain: on('maintain'), active: on('active') }, { off: [], maintain: ['refine', 'red-main', 'alerts', 'pull-requests'], active: names });
+  for (const mode of ['off', 'maintain', 'active'] as const) assert.deepEqual(on(mode, false), [], mode);
+  // Another flow of refine may write code, which maintain holds.
+  const refine = triggerState({ workMode: 'maintain', sources: {}, flow: { triggers: { refine: { ...weekly, flow: 'builtin/implement' } } } }, 'refine');
+  assert.deepEqual([refine.on, refine.mode], [false, 'maintain']);
 });
 
 void test('validateTrigger: a malformed trigger, or an event the provider does not report, is refused', () => {
@@ -252,7 +252,7 @@ void test('triggers run starts a flow run: cedarloom triggers run starts the tri
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in "api repos/acme/app "*) echo '{"admin":false,"defaultBranch":"main"}' ;; *) exit 1 ;; esac\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
-  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', repos: { 'acme/app': { path: clone, workMode: 'build' } }, flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } } }));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', repos: { 'acme/app': { path: clone, workMode: 'active' } }, flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } } }));
   const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` };
   const out = spawnSync(process.execPath, [fileURLToPath(new URL('../../watcher/src/triggers-cli.mts', import.meta.url)), 'run', 'nightly', '--json'], { cwd: clone, env, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);

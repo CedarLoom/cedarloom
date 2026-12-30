@@ -84,12 +84,13 @@ const Compared = ({
   );
 };
 
-// The runs to pick by name. Two runs of a suite that started in the same minute have one name, so those show their id too.
+// The runs to pick by name. Two runs of a suite that started in the same minute have one name, so those are numbered too.
 const choicesOf = (runs: readonly BenchRunSummary[]) => {
   const names = runs.map(nameOfRun);
-  return runs.map((run) => {
-    const name = nameOfRun(run);
-    return { value: run.run, label: names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} (${run.run})` };
+  return runs.map((run, index) => {
+    const name = names[index] ?? '';
+    const nth = names.slice(0, index + 1).filter((one) => one === name).length;
+    return { value: run.run, label: names.indexOf(name) === names.lastIndexOf(name) ? name : `${name} (${nth})` };
   });
 };
 

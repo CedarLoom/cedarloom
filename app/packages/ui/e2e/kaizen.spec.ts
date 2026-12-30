@@ -75,14 +75,14 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
     'Tune tokens23.4K19.5K input, 2.1K output, 1.8K cache write',
   );
   await expectTips(page, panel.getByRole('img', { name: 'Passed and failed checks of No wasted tool calls per day' }), [
-    '2026-12-07Passed0Partly0Failed0',
-    '2026-12-08Passed2Partly1Failed1',
-    '2026-12-09Passed3Partly2Failed0',
-    '2026-12-10Passed0Partly0Failed0',
-    '2026-12-11Passed1Partly0Failed1',
-    '2026-12-12Passed0Partly0Failed0',
-    '2026-12-13Passed0Partly0Failed0',
-    '2026-12-14Passed0Partly0Failed0',
+    'Dec 7, 2026Passed0Partly0Failed0',
+    'Dec 8, 2026Passed2Partly1Failed1',
+    'Dec 9, 2026Passed3Partly2Failed0',
+    'Dec 10, 2026Passed0Partly0Failed0',
+    'Dec 11, 2026Passed1Partly0Failed1',
+    'Dec 12, 2026Passed0Partly0Failed0',
+    'Dec 13, 2026Passed0Partly0Failed0',
+    'Dec 14, 2026Passed0Partly0Failed0',
   ]);
   await panel.getByRole('img', { name: 'Passed and failed checks of No wasted tool calls per day' }).blur();
   await expect(
@@ -335,10 +335,10 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
     'Per day of the last 14: 0, 0, 0, 0, 0, 0, 0, 0, 2, 5, 0, 4, 5, 3',
   );
   await expect(row('test-timeouts')).toHaveText(
-    /^test-timeouts-under-host-loadFailureDone on 2026-11-01117.*1\.30\.3Mark seen/,
+    /^test-timeouts-under-host-loadFailureDone on Nov 1, 2026117.*1\.30\.3Mark seen/,
   );
   await expect(row('issue-started')).toHaveText(
-    /^issue-started-before-precondition-metFailureAccepted on 2026-12-05123.*0\.5–noneMark seen/,
+    /^issue-started-before-precondition-metFailureAccepted on Dec 5, 2026123.*0\.5–noneMark seen/,
   );
   await accessibleInBoth(page);
   await page.goto(new URL('/kaizen?tab=mishaps&repo=acme/app', target.url).href);
@@ -678,7 +678,7 @@ test('kaizen: a mishap and a choice open in the side column with their cases', a
   const panel = page.getByRole('main');
   await panel.locator('tbody [data-opens]').first().press('Enter');
   const mishap = page.getByRole('complementary', { name: 'Mishap' });
-  await expect(mishap.getByRole('listitem').first()).toContainText(/\d{4}-\d{2}-\d{2}/);
+  await expect(mishap.getByRole('listitem').first()).toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
   await accessibleInBoth(page);
   await page.keyboard.press('Escape');
   await expect(mishap).toBeHidden();

@@ -265,8 +265,8 @@ const TASKS: Task[] = [
     sends: '/api/watcher/mode',
     run: async (user, page) => {
       await user.click(viewLink(page, 'Projects'));
-      await user.click(main(page).getByRole('button', { name: `Build: work mode of ${CLI}` }));
-      await user.click(page.getByRole('menuitemradio', { name: /^Fix/ }));
+      await user.click(main(page).getByRole('button', { name: `Active: work mode of ${CLI}` }));
+      await user.click(page.getByRole('menuitemradio', { name: /^Maintain/ }));
     },
   },
 ];

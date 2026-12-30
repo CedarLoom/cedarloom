@@ -1,12 +1,12 @@
 import { SimpleGrid, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { ChartFrame } from './chart-frame.tsx';
-import { ChartLine } from './chart-line.tsx';
+import { ChartLines } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Listing, None } from './listing.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
-import { numberText, percentText, tokensText } from './task-format.ts';
+import { dayText, numberText, percentText, shortDayText, tokensText } from './task-format.ts';
 import type { Week } from './task-measures.ts';
 
 type Trend = 'score' | 'green' | 'tokens';
@@ -48,16 +48,16 @@ const Chart = ({ trend, weeks }: { trend: Trend; weeks: Week[] }): ReactNode => 
       <ChartFrame
         label={name}
         legend={[]}
-        x={{ bands: weeks.map(({ week }) => week.slice(5)) }}
+        x={{ bands: weeks.map(({ week }) => shortDayText(week)) }}
         y={{ ticks: ticks(top(weeks)), text: format }}
         tips={weeks.map((week, index) => ({
-          title: text('ui.chart.week', { week: week.week }),
+          title: text('ui.chart.week', { week: dayText(week.week) }),
           x: index,
           y: week[trend] ?? 0,
           values: [{ name, color, value: format(week[trend]) }],
         }))}
         marks={(place) => (
-          <ChartLine place={place} values={weeks.map((week) => week[trend])} color={color} format={format} />
+          <ChartLines place={place} lines={[{ values: weeks.map((week) => week[trend]), color }]} format={format} />
         )}
       />
     </Stack>
@@ -80,7 +80,7 @@ export const Trends = ({ weeks, empty }: { weeks: Week[]; empty: string }): Reac
       empty={empty}
       rows={weeks.map(({ week, score, green, tokens }) => [
         week,
-        week,
+        dayText(week),
         // A week whose tasks a filter leaves out keeps its row's height.
         score === null ? <None inherit /> : numberText(score),
         green === null ? <None inherit /> : percentText(green),

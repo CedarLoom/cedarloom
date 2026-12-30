@@ -47,7 +47,7 @@ type Common = { program: string; models?: (file: string) => Promise<string[]>; r
 // when it names none of the CLI's form) and whether the run ended its turn while a subagent still ran, which stopped the subagent.
 // resume: the arguments of a print run that goes on with such a session on text. modeCheck: a command that shows whether the signed-in
 // account has the worker's mode, without a model turn, and why not from its stderr (null: it has it); null for a mode that needs no
-// check. token: the user config key under workers of a sandboxed worker's token and the variable its CLI reads it from (experimental: true when untested live); an agent without one runs in no sandbox but none.
+// check. unset: the variables of other tools that the CLI would sign in with, which its worker starts without. token: the user config key under workers of a sandboxed worker's token and the variable its CLI reads it from (experimental: true when untested live); an agent without one runs in no sandbox but none.
 // said: what one event of a print run's JSON output, which each agent writes as it works, tells a reader: a text for each message and
 // tool call, and for the error it ended with; none for any other event. message: for an agent that prints a message in parts, the one
 // that starts at events[at] (null: a line that is no event) with the indexes of its parts; null while it goes on, undefined where none starts.
@@ -67,6 +67,7 @@ export type WorkerProvider = Common & {
   turns?: (output: string) => { session: string | null; stopped: boolean }[];
   resume?: (w: Worker, session: string, text: string, extra?: string[]) => string[];
   modeCheck?: (w: Worker) => { args: string[]; problem: (stderr: string) => string | null } | null;
+  unset?: string[];
   token?: NonNullable<Host['token']>;
 };
 

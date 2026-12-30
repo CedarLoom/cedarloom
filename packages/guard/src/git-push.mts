@@ -27,7 +27,7 @@ const deletes = (option: string) => (option.startsWith('--') ? option.length > 3
 
 // The session's folder, where the lookups of local tags run; set by folder() once per command.
 let session = '.';
-// Whether the push may run in another repository than the session's, as the host's shell keeps its folder, and the branches the command
+// Whether the push may run in another repository than the session's, as the call's shell may start in another folder, and the branches the command
 // makes before it; set by pushFolders.
 let lost = false;
 let made = new Set<string>();

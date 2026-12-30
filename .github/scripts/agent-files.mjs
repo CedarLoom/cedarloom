@@ -238,7 +238,7 @@ function opencodeAgent({ description, tools, body, role }, models) {
 function copilotAgent({ name, description, tools, body, role }, models) {
   const mapped = [...new Set(tools.flatMap((t) => HOSTS.copilot.agents.tools[t] ?? []))];
   const c = firstOn(models, role, 'copilot');
-  const model = c ? `model: ${c.model}\n${c.effort ? `reasoningEffort: ${c.effort}\n` : ''}` : '';
+  const model = c ? `model: ${c.model}\n${c.effort ? `reasoning-effort: ${c.effort}\n` : ''}` : '';
   return `---\nname: cedarloom-${name}\ndescription: ${JSON.stringify(description)}\ntools: ${JSON.stringify(mapped)}\n${model}---\n\n${body}`;
 }
 

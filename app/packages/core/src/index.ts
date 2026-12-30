@@ -200,6 +200,10 @@ export {
   EntryChange,
   EntrySetting,
   ModeChange,
+  ModeChanged,
+  ModeFrom,
+  OwnerMode,
+  WouldStart,
   ProjectList,
   ProjectSettings,
   ProjectStates,
@@ -366,7 +370,6 @@ export {
   withList,
 } from './autonomy-tables.ts';
 export { ReplayQuery } from './replay-query.ts';
-export { offProjects } from './off-projects.ts';
 export { isComment, sameSaved } from './same-saved.ts';
 export {
   ConfigFiles,

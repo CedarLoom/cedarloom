@@ -102,14 +102,15 @@ export default async (): Promise<Config> => ({
     './extension-plugin.ts',
     './flows-plugin.ts',
     './llms-plugin.ts',
-    // The published schemas, each at the URL its $id names: the project config's, a flow template's, and the CLI's JSON contract,
-    // cli/contract/ (its version, and the schemas of the promised documents and of an extension's providers).
+    // The published schemas, each at the URL its $id names: the project config's, a flow template's, those of the other file formats
+    // (site/schema/, written by .github/scripts/format-schemas.mjs), and the CLI's JSON contract, cli/contract/ (its version, and the schemas of the promised documents and of an extension's providers).
     () => ({
       name: 'schemas',
       postBuild: async ({outDir}) => {
         for (const [from, to] of [
           ['packages/config/src/cedarloom.schema.json', 'cedarloom.json'],
           ['packages/config/src/flow-template.schema.json', 'flow-template.json'],
+          ['site/schema', '.'],
           ['cli/contract', 'cli'],
         ] as const) cpSync(resolve(root, from), resolve(outDir, 'schema', to), {recursive: true});
       },

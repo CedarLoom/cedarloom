@@ -60,7 +60,7 @@ export const shareAnswers = ({ cloned = true } = {}) => {
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
     'GET /api/watcher/repos': () => [
       200,
-      { repos: [{ repo: REPO, workMode: 'build', clone: cloned ? '/work/app' : null }], findings: [] },
+      { repos: [{ repo: REPO, workMode: 'active', clone: cloned ? '/work/app' : null }], findings: [] },
     ],
     'GET /api/projects/settings': () => [200, projectOf(own, file)],
     'POST /api/projects/setting': (request) => {

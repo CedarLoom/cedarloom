@@ -97,7 +97,7 @@ export const RunActions = ({ client, run }: { client: Api; run: BenchRunSummary 
   };
   return (
     // As wide as its three buttons, so the end of a run, which swaps one for two, moves nothing beside it.
-    <Stack gap={4} align="flex-end" miw="19rem">
+    <Stack gap={4} align="flex-end" miw={{ base: 0, sm: '19rem' }}>
       <Group gap="xs">
         <SaveRun client={client} run={run} />
         <Buttons

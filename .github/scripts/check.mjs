@@ -142,6 +142,8 @@ const GROUPS = {
     ['Provider matrix', [node('.github/scripts/provider-matrix.mjs', '--check')]],
     // cli/contract/ publishes the schemas core holds for the capabilities an extension may provide and for the file bench export writes.
     ['Provider contract', [node('.github/scripts/provider-contract.mjs', '--check')]],
+    // site/schema/ holds the schemas of the file formats, made from what their loaders check by.
+    ['Format schemas', [node('.github/scripts/format-schemas.mjs', '--check')]],
     // The plugin's host files are generated from its hooks, agent sources, skills and manifest; git holds only package.json and the Codex manifest of them.
     ['Agent files', [node('.github/scripts/agent-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
@@ -167,7 +169,7 @@ const GROUPS = {
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
   cli: [['CLI tests', [node('.github/scripts/agent-files.mjs'), tests(TEST_DIRS.cli)]]],
   // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits the app's readers and its published schema, and contract.json moves only
-  // as the release derives it.
+  // as the release derives it. The schemas of the file formats keep to their version (site/docs/file-formats.mdx).
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
   // The app's gates (app/scripts/check.sh): messages, OpenAPI document, typecheck, lint, format, tests with coverage, the packed
   // tarball, jscpd, licenses, audit and typos. It needs uv; its end-to-end tests run in ci.yml only.

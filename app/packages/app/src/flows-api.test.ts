@@ -77,7 +77,18 @@ mkdirSync(join(CLONE, '.git'), { recursive: true });
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
 
 const WATCH_LIST = JSON.stringify({
-  repos: [{ repo: 'acme/app', workMode: 'build', merges: 'high', clone: CLONE, cloned: true }],
+  repos: [
+    {
+      repo: 'acme/app',
+      workMode: 'active',
+      modeFrom: 'own',
+      wouldStart: null,
+      merges: 'high',
+      clone: CLONE,
+      cloned: true,
+    },
+  ],
+  owners: [],
   pages: {},
 });
 const ok = (body: unknown): Executed => ({ exitCode: 0, stdout: JSON.stringify(body), stderr: '' });

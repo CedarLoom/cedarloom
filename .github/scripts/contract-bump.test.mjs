@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contractErrors, covered, derive } from './contract-bump.mjs';
+import { contractErrors, covered, derive, formatErrors } from './contract-bump.mjs';
 
 const v = (major, minor) => ({ major, minor });
 const schemas = (entries) => new Map(Object.entries(entries));
@@ -91,4 +91,36 @@ test('contract derive: a provider schema binds both sides, so a new field takes 
   const provider = (extra) => schemas({ 'providers/notify.schema.json': `{"$defs":{"send.output":{"type":"object","additionalProperties":false,"properties":{"sent":{"type":"boolean"}${extra}}}}}` });
   assert.deepEqual(derive(v(1, 2), provider(''), provider(',"reason":{"type":"string"}')), v(2, 0));
   assert.deepEqual(derive(v(1, 2), provider(''), schemas({ 'providers/notify.schema.json': '{"description":"notify","$defs":{"send.output":{"type":"object","additionalProperties":false,"properties":{"sent":{"type":"boolean"}}}}}' })), v(1, 3));
+});
+
+test('format check: a published format schema that does more than gain an optional field needs the title marked breaking', () => {
+  const file = 'site/schema/flow-chain.json';
+  const chain = '{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"id":{"type":"string"},"risk":{"enum":["low","high"]}},"required":["id"]}';
+  const base = schemas({ [file]: chain });
+  const check = (from, to, title = 'feat(flow): a chain', shipped = null) => formatErrors(base, schemas({ [file]: chain.replace(from, to) }), title, shipped).length;
+  // An optional field, a title and a description.
+  assert.equal(check('"risk":{', '"note":{"type":"string"},"risk":{"title":"Risk","description":"Its class",'), 0);
+  const breaks = [
+    [',"risk":{"enum":["low","high"]}', ''],
+    ['"risk":', '"class":'],
+    ['["id"]', '["id","risk"]'],
+    ['"required":["id"]', '"required":[]'],
+    ['{"type":"string"}', '{"type":"string","maxLength":9}'],
+    ['["low","high"]', '["low"]'],
+    ['["low","high"]', '["low","high","critical"]'],
+    ['"risk":{', '"//note":{"type":"string"},"risk":{'],
+  ];
+  for (const [from, to] of breaks) {
+    assert.equal(check(from, to), 1, to);
+    assert.equal(check(from, to, 'feat(flow)!: a chain'), 0, to);
+    // No release shipped it.
+    assert.equal(check(from, to, 'feat(flow): a chain', new Map()), 0, to);
+  }
+  assert.deepEqual(formatErrors(base, new Map(), 'feat: drop the chain'), ['site/schema/flow-chain.json removed, or changed beyond new optional fields and annotations: within a version of a file format only optional fields are added, so publish a new version at a new address or mark the title breaking, as in feat!:']);
+  // main carries a break of the release's: a new field on top of it is none, a break of what both hold is.
+  const shipped = schemas({ [file]: chain.replace('"risk":', '"class":') });
+  assert.equal(check('"risk":{', '"note":{"type":"string"},"risk":{', 'feat: a note', shipped), 0);
+  assert.equal(check('["id"]', '["id","risk"]', 'feat: a note', shipped), 1);
+  // An object that takes any key: a new field narrows what that key may hold.
+  assert.equal(formatErrors(schemas({ [file]: '{"type":"object"}' }), schemas({ [file]: '{"type":"object","properties":{"a":{"type":"string"}}}' }), 'feat: a').length, 1);
 });

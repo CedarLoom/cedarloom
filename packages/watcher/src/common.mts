@@ -33,7 +33,7 @@ import { ASKS_ALL, Refused, resolveConfig, type Answers, type DecisionTarget, ty
 import type { DiskUse } from './disk-use.mts';
 import type { Pull } from './events.mts';
 import type { Incident } from './machine.mts';
-import { type Limits, type Mode, modeOf, type Priority, type Scope, type Source, type Start, type Watch, watchedEntries } from '@cedarloom/shared/order';
+import { type Limits, type Mode, isLeftAlone, type Priority, type Scope, type Source, type Start, type Watch, watchedEntries } from '@cedarloom/shared/order';
 import type { Caps } from './caps.mts';
 import type { AnyCandidate, ServerPools } from './model-servers.mts';
 import type { FableFallback } from '@cedarloom/config/model-pick';
@@ -720,17 +720,17 @@ export function isClone(repo: string, path: string | undefined): boolean {
   try { return cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ return false; }
 }
 // Each watched repository with the clone the watcher works in, where isClone holds: the repositories of the watcher's last poll
-// (pulls.json) of a watched owner whose work mode is not off and those its own entry watches (watchedEntries), of them those whose work mode is not off, by name. It reads the config,
+// (pulls.json) of a watched owner and those its own entry watches (watchedEntries), without those left alone, by name. It reads the config,
 // pulls.json and git, no GitHub.
 export function watchedClones(): { repo: string; clone: string }[] {
   const cfg = loader();
   const entries = watchEntries(cfg);
   const polled = readJson<{ repos?: unknown } | null>(PULLS, null)?.repos;
   // A poll's repository of an owner no longer watched stays in pulls.json until the next poll.
-  const owners = new Set(Object.keys(cfg.owners).filter((owner) => cfg.owners[owner]?.workMode !== 'off').map((owner) => owner.toLowerCase()));
+  const owners = new Set(Object.keys(cfg.owners).map((owner) => owner.toLowerCase()));
   const all = new Map(Object.keys(polled !== null && typeof polled === 'object' ? polled : {}).filter((repo) => REPO_NAME.test(repo) && owners.has((repo.split('/')[0] ?? '').toLowerCase())).map((repo) => [repo.toLowerCase(), repo]));
   for (const [lower, [repo]] of entries) all.set(lower, repo);
-  const repos = [...all.values()].filter((repo) => modeOf(cfg, repo) !== 'off').sort();
+  const repos = [...all.values()].filter((repo) => !isLeftAlone(cfg, repo)).sort();
   rememberAll(repos);
   return repos.flatMap((repo) => {
     const path = entries.get(repo.toLowerCase())?.[1];
@@ -757,12 +757,11 @@ export const watchEntries = (cfg: Pick<Watch, 'repos'>) => new Map(watchedEntrie
 // What watched() reads and keeps of the memory, and the watcher's logins.
 export type Listing = Pick<Memory, 'seen' | 'discovered' | 'logins'>;
 // The repositories to poll, each with the path of its entry or none: each watched owner's repositories (watchable), listed at
-// start, then hourly and when the poll of one of its repositories fails with a new error (dropUnlisted), and every repository its own entry watches, whose path wins; of them those
-// whose work mode is not off. An owner whose listing fails keeps its last one and is listed again next poll.
+// start, then hourly and when the poll of one of its repositories fails with a new error (dropUnlisted), and every repository its own entry watches, whose path wins, without
+// those left alone. An owner whose listing fails keeps its last one and is listed again next poll.
 export function watched(cfg: Config, memory: Listing): [string, string | undefined][] {
   let listed = false;
-  // An owner of work mode off is not listed: its repositories with a mode of their own have their entries.
-  const owners = Object.keys(cfg.owners).filter((o) => cfg.owners[o]?.workMode !== 'off');
+  const owners = Object.keys(cfg.owners);
   for (const owner of owners) {
     const known = memory.discovered.get(owner.toLowerCase());
     if (known && Date.now() - known.at < DISCOVERY) continue;
@@ -773,14 +772,14 @@ export function watched(cfg: Config, memory: Listing): [string, string | undefin
     } catch (e) { note(memory, `${owner} listing`, `repositories not listed, tried again each poll: ${message(e)}`, 'warn'); }
   }
   const all = new Map<string, [string, string | undefined]>();
-  for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (modeOf(cfg, repo) !== 'off') all.set(repo.toLowerCase(), [repo, undefined]);
+  for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (!isLeftAlone(cfg, repo)) all.set(repo.toLowerCase(), [repo, undefined]);
   if (listed) log(`watching ${all.size} repositories of ${owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher/config.md#limits)` : ''}`);
-  for (const [lower, [repo, path]] of watchEntries(cfg)) if (modeOf(cfg, repo) !== 'off') all.set(lower, [repo, path]);
+  for (const [lower, [repo, path]] of watchEntries(cfg)) all.set(lower, [repo, path]);
   return [...all.values()];
 }
 // The watched owners, in lower case, whose repositories were not listed since the watcher started: which of them it watches is unknown.
 export const unlistedOwners = (cfg: Config, memory: Pick<Memory, 'discovered'>) =>
-  new Set(Object.entries(cfg.owners).flatMap(([owner, o]) => (o?.workMode !== 'off' && !memory.discovered.has(owner.toLowerCase()) ? [owner.toLowerCase()] : [])));
+  new Set(Object.keys(cfg.owners).map((owner) => owner.toLowerCase()).filter((owner) => !memory.discovered.has(owner)));
 // A provider's cleanup output: the built-in providers name the containers of the job's worktree they stopped and removed, the images
 // built for them and the package cache volumes that they removed, and those they kept; an extension session provider may leave out stopped,
 // images and volumes. Each line starts with its count, for a leak trend.

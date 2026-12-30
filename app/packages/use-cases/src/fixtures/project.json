@@ -29,7 +29,7 @@
   },
   "settings": {
     "workMode": {
-      "value": "build",
+      "value": "active",
       "layer": "default",
       "key": ["repos", "acme/site", "workMode"]
     },

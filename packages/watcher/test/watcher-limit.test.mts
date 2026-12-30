@@ -171,7 +171,7 @@ test('weekly token limit: a reached one holds new work of its host, owner or rep
   ];
   const running = { job: 'goes', first: 'cut', sessionProvider: provider, repo: 'o/busy', branch: 'feat/1-x', started: at(-1), spent: { tokens: 600, sessions: ['cut', 'goes'] } };
   writeFileSync(join(dir, 'tasks.jsonl'), records.map((r) => `${JSON.stringify(r)}\n`).join(''));
-  const poll = (host: number | false, owner: number | false, repo: number | false) => pollOf({ maxOpenPullRequests: 20, maxNeedsOwner: 10, maxTokensPerWeek: host, owners: { o: { workMode: 'fix', maxTokensPerWeek: owner } }, repos: { 'o/busy': { maxTokensPerWeek: repo } } } as unknown as Parameters<typeof pollOf>[0], { jobs: [running], running: new Set(['o/busy@feat/1-x']) });
+  const poll = (host: number | false, owner: number | false, repo: number | false) => pollOf({ maxOpenPullRequests: 20, maxNeedsOwner: 10, maxTokensPerWeek: host, owners: { o: { workMode: 'maintain', maxTokensPerWeek: owner } }, repos: { 'o/busy': { maxTokensPerWeek: repo } } } as unknown as Parameters<typeof pollOf>[0], { jobs: [running], running: new Set(['o/busy@feat/1-x']) });
   const held = (p: ReturnType<typeof poll>) => ['o/busy', 'o/other', 'x/y'].map((repo) => scopeHeld(p, repo, true));
   const until = (days: number) => `until ${at(days).slice(0, 16)}Z at the earliest`;
 
@@ -232,7 +232,7 @@ esac
   writeFileSync(key.file, 'key', { mode: 0o600 });
   // What one poll logs of o/team, by the number it names, and its writes to the issues.
   const poll = async (setting: object) => {
-    writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workers: { tokens: { github: { app: { client: 'Iv23liTEAM', key } } } }, owners: { o: { workMode: 'off', ...setting } }, repos: { 'o/team': { workMode: 'build', path: join(root, 'team') } } }));
+    writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workers: { tokens: { github: { app: { client: 'Iv23liTEAM', key } } } }, owners: { o: { workMode: 'off', ...setting } }, repos: { 'o/team': { workMode: 'active', path: join(root, 'team') } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'job-9', sessionProvider: provider, repo: 'o/team', branch: 'fix/9-x', issue: 9, started: new Date().toISOString(), flow: { run: 'r9', step: 'build', occurrence: 1, kind: 'build' } }]));
     writeFileSync(calls, '');
     // Each poll is a new watcher run, which logs every hold anew.
