@@ -1,7 +1,6 @@
 // Whether a run may file the parts of an idea in the repositories the idea's Repositories line names, asked before anything is written.
 import { RATE_LIMIT } from '@cedarloom/config/policy';
-import { REPO_NAME } from '@cedarloom/contracts/names';
-import type { Visibility } from '@cedarloom/contracts/tracker';
+import { REPO_NAME, type Visibility } from '@cedarloom/contracts/names';
 import { repositories } from '@cedarloom/shared/issue-text';
 import { writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';

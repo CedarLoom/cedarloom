@@ -14,7 +14,7 @@
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV } from './env.mts';
-import type { HostedProvider, Support } from './names.mts';
+import type { HostedProvider, Support, Visibility } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
 import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
@@ -419,9 +419,6 @@ export type RepositoryLinks = {
   parseWebUrl(url: string): { repo: string; kind: 'issue' | 'pullRequest' | 'run'; number: number } | undefined;
 };
 
-export type Visibility = 'public' | 'internal' | 'private';
-// A host's own word for a repository's visibility; a word the contract does not know is neither public nor private.
-export const visibilityOf = (word: unknown): Visibility => (word === 'public' || word === 'private' ? word : 'internal');
 export type RepositoryProvider = RepositoryLinks & {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
   login(): string;
