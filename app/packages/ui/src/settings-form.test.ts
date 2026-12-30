@@ -64,7 +64,7 @@ const render = (shown: SettingsRead, search: TopicSearch = {}, page: SettingsPag
       createElement(Settings, {
         client,
         watched: {
-          answered: okAnswer({ repos: [], pages: {}, findings: [] }),
+          answered: okAnswer({ repos: [], owners: [], pages: {}, findings: [] }),
           refresh: () => undefined,
           again: () => undefined,
         },

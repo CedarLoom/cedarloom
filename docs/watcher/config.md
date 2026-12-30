@@ -399,7 +399,7 @@ The rows of `dependencies`, `configEdits`, `dispatch`, `release`, `ready` and `p
 
 ## Work mode
 
-A watched repository is in one of three work modes, `workMode`: its own, else its owner's, else `maintain`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher:
+A watched repository is in one of three work modes, `workMode`: its own, else its owner's, else `maintain`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher, and [`cedarloom mode`](../cli/mode.md) also takes a repository's own mode out so its owner's holds:
 
 | Mode | Follow-ups, conflicts, a red default branch, security alerts | Merges | Issues with the refine label alone | New issues, queued issues, plans, your own triggers, scheduled runs |
 |---|---|---|---|---|

@@ -18,7 +18,10 @@ const env = {
   CEDARLOOM_STATE_DIR: join(root, '.state'),
   XDG_STATE_HOME: join(root, '.state'),
   CEDARLOOM_FAKE_WATCH_LIST: JSON.stringify({
-    repos: [{ repo: CLONE, workMode: 'active', merges: 'high', clone: root, cloned: true }],
+    repos: [
+      { repo: CLONE, workMode: 'active', modeFrom: 'own', wouldStart: null, merges: 'high', clone: root, cloned: true },
+    ],
+    owners: [],
     pages: {},
   }),
   PATH: `${fileURLToPath(new URL('fake-bin', import.meta.url))}${delimiter}${process.env['PATH'] ?? ''}`,
