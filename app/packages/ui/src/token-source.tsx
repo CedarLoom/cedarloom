@@ -1,7 +1,15 @@
 import { NativeSelect, Stack, Switch, Textarea, TextInput } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
-import { fitsCommand, fitsText, NO_TOKEN, type TokenBy, type TokenDraft, type TokenForms } from './token-source.ts';
+import {
+  addressForm,
+  fitsCommand,
+  fitsText,
+  NO_TOKEN,
+  type TokenBy,
+  type TokenDraft,
+  type TokenForms,
+} from './token-source.ts';
 
 interface TokenControlProps {
   /** What names the pick of the source: a label of its own or the heading of the setting's row. */
@@ -85,19 +93,41 @@ const Fields = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'namin
   );
 };
 
-/** The source of a token or key, File, Command or App, with its fields. It names where the secret is and never holds it. */
+// The address of an endpoint, checked by the form of one with or without a key as a source is picked or not.
+const Address = ({ forms, draft, disabled, edit }: Omit<TokenControlProps, 'naming' | 'description'>): ReactNode => {
+  if (forms.endpoint === null) return null;
+  const form = addressForm(forms.endpoint, draft);
+  const { baseUrl } = draft;
+  return (
+    <TextInput
+      disabled={disabled}
+      spellCheck={false}
+      autoComplete="off"
+      label={text('ui.settings.token', { part: 'address' })}
+      description={form.description}
+      error={baseUrl !== '' && !fitsText(form, baseUrl)}
+      value={baseUrl}
+      onChange={(event) => edit({ ...draft, baseUrl: event.currentTarget.value })}
+    />
+  );
+};
+
+/** The source of a token or key, File, Command or App, with its fields and the address of the endpoint it belongs to, where it has
+ * one. It names where the secret is and never holds it. */
 export const TokenControl = ({ naming, description, ...fields }: TokenControlProps): ReactNode => {
   const { forms, draft, disabled, edit } = fields;
   const sources: TokenBy[] = forms.app === null ? ['file', 'command'] : ['file', 'command', 'app'];
+  const none = forms.endpoint === null ? 'none' : 'keyless';
   return (
     <Stack gap="xs">
+      <Address {...fields} />
       <NativeSelect
         {...naming}
         description={description}
         disabled={disabled}
         data={['' as const, ...sources].map((by) => ({
           value: by,
-          label: text('ui.settings.token', { part: by === '' ? 'none' : by }),
+          label: text('ui.settings.token', { part: by === '' ? none : by }),
         }))}
         value={draft.by}
         onChange={(event) => edit({ ...draft, by: sources.find((by) => by === event.currentTarget.value) ?? '' })}
