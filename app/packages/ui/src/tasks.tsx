@@ -195,6 +195,32 @@ const useOpens = () => {
   return { select, open };
 };
 
+// The listed tasks, then their numbers and trends; `ran` where the read held a task, so none listed is the filters' doing.
+const Results = ({
+  client,
+  listed,
+  tasks,
+  ran,
+  opens,
+  left,
+}: {
+  client: Api;
+  listed: readonly Task[];
+  tasks: readonly Task[];
+  ran: boolean;
+  opens: Opens;
+  left: string | null;
+}): ReactNode => {
+  const empty = text('ui.tasks.empty', { filtered: ran ? 'yes' : 'no' });
+  return (
+    <>
+      <TaskList client={client} listed={listed} opens={opens} left={left} empty={empty} />
+      <TaskTiles tasks={listed} />
+      <Trends weeks={weekly(listed, tasks)} empty={empty} />
+    </>
+  );
+};
+
 // The list, its filters and order from the address, of one read; a task's button opens its detail. The numbers and
 // trends of the listed tasks follow it.
 const Dashboard = ({
@@ -206,7 +232,6 @@ const Dashboard = ({
   client: Api;
   tasks: Task[];
   none: boolean;
-  /** Whether the read held a task, so an empty list is the filters' doing. */
   ran: boolean;
 }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
@@ -222,7 +247,6 @@ const Dashboard = ({
   const selected = taskOf(tasks, sel);
   // While no project is watched the page has no filters, so none of the address hides a task.
   const listed = sorted(none ? tasks : filtered(tasks, picks, period, now), order);
-  const empty = text('ui.tasks.empty', { filtered: ran ? 'yes' : 'no' });
   return (
     <Stack>
       {none ? (
@@ -246,15 +270,14 @@ const Dashboard = ({
           }}
         />
       )}
-      <TaskList
+      <Results
         client={client}
         listed={listed}
+        tasks={tasks}
+        ran={ran}
         opens={{ select: (key) => void select(key), open }}
         left={left}
-        empty={empty}
       />
-      <TaskTiles tasks={listed} />
-      <Trends weeks={weekly(listed, tasks)} empty={empty} />
       {selected !== undefined && (
         <TaskPane
           key={sel}

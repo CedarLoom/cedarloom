@@ -375,7 +375,6 @@ export const FactoryMap = ({ overview, keep, settled, ...reads }: FactoryMapProp
   // A pin ends with its repository, so a change of project scope never leaves every square dimmed.
   if (pin !== null && !repos.some(({ repo }) => repo === pin)) setPin(null);
   const totals = factoryTotals(all, pin);
-  const needsAll = all.filter(({ state }) => state === 'needs').length;
   return (
     <Paper
       component="section"
@@ -390,7 +389,7 @@ export const FactoryMap = ({ overview, keep, settled, ...reads }: FactoryMapProp
         total={all.length}
         repoCount={repos.length}
         filter={filter}
-        needsCount={needsAll}
+        needsCount={all.filter(({ state }) => state === 'needs').length}
         choose={setFilter}
       />
       <FactoryGrid
