@@ -59,9 +59,9 @@ function report(document, problem) {
   else process.stderr.write(messageOf(problem.code, problem.params) + '\n');
 }
 
-// A plain module, from its workspace package or from the copy the build ships beside the bundle.
-function plainModule(name, file) {
-  return import(name).catch(function () {
+// A plain module of core, from the workspace package or from the copy the build ships beside the bundle.
+function coreModule(file) {
+  return import('@cedarloom/core/' + file).catch(function () {
     return import('@cedarloom/app/' + file);
   });
 }
@@ -69,8 +69,11 @@ function plainModule(name, file) {
 // The range check of shared and the language of core; a failure to load them ends as cli.internal, as a failure to load the
 // bundle does.
 Promise.all([
-  plainModule('@cedarloom/shared/node-range', 'node-range.js'),
-  plainModule('@cedarloom/core/language.js', 'language.js'),
+  // Named in full, so knip sees the dependency.
+  import('@cedarloom/shared/node-range').catch(function () {
+    return import('@cedarloom/app/node-range.js');
+  }),
+  coreModule('language.js'),
 ])
   .then(function (modules) {
     language = modules[1].localeLanguage(process.env);
