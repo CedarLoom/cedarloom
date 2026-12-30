@@ -2404,6 +2404,14 @@ msgid "ui.settings.saved"
 msgstr "{scope, select, host {{removed, select, true {{key} aus host.json entfernt.} other {{key} in host.json gespeichert.}}} other {{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} other {{key} in der {scope}-Konfiguration gespeichert.}}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.saved-here"
+msgstr "{scope, select, project {{removed, select, true {Aus cedarloom.json entfernt.} other {In cedarloom.json gespeichert.}}} host {{removed, select, true {Aus host.json entfernt.} other {In host.json gespeichert.}}} other {{removed, select, true {Entfernt.} other {Gespeichert.}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.undone-here"
+msgstr "Wieder wie zuvor."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.holds"
 msgstr "{from, select, tasks {Es gilt für Aufgaben, die ab jetzt starten.} other {Es gilt ab jetzt.}}"
 

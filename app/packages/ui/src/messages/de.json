@@ -5684,6 +5684,25 @@
         }
       ]
     ],
+    "ui.settings.saved-here": [
+      [
+        "scope",
+        "select",
+        {
+          "project": [
+            [
+              "removed",
+              "select",
+              { "true": ["Aus cedarloom.json entfernt."], "other": ["In cedarloom.json gespeichert."] }
+            ]
+          ],
+          "host": [
+            ["removed", "select", { "true": ["Aus host.json entfernt."], "other": ["In host.json gespeichert."] }]
+          ],
+          "other": [["removed", "select", { "true": ["Entfernt."], "other": ["Gespeichert."] }]]
+        }
+      ]
+    ],
     "ui.settings.search": ["Einstellungen suchen"],
     "ui.settings.search-placeholder": ["Name, Schlüssel oder ein übliches Wort"],
     "ui.settings.section-count": [
@@ -5860,6 +5879,7 @@
       ]
     ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
+    "ui.settings.undone-here": ["Wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
     "ui.settings.worth": ["Einen Blick wert"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],

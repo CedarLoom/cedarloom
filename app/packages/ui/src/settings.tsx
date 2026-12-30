@@ -645,7 +645,7 @@ const Shown = (shown: Reads & Omit<PageProps, 'client'>): ReactNode => {
   const { page, read } = shown;
   const [query, setQuery] = useState('');
   return (
-    <Stack gap="md">
+    <Stack gap="md" maw="60rem">
       {page !== undefined && (
         <>
           <Anchor size="sm" renderRoot={(props) => <Link to="/settings" {...props} />}>
