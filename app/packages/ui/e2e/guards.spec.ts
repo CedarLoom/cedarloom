@@ -13,9 +13,9 @@ import {
   type Reply,
   sidePane,
   target,
-  unmoved,
   viewWith,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { settingsRead } from './view-fixtures.ts';
 
 const served = appServer();

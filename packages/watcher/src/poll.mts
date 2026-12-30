@@ -60,7 +60,7 @@ export async function pollRepo(repo: string, path: string | undefined, poll: Pol
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   // Only a config this poll read names the local layer's providers; without one, continueLimited reads them itself.
   if (configRead) poll.unguarded.set(repo.toLowerCase(), unguarded(cfg.providers));
-  const marked = `${repo}: experimental providers, untested against a live account: ${cfg.experimental.map((c) => `${c} ${cfg.providers[c]}`).join(', ')}`;
+  const marked = `${repo}: experimental providers, which no repeated check takes from ticket to merge: ${cfg.experimental.map((c) => `${c} ${cfg.providers[c]}`).join(', ')}`;
   if (configRead && cfg.experimental.length && !experimentalLogged.has(marked)) { log(marked, 'warn'); experimentalLogged.add(marked); }
   if (cfg.limits) scoped.limits = cfg.limits;
   // Made or checked only once a worker starts or a merge lists its files.

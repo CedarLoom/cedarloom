@@ -41,3 +41,5 @@ export type SandboxProvider = { name: string; engine?: string; excluded?: string
 export const SANDBOXES = ['none', 'srt', 'podman', 'docker'];
 // The sandboxes that run a worker in a container, which sandboxNetwork and sandboxRuntime apply to.
 export const CONTAINER_SANDBOXES = ['podman', 'docker'];
+// Whether a container sandbox's runtime (sandboxRuntime) is experimental: CI runs the container engine test under gVisor on Docker alone.
+export const experimentalRuntime = (sandbox: string, runtime: string) => !(sandbox === 'docker' && runtime === 'runsc');
