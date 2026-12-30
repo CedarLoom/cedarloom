@@ -512,6 +512,10 @@ test('an approval that would be refused says why and offers its pull request alo
   await accessible(page);
 });
 
+// How far the command output in `of` reaches past its box.
+const overflow = (of: Locator): Promise<number> =>
+  of.locator('pre').evaluate((pre) => pre.scrollWidth - pre.clientWidth);
+
 test('an approval of no known risk asks like a critical one, and shows why it is refused', async ({ page }) => {
   // Long ids, which would run out of their box unwrapped.
   const reason = `acme/app#16: its gate is on ${HEAD}${HEAD}${HEAD}`;
@@ -534,14 +538,17 @@ test('an approval of no known risk asks like a critical one, and shows why it is
   await expect(alert.locator('pre')).toContainText(reason);
   await expect(rows.first()).not.toContainText('Approved');
   await accessible(page);
-  for (const width of [390, 1440]) {
-    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
-    await page.setViewportSize({ width, height: 900 });
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    expect(await alert.locator('pre').evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBe(0);
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    await fits(page);
-  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await overflow(alert)).toBe(0);
+  await fits(page);
+  // A narrow window holds the card in a sheet, which only a press on its row opens, with the output folded again.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await rows.first().getByRole('button').click();
+  const sheetAlert = page.getByRole('dialog').getByRole('alert');
+  await sheetAlert.getByText('Command output').click();
+  await expect(sheetAlert.locator('pre')).toContainText(reason);
+  expect(await overflow(sheetAlert)).toBe(0);
+  await fits(page);
 });
 
 test('an approval shows its proof and leaves out each line without data and the checks of another commit', async ({
