@@ -1,7 +1,7 @@
 // The rules cedarloom setup offers to set on GitLab, each as the one request that sets it (https://docs.gitlab.com/api/protected_branches/,
 // https://docs.gitlab.com/api/protected_tags/, https://docs.gitlab.com/api/projects/#edit-a-project).
-import type { RepositoryProvider, RuleOffer } from '@cedarloom/contracts/tracker';
-import { ownPath, tagPattern } from '@cedarloom/contracts/tracker-rules';
+import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { ownPath, type RuleOffer, tagPattern } from '@cedarloom/contracts/tracker-rules';
 
 type Api = { at: (repo: string) => string; send: <T>(method: string, endpoint: string, body: Record<string, unknown>) => T; protectedNames: (repo: string) => string[] };
 const NOBODY = 0, MAINTAINER = 40;

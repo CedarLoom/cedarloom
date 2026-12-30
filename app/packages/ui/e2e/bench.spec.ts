@@ -466,15 +466,15 @@ test("a run starts with today's setup beside others, once its tries, tokens, cos
   const panel = page.getByRole('main');
   await panel.getByRole('link', { name: 'Start a run' }).click();
   await expect(page).toHaveURL(/\/bench\/start$/);
-  const today = panel.getByRole('group', { name: "Today's setup" });
-  await expect(today.getByLabel('Model')).toHaveValue('opus');
-  await expect(today.getByLabel('Model')).toBeDisabled();
+  const today = panel.getByRole('row', { name: "Today's setup" });
+  await expect(today).toContainText('claude opus');
+  await expect(today.getByLabel('Flow')).toBeDisabled();
   const plan = page.getByRole('complementary', { name: 'This run' });
   await expect(plan.getByText('$61.40', { exact: true })).toBeVisible();
   await accessibleInBoth(page);
   await fitsEverywhere(page);
   await panel.getByRole('button', { name: 'Remove: Setup 3' }).click();
-  const second = panel.getByRole('group', { name: 'Setup 2' });
+  const second = panel.getByRole('row', { name: 'Setup 2' });
   await second.getByLabel('Flow').selectOption('builtin/implement-review');
   await setOthers(page, second);
   await panel.getByRole('checkbox', { name: 'High (2 of 2)' }).uncheck();
@@ -495,6 +495,53 @@ test("a run starts with today's setup beside others, once its tries, tokens, cos
   await expect(panel.getByText('The suite default has been running since', { exact: false })).toBeVisible();
   await expect(start).toBeDisabled();
   expect(bodies.at(-1)).toEqual({ path: '/api/bench/run', body: PICKED });
+});
+
+test('models of two agents are added with one tap each and marked in the list, none twice, also by keyboard at 390 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await viewWith(page, startAnswers(), '/bench/start');
+  const panel = page.getByRole('main');
+  const setups = panel.getByRole('table').getByRole('row', { name: /setup/i });
+  await expect(setups).toHaveCount(3);
+  const open = panel.getByRole('button', { name: 'Add models' });
+  await open.scrollIntoViewIfNeeded();
+  const list = page.getByRole('dialog', { name: 'Add models' });
+  await unmoved(page, async () => {
+    await open.press('Enter');
+    await expect(list).toBeVisible();
+  });
+  const at = (agent: string, model: string, effort: string) =>
+    list
+      .getByRole('group', { name: agent })
+      .getByRole('group', { name: model })
+      .getByRole('button', { name: effort, exact: true });
+  // What is a setup already is marked.
+  await expect(at('Claude', 'opus', 'high')).toHaveAttribute('aria-pressed', 'true');
+  await at('Claude', 'sonnet', 'high').click();
+  await at('Codex', 'gpt-6', 'medium').press('Space');
+  await expect(at('Claude', 'sonnet', 'high')).toHaveAttribute('aria-pressed', 'true');
+  await expect(at('Codex', 'gpt-6', 'medium')).toHaveAttribute('aria-pressed', 'true');
+  // A model typed as a setup already is cannot be added again.
+  const typed = list.getByRole('group', { name: 'Another model' });
+  await typed.getByLabel('Model').fill('opus');
+  await typed.getByLabel('Effort').selectOption('high');
+  await expect(typed.getByRole('button', { name: 'Add' })).toBeDisabled();
+  await accessible(page);
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await expect(setups).toHaveCount(5);
+  await fitsPhone(page);
+  // A second tap takes it out; today's own comes back as today's.
+  await open.click();
+  await at('Claude', 'sonnet', 'high').click();
+  await at('Claude', 'opus', 'high').click();
+  await at('Claude', 'opus', 'high').click();
+  await page.keyboard.press('Escape');
+  await expect(setups).toHaveCount(4);
+  await expect(panel.getByRole('row', { name: "Today's setup" })).toContainText('claude opus');
+  await expect(panel.getByRole('button', { name: "Add today's setup" })).toBeDisabled();
 });
 
 test('the suggested tasks go into the suite one by one, and one that is refused says why', async ({ page }) => {

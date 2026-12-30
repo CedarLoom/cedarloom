@@ -1,4 +1,5 @@
-// Runs a pull request on this computer for the user and cleans up after it (docs/cli/try.md): shows its author, its commit and the commands
+// Runs a pull request on this computer for the user and cleans up after it (docs/cli/try.md). Where the host lists a preview of its head
+// commit, it shows that link and runs nothing. Else it shows its author, its commit and the commands
 // that the repository's entry of the user config names (try), asks, checks the commit out in a folder of its own, runs the commands with the
 // reduced environment of extensions, opens the page once the port answers, and at the stop ends every process and deletes the folder. The
 // pull request's code runs as the user, outside any sandbox. With --json it speaks the lines of a long-running extension action
@@ -115,7 +116,16 @@ async function runAll(folder: string, commands: string[][], { say, stdout, stop 
 }
 
 async function tryPull(repo: string, n: number, talk: Talk): Promise<void> {
-  const target = `${repo}#${n}`, commands = commandsOf(repo), provider = repositoryOf(repo), pull = provider.pullRequest(repo, n);
+  const target = `${repo}#${n}`, provider = repositoryOf(repo), pull = provider.pullRequest(repo, n);
+  let preview: string | null = null;
+  // A login may lack the right to read deployments; the commands still run without a preview.
+  try { preview = provider.previewUrl(repo, pull.headRefOid); } catch (e) { console.error(`the preview of ${target} was not read: ${message(e)}`); }
+  if (preview !== null) {
+    talk.say({ progress: `its preview is at ${preview}`, url: preview });
+    talk.say({ output: { done: `${target} has a preview: nothing ran` } });
+    return;
+  }
+  const commands = commandsOf(repo);
   if (pull.isCrossRepository) throw new Error(`${target} comes from a fork, whose code cedarloom try never runs`);
   if (!await talk.confirm({ target, title: pull.title, author: pull.author?.login ?? 'unknown', commit: pull.headRefOid, commands })) throw new Error('not confirmed: nothing ran');
   const parent = join(stateFolder(), 'try');

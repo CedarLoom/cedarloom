@@ -119,6 +119,8 @@ export const azureReads = ({ reqJson, reqCachedJson, reqText, getRepoMeta }: Azu
       return null;
     },
 
+    previewUrl: () => null,
+
     branchTip: (repo, branch) => {
       const oid = self().branchHead(repo, branch);
       if (!oid) throw new Error(`Branch not found: ${branch}`);

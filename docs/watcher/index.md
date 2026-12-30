@@ -144,7 +144,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `limits.json` (each account, or agent where the account is unknown, at its [usage limit](start-order.md#usage-limit) and its reset);
   - `host-pauses.json` (until when each host that limited CedarLoom's calls gets none, which its processes share: [Limits](config.md#limits));
   - `kaizen-auto.json` and `kaizen-auto.log` ([Kaizen's own runs](scheduled.md#kaizen-by-itself));
-  - `ready.json` (per repository it polls, the ready and queued issues its last [ready read](start-order.md#ready-issues) found, without those a flow run took, with their priority label, Size line, labels, risk class, Goal line, Done when items and open blockers);
+  - `ready.json` (per repository it polls, the ready and queued issues its last [ready read](start-order.md#ready-issues) found, without those a flow run took, with their priority label, Size line, labels, risk class, Goal line, Done when items and the blockers that hold them);
   - `ready-comments.json` (per repository, a hash of the body each issue that failed the [ready check](start-order.md#ready-issues) got its comment on);
   - `tasks.jsonl` (the events of each task, from its queue or claim to its pull request's merge or close: [Task records](../monitor.md#task-records));
   - `origins.json` (per task, the title, author, author group, risk, priority and size its issue or pull request names: [Task origins](../monitor.md#task-origins));
@@ -196,7 +196,7 @@ The watcher and its supervisor write `watcher.log`, one line each: `<time> <leve
 
 - `error`: the watcher's `started` line, the end lines of the watcher and the supervisor, the supervisor's restart lines, and work that failed and waits for the next poll or cleanup (`poll failed`, a file not written). Every level but `off` holds them.
   - A config file the loader refuses by its absolute path (the user config, or a file it names) fails each repository's poll that reads it: the watcher logs one line under the file's path with its errors, and `cedarloom todo` and attention list it as one owner step until each repository that failed on it reads its config without errors. A refusal of the default branch's `cedarloom.json`, which the watcher reads as text, logs once per repository under the repository, with no owner step.
-- `warn`: something not read, sent, stopped or removed, a host's rate limit, a failed change probe, low disk, and config keys the plugin does not know.
+- `warn`: something not read, sent, stopped or removed, a host's rate limit, an issue's history not read to its end, a failed change probe, low disk, and config keys the plugin does not know.
 - `info`: what the watcher starts, ends, merges, labels, holds and cleans up.
 - `debug`: a held start logged again with a new text but the same [reason class](../monitor.md#held-starts), and one `poll done` line per poll. The held starts a log counts at `info` and at `debug` are the same; at `warn`, `error` and `off` the log holds none, and none of the lines the [mishap detector](../plugins/rules.md#mishap-log) `ci-job-red-on-three-pull-requests` reads. `cedarloom overview` takes the current text of a held issue or pull request from `order.json`, as the log may hold an older one; at `off` it reads the log's lines of the last run that logged.
 
