@@ -399,7 +399,7 @@ test('project: the settings offer every setting the project may hold, each with 
   const wanted = [...allowed('local'), ...entryKeys(ENTRY), ...STEPS].filter((key) => key !== 'alerts.enabled');
   expect(wanted.filter((key) => !here.has(key))).toEqual([]);
   await openTopic(page, /^Review and merging/);
-  await expect(main.getByRole('switch', { name: /alerts\.enabled$/ })).toBeVisible();
+  await expect(main.getByRole('switch', { name: / alerts\.enabled$/ })).toBeVisible();
   await expect(main.getByText('No ticket is reviewed, so these steps change no ticket now.')).toBeVisible();
   await wholePage(page);
   await accessibleInBoth(page);
@@ -503,7 +503,11 @@ test('organization: the settings and the actions of autonomy hold for all its pr
   const pulls = main.getByRole('group', { name: 'maxOpenPullRequests', exact: true });
   await expect(pulls).toContainText('Set here');
   const here = await offered(page);
-  expect([...allowed('owner'), ...entryKeys(['owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
+  // A feature's setting shows as its switch, which `offered` does not collect.
+  const wanted = [...allowed('owner'), ...entryKeys(['owners', 'acme'])].filter((key) => key !== 'alerts.enabled');
+  expect(wanted.filter((key) => !here.has(key))).toEqual([]);
+  await openTopic(page, /^Review and merging/);
+  await expect(main.getByRole('switch', { name: / alerts\.enabled$/ })).toBeVisible();
   // What differs here is what the organization's entry sets, and nothing all projects set.
   await openTopic(page, /^Different here/);
   await expect(main.getByRole('group', { name: 'session', exact: true })).toBeVisible();

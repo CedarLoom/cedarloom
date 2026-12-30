@@ -901,6 +901,8 @@ for (const language of ['en', 'de'])
       const main = page.locator('.setting-line:not([aria-label])');
       const saved = page.locator('.setting-line-said').getByRole('status');
       const set = page.locator('.review-head button');
+      // The row the address names scrolls into view as it is drawn, which would put a later scan's top under the bar.
+      await expect(set).toBeVisible();
       await accessibleWhole(page);
       await set.evaluate((element) => element.scrollIntoView({ block: 'center' }));
       await unmoved(page, async () => {
