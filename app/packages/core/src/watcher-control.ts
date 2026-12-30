@@ -123,7 +123,13 @@ export const ModeChange = z.union([
         .optional(),
     })
     // Together, as the way back may put every one of them in one list.
-    .refine(({ follow, own }) => (follow?.length ?? 0) + (own?.length ?? 0) <= 500),
+    .refine(({ follow, own }) => (follow?.length ?? 0) + (own?.length ?? 0) <= 500)
+    // The own modes are written first, so another owner's repository is refused before any write.
+    .refine(({ owner, follow, own }) =>
+      [...(follow ?? []), ...(own ?? []).map(({ repo }) => repo)].every((repo) =>
+        repo.toLowerCase().startsWith(`${owner.toLowerCase()}/`),
+      ),
+    ),
 ]);
 export type ModeChange = z.infer<typeof ModeChange>;
 

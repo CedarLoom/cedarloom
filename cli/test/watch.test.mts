@@ -96,11 +96,12 @@ test('cli: mode follow and --follow take out the own mode of the named repositor
   assert.equal(mode('acme', 'active', '--follow', 'Acme/A', '--follow', 'acme/b').status, 0);
   assert.deepEqual(read(), { owners: { acme: { workMode: 'active', priority: 'low' } }, repos: { 'acme/a': { stacks: false }, 'acme/c': { workMode: 'off' }, 'o/r': { workMode: 'active' } } });
   assert.equal(mode('acme/c', 'follow').status, 0);
+  assert.deepEqual(read()['repos'], { 'acme/a': { stacks: false }, 'o/r': { workMode: 'active' } });
   // A fork has no other way to be watched than its own mode.
   writeFileSync(file, JSON.stringify({ owners: { acme: { workMode: 'maintain' } }, repos: { 'acme/fork': { workMode: 'off' } } }));
+  const forked = readFileSync(file, 'utf8');
   for (const args of [['acme/fork', 'follow'], ['acme', 'active', '--follow', 'acme/fork']]) assert.match(mode(...args).stderr, /cannot follow/, args.join(' '));
-  writeFileSync(file, JSON.stringify({ owners: { acme: { workMode: 'active', priority: 'low' } }, repos: { 'acme/a': { stacks: false }, 'o/r': { workMode: 'active' } } }));
-  assert.deepEqual(read()['repos'], { 'acme/a': { stacks: false }, 'o/r': { workMode: 'active' } });
+  assert.equal(readFileSync(file, 'utf8'), forked);
 });
 
 test('cli: watch list names where each mode comes from and the ready tickets that would start, without asking the host for them', () => {
