@@ -10,8 +10,8 @@ const user: SettingValues = {
     actions: { merge: { upTo: 'high' } },
     levels: { careful: { merge: { upTo: 'low', answer: 'allow' } } },
   },
-  owners: { acme: { workMode: 'fix', autonomy: { actions: { merge: 'ask' } } } },
-  repos: { 'acme/site': { workMode: 'fix' } },
+  owners: { acme: { workMode: 'maintain', autonomy: { actions: { merge: 'ask' } } } },
+  repos: { 'acme/site': { workMode: 'maintain' } },
 };
 const table = (of: ActionsOf, actions?: JsonValue) => actionTable(user, of, actions);
 const merge = (of: ActionsOf, actions?: JsonValue) => {

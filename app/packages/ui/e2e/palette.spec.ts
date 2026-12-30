@@ -44,8 +44,8 @@ test('the command palette suggests turning on the feature of its view, asks firs
       'GET /api/bench/runs': () => [200, { runs: [] }],
       'GET /api/features': () => [200, featuresOf(false, 'default')],
       'POST /api/features/switch': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],
-      'POST /api/watcher/mode': () => [200, { output: 'mode watch acme/site\n' }],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'active' }], findings: [] }],
+      'POST /api/watcher/mode': () => [200, { output: 'mode off acme/site\n' }],
     },
     '/bench',
   );
@@ -62,13 +62,13 @@ test('the command palette suggests turning on the feature of its view, asks firs
   expect(sent).toEqual([{ feature: 'bench', scope: 'user', on: true }]);
   await palette.getByRole('button', { name: 'Back to the commands' }).click();
   await expect(search).toBeFocused();
-  await search.fill('> watch acme');
-  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^Set the work mode of acme\/site to Watch/);
+  await search.fill('> off acme');
+  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^Set the work mode of acme\/site to Off/);
   await page.keyboard.press('Enter');
-  await expect(palette.locator(':focus')).toHaveText('mode watch acme/site');
+  await expect(palette.locator(':focus')).toHaveText('mode off acme/site');
   expect(sent).toEqual([
     { feature: 'bench', scope: 'user', on: true },
-    { repo: 'acme/site', workMode: 'watch' },
+    { repo: 'acme/site', workMode: 'off' },
   ]);
   await accessible(page);
 });

@@ -42,7 +42,7 @@ npm install --global @cedarloom/cli
 If you set up `trail-notes` in the first guide, one command is left. It allows CedarLoom to build tickets there. Then go on with step 3:
 
 ```sh
-cedarloom mode you/trail-notes build
+cedarloom mode you/trail-notes active
 ```
 
 In any other repository, go to its folder and run the setup:
@@ -58,7 +58,7 @@ cedarloom setup: you/trail-notes in /home/you/trail-notes
 agents found: claude; their models: cedarloom setup '/home/you/trail-notes' --models
 user config /home/you/.config/cedarloom/cedarloom.json:
   watch add you/trail-notes /home/you/trail-notes
-  mode you/trail-notes build
+  mode you/trail-notes active
 labels to create in you/trail-notes:
   cl:needs-human    Waits for the owner
   cl:risk:low       Nothing runs differently, undone in a minute.
@@ -194,7 +194,7 @@ You should see `watcher: stopped; workers stopped: 0`. The number is higher if a
 | `cedarloom stop` | stops the watcher and every worker it started |
 | `cedarloom cancel you/trail-notes#2` | ends the work on one ticket; its open pull request then waits for you and does not merge |
 | `cedarloom hold you/trail-notes#2` | keeps the watcher from starting anything for an open issue |
-| `cedarloom mode you/trail-notes watch` | the watcher shows the repository, and starts and merges nothing there |
+| `cedarloom mode you/trail-notes off` | the watcher shows the repository, and starts and merges nothing there |
 | `cedarloom merge off you/trail-notes` | the watcher merges nothing there |
 
 **Undo.** A worker's change stays on its own branch until it is merged: close the pull request, and your default branch has not changed. After a merge, use **Revert** on the merged pull request on GitHub, which opens a pull request that takes the change back.
@@ -215,7 +215,7 @@ cedarloom task you/trail-notes#2
 
 ## If it does not work
 
-- **Nothing happens to the issue.** `cedarloom watch list` shows whether the repository may build: if it does not say `build`, run `cedarloom mode you/trail-notes build`. Else run `cedarloom queue`. It lists what starts next and, under each entry, why it waits. If `cedarloom status` says `watcher: not running`, read `cedarloom logs`, then start it again.
+- **Nothing happens to the issue.** `cedarloom watch list` shows whether the repository may build: if it does not say `active`, run `cedarloom mode you/trail-notes active`. Else run `cedarloom queue`. It lists what starts next and, under each entry, why it waits. If `cedarloom status` says `watcher: not running`, read `cedarloom logs`, then start it again.
 - **The issue has the label `cl:needs-human`.** CedarLoom needs you. Read the newest comment on the issue. If it asks a question with options such as `A` and `B`, reply with the letter.
 - **The pull request is open, no check ran, and the issue got `cl:needs-human`.** Your default branch requires a check that never reported. The watcher waits 10 minutes for it, then gives up. Add a workflow like `check.yml` from the first guide.
 

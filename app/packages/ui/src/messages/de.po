@@ -529,7 +529,7 @@ msgstr "Alle Status"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.state"
-msgstr "{state, select, started {Gestartet} waiting {Wartet} blocked {Blockiert} needs_owner {Braucht Sie} held {Zurückgehalten} unreached {Noch nicht erreicht} off {Nicht auf Bauen} other {{state}}}"
+msgstr "{state, select, started {Gestartet} waiting {Wartet} blocked {Blockiert} needs_owner {Braucht Sie} held {Zurückgehalten} unreached {Noch nicht erreicht} off {Nicht auf Aktiv} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.empty"
@@ -3361,15 +3361,15 @@ msgstr "{tree, select, clean {Sauber} other {Nicht committet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode"
-msgstr "{mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}}"
+msgstr "{mode, select, off {Aus} maintain {Pflegen} other {Aktiv}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.does"
-msgstr "{mode, select, off {Tut dort nichts; Projekte führt es unter Aus} watch {Zeigt es, startet und mergt nichts} fix {Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo die Autonomiestufe es erlaubt, und behebt Sicherheitswarnungen nur mit dem Trigger alerts} other {Baut auch neue Tickets}}"
+msgstr "{mode, select, off {Zeigt es, startet und mergt nichts; ein laufender Agent beendet seine Aufgabe} maintain {Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo die Autonomiestufe es erlaubt, und behebt Sicherheitswarnungen nur mit dem Trigger alerts} other {Baut auch neue Tickets}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.button"
-msgstr "{mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}}: Arbeitsmodus von {repo}"
+msgstr "{mode, select, off {Aus} maintain {Pflegen} other {Aktiv}}: Arbeitsmodus von {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.name"
@@ -3377,15 +3377,15 @@ msgstr "Arbeitsmodus von {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.said"
-msgstr "{repo}: Arbeitsmodus ist {mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}}"
+msgstr "{repo}: Arbeitsmodus ist {mode, select, off {Aus} maintain {Pflegen} other {Aktiv}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.set"
-msgstr "Arbeitsmodus von {repo} auf {mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}} setzen"
+msgstr "Arbeitsmodus von {repo} auf {mode, select, off {Aus} maintain {Pflegen} other {Aktiv}} setzen"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.mode"
-msgstr "Zurückgehalten vom Arbeitsmodus {mode, select, off {Aus} watch {Beobachten} fix {Reparieren} other {Bauen}} des Projekts"
+msgstr "Zurückgehalten vom Arbeitsmodus {mode, select, off {Aus} maintain {Pflegen} other {Aktiv}} des Projekts"
 
 #. js-lingui-explicit-id
 msgid "ui.project.back"
@@ -3481,7 +3481,7 @@ msgstr "Einstellungen für alle Projekte von {owner}"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+msgstr "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Pflegen, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.none"
@@ -5653,7 +5653,7 @@ msgstr "Die Suche nach Arbeit ist überfällig"
 
 #. js-lingui-explicit-id
 msgid "ui.top.what"
-msgstr "{light, select, watching {CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe} unstarted {CedarLoom wurde noch nicht gestartet, daher startet keine Aufgabe} stopped {CedarLoom ist gestoppt, daher startet keine Aufgabe} crashed {CedarLoom wurde unerwartet beendet} missing {CedarLoom ist auf diesem Computer nicht installiert} offline {Diese Seite hat die Verbindung zur App verloren} other {CedarLoom sagt nicht, was es gerade tut}}"
+msgstr "{light, select, off {Jedes Projekt steht auf Aus, daher startet keine neue Aufgabe} unstarted {CedarLoom wurde noch nicht gestartet, daher startet keine Aufgabe} stopped {CedarLoom ist gestoppt, daher startet keine Aufgabe} crashed {CedarLoom wurde unerwartet beendet} missing {CedarLoom ist auf diesem Computer nicht installiert} offline {Diese Seite hat die Verbindung zur App verloren} other {CedarLoom sagt nicht, was es gerade tut}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.fix"
@@ -6077,7 +6077,7 @@ msgstr "Aufgabe"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Melden Sie sich beim Repository-Host an} add {Fügen Sie ein Projekt hinzu} start {Starten Sie den Watcher} build {Stellen Sie das Projekt auf Build} other {Markieren Sie ein Ticket als bereit}}"
+msgstr "{step, select, login {Melden Sie sich beim Repository-Host an} add {Fügen Sie ein Projekt hinzu} start {Starten Sie den Watcher} active {Stellen Sie das Projekt auf Aktiv} other {Markieren Sie ein Ticket als bereit}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"

@@ -10,9 +10,10 @@ const critical = (key: string, before: JsonValue, after: JsonValue): boolean | u
 
 // Each setting with a change that is looser; the way back is stricter.
 const LOOSER: [string, JsonValue, JsonValue][] = [
-  ['workMode', 'fix', 'build'],
-  ['workMode', null, 'build'],
-  ['workMode', 'off', 'watch'],
+  ['workMode', 'maintain', 'active'],
+  ['workMode', null, 'active'],
+  ['workMode', 'off', 'maintain'],
+  ['repos.acme/site.watched', false, null],
   ['whoseWork', 'mine', 'mine-and-shared'],
   ['whoseWork', 'mine-and-shared', 'all'],
   ['try', null, [['pnpm', 'dev']]],
@@ -103,8 +104,8 @@ describe('the looser direction of a setting', () => {
 
   it('reads the setting of an entry whose name holds dots', () => {
     const entry = ['repos', 'acme/site.io', 'workMode'];
-    expect(loosening({ path: entry, effects: [] }, 'fix', 'build')).not.toBeNull();
-    expect(loosening({ path: entry, effects: [] }, 'build', 'fix')).toBeNull();
+    expect(loosening({ path: entry, effects: [] }, 'maintain', 'active')).not.toBeNull();
+    expect(loosening({ path: entry, effects: [] }, 'active', 'maintain')).toBeNull();
   });
 
   it('asks about any change of a setting it does not know in a section of security', () => {

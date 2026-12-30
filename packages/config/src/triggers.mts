@@ -306,11 +306,11 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
   return found;
 }
 
-// The shipped triggers the mode fix leaves on, the care of what exists; and refine while it starts REFINE_FLOW, as another flow may write code.
-const FIX_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests'];
-const inFixMode = (name: string, flow: string) => FIX_MODE.includes(name) || (name === 'refine' && flow === REFINE_FLOW);
-// The mode where it takes trigger name, which starts flow, away: watch and off every one, fix all but inFixMode's; null where the mode, or no repository, leaves it.
-const heldByMode = (mode: Mode | null, name: string, flow: string): Mode | null => (mode === null || mode === 'build' || (mode === 'fix' && inFixMode(name, flow)) ? null : mode);
+// The shipped triggers the mode maintain leaves on, the care of what exists; and refine while it starts REFINE_FLOW, as another flow may write code.
+const MAINTAIN_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests'];
+const inMaintainMode = (name: string, flow: string) => MAINTAIN_MODE.includes(name) || (name === 'refine' && flow === REFINE_FLOW);
+// The mode where it takes trigger name, which starts flow, away: off every one, maintain all but inMaintainMode's; null where the mode, or no repository, leaves it.
+const heldByMode = (mode: Mode | null, name: string, flow: string): Mode | null => (mode === null || mode === 'active' || (mode === 'maintain' && inMaintainMode(name, flow)) ? null : mode);
 // Why a start in a repository does not come: its mode.
 export const inMode = (mode: Mode) => `the repository is in work mode ${mode}`;
 // Why work for the whole repository does not come where whoseWork is mine.

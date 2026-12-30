@@ -226,7 +226,7 @@ async function confirmMigration(step: Step) {
   if (!migrates(byRow)) return;
   const kept = 'nothing was changed, and a running watcher runs on';
   try { migrate(userDoc(), { name: 'config migrate', scope: 'user', byRow }); } catch (e) { throw new Error(`${userFile()}: ${(e as Error).message}; ${kept}`); }
-  console.log(`${VERSION} keeps each setting in one place: an owner's and a repository's in owners and repos alone, not under watch too, what merges by itself in autonomy.actions.merge, and maxWorkers of this machine in the user config, not in host.json. The rewrite (cedarloom config migrate) leaves the settings in force as they are and keeps a backup of each file, <file>.bak.`);
+  console.log(`${VERSION} keeps each setting in one place: an owner's and a repository's in owners and repos alone, not under watch too, what merges by itself in autonomy.actions.merge, and maxWorkers of this machine in the user config, not in host.json. The work modes are off, maintain and active, and a project that is off stays in every list. The rewrite (cedarloom config migrate) leaves the settings in force as they are and keeps a backup of each file, <file>.bak.`);
   if (!process.stdin.isTTY) throw new Error(`${userFile()} needs that rewrite, and there is no terminal to ask in: ${kept}`);
   if (!(await asked(`Rewrite ${userFile()} in this update? [y/N] `))) throw new Error(`not rewritten, so ${kept}`);
   step.migrate = () => { step.migrate = undefined; migrateConfig('user', byRow); };

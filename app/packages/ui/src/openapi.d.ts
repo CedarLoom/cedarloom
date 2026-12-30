@@ -9420,7 +9420,7 @@ export interface components {
       repos: {
         repo: string;
         /** @enum {string} */
-        workMode: 'off' | 'watch' | 'fix' | 'build';
+        workMode: 'off' | 'maintain' | 'active';
         clone: string | null;
       }[];
       pages: {
@@ -9667,7 +9667,7 @@ export interface components {
     ModeChangeInput: {
       repo: string;
       /** @enum {string} */
-      workMode: 'off' | 'watch' | 'fix' | 'build';
+      workMode: 'off' | 'maintain' | 'active';
     };
     EntryChangeInput: {
       repo: string;
@@ -9722,7 +9722,7 @@ export interface components {
       settings: {
         workMode: {
           /** @enum {string} */
-          value: 'off' | 'watch' | 'fix' | 'build';
+          value: 'off' | 'maintain' | 'active';
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
@@ -14350,7 +14350,7 @@ export interface components {
         enabled: boolean;
         /** @enum {string} */
         enabledLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
-        workMode: ('off' | 'watch' | 'fix' | 'build') | null;
+        workMode: ('off' | 'maintain' | 'active') | null;
         /** @enum {string} */
         flowLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
         supported: boolean;
@@ -15533,7 +15533,7 @@ export interface components {
       repos: {
         repo: string;
         /** @enum {string} */
-        workMode: 'off' | 'watch' | 'fix' | 'build';
+        workMode: 'off' | 'maintain' | 'active';
         clone: string | null;
       }[];
       pages: {
@@ -15780,7 +15780,7 @@ export interface components {
     ModeChange: {
       repo: string;
       /** @enum {string} */
-      workMode: 'off' | 'watch' | 'fix' | 'build';
+      workMode: 'off' | 'maintain' | 'active';
     };
     EntryChange: {
       repo: string;
@@ -15835,7 +15835,7 @@ export interface components {
       settings: {
         workMode: {
           /** @enum {string} */
-          value: 'off' | 'watch' | 'fix' | 'build';
+          value: 'off' | 'maintain' | 'active';
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
@@ -20473,7 +20473,7 @@ export interface components {
         enabled: boolean;
         /** @enum {string} */
         enabledLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
-        workMode: ('off' | 'watch' | 'fix' | 'build') | null;
+        workMode: ('off' | 'maintain' | 'active') | null;
         /** @enum {string} */
         flowLayer: 'default' | 'user' | 'owner' | 'local' | 'project';
         supported: boolean;

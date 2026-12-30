@@ -7,7 +7,7 @@ const risk: SchemaNode = { enum: ['critical', 'high'] };
 const whole: SchemaNode = { type: 'object' };
 const entry: SchemaNode = {
   properties: {
-    workMode: { enum: ['watch', 'build'] },
+    workMode: { enum: ['off', 'active'] },
     autonomy: { properties: { level: risk, actions: whole } },
     maxWorkers: { ...count, default: 'auto' },
     maxOpenPullRequests: count,
@@ -43,7 +43,7 @@ const read: SettingsRead = {
   values: {
     user: {
       stacks: true,
-      owners: { acme: { workMode: 'fix', maxOpenPullRequests: 8 } },
+      owners: { acme: { workMode: 'maintain', maxOpenPullRequests: 8 } },
       repos: { 'acme/site': { maxWorkers: 2 } },
     },
     owner: { daysKept: 21 },
@@ -62,7 +62,7 @@ const project: ProjectSettings = {
   repo: 'acme/site',
   acts: { holds: [], rows: [] },
   settings: {
-    workMode: { value: 'build', ...by('default', 'workMode') },
+    workMode: { value: 'active', ...by('default', 'workMode') },
     whoseWork: { value: 'all', ...by('default', 'whoseWork') },
     priority: { value: 'normal', ...by('default', 'priority') },
     'autonomy.level': { value: 'none', ...by('default', 'autonomy') },
@@ -105,7 +105,10 @@ it('a tighter limit of the organization is the one that counts for a repository,
 });
 
 it('the level of autonomy of an entry goes over the one of the user config', () => {
-  const user = { autonomy: { level: 'high' }, owners: { acme: { workMode: 'fix', autonomy: { level: 'critical' } } } };
+  const user = {
+    autonomy: { level: 'high' },
+    owners: { acme: { workMode: 'maintain', autonomy: { level: 'critical' } } },
+  };
   const set = { ...read, values: { ...read.values, user } };
   expect(shown(ownerRows(set, 'acme'), 'autonomy.level')).toEqual(['critical', 'owner', 'critical']);
   expect(back(ownerRows(set, 'acme'), 'autonomy.level')).toEqual({ value: 'high', origin: 'user' });
@@ -149,12 +152,12 @@ it('the gates of a project count by its own rules over yours, and of an organiza
 
 it('without a work mode an entry follows its owner, and is off where nothing else has the watcher poll it', () => {
   const user = {
-    owners: { Acme: { workMode: 'build' }, idle: { stacks: false } },
+    owners: { Acme: { workMode: 'active' }, idle: { stacks: false } },
     repos: { 'acme/site': {}, 'idle/site': {}, 'idle/app': { path: '/work/app' } },
   };
   const without = (...path: string[]) =>
     appliesWithout({ ...read, values: { ...read.values, user } }, { path: [...path, 'workMode'], node: {} });
-  expect(without('repos', 'acme/site')).toBe('build');
+  expect(without('repos', 'acme/site')).toBe('active');
   expect(without('owners', 'idle')).toBe('off');
   expect(without('repos', 'idle/site')).toBe('off');
   expect(without('repos', 'idle/app')).toBeUndefined();

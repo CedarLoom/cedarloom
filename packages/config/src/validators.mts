@@ -55,8 +55,8 @@ export const validators: Record<string, Validator | undefined> = {
   "app": { form: 'dae1bbc8a2d968a277a0f9bf78a474963aadf2349dac050f08d7a7866ac4a530', check: validate239 },
   "priority": { form: '4d415d799e8d8a6fe205d517f6eb0f7e0acae5055e2f23465d4b99211d54d5d9', check: validate243 },
   "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate244 },
-  "ownerEntry": { form: 'be9ac1a669675c8afe1b119425f28a69191654a89c05d48c299a3d492e9287d2', check: validate247 },
-  "repoEntry": { form: '2659f2f1b6906c662cde004b5953ada2c2537ad21727bbb268e9bf955e07e281', check: validate260 },
+  "ownerEntry": { form: '95cf414a73a43902209e7ec8334076d935d12806c730a8b53b4cb2f442163f94', check: validate247 },
+  "repoEntry": { form: '14dc49aaa1599ff0dfef7ff2848238b124d9045eef61878aa7881469f7079b16', check: validate260 },
   "areas": { form: '652032964bb689194326f624db24cf15f16f0c9ce06633492739e451738298f3', check: validate267 },
   "flow.select": { form: '91532659abba0451073f97dc39205db8d754f3e071d7e4acf1c7dc3e2cdc9784', check: validate270 },
   "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate275 },
@@ -4912,7 +4912,7 @@ errors++;
 }
 if(data.workMode !== undefined && func0.call(data, "workMode")){
 let data0 = data.workMode;
-if(!((((data0 === "off") || (data0 === "watch")) || (data0 === "fix")) || (data0 === "build"))){
+if(!(((data0 === "off") || (data0 === "maintain")) || (data0 === "active"))){
 const err1 = {instancePath:instancePath+"/workMode",params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
@@ -4967,7 +4967,7 @@ return errors === 0;
 }
 
 
-const schema104 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"path":{},"workMode":{"enum":["off","watch","fix","build"]},"whoseWork":{"$ref":"shared29"},"priority":{"enum":["high","normal","low"]},"autonomy":{},"session":{"$ref":"shared30"},"maxWorkers":{"$ref":"shared31"},"maxOpenPullRequests":{"$ref":"shared9"},"maxTokensPerWeek":{"$ref":"shared32"},"areas":{},"try":{"type":"array","minItems":1,"items":{"$ref":"shared14"}}}};
+const schema104 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"path":{},"watched":{"type":"boolean"},"workMode":{"enum":["off","maintain","active"]},"whoseWork":{"$ref":"shared29"},"priority":{"enum":["high","normal","low"]},"autonomy":{},"session":{"$ref":"shared30"},"maxWorkers":{"$ref":"shared31"},"maxOpenPullRequests":{"$ref":"shared9"},"maxTokensPerWeek":{"$ref":"shared32"},"areas":{},"try":{"type":"array","minItems":1,"items":{"$ref":"shared14"}}}};
 
 function validate260(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4980,11 +4980,18 @@ vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
-if(data.workMode !== undefined && func0.call(data, "workMode")){
-let data0 = data.workMode;
-if(!((((data0 === "off") || (data0 === "watch")) || (data0 === "fix")) || (data0 === "build"))){
-const err1 = {instancePath:instancePath+"/workMode",params:{}};
+if(data.watched !== undefined && func0.call(data, "watched")){
+if(typeof data.watched !== "boolean"){
+const err1 = {instancePath:instancePath+"/watched",params:{}};
 vErrors = joined(vErrors, [err1]);
+errors++;
+}
+}
+if(data.workMode !== undefined && func0.call(data, "workMode")){
+let data1 = data.workMode;
+if(!(((data1 === "off") || (data1 === "maintain")) || (data1 === "active"))){
+const err2 = {instancePath:instancePath+"/workMode",params:{}};
+vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
@@ -4995,10 +5002,10 @@ errors = vErrors.length;
 }
 }
 if(data.priority !== undefined && func0.call(data, "priority")){
-let data2 = data.priority;
-if(!(((data2 === "high") || (data2 === "normal")) || (data2 === "low"))){
-const err2 = {instancePath:instancePath+"/priority",params:{}};
-vErrors = joined(vErrors, [err2]);
+let data3 = data.priority;
+if(!(((data3 === "high") || (data3 === "normal")) || (data3 === "low"))){
+const err3 = {instancePath:instancePath+"/priority",params:{}};
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -5027,31 +5034,31 @@ errors = vErrors.length;
 }
 }
 if(data.try !== undefined && func0.call(data, "try")){
-let data7 = data.try;
-if(Array.isArray(data7)){
-if(data7.length < 1){
-const err3 = {instancePath:instancePath+"/try",params:{}};
-vErrors = joined(vErrors, [err3]);
+let data8 = data.try;
+if(Array.isArray(data8)){
+if(data8.length < 1){
+const err4 = {instancePath:instancePath+"/try",params:{}};
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
-const len0 = data7.length;
+const len0 = data8.length;
 for(let i0=0; i0<len0; i0++){
-if(!(validate132(data7[i0], {instancePath:instancePath+"/try/" + i0,parentData:data7,parentDataProperty:i0,rootData,dynamicAnchors}))){
+if(!(validate132(data8[i0], {instancePath:instancePath+"/try/" + i0,parentData:data8,parentDataProperty:i0,rootData,dynamicAnchors}))){
 vErrors = joined(vErrors, validate132.errors);
 errors = vErrors.length;
 }
 }
 }
 else {
-const err4 = {instancePath:instancePath+"/try",params:{}};
-vErrors = joined(vErrors, [err4]);
+const err5 = {instancePath:instancePath+"/try",params:{}};
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
 }
 else {
-const err5 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err5]);
+const err6 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 validate260.errors = vErrors;

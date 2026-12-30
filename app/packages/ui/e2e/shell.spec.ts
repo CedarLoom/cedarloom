@@ -123,7 +123,7 @@ test('the token in the fragment opens the session, leaves the address and each v
 });
 
 // The machine at 1440 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
-const freeView = async (page: Page, workMode = 'build', over: Answers = {}): Promise<void> => {
+const freeView = async (page: Page, workMode = 'active', over: Answers = {}): Promise<void> => {
   // Within the poll limit of the last poll, so the watcher runs.
   await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -157,7 +157,7 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
   const late = (path: string, body: unknown): Answers => ({
     [`GET /api/${path}`]: () => promise.then((): Reply => [200, body]),
   });
-  await freeView(page, 'build', {
+  await freeView(page, 'active', {
     ...late('accounts', limitedUsage),
     ...late('journal', { runs: [], findings: [] }),
     // A title of several lines, which the list scrolls instead of moving the usage below it.
@@ -274,10 +274,10 @@ test.describe('in UTC', () => {
     // Left open, the pane would step back in the history as the window widens, which aborts the next page load.
     await column.getByRole('button', { name: 'Close' }).press('Enter');
     await expect(column).toHaveCount(0);
-    // While every project only watches, no ticket starts now.
-    await freeView(page, 'watch');
+    // While every project is off, no ticket starts now.
+    await freeView(page, 'off');
     const ready = column.getByRole('listitem').filter({ hasText: 'Ready ticket' });
-    await expect(ready).toContainText('Not in Build');
+    await expect(ready).toContainText('Not set to Active');
     await expect(ready).not.toContainText('Starts now');
   });
 });

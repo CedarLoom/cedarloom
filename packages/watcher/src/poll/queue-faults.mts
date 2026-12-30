@@ -65,9 +65,9 @@ function hold({ repo, poll, names }: RepoPoll, f: QueueFault, pr: Pr, left: Away
 // Puts pr, the fix of a fault, first: it enters the queue at the front (landMerge), and one queued behind others is taken out and queued there
 // once per head, where the host can.
 function goesFirst(r: RepoPoll, pr: Pr) {
-  const { repo, poll, cfg, names, watchOnly } = r, at = `${repo}#${pr.number}`, head = pr.headRefOid;
+  const { repo, poll, cfg, names, isOff } = r, at = `${repo}#${pr.number}`, head = pr.headRefOid;
   r.queueFixes.add(pr.number);
-  if (watchOnly || r.theirs(pr) || !mergesItself(cfg.answers) || poll.fronted?.get(at) === head || !mayQueue(r, pr) || hasLabel(pr, names.needsHuman) || prTaken(poll, repo, pr.number, pr.headRefName)) return;
+  if (isOff || r.theirs(pr) || !mergesItself(cfg.answers) || poll.fronted?.get(at) === head || !mayQueue(r, pr) || hasLabel(pr, names.needsHuman) || prTaken(poll, repo, pr.number, pr.headRefName)) return;
   const { queued, first } = queueOnce(r, pr);
   if (!queued || first !== false) return;
   (poll.fronted ??= new Map()).set(at, head);
@@ -87,7 +87,7 @@ const saysFixes = (pr: Pr, f: QueueFault) => Date.parse(pr.createdAt) > Date.par
 // One poll of fault f: its fix, which is adopted or started where there is none, and its one line (cedarloom status, overview), with the owner's
 // step once its fix is used up.
 function repair(r: RepoPoll, f: QueueFault) {
-  const { repo, base, poll, prs, cfg, clone, owners, watchOnly } = r;
+  const { repo, base, poll, prs, cfg, clone, owners, isOff } = r;
   const at = `${repo} ${base} merge queue ${f.key.slice(0, 7)}`, step = `${at} fix`;
   const pulls = Object.keys(f.pulls).map(Number), page = (n: number) => repositoryOf(repo).webUrl(repo, { kind: 'run', number: n });
   const line = `${f.name} fails alike for ${pulls.length ? pulls.map((n) => `#${n}`).join(', ') : 'pull requests that moved on'}`;
@@ -117,9 +117,9 @@ function repair(r: RepoPoll, f: QueueFault) {
     delete f.adopted;
   }
   if (!holdsAny(f)) return over('holds no pull request now');
-  if (watchOnly) {
+  if (isOff) {
     noStep();
-    return say(`no fix: ${inMode('watch')}`);
+    return say(`no fix: ${inMode('off')}`);
   }
   const appBot = namesOf(repo).repository === 'github' ? poll.appBot ?? null : null;
   const adopted = adoptRed(prs.filter((pr) => !Object.hasOwn(f.pulls, pr.number)), { base, self: poll.self ?? '', appBot, codeOwners: owners, ...(f.adopted === undefined ? {} : { current: f.adopted }), contains: (pr) => saysFixes(pr, f), own: (pr) => own(repo, pr.checks) });

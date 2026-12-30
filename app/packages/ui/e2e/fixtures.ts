@@ -153,7 +153,7 @@ export const ownerSteps = {
 export const machine: Answers = {
   'GET /api/config': () => [200, compared],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
-  'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
+  'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'off' }], findings: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
   'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
 };

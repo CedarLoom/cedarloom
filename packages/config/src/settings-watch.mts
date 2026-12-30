@@ -10,7 +10,7 @@ import { ownLevels } from './action-rows.mts';
 import { ENTRY_KEYS, MACHINE_LIMITS, OWNER_KEYS } from './setting-keys.mts';
 import { autonomyErrors, entryAutonomy } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
-import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, named, pattern, ruled, type Schema, shown, type Sources, unknownKeys, whole, wholeRule } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, MIGRATE, named, pattern, ruled, type Schema, shown, type Sources, unknownKeys, whole, wholeRule } from './values.mts';
 
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
@@ -54,7 +54,7 @@ export type WatchSettings = Watched & {
   // repositories with an entry of their own that it polls itself or as one of those owners'.
   watch: { cleanupTime: string; logLevel: LogLevel; logDays: number };
 };
-export const WATCH_EFFECTS: Record<string, Effect[]> = { mergeHours: ['merging'], path: ['security'], try: ['security'], workMode: ['security', 'merging'], whoseWork: ['security', 'merging'] };
+export const WATCH_EFFECTS: Record<string, Effect[]> = { mergeHours: ['merging'], path: ['security'], try: ['security'], watched: ['security', 'merging'], workMode: ['security', 'merging'], whoseWork: ['security', 'merging'] };
 
 // The errors of an object at path keyed by owner/repo, each repository once ignoring case as GitHub names do; value checks an entry.
 export function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at: string, name: string) => string[]): string[] {
@@ -162,7 +162,7 @@ const AREA_LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of an area.');
 // The project config's: numbers alone, as it only lowers a limit.
 const LIMITS = fields({ ...LIMIT_FORMS, maxWorkers: named('Most workers at once', whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.')) }, 'The watcher\'s limits of a repository.');
 const OWNER_FORMS: Record<string, Schema> = {
-  workMode: named('What the watcher does', { enum: [...MODES], description: 'Set, the watcher polls it, an owner\'s with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' }),
+  workMode: named('What the watcher does', ruled(`must be one of ${MODES.join(', ')}; to rewrite the words of an earlier form, with a backup: ${MIGRATE}`, { enum: [...MODES], description: 'Set, the watcher polls it, an owner\'s with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository\'s own beats its owner\'s; maintain where neither sets one.' })),
   whoseWork: named('Whose work it takes', { enum: [...WHOSE_WORK], description: 'Whose work the watcher takes there, and your lists show: all, everyone\'s; mine, the issues assigned to its login and the pull requests of its login or its GitHub App; mine-and-shared, also the ready issues assigned to nobody and the work for the whole repository, such as a red default branch. A repository\'s own beats its owner\'s; all where neither sets one.' }),
   priority: named('Start priority', { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }),
   autonomy: entryAutonomy(),
@@ -170,7 +170,8 @@ const OWNER_FORMS: Record<string, Schema> = {
 };
 const AREA_PATHS: Schema = { type: 'array', minItems: 1, items: { type: 'string', pattern: GLOB.source }, description: 'Path globs from the repository root, such as apps/web/**.' };
 const REPO_FORMS: Record<string, Schema> = {
-  path: named('Local clone folder', inCode('the platform says what an absolute path is', pattern(ABSOLUTE, 'The absolute path of the repository\'s clone, which has the watcher poll it too.'))), ...OWNER_FORMS,
+  path: named('Local clone folder', inCode('the platform says what an absolute path is', pattern(ABSOLUTE, 'The absolute path of the repository\'s clone, which has the watcher poll it too.'))),
+  watched: named('Watched', bool('false leaves the repository alone, whatever its owner\'s entry says: the watcher does not poll it, and no list shows it.', true)), ...OWNER_FORMS,
   areas: named('Code areas', inCode('an area is a list or an object, and its text names which', keyed(AREA, { anyOf: [AREA_PATHS, { ...fields({ paths: named('Paths', AREA_PATHS), ...LIMIT_FORMS }, 'An area with limits of its own.'), required: ['paths'] }] }, 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.'))),
   try: named('Commands to try a pull request', ruled('must be a list of 1 or more commands, each a list of a program and its arguments', { type: 'array', minItems: 1, items: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 }, description: 'A program and its arguments, run without a shell.' }, description: 'The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers.' })),
 };

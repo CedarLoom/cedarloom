@@ -29,7 +29,7 @@
   },
   "owners": {
     "acme": {
-      "workMode": "fix",
+      "workMode": "maintain",
       "priority": "normal"
     }
   }
