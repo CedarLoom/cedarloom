@@ -465,7 +465,7 @@ async function suiteRuns(suite: Suite, { repo, k: asked, best, more, maxTokens =
         numbers = (_, c) => (going.includes(labelOf(c)) ? range(2, k) : []);
         log(going.length ? `the best go on, to ${k} runs each: ${going.join(', ')}` : 'no configuration goes on: none has a run that counts');
       }
-      onState({ repo: origin, k, cells, planned, best, ranking: stage < stages, basis: basisOf(config, origin) });
+      onState({ repo: origin, k, cells, planned, ...(best === undefined ? {} : { best }), ranking: stage < stages, basis: basisOf(config, origin) });
       for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
         if (refused.has(labelOf(c)) || cut(c)) continue;
         const pinned = c.version === undefined ? undefined : plugins.get(c.version);
