@@ -42,7 +42,13 @@ export const FilterSegments = <F extends string>({
         aria-pressed={value === option}
         onClick={() => choose(option)}
       >
-        {[text('ui.factory.filter', { filter: option }), counts[option]].filter((part) => part !== undefined).join(' ')}
+        {text('ui.factory.filter', { filter: option })}
+        {counts[option] !== undefined && (
+          <>
+            {' '}
+            <span className="filter-count">{counts[option]}</span>
+          </>
+        )}
       </button>
     ))}
   </div>

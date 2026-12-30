@@ -23,14 +23,18 @@
 
 .factory-filters {
   display: flex;
-  /* A count that changes keeps its width. */
-  font-variant-numeric: tabular-nums;
   flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
   background: var(--cl-surface);
+}
+
+/* A count that changes keeps its width: the app's font has no tabular digits to do it. */
+.factory-filters .filter-count {
+  display: inline-block;
+  min-width: 2ch;
 }
 
 .factory-chip:focus-visible,
