@@ -6,21 +6,6 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "maxWorkers": {
-      "title": "Most workers on this computer",
-      "anyOf": [
-        {
-          "const": "auto"
-        },
-        {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 128
-        }
-      ],
-      "default": "auto",
-      "description": "The most workers at once on this machine; auto: one per core. A number in the user config's maxWorkers wins over this one."
-    },
     "memory": {
       "title": "Memory limits",
       "type": "object",
