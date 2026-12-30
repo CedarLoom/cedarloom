@@ -21,7 +21,7 @@ type Act = Parameters<typeof handle>[1]['act'];
 const TEAM = 'T0EXAMPLE1', USER = 'U0EXAMPLE1', ACCOUNT = `${TEAM}:${USER}`, SECRET = 'xoxb-example-bot-token\nxapp-example-app-token';
 const file = join(mkdtempSync(join(tmpdir(), 'chat-slack-')), 'tokens');
 writeFileSync(file, SECRET, { mode: 0o600 });
-writeFileSync(userConfig, JSON.stringify({ repos: { 'acme/app': { workMode: 'build' } }, chat: { slack: { token: { file }, account: ACCOUNT } } }));
+writeFileSync(userConfig, JSON.stringify({ repos: { 'acme/app': { workMode: 'active' } }, chat: { slack: { token: { file }, account: ACCOUNT } } }));
 const question = notice('needs-human', 'CedarLoom owner step, needs-human: acme/app#7', { repo: 'acme/app', number: 7, url: 'https://github.com/acme/app/issues/7' });
 
 type Block = { text: { text: string }; accessory?: { value: string } };

@@ -20,7 +20,7 @@ const user = {
   '//': 'a comment',
   stacks: false,
   workerPermissionMode: 'auto',
-  owners: { acme: { workMode: 'fix', priority: 'normal' } },
+  owners: { acme: { workMode: 'maintain', priority: 'normal' } },
   repos: {
     'acme/site.github.io': { priority: 'low' },
     'acme/app': { path: '/work/acme/app', areas: { ui: ['packages/ui/**'] } },

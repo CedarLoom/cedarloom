@@ -12,6 +12,6 @@ export const withPages = (path: string, status: number, json: unknown): unknown 
 export const linked: Answers = {
   'GET /api/watcher/repos': () => [
     200,
-    { repos: ['acme/app', 'acme/site'].map((repo) => ({ repo, workMode: 'build', clone: null })), findings: [] },
+    { repos: ['acme/app', 'acme/site'].map((repo) => ({ repo, workMode: 'active', clone: null })), findings: [] },
   ],
 };

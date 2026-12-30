@@ -219,7 +219,7 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 // lists the labels added and the issues filed. entry: more of acme/site's entry; refine: the switch of the default trigger; filed: the
 // number of a new issue.
 export function filing({ entry = {}, refine = true, filed = 41 }: { entry?: object; refine?: boolean; filed?: number } = {}) {
-  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'acme/site' } } }, flow: { triggers: { implement: { enabled: true }, refine: { enabled: refine } } }, owners: { me: { workMode: 'fix' } }, repos: { 'acme/site': { path: '/srv/site', ...entry } } }));
+  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'acme/site' } } }, flow: { triggers: { implement: { enabled: true }, refine: { enabled: refine } } }, owners: { me: { workMode: 'maintain' } }, repos: { 'acme/site': { path: '/srv/site', ...entry } } }));
   const issue = (labels: string[], assignees: string[] = []) => ({ assignees, state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
     items: { 'ACME#5': issue([]), 'ACME#6': issue(['cl:needs-human']), 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/site#16': issue([], ['kim']), 'acme/site#15': issue([], ['kim', 'Me']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },

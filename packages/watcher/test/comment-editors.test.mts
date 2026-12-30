@@ -25,7 +25,7 @@ const pr = (labels: string[] = []): Pr => ({
 const context = (texts: Text[], { level, ...over }: Partial<Context> & { level?: Autonomy } = {}): Context => ({
   answers: answersAt({ merge: 'full', questions: level }), risk: 'medium',
   threads: () => [], rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts, trust: { writes: (login) => login === 'collab', trustedAuthors: [], reviewBots: [] }, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null,
-  running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, labels: LABELS, resume: false, watchOnly: false, defaultBranch: 'main', defaultHead: null, redFixes: [],
+  running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, labels: LABELS, resume: false, isOff: false, defaultBranch: 'main', defaultHead: null, redFixes: [],
   contains: () => true, self: 'me', codeOwners: [], followUps: 2, ...over,
 });
 const text = (author: string, body: string, at: string, editors: Editor[] = [], over: Partial<Text> = {}): Text => ({ kind: 'comment', author, association: 'COLLABORATOR', body, at, url: `u:${at}`, editors, ...over });

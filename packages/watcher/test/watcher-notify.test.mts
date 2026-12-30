@@ -154,7 +154,7 @@ test('watcher run failed without asking: one notice and one warn line for a run 
   fakeGh();
   writeFileSync(open, JSON.stringify({ issues: [], pulls: [] }));
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/w': { workMode: 'fix' } }, autonomy: { level: 'full' } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/w': { workMode: 'maintain' } }, autonomy: { level: 'full' } }));
   const warned: string[] = [];
   const { flowEnded } = await import('../src/issues.mts');
   const { pending, logAt } = await import('../src/common.mts');

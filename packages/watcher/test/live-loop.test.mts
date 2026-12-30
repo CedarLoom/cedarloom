@@ -90,7 +90,7 @@ async function loop(name: string, begin: (place: Place) => Work | Promise<Work>)
     const rule = await fetch(`${url}/api/v1/repos/${repo}/branch_protections`, { method: 'POST', headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ rule_name: 'main', branch_name: 'main', enable_status_check: true, status_check_contexts: ['build'] }) });
     assert.equal(rule.status, 201);
     const work = await begin({ project, on, issues, asked: () => readFileSync(agentLog, 'utf8') });
-    writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: 'none', agents: ['claude'], providers: { repository: name, issues: name, ...work.providers }, repos: { [repo]: { workMode: 'build', path: clone, autonomy: { level: 'full' } } }, ...work.config }));
+    writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: 'none', agents: ['claude'], providers: { repository: name, issues: name, ...work.providers }, repos: { [repo]: { workMode: 'active', path: clone, autonomy: { level: 'full' } } }, ...work.config }));
     writeFileSync(join(state, 'queue.json'), JSON.stringify(work.queue ?? []));
     // A home that does not exist: the host check cannot read the machine and allows 2 workers, whatever its load.
     watcher = spawn(process.execPath, ['--input-type=module', '--eval', `await (await import(${JSON.stringify(LOOP)})).run('info', ${POLL_MS})`], {

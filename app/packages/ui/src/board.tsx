@@ -65,7 +65,7 @@ const joined = (
 // Whether a project takes new work, also while the list of the watched ones is not read.
 const buildsIn = (watched: WatchedRepos, repo: string): boolean => {
   const mode = modeIn(watched, repo);
-  return mode === null || mode === 'build';
+  return mode === null || mode === 'active';
 };
 
 // The work mode of a project of the watched ones, nothing while their list is not read.

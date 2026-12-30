@@ -366,7 +366,6 @@ export {
   withList,
 } from './autonomy-tables.ts';
 export { ReplayQuery } from './replay-query.ts';
-export { offProjects } from './off-projects.ts';
 export { isComment, sameSaved } from './same-saved.ts';
 export {
   ConfigFiles,

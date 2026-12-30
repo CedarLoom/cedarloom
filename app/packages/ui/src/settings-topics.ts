@@ -40,7 +40,10 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
     main: 'mode features.away session terminalCommand worktreesBesideClone sessionHours daysKept workerPermissionMode sandbox sandboxDomains sandboxNetwork sandboxRuntime containerEngine',
     rare: 'workers',
   },
-  connect: { main: 'providers owners repos workMode whoseWork areas path try extensions', rare: 'labels hooks chat' },
+  connect: {
+    main: 'providers owners repos watched workMode whoseWork areas path try extensions',
+    rare: 'labels hooks chat',
+  },
   improve: {
     main: 'features.scores features.judge scoring features.kaizen kaizen features.bench bench',
     rare: 'monitor features.monitor features.ponytail',
@@ -73,7 +76,7 @@ export const topicOf = (key: string): { topic: Topic; rare: boolean } | undefine
 };
 
 // The keys whose rows only a project or an organization has.
-const OF_PROJECTS = /^(?:priority|extensions|limits|workMode|whoseWork|areas|path|try)(?:\.|$)/;
+const OF_PROJECTS = /^(?:priority|extensions|limits|watched|workMode|whoseWork|areas|path|try)(?:\.|$)/;
 /** Whether only a project or an organization has a row for the setting `key`, as all projects cannot set it. */
 export const isOfProjects = (key: string): boolean => OF_PROJECTS.test(key);
 
