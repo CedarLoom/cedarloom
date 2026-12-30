@@ -87,7 +87,7 @@ const guardsSearch = (search: Record<string, unknown>): GuardsSearch => ({
 });
 
 /** The place Settings shows, `?place=owner` or `?place=owner/repo`; all projects without one. */
-export type PlaceSearch = { place?: string | undefined };
+type PlaceSearch = { place?: string | undefined };
 // Left out without a place, so the router keeps the one of the page a link is on.
 const placeSearch = (search: Record<string, unknown>): PlaceSearch => {
   const place = named(search['place']);

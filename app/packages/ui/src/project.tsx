@@ -13,7 +13,7 @@ import type { WatchedRepos } from './watched-repos.ts';
 import { type ModeChange, useWorkModes, WorkModeControl } from './work-mode.tsx';
 
 /** The way back to the list of projects, which takes the focus as the page opens. */
-export const BackToProjects = (): ReactNode => (
+const BackToProjects = (): ReactNode => (
   <Anchor ref={focused} size="sm" w="fit-content" renderRoot={(props) => <Link to="/projects" {...props} />}>
     {text('ui.project.back')}
   </Anchor>
