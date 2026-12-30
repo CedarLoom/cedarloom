@@ -44,9 +44,17 @@ export const hardToRead = ({
   const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   if (context === null) return false;
   const color = (token: Token): string => colors[token] ?? brandColor(scheme, token);
-  return PAIRS.some(([ink, ground]) => {
-    const under = [scheme === 'light' ? '#fff' : '#000', color('page'), color(ground)];
-    const [a, b] = [luminance(context, under), luminance(context, [...under, color(ink)])];
-    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 4.5;
-  });
+  // The body is painted in `surface` and a card on it in `page`; every other ground lies on either.
+  const body = [scheme === 'light' ? '#fff' : '#000', color('surface')];
+  const card = [...body, color('page')];
+  const stacks = (ground: Token): string[][] => {
+    if (ground === 'page') return [card];
+    return [ground === 'surface' ? body : [...body, color(ground)], [...card, color(ground)]];
+  };
+  return PAIRS.some(([ink, ground]) =>
+    stacks(ground).some((under) => {
+      const [a, b] = [luminance(context, under), luminance(context, [...under, color(ink)])];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 4.5;
+    }),
+  );
 };
