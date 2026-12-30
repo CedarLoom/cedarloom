@@ -20255,15 +20255,39 @@
               },
               "description": "A sender of alerts.",
               "required": ["repo", "secret", "title"],
-              "oneOf": [
+              "anyOf": [
                 {
-                  "required": ["standard"]
+                  "required": ["standard"],
+                  "properties": {
+                    "hmac": {
+                      "not": {}
+                    },
+                    "token": {
+                      "not": {}
+                    }
+                  }
                 },
                 {
-                  "required": ["hmac"]
+                  "required": ["hmac"],
+                  "properties": {
+                    "standard": {
+                      "not": {}
+                    },
+                    "token": {
+                      "not": {}
+                    }
+                  }
                 },
                 {
-                  "required": ["token"]
+                  "required": ["token"],
+                  "properties": {
+                    "standard": {
+                      "not": {}
+                    },
+                    "hmac": {
+                      "not": {}
+                    }
+                  }
                 }
               ]
             }
