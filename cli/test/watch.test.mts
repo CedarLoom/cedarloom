@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { type Edit, edit } from '../src/config-edit.mts';
 import type { Doc } from '../src/values.mts';
@@ -81,3 +82,35 @@ test('cli: watch list gives each repository what merges by itself there, which i
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /acme\/b: cedarloom.json not read: .*Something went wrong/);
 });
+
+test('cli: mode follow and --follow take out the own mode of the named repositories alone, keeping their other keys', () => {
+  const { home, file, cli } = setup(JSON.stringify({ owners: { acme: { workMode: 'maintain', priority: 'low' } }, repos: { 'acme/a': { workMode: 'off', stacks: false }, 'acme/b': { workMode: 'active' }, 'acme/c': { workMode: 'off' }, 'o/r': { workMode: 'active' } } }));
+  const mode = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('mode', ...args);
+  const read = () => JSON.parse(readFileSync(file, 'utf8'));
+  // Refused as a whole: one repository not watched, one only its mode watches, another owner's.
+  const before = readFileSync(file, 'utf8');
+  for (const args of [['o/r', 'follow'], ['acme', 'off', '--follow', 'o/r'], ['acme/a', 'off', '--follow', 'acme/b']]) assert.notEqual(mode(...args).status, 0, args.join(' '));
+  assert.equal(readFileSync(file, 'utf8'), before);
+  const owned = (name: string) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
+  fakeHost<HostData>(home, hostAnswer, { owned: { acme: ['acme/a', 'acme/b', 'acme/c'].map(owned) } });
+  assert.equal(mode('acme', 'active', '--follow', 'Acme/A', '--follow', 'acme/b').status, 0);
+  assert.deepEqual(read(), { owners: { acme: { workMode: 'active', priority: 'low' } }, repos: { 'acme/a': { stacks: false }, 'acme/c': { workMode: 'off' }, 'o/r': { workMode: 'active' } } });
+  assert.equal(mode('acme/c', 'follow').status, 0);
+  assert.deepEqual(read()['repos'], { 'acme/a': { stacks: false }, 'o/r': { workMode: 'active' } });
+});
+
+test('cli: watch list names where each mode comes from and the ready tickets that would start, without asking the host for them', () => {
+  const { home, cli } = setup(JSON.stringify({ owners: { acme: { workMode: 'maintain' } }, repos: { 'acme/own': { workMode: 'off' }, 'o/r': { path: '/tmp/o-r' } } }));
+  const owned = (name: string) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
+  const host = fakeHost<HostData>(home, hostAnswer, { owned: { acme: [owned('acme/own'), owned('acme/site')] } });
+  const issue = (number: number, labels: string[], blockers: string[] | null) => ({ number, title: 't', priority: null, size: null, labels, assignees: [], risk: null, goal: null, done: [], blockers });
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'ready.json'), JSON.stringify({ 'acme/own': { repo: 'acme/own', read: '2026-01-01T00:00:00Z', issues: [issue(1, [], []), issue(2, [], null), issue(3, [], ['#1']), issue(4, ['cl:needs-human'], null)] } }));
+  const out = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'list', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const { repos, owners } = JSON.parse(out.stdout);
+  assert.deepEqual(repos.map(({ repo, modeFrom, wouldStart }: Record<string, unknown>) => [repo, modeFrom, wouldStart]), [['acme/own', 'own', 2], ['acme/site', 'owner', null], ['o/r', 'default', null]]);
+  assert.deepEqual(owners, [{ owner: 'acme', workMode: 'maintain' }]);
+  assert.deepEqual([...new Set(host.calls().map(([, operation]) => operation))].sort(), ['defaultBranch', 'ownerRepositories']);
+});
+

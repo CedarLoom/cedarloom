@@ -3477,7 +3477,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['CommandOutput'];
+            'application/json': components['schemas']['ModeChanged'];
           };
         };
         /** @description Default Response */
@@ -9421,7 +9421,15 @@ export interface components {
         repo: string;
         /** @enum {string} */
         workMode: 'off' | 'maintain' | 'active';
+        /** @enum {string} */
+        modeFrom: 'own' | 'owner' | 'default';
+        wouldStart: number | null;
         clone: string | null;
+      }[];
+      owners: {
+        owner: string;
+        /** @enum {string} */
+        workMode: 'off' | 'maintain' | 'active';
       }[];
       pages: {
         [key: string]: {
@@ -9664,10 +9672,45 @@ export interface components {
     CommandOutputInput: {
       output: string;
     };
-    ModeChangeInput: {
-      repo: string;
-      /** @enum {string} */
-      workMode: 'off' | 'maintain' | 'active';
+    ModeChangeInput:
+      | {
+          repo: string;
+          /** @enum {string} */
+          workMode: 'off' | 'maintain' | 'active' | 'follow';
+        }
+      | {
+          owner: string;
+          /** @enum {string} */
+          workMode: 'off' | 'maintain' | 'active';
+          follow?: string[];
+          own?: {
+            repo: string;
+            /** @enum {string} */
+            workMode: 'off' | 'maintain' | 'active';
+          }[];
+        };
+    ModeChangedInput: {
+      output: string;
+      before:
+        | (
+            | {
+                repo: string;
+                /** @enum {string} */
+                workMode: 'off' | 'maintain' | 'active' | 'follow';
+              }
+            | {
+                owner: string;
+                /** @enum {string} */
+                workMode: 'off' | 'maintain' | 'active';
+                follow?: string[];
+                own?: {
+                  repo: string;
+                  /** @enum {string} */
+                  workMode: 'off' | 'maintain' | 'active';
+                }[];
+              }
+          )
+        | null;
     };
     EntryChangeInput: {
       repo: string;
@@ -15534,7 +15577,15 @@ export interface components {
         repo: string;
         /** @enum {string} */
         workMode: 'off' | 'maintain' | 'active';
+        /** @enum {string} */
+        modeFrom: 'own' | 'owner' | 'default';
+        wouldStart: number | null;
         clone: string | null;
+      }[];
+      owners: {
+        owner: string;
+        /** @enum {string} */
+        workMode: 'off' | 'maintain' | 'active';
       }[];
       pages: {
         [key: string]: {
@@ -15777,10 +15828,45 @@ export interface components {
     CommandOutput: {
       output: string;
     };
-    ModeChange: {
-      repo: string;
-      /** @enum {string} */
-      workMode: 'off' | 'maintain' | 'active';
+    ModeChange:
+      | {
+          repo: string;
+          /** @enum {string} */
+          workMode: 'off' | 'maintain' | 'active' | 'follow';
+        }
+      | {
+          owner: string;
+          /** @enum {string} */
+          workMode: 'off' | 'maintain' | 'active';
+          follow?: string[];
+          own?: {
+            repo: string;
+            /** @enum {string} */
+            workMode: 'off' | 'maintain' | 'active';
+          }[];
+        };
+    ModeChanged: {
+      output: string;
+      before:
+        | (
+            | {
+                repo: string;
+                /** @enum {string} */
+                workMode: 'off' | 'maintain' | 'active' | 'follow';
+              }
+            | {
+                owner: string;
+                /** @enum {string} */
+                workMode: 'off' | 'maintain' | 'active';
+                follow?: string[];
+                own?: {
+                  repo: string;
+                  /** @enum {string} */
+                  workMode: 'off' | 'maintain' | 'active';
+                }[];
+              }
+          )
+        | null;
     };
     EntryChange: {
       repo: string;
