@@ -19,6 +19,15 @@
   margin: 0;
 }
 
+/* Only a phone lays the line over the page. */
+.page-box {
+  display: contents;
+}
+
+.page-box > .page-close {
+  display: none;
+}
+
 .page-note .mantine-Alert-root {
   padding: 0 var(--cl-space-sm);
 }
@@ -241,11 +250,13 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
   }
 }
 
-@media (max-width: 56.25em), (pointer: coarse) {
+@media (pointer: coarse) {
   .page-note {
     min-height: 4rem;
   }
+}
 
+@media (max-width: 56.25em), (pointer: coarse) {
   .page-offline {
     flex-wrap: nowrap;
   }
@@ -274,9 +285,73 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
   }
 }
 
-@media (max-width: 22.5em) {
-  .page-note {
-    min-height: 5rem;
+/* A phone has no line under the title: a message lies over the page, above the status line, so it moves nothing. */
+@media (max-width: 56.25em) {
+  :root {
+    scroll-padding-bottom: calc(var(--status-height, var(--status-line)) + var(--message-height, 0px));
+  }
+
+  /* The end of the page scrolls clear of a message. */
+  .shell .column {
+    padding-bottom: calc(var(--status-height, var(--status-line)) + var(--message-height, 0px));
+  }
+
+  .page-box {
+    position: fixed;
+    right: 0;
+    bottom: var(--status-height, var(--status-line));
+    left: 0;
+    z-index: 3;
+    display: flex;
+    align-items: flex-start;
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
+
+  /* A question floats above its words, out of the box. */
+  .page-box:has(.setting-question) {
+    overflow: visible;
+  }
+
+  .page-box > .page-note {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* An empty live region takes no room, and stays for a screen reader. */
+  .page-box .result-line {
+    min-height: 0;
+  }
+
+  .page-box:has(> .page-note > :not(:empty)) {
+    padding: var(--cl-space-2xs) var(--cl-space-xs);
+    border-top: 1px solid var(--cl-line);
+    background: var(--cl-surface);
+    box-shadow: var(--cl-shadow-raised);
+  }
+
+  .page-box:has(> .page-note > :not(:empty)) > .page-close {
+    display: flex;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* Closed, it is still read out, and its buttons take no focus. */
+  .page-box.page-box[data-closed] {
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+  }
+
+  .page-box[data-closed] button {
+    visibility: hidden;
+  }
+
+  .page-calm {
+    margin-bottom: var(--cl-space-xs);
   }
 }
 

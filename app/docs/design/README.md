@@ -25,6 +25,7 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 6. "Revert it" and an answer in your own words stay out until the app can do them.
 7. Without a connection the app shows what it read last and changes nothing. Answers alone are kept in the browser until it is back; a critical approval needs the connection.
 8. A flow stays the drawing.
+9. Up to 900 px no line stands empty under a title. A message lies over the page, above the status line, so it moves nothing, until it is read or closed; its Undo is in the status line. It keeps above the button or field in use, and the end of the page scrolls clear of it. What belongs to a page, as what its figures count, stands under the title. Wider screens keep the one line under every title.
 
 ## Settings
 

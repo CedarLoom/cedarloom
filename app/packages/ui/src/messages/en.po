@@ -64,6 +64,10 @@ msgid "ui.kaizen.summary"
 msgstr "Checks of {scorer} that passed: {passed} of {graded}."
 
 #. js-lingui-explicit-id
+msgid "ui.message.close"
+msgstr "Close this message"
+
+#. js-lingui-explicit-id
 msgid "ui.note.kaizen"
 msgstr "{tab, select, checks {What each finished task is checked for.} mishaps {What went wrong, and how often.} proposals {What CedarLoom suggests to change. You decide.} choices {What CedarLoom decided without asking you.} triage {How open tickets got their risk and their priority.} other {How good the finished tasks were.}}"
 

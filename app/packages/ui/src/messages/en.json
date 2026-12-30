@@ -3935,6 +3935,7 @@
         }
       ]
     ],
+    "ui.message.close": ["Close this message"],
     "ui.model.class": ["Risk class models"],
     "ui.model.clear": ["Clear"],
     "ui.model.current": [

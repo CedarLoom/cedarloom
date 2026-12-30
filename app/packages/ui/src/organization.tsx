@@ -2,7 +2,7 @@ import { Stack, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ownerOf } from './github-page.ts';
-import { InNote } from './frame.tsx';
+import { InCalm } from './frame.tsx';
 import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { Shown } from './load.tsx';
@@ -17,11 +17,11 @@ import type { WatchedRepos } from './watched-repos.ts';
 const Heading = ({ name }: { name: string }): ReactNode => (
   <>
     <Title order={2}>{name}</Title>
-    <InNote>
+    <InCalm>
       <Text size="sm" c="dimmed">
         {text('ui.organization.note')}
       </Text>
-    </InNote>
+    </InCalm>
   </>
 );
 

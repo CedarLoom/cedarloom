@@ -962,6 +962,7 @@ export const MESSAGE_IDS = [
   'ui.machine.room',
   'ui.machine.title',
   'ui.merge-state',
+  'ui.message.close',
   'ui.model.class',
   'ui.model.clear',
   'ui.model.current',
@@ -2597,6 +2598,7 @@ export interface MessagePlaceholders {
   'ui.machine.room': 'more';
   'ui.machine.title': never;
   'ui.merge-state': 'state';
+  'ui.message.close': never;
   'ui.model.class': never;
   'ui.model.clear': never;
   'ui.model.current': 'from' | 'texts';

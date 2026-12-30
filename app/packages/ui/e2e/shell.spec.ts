@@ -672,3 +672,86 @@ test('at 390 px with large text the counts stand two by two, clear of the title,
   await expect(drawer).toHaveCount(0);
   await expect(menu).toBeFocused();
 });
+
+for (const phone of [
+  {
+    locale: 'en-US',
+    width: 390,
+    saved: 'Saved daysKept in the user config. It holds from now on.',
+    close: 'Close this message',
+    undo: 'Undo: daysKept',
+    change: 'Change to 7',
+    undone: 'daysKept is as it was before.',
+  },
+  {
+    locale: 'de-DE',
+    width: 320,
+    saved: 'daysKept in der user-Konfiguration gespeichert. Es gilt ab jetzt.',
+    close: 'Diese Meldung schließen',
+    undo: 'Rückgängig: daysKept',
+    change: 'Auf 7 ändern',
+    undone: 'daysKept ist wieder wie zuvor.',
+  },
+]) {
+  test.describe(`on a phone in ${phone.locale}`, () => {
+    test.use({ locale: phone.locale });
+
+    test('no line stands empty, and a message lies clear over the page, closes by keyboard and undoes', async ({
+      page,
+    }) => {
+      const held = settingsRead.values.user;
+      let user: object = held;
+      const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+      // The save ends only once the page is left, so the next page says it.
+      const left = Promise.withResolvers<void>();
+      await viewWith(
+        page,
+        {
+          ...machine,
+          ...dashboards,
+          'GET /api/settings': read,
+          'POST /api/settings': async (request) => {
+            const { value }: { value: number | null } = request.postDataJSON();
+            if (value !== null) await left.promise;
+            user = value === null ? held : { ...held, daysKept: value };
+            return read();
+          },
+        },
+        '/settings/sessions',
+      );
+      const input = page.getByLabel('daysKept', { exact: true }).last();
+      await input.fill('30');
+      await page.locator('.side a[href="/projects"]').click();
+      await expect(input).toHaveCount(0);
+      await page.setViewportSize({ width: phone.width, height: 800 });
+      const main = page.getByRole('main');
+      const used = main.getByRole('link', { name: 'site', exact: true });
+      await used.focus();
+      // A window so low that the message would lie over the link in use.
+      const { y, height } = await boxOf(used);
+      await page.setViewportSize({ width: phone.width, height: Math.round(y + height) + 60 });
+      const note = page.locator('.page-note');
+      expect(await note.evaluate((element) => element.getBoundingClientRect().height)).toBe(0);
+      const said = page.locator('.page-said').getByRole('status');
+      await unmoved(page, async () => {
+        left.resolve();
+        await expect(said).toHaveText(phone.saved);
+      });
+      await expect
+        .poll(async () => {
+          const [message, link] = [await boxOf(page.locator('.page-box')), await boxOf(used)];
+          return message.y + message.height <= link.y;
+        })
+        .toBe(true);
+      const close = main.getByRole('button', { name: phone.close, exact: true });
+      await close.press('Enter');
+      await expect(close).toBeHidden();
+      await expect(used).toBeFocused();
+      await page.getByRole('contentinfo').getByRole('button', { name: phone.undo }).press('Enter');
+      // A new message shows again, here with its question.
+      await page.getByRole('button', { name: phone.change }).press('Enter');
+      await expect(said).toHaveText(phone.undone);
+      await expect(close).toBeVisible();
+    });
+  });
+}
