@@ -237,6 +237,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         ...(event.raised !== undefined ? { raised: { ...event.raised } } : {}),
         ...(event.items !== undefined ? { items: event.items.map((f) => ({ ...f })) } : {}),
         ...(event.cut !== undefined ? { cut: event.cut } : {}),
+        ...(event.surface !== undefined ? { surface: [...event.surface] } : {}),
         ...(event.artifactId !== undefined ? { artifactId: event.artifactId } : {}),
         ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
       };
