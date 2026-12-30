@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { linkGit } from '../../shared/test/ext-provider.mts';
+import { fakeForge } from './fake-forge.mts';
 import { memory, pollOf } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -16,24 +17,23 @@ const gitlab = { providers: { repository: 'gitlab', issues: 'github' } };
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/lab': { ...gitlab, workMode: 'off' }, 'o/hub': { workMode: 'off' } } }));
 const mr = (iid: number, username: string) => ({ iid, title: `feat: ${iid}`, state: 'opened', author: { username }, source_branch: `feat/${iid}`, target_branch: 'main', sha: 'a'.repeat(40), source_project_id: 1, target_project_id: 1, project_id: 1, labels: [], draft: false, web_url: `https://gitlab.com/o/lab/-/merge_requests/${iid}`, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', detailed_merge_status: 'mergeable' });
 const mrs = [mr(1, 'hub-me'), mr(2, 'lab-me')];
-const commit = JSON.stringify({ id: 'b'.repeat(40), committed_date: '2026-12-01T00:00:00Z', created_at: '2026-12-01T00:00:00Z', title: 'x', message: 'x', parent_ids: [], author_name: 'x', author_email: 'x@y' });
+const commit = { id: 'b'.repeat(40), committed_date: '2026-12-01T00:00:00Z', created_at: '2026-12-01T00:00:00Z', title: 'x', message: 'x', parent_ids: [], author_name: 'x', author_email: 'x@y' };
 const bin = join(root, 'bin');
 mkdirSync(bin);
-// glab knows the login lab-me, and o/lab has a merge request of hub-me and one of lab-me.
-writeFileSync(join(bin, 'glab'), `#!/bin/sh
-case "$*" in
-  *paginate*"merge_requests?state=opened"*) printf '%s\\n' ${mrs.map((m) => `'${JSON.stringify(m)}'`).join(' ')} ;;
-  *"merge_requests?state=opened"*) echo '${JSON.stringify(mrs)}' ;;
-  *" user") echo '{"username":"lab-me"}' ;;
-  *"projects/o%2Flab") echo '{"id":1,"default_branch":"main","path_with_namespace":"o/lab"}' ;;
-  *"commits/main") echo '${commit}' ;;
-  *"commits?ref_name=main"*) echo '[${commit}]' ;;
-  *"/repository/files/"*) echo '{}' ;;
-  *"/approvals") echo '{"approved_by":[]}' ;;
-  *paginate*) ;;
-  *) echo '[]' ;;
-esac
-`, { mode: 0o755 });
+// The account of the GitLab token is lab-me, and o/lab has a merge request of hub-me and one of lab-me.
+const lab = '/api/v4/projects/o%2Flab', log = join(root, 'gitlab.log'), limited = join(root, 'limited');
+for (const file of [log, limited]) writeFileSync(file, '');
+const forge = await fakeForge({ log, limited, answers: {
+  '/api/v4/user': { username: 'lab-me' },
+  [lab]: { id: 1, default_branch: 'main', path_with_namespace: 'o/lab' },
+  [`${lab}/merge_requests`]: mrs,
+  [`${lab}/repository/commits/main`]: commit,
+  [`${lab}/repository/commits/${commit.id}`]: commit,
+  [`${lab}/repository/commits`]: [commit],
+  ...Object.fromEntries(mrs.map((m) => [`${lab}/merge_requests/${m.iid}/approvals`, { approved_by: [] }])),
+} });
+after(forge.stop);
+Object.assign(process.env, { GITLAB_HOST: forge.host, GITLAB_TOKEN: 'invented' });
 // gh knows the login hub-me while signed in, gives issue 1 a retry comment of hub-me and issue 2 one of lab-me, and finds nothing else.
 const signedIn = join(root, 'signed-in');
 const retryBy = (author: string) => JSON.stringify({ author, body: 'CedarLoom retries this issue once: its worker stalled.\n\n<!-- cedarloom: agent -->', edited: false });
@@ -53,7 +53,7 @@ const { loader, setUserConfig } = await import('../src/common.mts');
 const { retried } = await import('../src/select/ready-list.mts');
 const { resolveConfig } = await import('@cedarloom/config/config');
 
-test('watcher login: a repository on GitLab is polled as the glab login, whether or not gh is signed in', async () => {
+test('watcher login: a repository on GitLab is polled as the account of its token, whether or not gh is signed in', async () => {
   // The repositories whose poll failed, the merge requests of o/lab taken for another account's, and the errors of o/lab.
   const poll = async () => {
     const lines: string[] = [], log = console.log;

@@ -1,15 +1,11 @@
 // The tokens of the repository and issue providers the watcher polls. Its service file holds none, so the watcher reads each its
 // environment lacks from the user config's workers.tokens, by reference.
-import type { Hosted } from '@cedarloom/contracts/names';
 import { PROVIDER_ENV } from '@cedarloom/config/policy';
 import { refusedTokens } from '@cedarloom/providers/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { type Config, type Memory, message, namesOf, note, watchEntries } from './common.mts';
 
-// The providers whose own CLI keeps the login: gh for GitHub, glab for GitLab's repositories, not for its issues.
-const OWN_LOGIN: Record<Hosted, string[]> = { repository: ['github', 'gitlab'], issues: ['github'] };
-
-// The variable of each token the watched repositories and the outside trackers need, with its provider.
+// The variable of each token the watched repositories and the outside trackers need, with its provider. GitHub's CLI keeps its own login.
 function needed(cfg: Pick<Config, 'owners' | 'repos' | 'providers' | 'issueMap'>): Map<string, string> {
   const own = [...watchEntries(cfg).values()].flatMap(([repo]) => {
     // A repository whose config is refused is not polled, and its poll says why.
@@ -17,8 +13,8 @@ function needed(cfg: Pick<Config, 'owners' | 'repos' | 'providers' | 'issueMap'>
   });
   // An owner's repositories without an entry are listed and polled on the user config's own providers.
   if (Object.keys(cfg.owners).length) own.push(cfg.providers);
-  const pairs = [...own.flatMap((names) => Object.entries(names) as [Hosted, string][]), ...Object.values(cfg.issueMap).map((t): [Hosted, string] => ['issues', t.issues])];
-  return new Map(pairs.flatMap(([capability, name]) => (OWN_LOGIN[capability].includes(name) ? [] : [[PROVIDER_ENV[name]!.token(undefined), name]])));
+  const names = [...own.flatMap((picked) => Object.values(picked)), ...Object.values(cfg.issueMap).map((t) => t.issues)];
+  return new Map(names.filter((name) => name !== 'github').map((name) => [PROVIDER_ENV[name]!.token(undefined), name]));
 }
 
 // Why start may not start the watcher: each needed token that neither has, the environment it runs in, nor workers.tokens names, and each

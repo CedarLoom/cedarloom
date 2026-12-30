@@ -9,16 +9,12 @@ test('registry: supportedEvents: an event of the other capability, an unknown ev
   }
 });
 
-test('registry: gitlab is guarded, routes hosted calls through run.of("glab"), and parses origins', () => {
+test('registry: gitlab is guarded, ignores bare gh runners, and parses origins', () => {
   assert.equal(status('repository', 'gitlab').guarded, true);
   assert.equal(unguarded({ repository: 'gitlab', issues: 'github' }), null);
   assert.equal(links('gitlab').closingLine('g/p', 4), 'Closes g/p#4');
-  const seen: [string, string[]][] = [];
-  const baseRun = Object.assign((args: string[]) => { seen.push(['gh', args]); return '{}'; }, {
-    of: (tool: string) => (args: string[]) => { seen.push([tool, args]); return JSON.stringify({ username: 'bot' }); },
-  });
-  assert.equal(hosted({ repository: 'gitlab', issues: 'github' }, baseRun).repository.login(), 'bot');
-  assert.equal(seen[0]?.[0], 'glab');
+  const ghRun = () => { throw new Error('gh runner must not reach HTTP providers'); };
+  hosted({ repository: 'gitlab', issues: 'github' }, ghRun);
   const prev = process.env['GITLAB_HOST'];
   try {
     process.env['GITLAB_HOST'] = 'gitlab.example.com';
@@ -42,7 +38,7 @@ test('registry: gitea and forgejo are guarded, ignore bare gh runners, and resol
   const customRun = (args: string[]) => { seen.push(args); return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ login: 'bot' }) }); };
   assert.equal(hosted({ repository: 'gitea', issues: 'gitea' }, { repository: customRun }).repository.login(), 'bot');
   assert.equal(seen[0]?.[0], 'GET');
-  // Bare Run functions are forwarded only to CLI repository providers (github, gitlab) and GitHub issues, never into HTTP providers.
+  // Bare Run functions are forwarded to GitHub alone, never into HTTP providers.
   const ghRun = () => { throw new Error('gh runner must not reach HTTP providers'); };
   hosted({ repository: 'gitea', issues: 'gitea' }, ghRun);
   const prevGitea = process.env['GITEA_HOST'];

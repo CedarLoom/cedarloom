@@ -235,7 +235,7 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conf
     const endpoint = args.at(-1)!;
     asked.push(endpoint);
     const answer = gitlabAnswers[Object.keys(gitlabAnswers).find((k) => endpoint.includes(k)) ?? ''];
-    return args.includes('--paginate') ? (answer as unknown[]).map((item) => JSON.stringify(item)).join('\n') : JSON.stringify(answer);
+    return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(answer) });
   }).triggerEvents);
   const fromLab = (event: TriggerEvent, filter: EventFilter = {}) => keys(withEnv({ GITLAB_HOST: 'gitlab.example.com' }, () => lab('acme/app', event, filter, SINCE)));
   assert.deepEqual(fromLab('pr.opened', { labels: ['ship'] }), ['pr:1']);

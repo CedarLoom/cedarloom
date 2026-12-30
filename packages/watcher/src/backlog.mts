@@ -64,22 +64,17 @@ const firstLine = (e: unknown) => {
 const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
 const trimmed = (s: string) => s.replace(/\r\n/g, '\n').trimEnd();
 
-// One provider CLI call. A rate limit stops the run without a retry.
-function call(gh: Gh, args: string[], input?: string): string {
+// What run gives, which asks a provider's host. A rate limit stops the run without a retry.
+function unlimited<T>(run: () => T): T {
   try {
-    return gh(args, input);
+    return run();
   } catch (e) {
-    if (RATE_LIMIT.test(firstLine(e))) throw new RateLimited(`rate limit, stopped without a retry: ${firstLine(e)}`);
+    if (!(e instanceof RateLimited) && RATE_LIMIT.test(firstLine(e))) throw new RateLimited(`rate limit, stopped without a retry: ${firstLine(e)}`);
     throw e;
   }
 }
 
-const wrapGh = (gh: Gh): Gh => Object.assign((args: string[], input?: string) => call(gh, args, input), gh.of ? { of: (tool: string) => wrapGh(gh.of!(tool)) } : {});
-const hostsOf = (repo: string, gh: Gh) => {
-  const providers = resolveConfig({ project: null, repo }).providers;
-  const wrapped = wrapGh(gh);
-  return hosted(providers, { repository: wrapped, ...(providers.issues === 'github' ? { issues: wrapped } : {}) });
-};
+const hostsOf = (repo: string, gh: Gh) => hosted(resolveConfig({ project: null, repo }).providers, (args, input) => unlimited(() => gh(args, input)));
 
 // Every issue of repo in state through its configured IssueProvider.
 export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: Gh, now: () => Date) {
@@ -400,7 +395,7 @@ const realGh: Gh = runner({ stderr: 'echo', maxBuffer: 1 << 28 });
 // Whose text of repo's issues counts. An access the host does not tell counts as none, but for a rate limit, which ends the fetch.
 const trustOf = (repo: string) => {
   const { trustedAuthors, providers } = resolveConfig({ project: null, repo });
-  const writes = writers((login) => { try { return hostsOf(repo, realGh).repository.permission(repo, login); } catch (e) { if (e instanceof RateLimited) throw e; return 'none'; } });
+  const writes = writers((login) => { try { return unlimited(() => hostsOf(repo, realGh).repository.permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; return 'none'; } });
   return issueTrust({ repo, home: repo, cfg: { trustedAuthors, providers }, appBot: appBotOf({ providers }), writes });
 };
 
