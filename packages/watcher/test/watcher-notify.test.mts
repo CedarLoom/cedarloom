@@ -116,6 +116,16 @@ test('notify test: every configured place gets the test notice as one object, an
   assert.deepEqual(JSON.parse(readFileSync(got, 'utf8')), { title: 'CedarLoom', body: 'CedarLoom test notice', kind: 'test' });
 });
 
+test('notify test: lists every chat by its service and place, and one that fails stops none', () => {
+  const config = join(root, 'notify-test-chats');
+  mkdirSync(join(config, 'cedarloom'), { recursive: true });
+  const missing = join(root, 'no-such-address');
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ notify: { chat: ['slack', 'discord', 'teams', 'google-chat'].map((service) => ({ service, file: missing })) } }));
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('../src/notify-test.mts', import.meta.url))], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, PATH: '' } });
+  assert.equal(run.status, 1, run.stderr);
+  assert.deepEqual(run.stdout.trim().split('\n').map((l) => /^(.*?): not sent: notify\.chat\[\d\]: ./.exec(l)?.[1]), ['slack (notify.chat[0])', 'discord (notify.chat[1])', 'teams (notify.chat[2])', 'google-chat (notify.chat[3])']);
+});
+
 // gh for o/w: the issues open with needs-human and the open pull requests as open.json lists them; issue and pull request comments and
 // label calls succeed, and it lists no comment.
 const open = join(root, 'open.json');

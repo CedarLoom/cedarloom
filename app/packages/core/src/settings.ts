@@ -455,9 +455,20 @@ const isFile = (value: JsonValue): boolean =>
   typeof value['file'] === 'string' &&
   value['file'].startsWith('/');
 
+// Whether a value lists chats that each name only their service and the file that holds the address.
+const isFilesOfChats = (value: JsonValue): boolean =>
+  Array.isArray(value) &&
+  value.every((chat) => {
+    if (!isObject(chat)) return false;
+    const { service, ...source } = chat;
+    return typeof service === 'string' && /^[a-z-]+$/.test(service) && isFile(source);
+  });
+
 // The dotted keys a section of secrets sets, without those that name a file.
 const secretKeys = (key: string, value: JsonValue): string[] =>
-  isObject(value) ? Object.keys(value).flatMap((k) => (isFile(value[k] ?? null) ? [] : [`${key}.${k}`])) : [key];
+  isObject(value)
+    ? Object.entries(value).flatMap(([k, v]) => (isFile(v) || isFilesOfChats(v) ? [] : [`${key}.${k}`]))
+    : [key];
 
 /** Whether the top-level key `name` can hold secrets, of which the view knows only whether a scope sets them or the file they are in. */
 export const isSecretSetting = (name: string): boolean => SECRET_SETTINGS.has(name);

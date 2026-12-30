@@ -67,6 +67,17 @@ describe('settings a scope may set', () => {
     // An address in place of its source, which cedarloom refuses.
     for (const ntfy of ['https://ntfy.example/t', { file: 'https://ntfy.example/t' }])
       expect(withoutSecrets({ notify: { ntfy } })).toEqual({ values: { notify: {} }, hidden: ['notify.ntfy'] });
+    const team = { service: 'slack', file: '/keys/team-chat' };
+    expect(withoutSecrets({ notify: { chat: [team] } })).toEqual({ values: { notify: { chat: [team] } }, hidden: [] });
+    // One chat by a command, or with an address in place of its service, hides the list.
+    for (const one of [
+      { service: 'discord', command: ['/usr/bin/printf', 'https://chat.example/t'] },
+      { service: 'https://chat.example/t', file: '/keys/team-chat' },
+    ])
+      expect(withoutSecrets({ notify: { chat: [team, one] } })).toEqual({
+        values: { notify: {} },
+        hidden: ['notify.chat'],
+      });
   });
 
   it('never gives a command that prints a credential, only that the scope sets it, and gives the path of a file', () => {

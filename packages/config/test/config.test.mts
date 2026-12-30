@@ -1154,13 +1154,21 @@ void test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 t
 void test('config: notify.ntfy and notify.heartbeat name a file or a command, an address is refused without being shown, and containerEngine is an engine the machine checks know, in the user config only', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { ntfy: { file: '/secrets/ntfy-topic' }, heartbeat: { command: ['/usr/bin/security', 'find-generic-password', '-w'] }, providers: ['chat/post'] }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
   for (const [files, message] of [
-    [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat, command, providers/],
+    [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, chat, heartbeat, command, providers/],
     ...[['slack'], ['chat/post', 'chat/post'], 'chat/post'].map((providers) => [{ user: { notify: { providers } } }, /notify\.providers: must be a list of <extension id>\/<provider>, each once/]),
     [{ project: { notify: { ntfy: { file: '/secrets/ntfy-topic' } } } }, /cedarloom\.json: notify: user-only/],
     [{ user: { containerEngine: 'kubectl' } }, /containerEngine: must be "podman" or "docker"/],
     [{ project: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: user-only/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+  assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { chat: [{ service: 'slack', file: '/secrets/slack' }, { service: 'google-chat', command: ['/usr/bin/security', '-w'] }] } } }), repo: 'owner/repo' }));
   const address = 'https://ntfy.sh/cl-3f9a1c7e5b2d4086';
+  for (const chat of [address, { service: 'irc', file: '/secrets/irc' }, { service: address, file: '/secrets/slack' }, { service: 'slack' }, { service: 'slack', file: address }, { service: 'slack', url: address }, { service: 'slack', file: '/secrets/slack', command: ['/bin/cat'] }]) {
+    assert.throws(() => resolveConfig({ ...setup({ user: { notify: { chat: [chat] } } }), repo: 'owner/repo' }), (e: Error) => {
+      assert.ok(e.message.includes('notify.chat[0]: must be { "service": "<slack | discord | teams | google-chat>" } with "file"'), e.message);
+      assert.ok(!e.message.includes('cl-3f9a1c7e5b2d4086'), e.message);
+      return true;
+    });
+  }
   for (const key of ['ntfy', 'heartbeat']) for (const value of [address, { file: address }, { command: address }, { command: [address] }, { url: address }, { file: '/secrets/topic', command: ['/bin/cat'] }, {}, null]) {
     assert.throws(() => resolveConfig({ ...setup({ user: { notify: { [key]: value } } }), repo: 'owner/repo' }), (e: Error) => {
       assert.ok(e.message.includes(`notify.${key}: must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }`), e.message);

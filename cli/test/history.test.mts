@@ -15,6 +15,7 @@ test('cli: history lists each write command after it ran, with a config write\'s
   const terminal = cli.env(marks);
   assert.equal(terminal('config', 'set', 'daysKept', '7').status, 0);
   assert.equal(cli.env({ ...marks, CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '{"command": ["/usr/bin/printf", "topic-2"]}').status, 0);
+  assert.equal(terminal('config', 'set', 'notify.chat', '[{"service": "slack", "command": ["/usr/bin/printf", "hook-1"]}]').status, 0);
   assert.equal(terminal('config', 'set', 'daysKept', '9999').status, 1);
   // An agent that a command of the app started inherits the app's variable.
   assert.equal(cli.env({ ...marks, CEDARLOOM_ACTOR: 'app', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_SESSION_ID: 's1' })('config', 'set', 'daysKept', '8').status, 0);
@@ -23,6 +24,7 @@ test('cli: history lists each write command after it ran, with a config write\'s
   assert.deepEqual(JSON.parse(out.stdout).map((e: { kind: unknown; actor: unknown; command: unknown; target: unknown; outcome: unknown; config: unknown }) => [e.kind, e.actor, e.command, e.target, e.outcome, e.config]), [
     ['action', 'agent', 'config set', 'user daysKept', 'ok', { scope: 'user', key: 'daysKept', before: 7, after: 8, redacted: false }],
     ['action', 'cli', 'config set', 'user daysKept', 'refused', null],
+    ['action', 'cli', 'config set', 'user notify.chat', 'ok', { scope: 'user', key: 'notify.chat', before: null, after: null, redacted: true }],
     ['action', 'app', 'config set', 'user notify.ntfy', 'ok', { scope: 'user', key: 'notify.ntfy', before: null, after: null, redacted: true }],
     ['action', 'cli', 'config set', 'user daysKept', 'ok', { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false }],
   ]);

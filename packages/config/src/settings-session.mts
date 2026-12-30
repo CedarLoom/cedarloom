@@ -111,10 +111,9 @@ const SECRET_TITLES: Record<typeof SECRETS[number], string> = { signingKey: 'Com
 // An object of exactly the given keys, without a comment key.
 const exactly = (properties: Record<string, Schema>, description?: string): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties, ...(description === undefined ? {} : { description }) });
 // A secret's source: a file or a command that prints it.
-export const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [
-  exactly({ file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') }),
-  exactly({ command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } }),
-], description });
+export const SECRET_FILE = pattern(ABSOLUTE, 'The absolute path of a file only you can read.');
+export const SECRET_COMMAND: Schema = { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' };
+export const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [exactly({ file: SECRET_FILE }), exactly({ command: SECRET_COMMAND })], description });
 // approve alone may be left out.
 const APP_FORM: Schema = { ...exactly({ client: pattern(APP_CLIENT, 'The GitHub App client ID.'), key: secretSchema('The GitHub App RSA private key.'), approve: bool('true lets the watcher open a flow run\'s pull request as the App and approve it under your login once it may merge it, where the branch asks for one approval.', false) }, 'A GitHub App that mints short-lived repository-scoped tokens.'), required: ['client', 'key'] };
 export const SESSION_FORM: Schema = ruled(refusal('session', undefined)!.replace(/^session: /, ''), { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' });
