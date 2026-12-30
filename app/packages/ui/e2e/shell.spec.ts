@@ -282,7 +282,7 @@ test.describe('in UTC', () => {
   });
 });
 
-test('"Free now" stands beside the page from 1600 px, and no page but Flows is wider than 100rem', async ({ page }) => {
+test('Free now stands beside the page from 1600 px, and no page but Flows is wider than 100rem', async ({ page }) => {
   await page.setViewportSize({ width: 1599, height: 900 });
   await viewWith(page, { ...machine, ...dashboards }, '/');
   const column = page.getByRole('complementary', { name: 'Free now' });
