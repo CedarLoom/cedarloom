@@ -18,6 +18,7 @@ A command is a program people run with `cedarloom ext run`. Every view needs one
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "trails",
   "version": "1.0.0",
   "description": "Shows the visitors of our trails.",
@@ -76,6 +77,7 @@ The [reference](/extensions/reference#view-data) has every field.
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "trails",
   "version": "1.0.0",
   "description": "Shows the visitors of our trails.",
@@ -109,6 +111,7 @@ An action is a button. The app asks before it runs one. Afterwards, it shows the
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "trails",
   "version": "1.0.0",
   "description": "Shows the visitors of our trails.",
@@ -160,6 +163,7 @@ An action of a `table` view can sit on each row. `row` names the column that tel
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "trail-list",
   "version": "1.0.0",
   "description": "Lists our trails, and closes one.",
@@ -209,6 +213,7 @@ A program must end within 30 seconds. An action that needs more time says how ma
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "map-login",
   "version": "1.0.0",
   "description": "Signs in to the map service.",
@@ -248,6 +253,7 @@ A setting is a value people can change. The app makes a form field from its `sch
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "trails",
   "version": "1.0.0",
   "description": "Shows the visitors of our trails.",
@@ -283,6 +289,7 @@ With `when`, an action shows only for some things, such as one repository. All i
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "countdown",
   "version": "1.0.0",
   "description": "Shows on Home how many days are left until a date.",
@@ -312,6 +319,7 @@ With `when`, an action shows only for some things, such as one repository. All i
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "deploys",
   "version": "1.0.0",
   "description": "Shows and starts the deploys of the web app.",
@@ -352,6 +360,7 @@ With `"when": { "repo": "acme/web" }`, the button shows only while the Board is 
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "checklist",
   "version": "1.0.0",
   "description": "Shows our release checklist on each task.",
@@ -404,6 +413,7 @@ The Accounts page has three slots:
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "budget",
   "version": "1.0.0",
   "description": "Shows what each account has spent, and pauses one.",
@@ -457,6 +467,7 @@ The action `pause` gets the id of the account: `{"row": "work"}`. With a `role`,
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "quiet-hours",
   "version": "1.0.0",
   "description": "Sends no message at night.",
@@ -489,6 +500,7 @@ The user config is your own settings file, `~/.config/cedarloom/cedarloom.json`.
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "team-chat",
   "version": "1.0.0",
   "description": "Sends CedarLoom's notifications to the team chat.",
@@ -524,6 +536,7 @@ An agent plugin gives skills and hooks to the workers that CedarLoom starts. It 
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "house-rules",
   "version": "1.0.0",
   "description": "Teaches the agents our house rules.",
@@ -550,6 +563,7 @@ A check looks at a piece of work at a fixed moment, called a **flow point**, and
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "migrations",
   "version": "1.0.0",
   "description": "Stops a change that edits an old database migration.",
@@ -596,6 +610,7 @@ A flow is the list of steps an agent follows for one piece of work. An extension
 
 ```json title="cedarloom-extension.json"
 {
+  "schemaVersion": 1,
   "id": "tidy-docs",
   "version": "1.0.0",
   "description": "Looks through the docs for old text.",

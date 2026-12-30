@@ -97,6 +97,9 @@ export const isGiteaName = (name: string) => {
 };
 export const giteaOrigin = (url: string, flavor: GiteaFlavor): string | undefined => below(url, () => giteaBase(flavor).url, isGiteaName);
 
+// The host of Linear's API.
+export const linearHost = () => (process.env['LINEAR_HOST'] || 'api.linear.app').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+
 // Azure DevOps.
 
 // The name of a project or repository, in any script, with the characters Azure DevOps refuses left out

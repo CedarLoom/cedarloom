@@ -14,14 +14,14 @@ import {
   stricter,
   userRow,
 } from '@cedarloom/config/action-rows';
-import { AUTONOMY } from '@cedarloom/shared/ranks';
-import { type ActionRow, objectOf, rowObject, rowsOf, setsAnswer } from './autonomy.ts';
+import { type Answer, ANSWERS, AUTONOMY, type Risk } from '@cedarloom/shared/ranks';
+import { type ActionRow, objectOf, rowObject, rowsOf } from './autonomy.ts';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SchemaNode, SettingValues } from './settings.ts';
 
 /**
- * Whose actions a table sets, under what applies without them: those of the `watch` entry at `path`, of the user config's own level
+ * Whose actions a table sets, under what applies without them: those of the owners or repos entry at `path`, of the user config's own level
  * `name`, or of the cedarloom.json, with its `level`, of the repository whose entry is at `path`.
  */
 export type ActionsOf =
@@ -45,14 +45,19 @@ const withAt = (
   return next === undefined ? at : { ...at, [key]: next };
 };
 
-// The path of an entry as contextsOf names its layers: watch.owners["acme"].repos["acme/app"].
-const layerOf = (path: readonly string[]): string =>
-  `${path.map((key, at) => (at === 0 || at % 2 === 1 ? `${at === 0 ? '' : '.'}${key}` : `[${JSON.stringify(key)}]`)).join('')}.autonomy.actions`;
+// The path of an entry as contextsOf names its layers: repos["acme/app"].
+const layerOf = ([top, name]: readonly string[]): string => `${top}[${JSON.stringify(name)}].autonomy.actions`;
 
 // The level of the entry at `path` and the layers of actions that apply there, the most specific last.
 const contextAt = (user: SettingValues, path: readonly string[]) => {
-  const found = contextsOf(user).find(([, layers]) => layers.at(-1)?.[0] === layerOf(path));
-  if (found === undefined) throw new RangeError(`no watch entry at ${path.join('.')}`);
+  // An entry that sets none of its own takes what applies above it.
+  const set = withAt(
+    user,
+    [...path, 'autonomy'],
+    path.reduce<SettingValues>((at, key) => objectOf(at[key]), user)['autonomy'] ?? {},
+  );
+  const found = contextsOf(set).find(([, layers]) => layers.at(-1)?.[0] === layerOf(path));
+  if (found === undefined) throw new RangeError(`no entry at ${path.join('.')}`);
   const [level, layers] = found;
   return { level, layers: layers.map(([, actions]) => actions) };
 };
@@ -112,15 +117,14 @@ const projectTable = (
     rows: rowsOf(actions, (action) => {
       const { row, scope } = applies(action);
       const most = strictest(row, floor);
-      const held = rowOver(ANYTHING, own?.[action]);
-      // The merge answer shows what merges, also where cedarloom.json holds a looser one that does not count.
-      const isHeld = action !== 'merge' && setsAnswer(objectOf(actions)[action]);
+      // What counts, also where cedarloom.json holds a looser answer.
+      const counts = strictest(most, rowOver(ANYTHING, own?.[action]));
       const lists = isScoped(action) ? scopeOf(action, [own]) : { allow: [], block: [] };
       const added = lists.block.filter(
         (one) => !scope.block.some((other) => JSON.stringify(other) === JSON.stringify(one)),
       );
       const shown = {
-        row: isHeld ? held : strictest(most, held),
+        row: counts,
         scope: { allow: scope.allow, block: [...scope.block, ...added] },
       };
       return { ...guardedAt(watched, action, shown), most };
@@ -133,6 +137,43 @@ export const actionTable = (user: SettingValues, of: ActionsOf, actions: JsonVal
   if (of.kind === 'entry') return entryTable(user, of.path, actions);
   return of.kind === 'level' ? levelTable(user, of.name, actions) : projectTable(user, of, actions);
 };
+
+/** An action that answers looser at a risk than before, by its answer or by one of its lists. */
+export interface Loosened {
+  action: Action;
+  risk: Risk;
+  from: Answer;
+  to: Answer;
+  /** Whether the table's own actions gave the answer before. */
+  wasOwn: boolean;
+}
+
+type Scope = ActionRow['scope'];
+const holdsAll = (list: Scope['block'], items: Scope['block']): boolean =>
+  items.every((item) => list.some((held) => sameSaved(held, item)));
+
+// Whether an action takes more things: one it always asked about goes, or a list of the only things it may take goes or grows.
+const takesMore = (before: Scope, after: Scope): boolean =>
+  !holdsAll(after.block, before.block) ||
+  !before.allow.every((only) => after.allow.some((next) => holdsAll(only, next)));
+
+// What a row answers at `risk`: its answer up to its risk and ask above.
+const answerAt = ({ answer, upTo, risks }: ActionRow, risk: Risk): Answer =>
+  upTo !== null && risks.indexOf(risk) > risks.indexOf(upTo) ? 'ask' : answer;
+
+/** Where the rows `after` let more happen without the user than the rows `before`; a list counts where its action does not ask anyway. */
+export const loosenedCells = (before: readonly ActionRow[], after: readonly ActionRow[]): Loosened[] =>
+  after.flatMap((row) => {
+    const { action, risks, scope } = row;
+    const held = before.find((one) => one.action === action);
+    if (held === undefined) return [];
+    const more = takesMore(held.scope, scope);
+    return risks.flatMap((risk) => {
+      const [from, to] = [answerAt(held, risk), answerAt(row, risk)];
+      const isLooser = ANSWERS.indexOf(to) < ANSWERS.indexOf(from) || (more && to !== 'ask');
+      return isLooser ? [{ action, risk, from, to, wasOwn: held.isOwn }] : [];
+    });
+  });
 
 /** The lists that narrow an action: the only things it may take, and those it always asks about. */
 export const ACTION_LISTS = ['allow', 'block'] as const;

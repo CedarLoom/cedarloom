@@ -314,35 +314,20 @@
     "ui.attention.restore": ["Restore"],
     "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
-    "ui.autonomy.action": ["Action"],
-    "ui.autonomy.answer": [
-      ["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
+    "ui.autonomy.answer.about": [
       [
-        "upTo",
+        "answer",
         "select",
         {
-          "none": [],
-          "low": [" at low risk"],
-          "medium": [" up to medium risk"],
-          "high": [" up to high risk"],
-          "other": [" at every risk"]
+          "ask": ["Asks you every time."],
+          "notify": ["Does it and tells you."],
+          "other": ["Does it and only logs it."]
         }
-      ]
-    ],
-    "ui.autonomy.answer.column": ["Answer"],
-    "ui.autonomy.answer.hint": [
-      [
-        "preview",
-        "select",
-        {
-          "true": ["Save or cancel the level above to change an answer."],
-          "other": ["A pick asks first, then saves that one answer."]
-        }
-      ]
-    ],
-    "ui.autonomy.answer.name": [
-      ["action"],
-      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
+      ],
+      " Always counts as ",
+      ["risk"],
+      "."
     ],
     "ui.autonomy.answers.about": [
       "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ",
@@ -350,22 +335,23 @@
         "of",
         "select",
         {
-          "user": ["● marks your own answer, which holds at every level."],
-          "level": ["● marks an answer this level sets. An action it leaves out asks at every risk."],
-          "entry": ["● marks an answer set here. The others follow what applies without it."],
-          "other": [
-            "● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count."
-          ]
+          "user": ["An answer of your own holds at every level."],
+          "level": ["An action this level leaves out asks at every risk."],
+          "entry": ["What is not set here follows what applies without it."],
+          "other": ["cedarloom.json only ever asks more: where your own settings are stricter, they count."]
         }
       ],
-      " An action with a risk under its name always counts as that risk. The others answer up to a risk and ask above it."
+      " A change is saved at once. It asks first where it lets more happen without you."
     ],
-    "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
     "ui.autonomy.group": [
       [
         "group",
         "select",
-        { "merges": ["Merges"], "work": ["Work on tickets"], "other": ["Tickets, releases and settings"] }
+        {
+          "byRisk": ["Depends on the risk"],
+          "oneRisk": ["Always counts as critical"],
+          "other": ["Only when you allow it"]
+        }
       ]
     ],
     "ui.autonomy.level": [
@@ -392,26 +378,20 @@
           "medium": ["Decides up to medium, asks about high and critical."],
           "high": ["Decides up to high, asks about critical only."],
           "full": ["Decides everything and tells you after. A few steps always stay yours."],
-          "other": ["Your own level. The table below shows what it decides and what it asks."]
+          "other": ["Your own level. The rows below show what it decides and what it asks."]
         }
       ]
     ],
-    "ui.autonomy.level.hint": ["Pick a level to see its answers below before you save it."],
+    "ui.autonomy.level.hint": [
+      "A level that lets more happen without you asks first and shows what would have gone differently with it. A stricter one holds at once."
+    ],
     "ui.autonomy.level.said": [
       [
         "said",
         "select",
         {
           "asked": [
-            [
-              "undo",
-              "select",
-              {
-                "true": ["Go back to ", ["level"], "?"],
-                "other": ["The table shows ", ["level"], ", which is not saved yet."]
-              }
-            ],
-            " It changes what runs and merges without you."
+            ["undo", "select", { "true": ["Go back to ", ["level"], "?"], "other": ["Change to ", ["level"], "?"] }]
           ],
           "other": [
             [
@@ -426,7 +406,10 @@
     "ui.autonomy.list": [
       ["list", "select", { "allow": [["action"], ": only these"], "other": [["action"], ": always ask about these"] }]
     ],
-    "ui.autonomy.lists": [["action", "select", { "none": ["Lists"], "other": ["Lists: ", ["action"]] }]],
+    "ui.autonomy.more": [
+      ["open", "select", { "true": ["Less"], "other": ["More"] }],
+      ["action", "select", { "none": [], "other": [": ", ["action"]] }]
+    ],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
     "ui.autonomy.narrowed": [
       [
@@ -443,7 +426,7 @@
     "ui.autonomy.own.about": [
       "A level of your own answers for every action. Add one, set its answers, then pick it above."
     ],
-    "ui.autonomy.own.hint": ["A change asks first, then saves that one level."],
+    "ui.autonomy.own.hint": ["A change saves that one level. It asks first where it lets more happen without you."],
     "ui.autonomy.own.name": ["Name of the new level"],
     "ui.autonomy.own.refused": [
       [
@@ -458,7 +441,53 @@
         }
       ]
     ],
-    "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
+    "ui.autonomy.reach": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Never"],
+          "low": ["Low risk"],
+          "medium": ["Up to medium risk"],
+          "high": ["Up to high risk"],
+          "other": ["Every risk, critical too"]
+        }
+      ],
+      ["tells", "select", { "false": [", without telling you"], "other": [] }]
+    ],
+    "ui.autonomy.reach.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Asks you every time."],
+          "low": [
+            "Alone at low risk",
+            ["tells", "select", { "false": [", and only logs it"], "other": [", and tells you"] }],
+            ". Asks above."
+          ],
+          "medium": [
+            "Alone up to medium risk",
+            ["tells", "select", { "false": [", and only logs it"], "other": [", and tells you"] }],
+            ". Asks above."
+          ],
+          "high": [
+            "Alone up to high risk",
+            ["tells", "select", { "false": [", and only logs it"], "other": [", and tells you"] }],
+            ". Asks above."
+          ],
+          "other": [
+            "Alone at every risk, critical too",
+            ["tells", "select", { "false": [", and only logs it"], "other": [", and tells you"] }],
+            "."
+          ]
+        }
+      ],
+      ["stops", "select", { "few": [" Only medium and critical happen here."], "other": [] }]
+    ],
+    "ui.autonomy.refused": [
+      "A crossed out one would let more happen than your own settings, and cedarloom.json only asks more."
+    ],
     "ui.autonomy.replay": ["What would have happened?"],
     "ui.autonomy.replay.about": [
       "Compared with your settings as they are today, so a setting you changed since then counts too. ",
@@ -512,7 +541,6 @@
       ],
       " drops out after 30 days, a list of yours or a cedarloom.json that CedarLoom has not kept could have decided, or the record names no repository."
     ],
-    "ui.autonomy.reset": [["action", "select", { "none": ["Reset"], "other": ["Reset: ", ["action"]] }]],
     "ui.autonomy.said": [
       [
         "said",
@@ -539,15 +567,6 @@
           "added": ["The level is added."],
           "other": ["The level is removed."]
         }
-      ],
-      [
-        "to",
-        "select",
-        {
-          "added": [],
-          "removed": [],
-          "other": [["said", "select", { "asked": [" It changes what runs and merges without you."], "other": [] }]]
-        }
       ]
     ],
     "ui.autonomy.scope": [
@@ -555,6 +574,24 @@
       ["never", "select", { "none": [], "other": ["Always asks about ", ["block"], "."] }]
     ],
     "ui.autonomy.stale": ["This changed elsewhere meanwhile, so nothing was saved. Pick again."],
+    "ui.autonomy.stop": [
+      [
+        "stop",
+        "select",
+        { "none": ["Never"], "low": ["Low"], "medium": ["Medium"], "high": ["High"], "other": ["Critical"] }
+      ]
+    ],
+    "ui.autonomy.tells": ["Tells you each time"],
+    "ui.autonomy.tells.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["No effect now: it asks you every time."],
+          "other": ["Off: what it did alone is only written to the log."]
+        }
+      ]
+    ],
     "ui.autonomy.yours": ["What always stays yours"],
     "ui.bench.about": ["The bench tries setups on the same tasks. Open a run to see it against the run before."],
     "ui.bench.absent": ["Not in the chart, as a value is missing: ", ["setups"]],
@@ -1723,7 +1760,6 @@
     "ui.config.agents": ["Agents"],
     "ui.config.change-line": [["actual"], " -> ", ["suggested"]],
     "ui.config.compare": ["Actual: ", ["actual"], ", suggested: ", ["suggested"]],
-    "ui.config.confirm-one": ["Set ", ["key"], " to ", ["value"], " in your user config? It affects security."],
     "ui.config.intro": [
       "Where the settings of your agents differ from what CedarLoom suggests. A change holds at once in your user config; what only a terminal can change has its command to copy."
     ],
@@ -1765,7 +1801,11 @@
         }
       ]
     ],
-    "ui.config.undo-ask": ["Bring back what ", ["key"], " held before? It affects security."],
+    "ui.config.undo-ask": [
+      "Bring back what ",
+      ["key"],
+      " held before? It lets more happen without you or weakens a protection."
+    ],
     "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],
     "ui.copy-key": [["copied", "select", { "true": ["Copied ", ["key"]], "other": ["Copy ", ["key"]] }]],
     "ui.cost-groups.basis": [
@@ -2139,30 +2179,6 @@
     "ui.factory.show": ["Show"],
     "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
     "ui.feature.cancel": ["Cancel"],
-    "ui.feature.change": [
-      "This sets ",
-      ["key"],
-      " to ",
-      ["value"],
-      " in ",
-      [
-        "scope",
-        "select",
-        {
-          "user": ["your user config", ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]],
-          "owner": [
-            "the entry of the repository's owner in your user config",
-            ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]
-          ],
-          "local": [
-            "the entry of the repository here in your user config",
-            ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]
-          ],
-          "other": ["the repository's cedarloom.json"]
-        }
-      ],
-      " and wakes the watcher so it reads the change."
-    ],
     "ui.feature.does": [
       [
         "feature",
@@ -2993,7 +3009,7 @@
           "starts_after": ["Starts after another ticket"],
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
-          "rate_limit": ["GitHub rate limit"],
+          "rate_limit": ["Rate limit"],
           "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
@@ -3160,7 +3176,19 @@
         { "working": ["Working"], "review": ["In review"], "finished": ["Finished"], "other": [["state"]] }
       ]
     ],
-    "ui.home.step": [["step", "select", { "build": ["Set the project to Build"], "other": ["Mark a ticket ready"] }]],
+    "ui.home.step": [
+      [
+        "step",
+        "select",
+        {
+          "login": ["Log in to the repository host"],
+          "add": ["Add a project"],
+          "start": ["Start the watcher"],
+          "build": ["Set the project to Build"],
+          "other": ["Mark a ticket ready"]
+        }
+      ]
+    ],
     "ui.home.task": ["Task"],
     "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
@@ -3963,7 +3991,16 @@
       ]
     ],
     "ui.overview.watcher": [
-      ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
+      [
+        "running",
+        "select",
+        {
+          "pid": ["Running, process ", ["pid"]],
+          "yes": ["Running"],
+          "never": ["Not started yet"],
+          "other": ["Stopped"]
+        }
+      ]
     ],
     "ui.owner-score.kept": ["Saved"],
     "ui.owner-score.note": ["Note (optional)"],
@@ -4307,6 +4344,8 @@
       "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
+    "ui.projects.first-steps": ["Show the first steps"],
+    "ui.projects.none": ["The watcher watches no project yet."],
     "ui.projects.sync": [
       [
         "sync",
@@ -4824,6 +4863,7 @@
         {
           "here": ["Set here"],
           "level": ["From the level"],
+          "inherited": ["Inherited"],
           "owner": ["From ", ["owner"]],
           "user": ["From all projects"],
           "project": ["From cedarloom.json"],
@@ -4847,7 +4887,7 @@
       ]
     ],
     "ui.settings.all": [
-      "A change holds at once, for every project on this computer. Undo is at the bottom left. What affects security or merging asks first. What a project or an organization sets itself is on its page in Projects."
+      "A change holds at once, for every project on this computer. Undo is at the bottom left. What lets more happen without you or weakens a protection asks first. What a project or an organization sets itself is on its page in Projects."
     ],
     "ui.settings.area": [
       [
@@ -4862,35 +4902,146 @@
         }
       ]
     ],
-    "ui.settings.ask": [
+    "ui.settings.ask.about": [
       [
-        "removed",
-        "select",
-        { "true": ["This removes ", ["key"], " from"], "other": ["This sets ", ["key"], " to ", ["value"], " in"] }
-      ],
-      " ",
-      [
-        "scope",
+        "why",
         "select",
         {
-          "user": ["your user config."],
-          "owner": ["the entry of the repository's owner in your user config."],
-          "local": ["the entry of the repository here in your user config."],
-          "other": ["the repository's cedarloom.json."]
+          "level": ["More then runs and merges without you."],
+          "answers": ["CedarLoom then does this without waiting for you."],
+          "work": ["CedarLoom then starts more work by itself here, and that work uses your accounts."],
+          "others": ["CedarLoom then also works on tickets and pull requests of other people here."],
+          "watched": ["CedarLoom then works there by itself, or a limit set there goes."],
+          "trusted": ["CedarLoom then acts on the review text of these accounts and may merge their pull requests."],
+          "bots": ["CedarLoom then fixes by itself what these accounts write in a review."],
+          "sensitive": ["Changes to these paths are then rated like any other file, not as critical."],
+          "held": ["Changes to these paths then no longer wait for you."],
+          "unheld": ["Changes to these paths then merge like any other file."],
+          "workflows": ["Sessions can then start these workflows, with whatever they deploy or publish."],
+          "branch": [
+            "CedarLoom then merges where this rule would have stopped it. The code host itself may still refuse."
+          ],
+          "resume": ["Your reply then starts a waiting worker again by itself."],
+          "stacks": ["CedarLoom then builds on pull requests that are not merged yet."],
+          "alerts": ["CedarLoom then reads the security alerts and may start their fixes by itself."],
+          "away": ["Sessions then start without waiting for your answers."],
+          "findings": ["The details of security findings then show in the pull request, to everyone who can read it."],
+          "issues": ["CedarLoom then opens issues by itself."],
+          "review": ["More changes then reach their pull request without a review by a second agent."],
+          "fixes": ["Fewer findings of a review are then fixed before the pull request."],
+          "recheck": ["More changes after a review are then merged without another full review."],
+          "spec": ["These changes are then built straight from the issue text, without a spec."],
+          "security": ["These changes are then merged without a look at their security."],
+          "followUps": ["CedarLoom then works longer on a pull request before it hands it to you."],
+          "growth": ["A change can then grow more before CedarLoom asks you about it."],
+          "checks": ["This check then no longer runs, so nothing stops what it would have found."],
+          "commands": ["These commands then run by themselves."],
+          "container": ["What runs there is then separated in another way, or no longer."],
+          "guard": ["Agents could then merge, publish releases, change admin settings and read tokens unchecked."],
+          "rule": ["Agents can then make the calls this rule stops or asks about, unless another rule stops them."],
+          "tools": ["The guard then lets calls of these tools pass that it checks now."],
+          "rules": ["Sessions then start without the working rules, such as never to merge by themselves."],
+          "cap": ["A job then runs on past this cap and keeps spending."],
+          "usage": ["No usage line then stops new work any more."],
+          "limit": ["New work then starts whatever the last 7 days have cost."],
+          "hours": ["CedarLoom then does this by itself at more hours of the day."],
+          "spends": ["This calls models by itself, and that uses your accounts."],
+          "starts": ["CedarLoom then starts this work by itself, and that uses your accounts."],
+          "deletes": ["What is older than that, or more, is deleted at the next cleanup. Undo cannot bring it back."],
+          "permissions": ["A worker then runs more commands without a permission check."],
+          "sandbox": [
+            "Workers are then less separated from this computer: without a sandbox they read and change all you can."
+          ],
+          "network": ["Sandboxed workers can then send data to more places."],
+          "token": ["Workers then get this credential and can act with it."],
+          "other": ["This affects security or merging."]
         }
       ],
-      " ",
+      ["critical", "select", { "true": [" Critical work is included."], "other": [] }]
+    ],
+    "ui.settings.ask.confirm": [
       [
-        "effects",
+        "does",
         "select",
         {
-          "security": ["It affects security."],
-          "merging": ["It affects merging."],
-          "other": ["It affects security and merging."]
+          "on": ["Turn it on"],
+          "off": ["Turn it off"],
+          "add": ["Add"],
+          "remove": ["Remove"],
+          "back": ["Take it out"],
+          "set": ["Change to ", ["value"]],
+          "other": ["Make the change"]
+        }
+      ]
+    ],
+    "ui.settings.ask.count": [
+      [
+        "state",
+        "select",
+        {
+          "reading": ["Counting the decisions of the last 30 days …"],
+          "failed": ["The decisions of the last 30 days could not be counted."],
+          "own": ["The decisions of the last 30 days cannot be counted, as your own answer held them back."],
+          "other": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["In the last 30 days this would have made no decision without you."],
+                "one": ["In the last 30 days ", "#", " more decision would have been made without you."],
+                "other": ["In the last 30 days ", "#", " more decisions would have been made without you."]
+              }
+            ],
+            [
+              "unknown",
+              "plural",
+              { "0": [], "one": [" ", "#", " could not be compared."], "other": [" ", "#", " could not be compared."] }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.settings.ask.keep": [
+      [
+        "does",
+        "select",
+        {
+          "on": ["Keep it off"],
+          "off": ["Keep it on"],
+          "add": ["Keep the list"],
+          "remove": ["Keep the list"],
+          "set": ["Keep ", ["value"]],
+          "other": ["Keep as it is"]
         }
       ]
     ],
     "ui.settings.ask.label": ["Confirm the change"],
+    "ui.settings.ask.title": [
+      [
+        "does",
+        "select",
+        {
+          "on": ["Turn on \"", ["name"], "\""],
+          "off": ["Turn off \"", ["name"], "\""],
+          "add": ["Add to \"", ["name"], "\""],
+          "remove": ["Remove from \"", ["name"], "\""],
+          "back": ["Take out \"", ["name"], "\""],
+          "other": ["Change \"", ["name"], "\""]
+        }
+      ],
+      [
+        "place",
+        "select",
+        {
+          "owner": [" for this organization"],
+          "local": [" for this project"],
+          "project": [" in cedarloom.json"],
+          "entry": [" for ", ["of"]],
+          "other": []
+        }
+      ],
+      "?"
+    ],
     "ui.settings.changed": ["Changed by you"],
     "ui.settings.changed-count": [
       [
@@ -4913,23 +5064,6 @@
     "ui.settings.clone-none": ["None, the user config only"],
     "ui.settings.close": ["Close"],
     "ui.settings.confirm": ["Make the change"],
-    "ui.settings.confirm-off": [
-      "Turn ",
-      ["feature"],
-      " off in ",
-      [
-        "scope",
-        "select",
-        {
-          "user": ["your user config"],
-          "owner": ["your organization config"],
-          "local": ["your local config"],
-          "other": ["the project config"]
-        }
-      ],
-      "? It affects security."
-    ],
-    "ui.settings.confirm-off-action": ["Turn ", ["feature"], " off"],
     "ui.settings.description": [
       [
         "feature",
@@ -5089,7 +5223,7 @@
           "true": [
             "Your own settings pick the flow, and they stay as they are. To choose here again, take them out of flow.select, flow.default, flow.batch.flow and the trigger implement."
           ],
-          "other": ["A choice asks first, then sets flow.default and flow.select."]
+          "other": ["A choice sets flow.default and flow.select. It asks first where fewer tickets get a review."]
         }
       ]
     ],
@@ -5104,8 +5238,7 @@
       ],
       "Second agent reviews: ",
       ["choice"],
-      ".",
-      ["said", "select", { "asked": [" It changes which tickets get a review before they merge."], "other": [] }]
+      "."
     ],
     "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
     "ui.settings.row-add": ["Add a row to ", ["key"]],
@@ -5203,13 +5336,6 @@
     ],
     "ui.settings.undone": [["key"], " is as it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
-    "ui.settings.user-wins": [
-      "Your user config sets ",
-      ["key"],
-      " to ",
-      ["value"],
-      ", which wins over the value here."
-    ],
     "ui.settings.worth": ["Worth a look"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.show-more": ["Show ", ["step"], " more of ", ["count"]],
@@ -5686,6 +5812,7 @@
           "waiting": ["Waiting"],
           "paused": ["Paused"],
           "look": ["Needs a look"],
+          "unstarted": ["Not started yet"],
           "other": ["Stopped"]
         }
       ]
@@ -5696,6 +5823,7 @@
         "select",
         {
           "watching": ["CedarLoom only watches your projects, so no new task starts"],
+          "unstarted": ["CedarLoom has not started yet, so no task starts"],
           "stopped": ["CedarLoom is stopped, so no task starts"],
           "crashed": ["CedarLoom stopped unexpectedly"],
           "missing": ["CedarLoom is not installed on this computer"],

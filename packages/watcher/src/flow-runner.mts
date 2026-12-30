@@ -455,7 +455,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       };
       // A failed git of an extension's store or a fault of the computer says nothing of the step, which waits for the next poll.
       const failed = (e: unknown) => (e instanceof HostFault ? hold(`${what} waits for its worker: ${faulted(poll, e)}`) : e instanceof GitFailed ? hold(`${what} waits for its worker: ${message(e)}`) : fail(message(e)));
-      // The repository's config as its default branch sets it: a watch entry's clone is the owner's checkout, whose config no run reads.
+      // The repository's config as its default branch sets it: a repos entry's clone is the owner's checkout, whose config no run reads.
       let cfg: Resolved;
       try { cfg = defaultConfig(poll, repo); } catch (e) { return hold(`${what} waits for its worker: ${repo}'s config was not read: ${message(e)}`); }
       let candidates: Candidate[], override: boolean, effort: string | undefined;
@@ -478,7 +478,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // A session provider that takes no worktree of its caller's for the step's agent starts its worker on the run's hand-off branch
       // (handOff), in the run's own worktree or a parallel branch's alone; a worker continued keeps its asked one's.
       let hands: boolean, canRead: boolean;
-      const session = sessionOf(poll.cfg.watch, repo, poll.cfg.session);
+      const session = sessionOf(poll.cfg, repo, poll.cfg.session);
       try {
         const caps = capabilitiesOf(session, room.candidate.agent);
         hands = asked ? asked.flow?.handOff !== undefined : !caps.worktree;

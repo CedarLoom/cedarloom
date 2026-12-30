@@ -234,6 +234,7 @@ The watcher acts only on text from you and your collaborators, the repository ow
 - **What answers a review bot's text.** The head commit, once it is newer, or, once a follow-up ran, that follow-up's comment instead. A conflict follow-up answers none: its comment moves nothing, and once one ran after the last removal of `cl:session`, the head commit may be its push and moves nothing either.
 - A review bot's text after a follow-up, its review of the follow-up's push say, starts the next follow-up within the follow-up cap ([Follow-ups](#follow-ups)).
 - Text with the line `<!-- cedarloom: agent -->` is an agent's, which posts under your login: it never counts. The worker brief and `threads.mts` set it, and in any other session the guard refuses an agent's comment on a watched repository without it ([Comments](../plugins/github.md#comments)). A comment you dictate to your session goes without it and counts as yours.
+- Text with the line `<!-- cedarloom: outside -->` is another service's, for a script that files such text under your login to add: it never counts, whoever wrote or edited it. An issue with it starts nothing, with the ready label too, and keeps its labels; a trigger passes it over; a comment with it stays out of briefs and answers nothing. Read the issue and remove the line on its page, and it counts as yours: a ready issue starts, and so does a trigger that passed one of the issue's events over. An agent may not remove the line ([Outside text](../plugins/github.md#outside-text)).
 
 ## Config facts
 

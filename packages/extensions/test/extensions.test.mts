@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runExt as runExtDirect, type ExtOptions } from '../src/ext.mts';
 import { approvedAgentPlugins } from '../src/plugins.mts';
+import { BUILT_IN_EXTENSIONS, builtInFolder, MANIFEST_FILE } from '@cedarloom/contracts/built-in';
 import { manifestErrors } from '@cedarloom/contracts/manifest';
 import { refreshViews, viewData } from '../src/views.mts';
 
@@ -58,6 +59,7 @@ function commitAll(dir: string, message: string) {
 function validManifest(overrides = {}) {
   return {
     '//': 'comment key ignored',
+    schemaVersion: 1,
     id: 'sample-ext',
     version: '1.0.0',
     description: 'Sample extension for tests.',
@@ -175,6 +177,7 @@ test('ext add pins and validates', async (t) => {
   assert.equal(existsSync(join(badStore, 'extensions.json')), false);
   assert.equal(existsSync(join(badStore, 'sample-ext')), false);
   const badCases: [string, object, RegExp][] = [
+    ['no-version', validManifest({ schemaVersion: undefined }), /^schemaVersion: must be 1$/],
     ['bad-id', validManifest({ id: 'Bad_ID' }), /id:/],
     ['device-id', validManifest({ id: 'nul' }), /id:/],
     ['dotdot-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['../escape'], output: {} }] }), /commands\[0\]\.argv/],
@@ -374,6 +377,10 @@ test('ext remove', (t) => {
   const rmOrphan = runExt(env, 'remove', 'orphan-ext');
   assert.equal(rmOrphan.status, 0, rmOrphan.stderr);
   assert.equal(existsSync(join(store, 'orphan-ext')), false);
+});
+
+test('the manifest of each extension that ships with CedarLoom passes the contract', () => {
+  for (const id of BUILT_IN_EXTENSIONS) assert.deepEqual(manifestErrors(JSON.parse(readFileSync(join(builtInFolder(id), MANIFEST_FILE), 'utf8'))), [], id);
 });
 
 test('a built-in extension takes the place of a copy installed under its id and keeps its settings, and none installs under one', (t) => {
@@ -695,6 +702,7 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   mkdirSync(join(repo, 'plugin'), { recursive: true });
   writeFileSync(join(repo, 'plugin', 'plugin.json'), '{"name":"helper"}\n');
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'plugin-ext',
     version: '1.0.0',
     description: 'Extension with agent plugin.',
@@ -754,6 +762,7 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   writeFileSync(outside, '{"evil":true}\n');
   symlinkSync(outside, join(symRepo, 'plugin', 'hooks.json'));
   writeFileSync(join(symRepo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'sym-plugin-ext',
     version: '1.0.0',
     description: 'Contains symlink inside plugin.',
@@ -770,6 +779,7 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   const noPluginRepo = join(root, 'repo-no-plugin');
   initRepo(noPluginRepo);
   writeFileSync(join(noPluginRepo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'no-plugin-ext',
     version: '1.0.0',
     description: 'Approved extension without agentPlugins.',
@@ -786,6 +796,7 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   const emptyRepo = join(root, 'repo-empty-plugin');
   initRepo(emptyRepo);
   writeFileSync(join(emptyRepo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'empty-plugin-ext',
     version: '1.0.0',
     description: 'Declares empty plugin dir.',
@@ -805,6 +816,7 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   writeFileSync(join(extTarget, 'plugin.json'), '{"name":"x"}\n');
   symlinkSync(extTarget, join(symDirRepo, 'plugin'));
   writeFileSync(join(symDirRepo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'symdir-plugin-ext',
     version: '1.0.0',
     description: 'Symlinked plugin entry path.',
@@ -839,6 +851,7 @@ function makeRunnableExtension(root: string, id: string, scriptBody: string, man
   initRepo(repo);
   writeExecutable(join(repo, 'bin', 'run.mjs'), scriptBody);
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id,
     version: '1.0.0',
     description: `Test extension ${id}.`,
@@ -867,6 +880,7 @@ test('ext run refuses unapproved', async (t) => {
     `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], 'ran');\nconsole.log(JSON.stringify({ ok: true, version: 1 }));\n`,
   );
   const manifest = {
+    schemaVersion: 1,
     id: 'sample-ext',
     version: '1.0.0',
     description: 'Runnable test extension.',
@@ -1032,6 +1046,7 @@ test('ext run refuses unapproved', async (t) => {
   writeExecutable(targetScript, `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(symMarker)}, 'ran');\nconsole.log('{}');\n`);
   symlinkSync(targetScript, join(symRepo, 'bin', 'run.mjs'));
   writeFileSync(join(symRepo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'sym-ext',
     version: '1.0.0',
     description: 'Symlink executable test.',
@@ -1052,6 +1067,7 @@ test('ext run refuses unapproved', async (t) => {
   const dotgitDir = join(dotgitStore, 'dotgit-ext');
   initRepo(dotgitDir);
   const dotgitManifest = {
+    schemaVersion: 1,
     id: 'dotgit-ext',
     version: '1.0.0',
     description: 'Dotgit bypass test.',
@@ -1089,6 +1105,7 @@ test('ext run scrubs the environment', async (t) => {
     `#!${process.execPath}\nimport { readFileSync } from 'node:fs';\nconst stdin = readFileSync(0, 'utf8').trim();\nconsole.log(JSON.stringify({ keys: Object.keys(process.env).sort(), gitPrompt: process.env.GIT_TERMINAL_PROMPT ?? '', settings: stdin ? JSON.parse(stdin) : null }));\n`,
   );
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'env-ext',
     version: '1.0.0',
     description: 'Inspects scrubbed env and stdin settings.',
@@ -1233,6 +1250,7 @@ test('ext run limits', async (t) => {
   };
 
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'limits-ext',
     version: '1.0.0',
     description: 'Tests timeout, output cap, schema and escaping limits.',
@@ -1478,6 +1496,7 @@ test('a view with refresh is refreshed by the watcher, and ext view prints what 
 
 test('action input and row in the manifest', () => {
   const manifest = (action: object) => ({
+    schemaVersion: 1,
     id: 'act-ext',
     version: '1.0.0',
     description: 'Action test.',
@@ -1649,6 +1668,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
   const repo = join(root, 'repo-slots-valid');
   initRepo(repo);
   const slotManifest = {
+    schemaVersion: 1,
     id: 'cswap-slot',
     version: '1.0.0',
     description: 'Extends the built-in Accounts page via UI slots.',
@@ -1716,6 +1736,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
 
   // 2. An extension with slot-targeted actions/settings alone needs zero commands or views.
   assert.deepEqual(manifestErrors({
+    schemaVersion: 1,
     id: 'minimal-slot',
     version: '1.0.0',
     description: 'Slot actions only, no custom views.',
@@ -1729,6 +1750,7 @@ test('extension UI slots and when filters in manifest, list, and approve', async
 
   // 3. Invalid slots, disallowed view kinds, invalid targets, bad row keys, and unsafe when predicates are refused.
   const base = (overrides: object) => ({
+    schemaVersion: 1,
     id: 'bad-slot-ext',
     version: '1.0.0',
     description: 'Bad slot test.',
@@ -1947,7 +1969,7 @@ test('a command with repos gets each watched repository that has a clone, from t
   clone(join(root, 'work', 'off'), 'acme/off');
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    watch: { owners: { acme: { repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), workMode: 'off' }, 'acme/gone': { path: join(root, 'work', 'gone') } } } } },
+    owners: { acme: { workMode: 'fix' } }, repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), workMode: 'off' }, 'acme/gone': { path: join(root, 'work', 'gone') } },
   }));
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
   writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ repos: { 'acme/polled': { polled: '2026-12-18T10:00:00.000Z' }, 'old/left': { polled: '2026-12-18T10:00:00.000Z' } }, pulls: {} }));

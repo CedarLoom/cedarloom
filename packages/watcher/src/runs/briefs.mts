@@ -19,7 +19,7 @@ import { writers } from '@cedarloom/shared/precheck';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { type Candidate, committedConfig, type Job, message, note, type Poll, repositoryOf, trackerOf, WORKER, WORKER_FILES } from '../common.mts';
-import { issueTrust, UNTRUSTED } from '../issue-trust.mts';
+import { issueTrust, uncounted } from '../issue-trust.mts';
 import { hostedCandidates } from '../model-servers.mts';
 import { refOf } from '../queue.mts';
 import { threadText, workerRules } from '../ready.mts';
@@ -276,7 +276,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
 
 // The skill name of a step, resolved with the repository's own layer as the run's base commit, in the clone it started from, holds it:
 // a regular file `.cedarloom/skills/<name>/SKILL.md` there, copied into a folder of its own for the resolver. Never the clone's working
-// tree, which a watch entry's path makes the owner's checkout, or a ref, which a worker sharing the clone's git folder can move. A run that
+// tree, which a repos entry's path makes the owner's checkout, or a ref, which a worker sharing the clone's git folder can move. A run that
 // recorded no base commit or clone has no repository layer. An extension's skill comes from the extension alone.
 function stepSkill(name: string | undefined, { clone, base }: { clone: string | null; base: string | null }) {
   const skill = validateSkillName(name ?? DEFAULT_STEP_SKILL);
@@ -330,7 +330,7 @@ export function threadOf(state: RunState, cfg: Resolved, appBot: string | null |
     for (const n of issuesOf(state)) {
       const item = trackerOf(home).read(home, n, true);
       if (trust.waits(item)) return { hold: 'a bot wrote or edited its issue, and the GitHub App bot login was not read this poll' };
-      if (!trust.counts(item)) return { fail: `the text of its issue does not count: ${UNTRUSTED}${state.batch === null ? '' : ` (${refOf(home, n, state.key)})`}` };
+      if (!trust.counts(item)) return { fail: `the text of its issue does not count: ${uncounted(item)}${state.batch === null ? '' : ` (${refOf(home, n, state.key)})`}` };
       ticket ??= { title: item.title, body: item.body };
       const text = threadText(item, trackerOf(home).comments(home, n, false), trust.counts);
       threads.push(state.batch === null ? text : `Issue ${refOf(home, n, state.key)} of the batch:\n\n${text}`);

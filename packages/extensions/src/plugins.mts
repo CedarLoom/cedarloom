@@ -6,12 +6,12 @@ import { join, resolve, sep } from 'node:path';
 import { program } from '@cedarloom/shared/git';
 import { stateFolder } from '@cedarloom/shared/state';
 import { escaped } from '@cedarloom/shared/child';
-import { FULL_SHA, inFolder, manifestErrors } from '@cedarloom/contracts/manifest';
+import { FULL_SHA, inFolder } from '@cedarloom/contracts/manifest';
 import { ID, parseUrl } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { verifyBuiltIn } from './built-in.mts';
-import { gitError, recordsIn, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
+import { gitError, recordsIn, storedManifest, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 
@@ -99,13 +99,12 @@ export function approvedAgentPlugins(env: NodeJS.ProcessEnv = process.env): stri
 
     // An extension that adds no agent plugin is left out before its record is checked, so a record this version cannot read, such
     // as one a later version wrote, stops only the discovery of agent plugins it adds.
-    const manifest = own(record, 'manifest');
-    const rawPlugins = isObject(manifest) ? own(manifest, 'agentPlugins') : undefined;
+    const stored = own(record, 'manifest');
+    const rawPlugins = isObject(stored) ? own(stored, 'agentPlugins') : undefined;
     if (rawPlugins === undefined) continue;
     const source = own(record, 'source');
-    if (typeof source !== 'string' || parseUrl(source) === null || !isObject(manifest) || manifestErrors(manifest).length > 0 || own(manifest, 'id') !== id) {
-      throw new Error(`extensions.json: invalid approved record for ${id}`);
-    }
+    if (typeof source !== 'string' || parseUrl(source) === null) throw new Error(`extensions.json: invalid approved record for ${id}`);
+    const manifest = storedManifest(id, stored);
     if (!Array.isArray(rawPlugins) || rawPlugins.length === 0) continue;
 
     if (!git) {

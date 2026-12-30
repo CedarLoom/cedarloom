@@ -3,7 +3,7 @@
 // Usage: node plan.mts accept <owner/repo> <number> [--ready]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
 import { parseArgs } from 'node:util';
-import { agentPost, byAgent } from '@cedarloom/shared/thread';
+import { agentPost, byAgent, fromOutside } from '@cedarloom/shared/thread';
 import { ownImages } from '@cedarloom/shared/images';
 import { escaped } from '@cedarloom/shared/child';
 import { writers } from '@cedarloom/shared/precheck';
@@ -14,7 +14,8 @@ import { posting, standalone } from '@cedarloom/providers/registry';
 import { ready } from '@cedarloom/shared/issue-text';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { message } from './common.mts';
-import { appBotOf, type IssueTrust, issueTrust, NO_LABELER } from './issue-trust.mts';
+import { tellNotClosed } from './not-closed.mts';
+import { appBotOf, type IssueTrust, issueTrust, NO_LABELER, OUTSIDE } from './issue-trust.mts';
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
@@ -249,7 +250,7 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], a
     const now = tracker.read(repo, n, true);
     if (!trust.edits(now)) {
       if (trust.waits(now)) throw new Error('a bot edited it, and the GitHub App bot login was not read');
-      refused = 'its title or body was edited by an account whose text does not count. File the items you want as issues of your own, and close the plan';
+      refused = fromOutside(now.body) ? `${OUTSIDE}. Then add \`${accepts}\` again` : 'its title or body was edited by an account whose text does not count. File the items you want as issues of your own, and close the plan';
     }
   }
   const answers = refused ? [] : tracker.comments(repo, n, false).filter((c) => !byAgent(c.body) && people.author(c) && lf(c.body).match(ANSWER));
@@ -274,7 +275,7 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], a
 // The marker line an item's issue body holds, by which a rerun finds the issue a run filed and did not record.
 const filedLine = (repo: string, n: number, i: Stored) => `From item ${i.n} of the plan ${repo}#${n},`;
 // Files each of the accepted items of plan n as an ordinary issue, labelled ready where readyOn holds and the item's body hides no
-// comment, else plan: its start judges the text, as any ready issue's (select/ready-issues.mts). It then takes needsHuman off the plan and closes it as completed with a comment naming what was filed and what was dropped, after lead. An
+// comment, else plan: its start judges the text, as any ready issue's (select/ready-issues.mts). It then closes the plan as completed with a comment naming what was filed and what was dropped, after lead, and takes needsHuman off it. An
 // issue an earlier run filed and did not record (it stopped between the two) is found by its marker line among the newest issues, of a
 // trusted account, and recorded instead of filed again. batch: the ready issues of items with a risk class whose body passes the ready check, which build together. Where own, the plan is read again before each record: items another run added
 // since are kept, and the plan stays open for them (the run stops, and the next poll files them).
@@ -335,8 +336,12 @@ function fileItems({ repo, n, hosts, names, list, accepted, readyOn, trust, own 
     accepted.length ? `Filed: ${accepted.map((i) => `item ${i.n} as #${i.issue}`).join(', ')}.` : 'No item was accepted: nothing was filed.',
     ...(dropped.length ? [`Dropped: items ${dropped.map((i) => i.n).join(', ')}.`] : []),
   ].join(' ');
+  try { tracker.close(repo, n, { reason: 'completed', comment: agentPost(said) }); } catch (e) {
+    // The plan keeps needsHuman, and each poll tries again until the owner closes it.
+    tellNotClosed(tracker, repo, n, e, said);
+    throw e;
+  }
   tracker.edit(repo, n, { removeLabels: [names.needsHuman] });
-  tracker.close(repo, n, { reason: 'completed', comment: agentPost(said) });
   // The batch's flow, picked by its highest class, may lack a triage step, so only bodies in the ready form join.
   const inBatch = (body: string) => isReady(body) && !ready(body).length;
   const batch = accepted.filter((i) => i.risk && inBatch(issueBody(repo, n, i, names.removalOk, own))).map((i) => i.issue!);

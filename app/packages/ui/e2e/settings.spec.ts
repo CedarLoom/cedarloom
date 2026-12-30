@@ -7,15 +7,15 @@ import {
   type Reply,
   viewWith,
   accessibleInBoth,
+  boxOf,
   fitsEverywhere,
   fitsPhone,
-  paneFits,
-  question,
   recordedRead,
   sidePane,
   unmoved,
   viewLink,
 } from './fixtures.ts';
+import { accessibleWhole, question, questionFits } from './setting-question.ts';
 import { linked } from './page-fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -208,6 +208,13 @@ const withPartOn = (
   },
 });
 
+// Turns the switch of what uses a model on by `control`, itself or Undo, which asks first.
+const turnOn = async (page: Page, toggle: Locator, control: Locator): Promise<void> => {
+  await control.click();
+  await question(page).getByRole('button', { name: 'Turn it on' }).click();
+  await expect(toggle).toBeChecked();
+};
+
 test('the review topic of Settings shows each automatic run under its feature and switches features and parts', async ({
   page,
 }) => {
@@ -230,13 +237,11 @@ test('the review topic of Settings shows each automatic run under its feature an
   const alertsFix = page
     .getByRole('group', { name: 'flow.triggers.alerts.enabled' })
     .getByRole('switch', { name: 'flow.triggers.alerts.enabled' });
-  await alertsFix.click();
-  await expect(alertsFix).toBeChecked();
+  await turnOn(page, alertsFix, alertsFix);
   const maintain = page
     .getByRole('group', { name: 'flow.triggers.maintain.enabled' })
     .getByRole('switch', { name: 'flow.triggers.maintain.enabled' });
-  await maintain.click();
-  await expect(maintain).toBeChecked();
+  await turnOn(page, maintain, maintain);
   expect(sent).toEqual([
     { feature: 'alerts', scope: 'user', on: false },
     { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'user', on: true },
@@ -244,7 +249,7 @@ test('the review topic of Settings shows each automatic run under its feature an
   ]);
 });
 
-test('a topic of Settings asks for confirmation before turning off a security-affecting feature', async ({ page }) => {
+test('a topic of Settings asks at the row before it turns a protection off', async ({ page }) => {
   const before = featuresOf(false, 'default');
   const after = {
     ...before,
@@ -257,16 +262,15 @@ test('a topic of Settings asks for confirmation before turning off a security-af
   expect(sent).toEqual([]);
   await expect(toggle).toBeChecked();
   const confirm = question(page);
-  await expect(confirm.getByText('cedarloom config set --scope user features.guard false')).toBeVisible();
-  await expect(confirm.locator(':focus')).toContainText('affects security');
+  await expect(confirm).toContainText('Critical work is included.');
+  await expect(confirm.getByRole('button', { name: 'Keep it on' })).toBeFocused();
   await accessibleInBoth(page);
-  await paneFits(page, confirm);
-  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await confirm.getByRole('button', { name: 'Keep it on' }).click();
   await expect(confirm).toHaveCount(0);
   await expect(toggle).toBeFocused();
   expect(sent).toEqual([]);
   await toggle.click();
-  await confirm.getByRole('button', { name: 'Turn guard off' }).click();
+  await confirm.getByRole('button', { name: 'Turn it off' }).click();
   await expect(toggle).not.toBeChecked();
   await expect(page.locator(':focus')).toContainText('It holds from now on.');
   expect(sent).toEqual([{ feature: 'guard', scope: 'user', on: false }]);
@@ -389,7 +393,7 @@ test('settings: a setting that a project or organization sets itself links to it
   await expect(page.getByRole('group', { name: / features\.kaizen$/ }).getByRole('link')).toHaveCount(0);
 });
 
-test('settings: a change that affects security asks first; refused it keeps the text entered, else it is saved', async ({
+test('settings: a looser change asks first and a stricter one saves at once; refused either keeps the text entered', async ({
   page,
 }) => {
   const reason = 'watch.logDays: must be at least 1';
@@ -400,14 +404,11 @@ test('settings: a change that affects security asks first; refused it keeps the 
   const logDays = page.getByRole('group', { name: 'watch.logDays' });
   await logDays.getByLabel('watch.logDays', { exact: true }).fill('0');
   await logDays.getByLabel('watch.logDays', { exact: true }).press('Enter');
-  await expect(question(page)).toContainText('It affects security and merging.');
   await expect(logDays.getByLabel('watch.logDays', { exact: true })).toBeDisabled();
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await question(page).getByRole('button', { name: 'Change to 0' }).click();
   await expect(page.getByRole('alert')).toContainText(reason);
   await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
   await logDays.getByRole('button', { name: 'Back to 90: watch.logDays' }).click();
-  await expect(question(page)).toContainText('This removes watch.logDays');
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('alert')).toContainText(reason);
   await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
   expect(sent).toEqual([
@@ -418,13 +419,16 @@ test('settings: a change that affects security asks first; refused it keeps the 
   await page.goto(new URL('/settings/sessions', target.url).href);
   const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
   await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('dontAsk');
-  await expect(question(page)).toContainText('It affects security.');
-  await accessible(page);
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('status')).toHaveText(
     'Saved workerPermissionMode in the user config. It holds for tasks that start from now on.',
   );
   expect(sent.at(-1)).toEqual({ path: ['workerPermissionMode'], scope: 'user', value: 'dontAsk' });
+  await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('bypassPermissions');
+  await expect(question(page)).toContainText('Critical work is included.');
+  await expect(mode.getByLabel('workerPermissionMode', { exact: true })).toHaveValue('"dontAsk"');
+  await page.keyboard.press('Escape');
+  await expect(question(page)).toHaveCount(0);
+  expect(sent).toHaveLength(3);
 });
 
 test('settings: a change is saved as its field is left, and Undo writes the former value or takes the setting out', async ({
@@ -456,6 +460,8 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   });
   await expect(page.getByRole('status')).toHaveText('Saved daysKept in the user config. It holds from now on.');
   await undo.click();
+  // Fewer days delete more, so the way back asks.
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(page.getByRole('status')).toHaveText('daysKept is as it was before.');
   await expect(undo).toHaveCount(0);
   // The default shows as the value in force, and typing it takes the own value out instead of storing it.
@@ -467,6 +473,7 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   await expect(days).toContainText('Set here');
   await input.fill('7');
   await input.press('Tab');
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(days).toContainText('Default');
   await undo.click();
   await expect(input).toHaveValue('30');
@@ -510,6 +517,7 @@ test('settings: a field left for another page says there that it is saved, and U
   };
   await leaveWith('30');
   await undo.click();
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(said).toHaveText('daysKept is as it was before.');
   await expect(said).toBeFocused();
   await expect(undo).toHaveCount(0);
@@ -519,6 +527,7 @@ test('settings: a field left for another page says there that it is saved, and U
   await leaveWith('40');
   user = { ...held, daysKept: 5 };
   await undo.click();
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(page.locator('.page-said').getByRole('alert')).toHaveText('No Undo: daysKept changed since, to 5.');
   expect(sent).toEqual([30, null, 40]);
 });
@@ -630,18 +639,17 @@ test('settings: an entry of a map is added and undone, and a watched repository 
     ]);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(new URL('/settings/connect', target.url).href);
-  const repos = page.getByRole('group', { name: 'watch.repos', exact: true });
-  await repos.getByRole('textbox', { name: 'New key for watch.repos' }).fill('acme/site.io');
+  const repos = page.getByRole('group', { name: 'repos', exact: true });
+  await repos.getByRole('textbox', { name: 'New key for repos' }).fill('acme/site.io');
   await repos.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(repos.getByRole('textbox', { name: 'path' })).toBeFocused();
   await repos.getByRole('textbox', { name: 'path' }).fill('/work/site.io');
   await repos.getByRole('button', { name: 'Save' }).click();
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toBeVisible();
-  await repos.getByRole('button', { name: 'Remove acme/site.io from watch.repos' }).click();
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toHaveCount(0);
-  const repoPath = ['watch', 'repos', 'acme/site.io'];
+  await question(page).getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'repos.acme/site.io.path' })).toBeVisible();
+  await repos.getByRole('button', { name: 'Remove acme/site.io from repos' }).click();
+  await expect(page.getByRole('group', { name: 'repos.acme/site.io.path' })).toHaveCount(0);
+  const repoPath = ['repos', 'acme/site.io'];
   expect(sent.slice(3)).toEqual([
     { path: repoPath, scope: 'user', value: { path: '/work/site.io' } },
     { path: repoPath, scope: 'user', value: null },
@@ -664,7 +672,6 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
   await page.evaluate(() => window.scrollTo(0, 0));
   await accessible(page);
   await checks.getByRole('button', { name: 'Save' }).click();
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('status')).toBeVisible();
   expect(sent).toEqual([
     { path: ['flow', 'points', 'ready', 'before'], scope: 'user', value: [{ ext: 'acme/check' }] },
@@ -699,7 +706,7 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
   expect(sent[1]).toEqual({ path: ['flow', 'select'], scope: 'user', value });
 });
 
-test('settings: the choice of what a second agent reviews asks first, writes the flow settings, and shows the gates it uses', async ({
+test('settings: the choice of what a second agent reviews writes the flow settings, and shows the gates it uses', async ({
   page,
 }) => {
   // The rules are rarely needed: the address opens the fold.
@@ -712,9 +719,6 @@ test('settings: the choice of what a second agent reviews asks first, writes the
   await expect(gate('review')).toHaveCount(0);
   await expect(idle('Low, Medium, High, Critical')).toBeVisible();
   await pick.selectOption('high');
-  await expect(question(page)).toContainText('Second agent reviews: High and critical.');
-  expect(sent).toEqual([]);
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(gate('review')).toBeVisible();
   await expect(gate('criticalFixRounds')).toBeVisible();
   await expect(idle('Low, Medium')).toBeVisible();
@@ -722,7 +726,6 @@ test('settings: the choice of what a second agent reviews asks first, writes the
   await page.evaluate(() => window.scrollTo(0, 0));
   await accessible(page);
   await pick.selectOption('all');
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('tickets of these risk levels')).toHaveCount(0);
   const review = 'builtin/implement-review';
   expect(sent).toEqual([
@@ -785,7 +788,6 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   await accessible(page);
   await hours.getByRole('textbox').fill('22:00-06:00');
   await hours.getByRole('textbox').press('Enter');
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'mergeHours' })).toBeVisible();
   expect(sent).toEqual([
     { path: ['caps', 'waits'], scope: 'user', value: false },
@@ -807,16 +809,11 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   expect(sent.slice(3)).toEqual([{ path: ['maxWorkers'], scope: 'user', value: 4 }]);
 });
 
-test('settings: a limit of this computer is saved in host.json and undone, beside the user config that wins over one', async ({
-  page,
-}) => {
+test('settings: a limit of this computer is saved in host.json and undone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const sent = await editedSettings(page, '/settings/limits', { maxWorkers: 3 });
-  const host = page.getByRole('group', { name: 'This computer', exact: true });
-  const wins = 'Your user config sets maxWorkers to 3, which wins over the value here.';
-  await expect(host.getByRole('group', { name: 'maxWorkers', exact: true })).toContainText(wins);
   // Rarely needed: its address opens the fold.
-  await page.goto(new URL('/settings/computer?key=cpu.holdPct', target.url).href);
+  const sent = await editedSettings(page, '/settings/computer?key=cpu.holdPct');
+  const host = page.getByRole('group', { name: 'This computer', exact: true });
   const hold = host.getByRole('group', { name: 'cpu.holdPct', exact: true });
   await expect(hold).toContainText('Default');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
@@ -829,8 +826,9 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   await accessible(page);
   await page.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
-  await page.goto(new URL('/settings/limits', target.url).href);
+  await page.goto(new URL('/settings/limits?key=usage.enabled', target.url).href);
   await host.getByRole('combobox').selectOption('Off');
+  await question(page).getByRole('button', { name: 'Turn it off' }).click();
   await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Set here');
   expect(sent).toEqual([
     { path: ['cpu', 'holdPct'], scope: 'host', value: 90 },
@@ -882,7 +880,6 @@ test('settings: a token source and a secret list are each saved whole by their S
   await item.fill('-d');
   await item.press('Enter');
   await command.getByRole('button', { name: 'Save' }).click();
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('status')).toBeVisible();
   expect(sent[1]).toEqual({ path: ['notify', 'command'], scope: 'user', value: ['/usr/bin/curl', '-d'] });
 });
@@ -917,16 +914,13 @@ test('a topic of Settings: Undo takes a switch out of the config where it held n
   const judge = page.getByRole('group', { name: / features\.judge$/ });
   const toggle = judge.getByRole('switch', { name: 'judge' });
   const undo = page.getByRole('button', { name: 'Undo: judge' });
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  await turnOn(page, toggle, toggle);
   await undo.click();
   await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
+  await turnOn(page, toggle, toggle);
   await toggle.click();
   await expect(toggle).not.toBeChecked();
-  await undo.click();
-  await expect(toggle).toBeChecked();
+  await turnOn(page, toggle, undo);
   await expect(undo).toHaveCount(0);
   const change = { feature: 'judge', scope: 'user' };
   expect(sent).toEqual([
@@ -939,7 +933,7 @@ test('a topic of Settings: Undo takes a switch out of the config where it held n
   ]);
 });
 
-test('the Suggestions tab picks agents via sub-tabs with differing counts, edits inputs in place, and asks before security writes', async ({
+test('the Suggestions tab picks agents via sub-tabs with differing counts, edits inputs in place, and asks before a looser write', async ({
   page,
 }) => {
   const sent = await editableConfig(page);
@@ -956,15 +950,15 @@ test('the Suggestions tab picks agents via sub-tabs with differing counts, edits
   const days = suggested.getByRole('group', { name: 'daysKept' });
   await days.getByRole('textbox').fill('7');
   await days.getByRole('textbox').press('Enter');
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
+  await expect(question(page)).toHaveCount(0);
   const kaizen = suggested.getByRole('group', { name: 'features.kaizen' });
   await kaizen.getByRole('button', { name: 'Set recommended for features.kaizen' }).click();
-  const confirm = question(page);
-  await expect(confirm).toContainText('cedarloom config set --scope user features.kaizen false');
-  await accessibleInBoth(page);
-  await confirm.getByRole('button', { name: 'Cancel' }).click();
-  await expect(confirm).toHaveCount(0);
+  await expect(kaizen.getByRole('switch')).not.toBeChecked();
   await kaizen.getByRole('switch').click();
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await accessibleInBoth(page);
+  await question(page).getByRole('button', { name: 'Keep it off' }).click();
+  await expect(question(page)).toHaveCount(0);
   await expect(agentsList.getByRole('tab', { name: /claude-code/ })).toHaveText('claude-code0');
   await agentsList.getByRole('tab', { name: /opencode/ }).click();
   await expect(suggested.getByRole('group', { name: 'installed' }).getByRole('button', { name: 'Copy' })).toBeVisible();
@@ -988,8 +982,9 @@ test('the Suggestions tab Set all recommended lists every change for the agent a
   await expect(page.getByText('Applied 4 recommended settings for claude-code.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Set all recommended' })).toBeDisabled();
   await page.getByRole('button', { name: 'Undo: claude-code' }).click();
-  await expect(question(page)).toContainText('cedarloom config set --scope user features.kaizen null');
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  const undo = sidePane(page, 'Confirm the change');
+  await expect(undo).toContainText('cedarloom config set --scope user features.kaizen null');
+  await undo.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('button', { name: 'Set all recommended' })).toBeEnabled();
   expect(sent).toEqual([
     { path: '/api/features/switch', body: { feature: 'judge', scope: 'user', on: false } },
@@ -1028,8 +1023,6 @@ test('the models topic edits model roles in the user config', async ({ page }) =
   await light.getByRole('combobox', { name: 'In the user config' }).selectOption('Grade');
   await light.getByRole('combobox', { name: 'Grade', exact: true }).selectOption('fast');
   await light.getByRole('button', { name: 'Save' }).click();
-  expect(sent).toEqual([]);
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('status')).toHaveText(
     'Saved Light tasks in the user config. It holds for tasks that start from now on.',
   );
@@ -1042,9 +1035,9 @@ const replayed = Object(recordedRead('choices-as.json'));
 
 // The topic of what runs without asking, with the autonomy group of a user config, and what it watches, that a POST changes as `cedarloom config set` does, and
 // the bodies it was sent.
-const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) => {
+const autonomyWith = async (page: Page, autonomy: object, watched: object = {}) => {
   const sent: unknown[] = [];
-  let user = { ...settingsRead.values.user, watch, autonomy };
+  let user = { ...settingsRead.values.user, ...watched, autonomy };
   const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
   await viewWith(
     page,
@@ -1073,176 +1066,259 @@ const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) =>
   return { sent, set: (next: object) => (user = { ...user, autonomy: next }) };
 };
 
-// Where a control lies on the page, however far it is scrolled, and its size.
-const placeOf = (locator: Locator) =>
-  locator.evaluate((element) => {
-    const { top, height, width } = element.getBoundingClientRect();
-    return [top + window.scrollY, height, width].map(Math.round);
+// The row of the action `name`, whose stops or answers are radio buttons.
+const actionRow = (page: Page, name: string, key = 'autonomy.actions'): Locator =>
+  page.getByRole('group', { name: `${key}.${name}`, exact: true });
+const stopOf = (row: Locator, name: string): Locator => row.getByRole('radio', { name, exact: true });
+
+// Presses on the stop `from` of a slider and moves to `to`, a little past its middle, without letting go.
+const dragTo = async (page: Page, from: Locator, to: Locator): Promise<void> => {
+  await from.scrollIntoViewIfNeeded();
+  const [start, end] = [await boxOf(from), await boxOf(to)];
+  const y = start.y + start.height / 3;
+  await page.mouse.move(start.x + start.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move((start.x + end.x + end.width) / 2, y);
+  await page.mouse.move(end.x + end.width / 2 + 4, y);
+};
+
+for (const [way, change] of Object.entries({
+  'a drag': async (page: Page, from: Locator, to: Locator) => {
+    await dragTo(page, from, to);
+    await page.mouse.up();
+  },
+  'a tap': (_page: Page, _from: Locator, to: Locator) => to.click(),
+  'an arrow key': (_page: Page, from: Locator) => from.press('ArrowLeft'),
+}))
+  test(`autonomy: ${way} on a slider writes the whole row of its stop`, async ({ page }) => {
+    const { sent } = await autonomyWith(page, { level: 'medium' });
+    const row = actionRow(page, 'questions');
+    await unmoved(
+      page,
+      async () => {
+        await stopOf(row, 'Medium').scrollIntoViewIfNeeded();
+        await change(page, stopOf(row, 'Medium'), stopOf(row, 'Low'));
+        await expect(row).toContainText('Saved. Decide worker questions: Low risk.');
+      },
+      '.setting-line-state, .setting-line-said',
+    );
+    await expect(stopOf(row, 'Low')).toBeChecked();
+    await expect(stopOf(row, 'Low')).toBeFocused();
+    expect(sent).toEqual([{ path: 'autonomy.actions.questions', value: { upTo: 'low' } }]);
   });
 
-test('autonomy: a picked answer asks, is written with its risk and comes back with Undo, and one read at one risk is written alone', async ({
+test('autonomy: a drag only previews, and one that is given up writes nothing', async ({ page }) => {
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const row = actionRow(page, 'merge');
+  const [medium, low] = [stopOf(row, 'Medium'), stopOf(row, 'Low')];
+  const previewed = row.locator('.stop[data-shown]');
+  await dragTo(page, medium, low);
+  await expect(previewed).toHaveText('Low');
+  await expect(medium).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(previewed).toHaveCount(0);
+  await page.mouse.up();
+  await expect(medium).toBeChecked();
+
+  // Back to where it began.
+  await dragTo(page, medium, low);
+  const { x, y, width, height } = await boxOf(medium);
+  await page.mouse.move(x + width / 2, y + height / 3);
+  await page.mouse.up();
+
+  // A scroll takes the pointer from a touch.
+  await dragTo(page, medium, low);
+  await row.locator('.stop-track').evaluate((track) => {
+    // The mouse's id differs by browser.
+    const pointerId = [0, 1].find((id) => track.hasPointerCapture(id));
+    if (pointerId === undefined) throw new Error('the drag holds no pointer');
+    track.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId }));
+  });
+  await expect(previewed).toHaveCount(0);
+  await page.mouse.up();
+  await expect(medium).toBeChecked();
+  await expect(question(page)).toHaveCount(0);
+  expect(sent).toEqual([]);
+});
+
+test('autonomy: a looser stop asks, critical in red, and the way back, telling and Undo write what they say', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const { sent } = await autonomyWith(page, { level: 'medium', actions: { closes: 'ask' } });
-  const pick = page.getByRole('combobox', { name: 'Decide worker questions' });
-  const table = page.getByRole('table', { name: 'What runs without asking' });
-  await expect(pick).toHaveValue('notify medium');
-  await fits(page);
-  const before = await placeOf(table);
-
-  await pick.selectOption('notify high');
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const row = actionRow(page, 'cappedStop');
   const ask = question(page);
-  await expect(ask.locator(':focus')).toContainText('Decide worker questions: Tell up to high risk.');
+  await expect(row.getByRole('radio')).toHaveCount(3);
+  await expect(row).toContainText('From the level');
+  await stopOf(row, 'Critical').click();
+  await expect(ask).toContainText('Continue after a cap: Every risk, critical too.');
+  await expect(ask).toContainText('Critical work is included.');
+  await expect(stopOf(row, 'Medium')).toBeChecked();
+  await expect(stopOf(row, 'Critical')).toBeFocused();
   expect(sent).toEqual([]);
-  await ask.getByRole('button', { name: 'Cancel' }).click();
-  await expect(pick).toHaveValue('notify medium');
-  await expect(pick).toBeFocused();
-  await pick.selectOption('notify high');
+  await ask.getByRole('button', { name: 'Keep as it is' }).click();
+  await expect(stopOf(row, 'Critical')).toBeFocused();
+  await stopOf(row, 'Critical').click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByText('Saved. Decide worker questions: Tell up to high risk.')).toBeFocused();
-  await expect(pick).toHaveAccessibleName('Decide worker questions, your own answer');
-  expect(await placeOf(table)).toEqual(before);
+  await expect(row.getByText('Saved. Continue after a cap: Every risk, critical too.')).toBeFocused();
+  await expect(row).toContainText('Set here');
+
+  await row.getByRole('button', { name: 'More: Continue after a cap' }).click();
+  await row.getByRole('switch', { name: 'Tells you each time' }).click();
+  await expect(ask).toContainText('Continue after a cap: Every risk, critical too, without telling you.');
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(row).toContainText('Alone at every risk, critical too, and only logs it.');
+  await fits(page);
+  await row.getByRole('button', { name: 'Back to the inherited value: autonomy.actions.cappedStop' }).click();
+  await expect(row.getByText('Saved. Continue after a cap follows the level.')).toBeFocused();
   await page.getByRole('button', { name: 'Undo: autonomy.actions' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  await expect(pick).toHaveValue('notify medium');
-
-  // An action read at one risk has one choice.
-  await page.getByRole('combobox', { name: 'Close finished issues, your own answer' }).selectOption('allow');
-  await expect(ask.locator(':focus')).toContainText('Close finished issues: Do.');
-  await ask.getByRole('button', { name: 'Make the change' }).click();
-  await page.getByRole('button', { name: 'Use level: Close finished issues' }).click();
-  await ask.getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByText('Saved. Close finished issues follows the level.')).toBeVisible();
+  await expect(stopOf(row, 'Critical')).toBeChecked();
   // axe reads a target half under a sticky bar as too small.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await accessibleInBoth(page);
+  await accessibleWhole(page);
   expect(sent).toEqual([
-    { path: 'autonomy.actions.questions', value: { upTo: 'high' } },
-    { path: 'autonomy.actions.questions', value: null },
-    { path: 'autonomy.actions.closes', value: 'allow' },
-    { path: 'autonomy.actions.closes', value: null },
+    { path: 'autonomy.actions.cappedStop', value: { upTo: 'critical' } },
+    { path: 'autonomy.actions.cappedStop', value: { upTo: 'critical', answer: 'allow' } },
+    { path: 'autonomy.actions.cappedStop', value: null },
+    { path: 'autonomy.actions.cappedStop', value: { upTo: 'critical', answer: 'allow' } },
   ]);
 });
 
-// Picks what merges by itself, and saves it.
-const pickMerges = async (page: Page, choice: string, said: string): Promise<void> => {
-  await page.getByRole('combobox', { name: 'Merges by itself' }).selectOption(choice);
-  await expect(question(page).locator(':focus')).toContainText(`Merges by itself: ${said}.`);
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByText(`Saved. Merges by itself: ${said}.`)).toBeFocused();
-};
-
-test('autonomy: an action read at several risks has an answer up to each, or asks, and goes back to the level', async ({
+test('autonomy: an action judged at one risk is Ask, Tell or Do, and what no level reaches is folded', async ({
   page,
 }) => {
-  const { sent } = await autonomyWith(page, { level: 'medium' });
-  const merges = page.getByRole('combobox', { name: 'Merges by itself' });
-  await expect(merges).toHaveValue('notify medium');
-  await expect(merges.getByRole('option')).toHaveText([
-    'Ask',
-    'Tell at low risk',
-    'Tell up to medium risk',
-    'Tell up to high risk',
-    'Tell at every risk',
-    'Do at low risk',
-    'Do up to medium risk',
-    'Do up to high risk',
-    'Do at every risk',
-  ]);
-  await expect(page.getByRole('combobox', { name: 'Continue after a cap' }).getByRole('option')).toHaveCount(5);
-  await pickMerges(page, 'allow high', 'Do up to high risk');
-  await pickMerges(page, 'ask', 'Ask');
-  await expect(merges).toHaveAccessibleName('Merges by itself, your own answer');
-  await page.getByRole('button', { name: 'Use level: Merges by itself' }).click();
+  const { sent } = await autonomyWith(page, { level: 'full', actions: { closes: 'ask' } });
+  const closes = actionRow(page, 'closes');
+  await expect(closes.getByRole('radio')).toHaveCount(3);
+  await stopOf(closes, 'Do').click();
+  await expect(question(page)).toContainText('Close finished issues: Do.');
   await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(merges).toHaveValue('notify medium');
-  expect(sent).toEqual([
-    { path: 'autonomy.actions.merge', value: { upTo: 'high', answer: 'allow' } },
-    { path: 'autonomy.actions.merge', value: 'ask' },
-    { path: 'autonomy.actions.merge', value: null },
-  ]);
+  await expect(stopOf(closes, 'Do')).toBeChecked();
+  await expect(actionRow(page, 'release')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Only when you allow it/ }).click();
+  await expect(stopOf(actionRow(page, 'release'), 'Ask')).toBeChecked();
+  expect(sent).toEqual([{ path: 'autonomy.actions.closes', value: 'allow' }]);
 });
 
-test('autonomy: a picked level shows its answers and past decisions before it is saved, and moves nothing', async ({
+test('autonomy: a looser level asks with its past decisions while the old one stays chosen, and a stricter one saves at once', async ({
   page,
 }) => {
   const levels = { careful: { questions: { upTo: 'low', answer: 'allow' } } };
   const { sent } = await autonomyWith(page, { level: 'medium', levels });
-  const questions = page.getByRole('combobox', { name: 'Decide worker questions' });
-  const table = page.getByRole('table', { name: 'What runs without asking' });
-  await expect(page.getByRole('radio', { name: 'Medium' })).toBeChecked();
+  const level = (name: string) => stopOf(page.getByRole('radiogroup', { name: /autonomy\.level$/ }), name);
   const replay = page.getByRole('region', { name: 'What would have happened?' });
+  const ask = question(page);
   await expect(replay).toContainText('Pick another level');
-  const [before, replayBefore] = [await placeOf(table), await placeOf(replay)];
-  await page.getByRole('radio', { name: 'Medium' }).press('ArrowUp');
-  await expect(page.getByRole('radio', { name: 'Low' })).toBeFocused();
-  await page.getByRole('radio', { name: 'None' }).check();
-  await expect(questions).toHaveValue('ask');
-  await expect(questions).toBeDisabled();
-  expect(await placeOf(table)).toEqual(before);
+  await unmoved(page, async () => {
+    await level('Medium').press('ArrowDown');
+    await expect(ask).toContainText('41 could not be compared.');
+  });
+  await expect(level('High')).toBeFocused();
+  await expect(level('Medium')).toBeChecked();
   await expect(replay).toContainText(
-    /With None, 2 of the 7 decisions .*: 2 with Ask, 0 with Tell, 0 with Do\. 41 decisions cannot be compared/,
+    /With High, 2 of the 7 decisions .*: 2 with Ask, 0 with Tell, 0 with Do\. 41 decisions cannot be compared/,
   );
   await expect(replay.getByRole('listitem').first()).toContainText('Merges by itself at Medium: Ask instead of Tell');
   await expect(replay.getByRole('link', { name: 'acme/app#45' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/pull/46',
   );
-  expect(await placeOf(replay)).toEqual(replayBefore);
-  await accessibleInBoth(page);
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  // The arrow keys go on to the next level.
+  await level('High').press('ArrowDown');
+  await expect(ask).toContainText('Critical work is included.');
+  await page.keyboard.press('Escape');
   await expect(replay).toContainText('Pick another level');
-  await page.getByRole('radio', { name: 'careful' }).check();
-  await expect(questions).toHaveValue('allow low');
-  expect(await placeOf(table)).toEqual(before);
   expect(sent).toEqual([]);
-  await page.getByRole('button', { name: 'Make the change' }).click();
+
+  await level('None').click();
+  await expect(page.getByText('Saved. The level is None.')).toBeVisible();
+  await expect(level('None')).toBeFocused();
+  await level('careful').click();
+  await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('Saved. The level is careful.')).toBeFocused();
-  expect(sent).toEqual([{ path: 'autonomy.level', value: 'careful' }]);
+  await expect(actionRow(page, 'questions')).toContainText('Alone at low risk, and only logs it.');
+  expect(sent).toEqual([
+    { path: 'autonomy.level', value: 'none' },
+    { path: 'autonomy.level', value: 'careful' },
+  ]);
 });
 
-test('autonomy: the actions of a watched organization have the same table, and a pick, a list and Undo write them whole', async ({
+for (const language of ['en', 'de'])
+  for (const width of [390, 1280])
+    test(`settings: the question fits beside its row, moves nothing and is left by keyboard, at ${String(width)} px in ${language}`, async ({
+      page,
+    }) => {
+      // Eight scans of a whole topic.
+      test.slow();
+      await page.setViewportSize({ width, height: 844 });
+      await page.addInitScript((preferred) => {
+        Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
+      }, language);
+      const { sent } = await autonomyWith(page, { level: 'medium' });
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      // By its class, as its name is in the page's language.
+      const asked = page.locator('.setting-question');
+      const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
+      const controls: [string, Locator, (control: Locator) => Promise<unknown>][] = [
+        ['auto', page.locator('.autonomy-level input[value="full"]'), (level) => level.press('Space')],
+        ['auto', actionRow(page, 'questions').locator('input[value="high"]'), (stop) => stop.press('Space')],
+        ['auto', actionRow(page, 'closes').locator('input[value="notify"]'), (answer) => answer.press('Space')],
+        ['sessions', mode.getByRole('combobox'), (select) => select.selectOption('bypassPermissions')],
+      ];
+      for (const [topic, control, change] of controls) {
+        /* oxlint-disable no-await-in-loop -- one page takes the controls in turn */
+        await page.goto(new URL(`/settings/${topic}`, target.url).href);
+        // In the middle of the window, so the question scrolls nothing.
+        await control.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+        await control.focus();
+        await unmoved(page, async () => {
+          await change(control);
+          await expect(asked).toBeVisible();
+        });
+        await questionFits(page, asked);
+        await accessibleWhole(page);
+        await page.keyboard.press('Escape');
+        await expect(asked).toHaveCount(0);
+        await expect(control).toBeFocused();
+        /* oxlint-enable no-await-in-loop */
+      }
+      expect(sent).toEqual([]);
+    });
+
+test('autonomy: the actions of a watched organization have the same rows, and a pick, a list and Undo write them whole', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { repos: {} } } });
+  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { workMode: 'fix' } } });
   // What a project or organization is allowed lies under the connections.
   await page.goto(new URL('/settings/connect', target.url).href);
-  const key = 'watch.owners.acme.autonomy.actions';
+  const key = 'owners.acme.autonomy.actions';
   const actions = page.getByRole('group', { name: key, exact: true });
   await actions.getByRole('button', { name: `Change ${key}` }).press('Enter');
-  const pick = actions.getByRole('combobox', { name: 'Decide worker questions' });
-  await expect(pick).toHaveValue('notify medium');
-  await pick.selectOption('notify high');
+  const row = actionRow(page, 'questions', key);
+  await expect(stopOf(row, 'Medium')).toBeChecked();
+  await stopOf(row, 'High').click();
   const ask = question(page);
-  await expect(ask.locator(':focus')).toContainText('Decide worker questions: Tell up to high risk.');
+  await expect(ask).toContainText('Decide worker questions: Up to high risk.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  // The answer reads so before the save ends, whose line then takes the focus and with it a key pressed meanwhile.
-  await expect(page.getByText('Saved. Decide worker questions: Tell up to high risk.')).toBeFocused();
-  await expect(pick).toHaveAccessibleName('Decide worker questions, set here');
+  // The row reads so before the save ends, whose line then takes the focus and with it a key pressed meanwhile.
+  await expect(page.getByText('Saved. Decide worker questions: Up to high risk.')).toBeFocused();
+  await expect(row).toContainText('Set here');
 
-  const lists = actions.getByRole('button', { name: 'Lists: Start other workflows' });
-  await lists.press('Enter');
+  await actions.getByRole('button', { name: 'More: Start other workflows' }).press('Enter');
   const block = actions.getByRole('group', { name: 'Start other workflows: always ask about these' });
   await block.getByRole('button', { name: `Add a row to ${key}.dispatch.block` }).click();
   await expect(block.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await block.getByRole('textbox').fill('deploy.yml');
   await fits(page);
-  // A sticky bar can cover part of a control at a window's edge, which axe counts against its size: show the whole page.
-  const showAll = async (width: number): Promise<void> =>
-    page.setViewportSize({ width, height: await page.evaluate(() => document.body.scrollHeight) });
-  await showAll(390);
-  await accessibleInBoth(page);
+  await accessibleWhole(page);
   await block.getByRole('button', { name: 'Save' }).click();
-  await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('Saved. Start other workflows has its lists changed.')).toBeFocused();
   await page.getByRole('button', { name: `Undo: ${key}` }).click();
-  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('Taken back. Start other workflows')).toBeVisible();
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await showAll(1280);
-  await accessibleInBoth(page);
+  await accessibleWhole(page);
   const questions = { upTo: 'high' };
   expect(sent).toEqual([
     { path: key, value: { questions } },
@@ -1251,7 +1327,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   ]);
 });
 
-test('autonomy: an own level is added by its name, gets its answers in the same table and is removed', async ({
+test('autonomy: an own level is added by its name, gets its answers in the same rows and is removed', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
@@ -1263,29 +1339,28 @@ test('autonomy: an own level is added by its name, gets its answers in the same 
   await name.fill('careful');
   await name.press('Enter');
   const ask = question(page);
-  await ask.getByRole('button', { name: 'Make the change' }).click();
   const level = page.getByRole('group', { name: 'careful', exact: true });
-  const pick = level.getByRole('combobox', { name: 'Decide worker questions' });
-  await expect(pick).toHaveValue('ask');
-  await pick.selectOption('allow low');
-  await expect(ask).toContainText('careful: Decide worker questions: Do at low risk.');
+  const row = actionRow(page, 'questions', 'autonomy.levels.careful');
+  await expect(stopOf(row, 'Never')).toBeChecked();
+  await stopOf(row, 'Low').click();
+  await expect(ask).toContainText('careful: Decide worker questions: Low risk.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  await expect(pick).toHaveAccessibleName('Decide worker questions, set here');
+  await expect(row).toContainText('Set here');
   await fits(page);
   await accessibleInBoth(page);
   await level.getByRole('button', { name: 'Remove careful from autonomy.levels' }).click();
-  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('Saved. careful: The level is removed.')).toBeVisible();
   await expect(level).toHaveCount(0);
   expect(sent).toEqual([
     { path: 'autonomy.levels.careful', value: {} },
-    { path: 'autonomy.levels.careful', value: { questions: { upTo: 'low', answer: 'allow' } } },
+    { path: 'autonomy.levels.careful', value: { questions: { upTo: 'low' } } },
     { path: 'autonomy.levels.careful', value: null },
   ]);
 });
 
-test('autonomy: an answer asked about is not written once the actions changed elsewhere', async ({ page }) => {
+test('autonomy: a stop asked about is not written once the actions changed elsewhere', async ({ page }) => {
   const { sent, set } = await autonomyWith(page, { level: 'medium' });
-  await page.getByRole('combobox', { name: 'Decide worker questions' }).selectOption('notify high');
+  await stopOf(actionRow(page, 'questions'), 'High').click();
   set({ level: 'medium', actions: { closes: 'ask' } });
   await page.evaluate(() => {
     const channel = new BroadcastChannel('cedarloom-events');
@@ -1298,8 +1373,8 @@ test('autonomy: an answer asked about is not written once the actions changed el
   expect(sent).toEqual([]);
 
   // Also a change the page has not read yet.
-  await page.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('combobox', { name: 'Decide worker questions' }).selectOption('notify high');
+  await page.getByRole('button', { name: 'Keep as it is' }).click();
+  await stopOf(actionRow(page, 'questions'), 'High').click();
   set({ level: 'medium', actions: { closes: 'allow' } });
   await page.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();

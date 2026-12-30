@@ -7,6 +7,7 @@ import { ownersRead } from '@cedarloom/config/guard-calls';
 import { type BodyEdit, fill, program } from '@cedarloom/config/guard-names';
 import { githubHost } from '@cedarloom/contracts/origins';
 import { bodyChange } from '@cedarloom/config/removal-log';
+import { fromOutside } from '@cedarloom/shared/thread';
 import { runGh } from './github.mts';
 import { enters, readShell } from './read-shell.mts';
 import { ghReadyRefs } from './ready.mts';
@@ -98,11 +99,13 @@ function sentText({ texts = [], files = [], exact = [] }: Pick<BodyEdit, 'texts'
   }
 }
 
-// The issues and pull requests a call's edits change, with how its text changes, or null where one of an issue stays refused; a pull request's text is the
-// session's own, so an edit of it always passes. Every shell reading gives an edit again: an item is read once.
-export function readEdits(edits: BodyEdit[], shell: Shell): Edited[] | null {
+// The issues and pull requests a call's edits change, with how its text changes. unread: whether one of an issue stays refused; a pull request's text is the
+// session's own, so an edit of it always passes. releases: whether the outside line of an issue goes, or may, as its new text is not read. Every shell reading
+// gives an edit again: an item is read once.
+export function readEdits(edits: BodyEdit[], shell: Shell): { edited: Edited[]; unread: boolean; releases: boolean } {
   const { olds } = shell;
-  const out: Edited[] = [];
+  const edited: Edited[] = [];
+  let unread = false, releases = false;
   for (const { pull = false, refs, ...edit } of edits) {
     const text = sentText(edit, shell);
     const items = refs.every((r) => typeof r === 'string') ? ghReadyRefs(['issue', ...refs]) : refs;
@@ -114,6 +117,7 @@ export function readEdits(edits: BodyEdit[], shell: Shell): Edited[] | null {
           const key = `${repo}#${n}`;
           const was = olds.get(key) ?? (JSON.parse(runGh([pull ? 'pr' : 'issue', 'view', n, '-R', repo, '--json', 'labels,body'])) as Old);
           olds.set(key, was);
+          if (!pull && fromOutside(was.body) && !fromOutside(text)) releases = true;
           // The owner's consent label on the issue passes any edit of its text.
           const consent = ownersRead() ? removalOkFor(repo) : null;
           if (text !== null) change = bodyChange(was.body, text);
@@ -122,10 +126,10 @@ export function readEdits(edits: BodyEdit[], shell: Shell): Edited[] | null {
       } catch {
         // An item no lookup shows.
       }
-      if (change === null && !pull) return null;
-      out.push({ repo: repo ?? '?', n: n ?? '?', change: change ?? UNREAD_TEXT });
+      if (change === null && !pull) unread = true;
+      else edited.push({ repo: repo ?? '?', n: n ?? '?', change: change ?? UNREAD_TEXT });
     }
   }
-  return out;
+  return { edited, unread, releases };
 }
 const UNREAD_TEXT = 'the guard could not read both texts';

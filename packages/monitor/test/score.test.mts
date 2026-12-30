@@ -33,7 +33,7 @@ function machine(config: object, events: object[]) {
 }
 
 const write = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
-const scorer = (name: string, labels: string[]) => `---\nname: ${name}\ndescription: "Judges ${name}."\nscopeMode: task\nlabels:\n${labels.map((l, i) => `  - value: ${l}\n    score: ${i ? 0 : 1}\n`).join('')}passingScore: 0.5\n---\nGrade it.\n`;
+const scorer = (name: string, labels: string[]) => `---\nschemaVersion: 1\nname: ${name}\ndescription: "Judges ${name}."\nscopeMode: task\nlabels:\n${labels.map((l, i) => `  - value: ${l}\n    score: ${i ? 0 : 1}\n`).join('')}passingScore: 0.5\n---\nGrade it.\n`;
 // A clone of repo with project files.
 function clone(repo: string, files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), 'score-clone-'));
@@ -114,16 +114,19 @@ test('tests-run scorer: a transcript that ran tests after its last edit passes, 
 });
 
 test('a scorer file is read by its format, and names what breaks it', () => {
-  const good = '---\nname: tidy\ndescription: "Tidy runs."\nscopeMode: task\nx-team: core\nlabels:\n  - value: tidy\n    score: 1\n    description: "No mess: none."\n  - value: messy\n    score: 0.25\npassingScore: 0.5\n---\nGrade the mess.\n';
+  const good = '---\nschemaVersion: 1\nname: tidy\ndescription: "Tidy runs."\nscopeMode: task\nx-team: core\nlabels:\n  - value: tidy\n    score: 1\n    description: "No mess: none."\n  - value: messy\n    score: 0.25\npassingScore: 0.5\n---\nGrade the mess.\n';
   assert.deepEqual(scorerOf('tidy', good), { findings: [], scorer: { name: 'tidy', description: 'Tidy runs.', labels: [{ value: 'tidy', score: 1, description: 'No mess: none.' }, { value: 'messy', score: 0.25, description: '' }], passingScore: 0.5, samplingRate: 100, rubric: 'Grade the mess.' } });
   const bad = '---\nname: bad\nscopeMode: task\nweight: 2\nlabels:\n  - value: good\n    score: 2\n  - value: good\n    score: 0\n    description: [x]\npassingScore: 0.5\n---\n';
   assert.deepEqual(scorerOf('scorers/bad/scorer.md', bad).findings.map((f) => `${f.rule} ${f.file}:${f.line} ${f.message}`), [
     'scorer-key scorers/bad/scorer.md:4 weight is no scorer front matter key',
+    'scorer-value scorers/bad/scorer.md:null schemaVersion must be 1',
     'scorer-value scorers/bad/scorer.md:5 label good: score must be a number from 0 to 1',
     'scorer-value scorers/bad/scorer.md:5 label good: a value is not a scalar',
     'scorer-value scorers/bad/scorer.md:5 label values must differ',
     'scorer-value scorers/bad/scorer.md:null the rubric, the text after the front matter, is empty',
   ]);
+  for (const key of ['workers', 'stages', 'output', 'model', 'runner', 'secrets', 'mcpServers'])
+    assert.deepEqual(scorerOf('tidy', good.replace('x-team: core', `${key}: x`)).findings.map((f) => f.message), [`${key} is no scorer front matter key`]);
 });
 
 test('the runner condenses each job\'s transcript for the judge and writes its graded rows once', () => {

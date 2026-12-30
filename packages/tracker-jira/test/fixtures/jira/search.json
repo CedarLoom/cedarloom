@@ -34,7 +34,8 @@
           "updated": "2026-03-01T14:30:00.000+0000",
           "labels": ["backend", "urgent"],
           "assignee": { "accountId": "70121:9f1c2d3e", "displayName": "Jane Doe" },
-          "reporter": { "accountId": "70121:2e64627b", "emailAddress": "admin@example.com", "displayName": "System Admin" }
+          "creator": { "accountId": "70121:2e64627b", "emailAddress": "admin@example.com", "displayName": "System Admin" },
+          "reporter": { "accountId": "70121:5a5a5a5a", "displayName": "John Roe" }
         }
       }
     ]

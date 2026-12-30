@@ -67,7 +67,7 @@ test('cli: task --events --json gives the events of the record, the run journal 
 test('cli: task KEY-n shows the record of the outside tracker\'s issue, apart from the repository\'s issue of that number', () => {
   const { home, cli } = taskState();
   const state = join(home, 'state', 'cedarloom', 'watcher');
-  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'o/r' } } }, repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const events = readFileSync(join(state, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const outside = { ...events[1], tracker: 'ACME', job: 'k1', first: 'k1', at: '2026-12-01T13:00:00.000Z', start: '2026-12-01T12:30:00.000Z', exitAt: '2026-12-01T13:00:00.000Z' };
   writeFileSync(join(state, 'tasks.jsonl'), [...events, outside].map((e) => `${JSON.stringify(e)}\n`).join(''));

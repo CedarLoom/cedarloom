@@ -9,56 +9,13 @@ import { inTurn } from './in-turn.ts';
 import { type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { errorText, Refused, useRequest } from './request.ts';
-import { settingWrite } from './setting-map.ts';
-import { Question } from './question.tsx';
 import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from './said.tsx';
+import { LooserQuestion } from './setting-question.tsx';
+import { type Loosening, loosening } from './setting-rank.ts';
 import { valueAt } from './setting-rows.ts';
 
 /** A switch as the messages choose its word, any other value as a reader reads it. */
 const worded = (value: JsonValue): string => (typeof value === 'boolean' ? String(value) : valueText(value));
-
-/** The question before a change that affects security or merging, in the side column: what it sets where, what it affects, and `children` below. */
-export const Ask = ({
-  field,
-  scope,
-  value,
-  send,
-  cancel,
-  children,
-}: {
-  field: Pick<SettingField, 'path' | 'effects'>;
-  scope: SettingScope;
-  value: JsonValue;
-  send: () => void;
-  cancel: () => void;
-  children?: ReactNode;
-}): ReactNode => (
-  <Question
-    label={text('ui.settings.ask.label')}
-    prompt={text('ui.settings.ask', {
-      key: field.path.join('.'),
-      value: JSON.stringify(value),
-      removed: String(value === null),
-      scope,
-      effects: field.effects.join(' '),
-    })}
-    sending={false}
-    confirmLabel={text('ui.settings.confirm')}
-    onConfirm={send}
-    onCancel={cancel}
-  >
-    {children}
-  </Question>
-);
-
-/** The confirmation of a change of `field` by the write that makes it, which of a map names the one entry that changes. */
-export const AskWrite = ({
-  field,
-  write: { path, value },
-  ...ask
-}: Omit<Parameters<typeof Ask>[0], 'value'> & { write: ReturnType<typeof settingWrite> }): ReactNode => (
-  <Ask field={{ path, effects: field.effects }} value={value} {...ask} />
-);
 
 /**
  * Sends a setting's value, or null to remove it, and gives what the server refused it with, or null once made; the settings it
@@ -109,8 +66,8 @@ interface SettingChange {
   byButton: boolean;
 }
 
-// Whether the line of the change `last` takes the focus, as what had it is gone; after a cancelled question only for one about Undo.
-const lineTakesFocus = (
+/** Whether the line of the change `last` takes the focus, as what had it is gone; after a cancelled question only for one about Undo. */
+export const lineTakesFocus = (
   { undo, value, byButton }: SettingChange,
   { cancelled, undoCancelled }: { cancelled: boolean; undoCancelled: boolean },
 ): boolean => (cancelled ? undoCancelled : undo || value === null || byButton);
@@ -220,7 +177,49 @@ type Changing = Pick<SettingField, 'path' | 'scope' | 'effects' | 'value' | 'hid
   Wording & {
     /** The value that applies without the scope's own: a value equal to it is not stored. */
     inherited?: JsonValue | undefined;
+    /** What applies without the scope's own value, where that is not `inherited`. */
+    applies?: JsonValue | undefined;
+    /** What the question calls it, its key without one. */
+    title?: string | undefined;
+    /** The user's own levels of autonomy, for a setting that names one. */
+    levels?: JsonValue | undefined;
+    rate?: Rate;
   };
+
+/** What a change of the scope's own value from `from` to `to`, null for none, loosens; null where it asks nothing. */
+export type Rate = (from: JsonValue, to: JsonValue) => Loosening | null;
+
+/** A change that is asked about: what applies before and after it and what that loosens. */
+interface AskedChange extends SettingChange {
+  from: JsonValue;
+  to: JsonValue;
+  loosens: Loosening;
+}
+
+// The change from the own value `from` to `to` as the question names it, null where it asks nothing. A hidden value counts as one.
+const askedOf = (
+  { inherited = null, applies = inherited, hidden, levels, rate, ...field }: Changing,
+  from: JsonValue | undefined,
+  to: JsonValue,
+): Pick<AskedChange, 'from' | 'to' | 'loosens'> | null => {
+  const [before, after] = [from ?? (hidden ? true : applies), to ?? applies];
+  const loosens = rate === undefined ? loosening(field, before, after, levels) : rate(from ?? null, to);
+  return loosens && { from: before, to: after, loosens };
+};
+
+/** The question before the change `asked` of a setting, at its row; `children` stand below its words. */
+export const Ask = ({
+  field: { path, title, name = path.join('.') },
+  children,
+  ...asked
+}: {
+  field: Pick<Changing, 'path' | 'title' | 'name'>;
+  children?: ReactNode;
+} & Omit<Parameters<typeof LooserQuestion>[0], 'field'>): ReactNode => (
+  <LooserQuestion field={{ path, name: title ?? name }} {...asked}>
+    {children}
+  </LooserQuestion>
+);
 
 // What a change to `value` writes: null, which removes the own value, where it is the inherited one; undefined for
 // nothing, as where the scope holds no value to remove.
@@ -235,8 +234,9 @@ const isBack = ({ undo, value }: SettingChange, before: JsonValue | undefined): 
 
 // The change of `field` to `value` as the next page says it, with an Undo that asks as one by hand does.
 const carriedOf = (field: Changing, change: SettingChange, before: JsonValue | undefined, save: Save): Carried => {
-  const { path, scope = 'user', effects, name = path.join('.') } = field;
+  const { path, scope = 'user', name = path.join('.') } = field;
   if (isBack(change, before)) return { name, words: text('ui.settings.undone', { key: name }), undo: null };
+  const asked = before === undefined ? null : askedOf(field, change.value ?? undefined, before);
   return {
     name,
     words: savedText(field, change.value, field),
@@ -246,9 +246,8 @@ const carriedOf = (field: Changing, change: SettingChange, before: JsonValue | u
         : {
             run: () => save(before, change.value),
             ask:
-              effects.length === 0
-                ? null
-                : (send, cancel) => <Ask field={field} scope={scope} value={before} send={send} cancel={cancel} />,
+              asked &&
+              ((send, cancel) => <Ask field={field} scope={scope} asked={asked} confirm={send} cancel={cancel} />),
           },
   };
 };
@@ -284,14 +283,14 @@ const useSentChange = (field: Changing, save: Save) => {
 
 /**
  * A change of a setting through `save`: `start` sends a value, or null to remove
- * the setting, and asks first where the setting affects security or merging; `made` runs after each change made, `last`. `undo`
+ * the setting, and asks first where that is looser; `made` runs after each change made, `last`. `undo`
  * writes what the field held before the page's last change, or removes it where it held nothing; null for another change and
  * for a secret, whose value the page never gets, and once the value changed since, which `moved` then words. `cancelled`: a question was, so the button it came from takes the focus back.
  */
 export const useSettingChange = (field: Changing, save: Save, made: (value: JsonValue) => void) => {
-  const { effects, value: held } = field;
-  // The change that affects security or merging and is asked about before it is sent.
-  const [asked, setAsked] = useState<SettingChange | null>(null);
+  const { value: held } = field;
+  // The looser change that is asked about before it is sent.
+  const [asked, setAsked] = useState<AskedChange | null>(null);
   const [cancelled, setCancelled] = useState<SettingChange | null>(null);
   const { isLast, last, saving } = useSentChange(field, save);
   const send = async (change: SettingChange): Promise<void> => {
@@ -305,8 +304,9 @@ export const useSettingChange = (field: Changing, save: Save, made: (value: Json
   };
   const request = (change: SettingChange): void => {
     reset();
-    if (effects.length === 0) void send(change);
-    else setAsked(change);
+    const looser = askedOf(field, held, change.value);
+    if (looser === null) void send(change);
+    else setAsked({ ...change, ...looser });
   };
   const cancel = (): void => {
     setCancelled(asked);

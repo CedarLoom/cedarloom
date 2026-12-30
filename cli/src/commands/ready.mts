@@ -49,7 +49,7 @@ async function ready(issue: string, refine: boolean, json: boolean) {
     ...refusals,
   ].filter((f) => typeof f === 'string');
   if (failed.length) throw new Error(`${issue}: ${outside ? 'not queued' : 'no label added'}:\n${failed.join('\n')}`);
-  const mode = modeOf(cfg.watch, at);
+  const mode = modeOf(cfg, at);
   const waits = () => { if (mode !== 'build') console.log(`${at} is in work mode ${mode}: the issue waits until cedarloom mode ${at} build`); };
   if (outside) {
     watcher('queue', 'add', issue);

@@ -506,6 +506,12 @@ export const gitlab = (run: Run): RepositoryProvider => {
       if (entry !== head) throw new Error(entry === null ? 'the merge train gave no entry' : `its head was ${entry} after it joined the merge train, not ${head}`);
       return 'queued';
     },
+    // A fork's branch may share its name with one of the project, and stacks nothing.
+    stackBelow: (repo, n) => {
+      const mr = mergeRequest(repo, n), open = (filter: string, branch: string) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&${filter}=${encodeURIComponent(branch)}`, 100);
+      const below = mr.target_branch === project(repo).default_branch ? [] : open('source_branch', mr.target_branch).filter((m) => !cross(m)).map((m) => m.iid);
+      return below.length || (!cross(mr) && open('target_branch', mr.source_branch).length) ? below : null;
+    },
     // sha pins the head; auto_merge is never sent, so GitLab merges now or refuses.
     mergePullRequest: (repo, n, head) => { send('PUT', `${mrAt(repo, n)}/merge`, { sha: head, squash: true }); },
     // A merge train (GitLab's merge queue, Premium: https://docs.gitlab.com/api/merge_trains/): the project has one, the merge request is

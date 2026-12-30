@@ -16,7 +16,7 @@ const frontMatterFindings = (file: string, fm: FrontMatter, keys: string[], rule
   Object.keys(fm.data).filter((key) => !keys.includes(key)).map((key) => error(rule, file, fm.lines[key] ?? null, `${key} is no ${kind} front matter key`));
 
 // A scorer file (docs/plugins/scorers.md): its front matter keys besides x- ones, and a label's.
-const SCORER_KEYS = ['name', 'description', 'workers', 'stages', 'scopeMode', 'output', 'labels', 'passingScore', 'samplingRate', 'model', 'runner', 'secrets', 'mcpServers'];
+const SCORER_KEYS = ['schemaVersion', 'name', 'description', 'scopeMode', 'labels', 'passingScore', 'samplingRate'];
 const LABEL_KEYS = ['value', 'score', 'description'];
 export type Scorer = { name: string; description: string; labels: { value: string; score: number; description: string }[]; passingScore: number; samplingRate: number; rubric: string };
 
@@ -31,12 +31,11 @@ export function scorerOf(file: string, text: string): { scorer?: Scorer; finding
   if ('error' in fm) return { findings: [error('front-matter', file, fm.line, fm.error)] };
   const bad = (key: string, message: string) => error('scorer-value', file, fm.lines[key] ?? null, message);
   const out = frontMatterFindings(file, fm, [...SCORER_KEYS, ...Object.keys(fm.data).filter((k) => k.startsWith('x-'))], 'scorer-key', 'scorer');
+  if (fm.data['schemaVersion'] !== 1) out.push(bad('schemaVersion', 'schemaVersion must be 1'));
   const name = fieldText(fm, 'name')?.trim();
   if (!name) out.push(bad('name', 'name missing'));
   if (fm.data['description'] != null && fieldText(fm, 'description') === undefined) out.push(bad('description', 'description must be a string'));
-  const targets = ['workers', 'stages', 'scopeMode'].filter((k) => k in fm.data);
-  if (targets.length !== 1) out.push(bad(targets[1] ?? 'name', 'name exactly one of workers, stages and scopeMode'));
-  if ('scopeMode' in fm.data && fieldText(fm, 'scopeMode') !== 'task') out.push(bad('scopeMode', 'scopeMode must be task'));
+  if (fieldText(fm, 'scopeMode') !== 'task') out.push(bad('scopeMode', 'scopeMode must be task'));
   const passingScore = decimal(fm.data['passingScore']);
   if (passingScore === undefined || passingScore > 1) out.push(bad('passingScore', 'passingScore must be a number from 0 to 1'));
   const samplingRate = 'samplingRate' in fm.data ? decimal(fm.data['samplingRate']) : 100;
