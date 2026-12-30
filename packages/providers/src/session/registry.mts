@@ -12,6 +12,8 @@ import { clearRun, EXCLUDED, FLOW_DRAFT, METER, PR_FIELDS, RESULT, SCREENSHOTS, 
 import { stateDir } from './worker.mts';
 import { excludeIn, placed } from './worktree.mts';
 
+export { dispatchedWorker } from './dispatched.mts';
+
 // plain records each worker's process in its job.json. A provider without an entry, an extension's included, records none the watcher can
 // check on this machine, so it cannot tell.
 const unknown: WorkerHost = { alive: () => null };

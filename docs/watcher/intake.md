@@ -2,7 +2,7 @@
 
 An alert of Sentry, PagerDuty or your own script becomes a ticket, without a model call. The steps for each: [File tickets from alerts](https://cedarloom.github.io/cedarloom/guides/file-tickets-from-alerts).
 
-The intake, a small process beside the watcher, takes the deliveries. It runs only while the user config's `hooks` names a sender. The watcher's supervisor starts it, starts it again after a change of `hooks` or a crash, and ends it with the watcher. It listens on `127.0.0.1` alone: to receive from the internet, put a tunnel of your own in front.
+The intake, a small process beside the watcher, takes the deliveries. It runs only while the user config's `hooks` names a sender or its [`chat`](chat.md) connects a service, whose messages it reads. The watcher's supervisor starts it, starts it again after a change of either or a crash, and ends it with the watcher. For the senders it listens on `127.0.0.1` alone: to receive from the internet, put a tunnel of your own in front.
 
 ## The senders
 

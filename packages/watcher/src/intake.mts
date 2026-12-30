@@ -1,7 +1,7 @@
-// The intake (docs/watcher/intake.md): a process of its own beside the watcher, which its supervisor runs while the user config's hooks name a
-// sender of alerts. It listens on 127.0.0.1 alone, checks each delivery's sender, stores the title and link of one that passes, answers and
-// wakes the watcher, whose poll files the ticket (intake-tickets.mts). It calls no host and no model. No answer and no log line holds a
-// secret, a body or a header.
+// The intake (docs/watcher/intake.md): a process of its own beside the watcher, which its supervisor runs while the user config names a sender of
+// alerts (hooks) or a chat service (chat), whose messages it follows (chat.mts). For the senders it listens on 127.0.0.1 alone, checks each
+// delivery's sender, stores the title and link of one that passes, answers and wakes the watcher, whose poll files the ticket
+// (intake-tickets.mts). It calls no host itself and no model. No answer and no log line holds a secret, a body or a header.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
@@ -11,6 +11,7 @@ import { workerTools } from '@cedarloom/providers/session/registry';
 import type { LogLevel } from '@cedarloom/shared/log';
 import { redactShapes } from '@cedarloom/shared/redact';
 import { Webhook, WebhookVerificationError } from 'standardwebhooks';
+import { followChats, pruneChats } from './chat.mts';
 import { wakeNow } from './commands/wake.mts';
 import { type Config, DIR, loader, log, logAt, message, writeJson } from './common.mts';
 
@@ -189,14 +190,16 @@ export async function runIntake(level: LogLevel) {
   const said = new Map<string, number>();
   const warn = (line: string) => { if (Date.now() - (said.get(line) ?? 0) < 10 * MINUTE) return; said.set(line, Date.now()); log(`intake: ${line}`, 'warn'); };
   const wake = () => { try { wakeNow(); } catch (e) { warn(`the watcher was not woken, its next poll files the ticket: ${message(e)}`); } };
-  const server = intakeServer({ sources, verify, dir: INTAKE, wake, warn });
+  const senders = Object.keys(sources), server = senders.length ? intakeServer({ sources, verify, dir: INTAKE, wake, warn }) : null;
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => process.exit(0));
-  prune(INTAKE);
-  setInterval(() => prune(INTAKE), DAY);
+  const clean = () => { if (server) prune(INTAKE); pruneChats(); };
+  clean();
+  setInterval(clean, DAY);
   // One whose supervisor was killed would hold the port against the next one's.
   const parent = process.ppid;
   setInterval(() => { if (process.ppid !== parent) process.exit(0); }, 5_000);
-  await new Promise<void>((listening, failed) => { server.once('error', failed); server.listen(port, LOCALHOST, listening); })
+  if (server) await new Promise<void>((listening, failed) => { server.once('error', failed); server.listen(port, LOCALHOST, listening); })
     .catch((e: unknown) => { log(`intake: port ${port} not opened, set another one with cedarloom config set hooks.port <port>: ${message(e)}`, 'error'); process.exit(1); });
-  log(`intake: listens on ${LOCALHOST}:${port} for ${Object.keys(sources).join(', ')}`);
+  const chats = followChats(cfg, warn);
+  log(`intake: ${[...(server ? [`listens on ${LOCALHOST}:${port} for ${senders.join(', ')}`] : []), ...(chats.length ? [`reads the messages of ${chats.join(', ')}`] : [])].join('; ')}`);
 }

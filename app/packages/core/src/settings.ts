@@ -165,8 +165,8 @@ export type SettingSet = z.infer<typeof SettingSet>;
 
 // These can hold a secret and config show never prints them: the view shows only whether a scope sets each, but the file one is read from.
 const SECRET_SETTINGS: ReadonlySet<string> = new Set(['notify']);
-// The credentials of a sandboxed worker and the secrets of the senders of alerts, each named by a file, a command or an app.
-const CREDENTIALS = ['workers', 'hooks'];
+// The credentials of a sandboxed worker, the secrets of the senders of alerts and the tokens of the chat bots, each named by a file, a command or an app.
+const CREDENTIALS = ['workers', 'hooks', 'chat'];
 // The keys other views own: the feature switches write features.
 const NOT_SETTINGS: ReadonlySet<string> = new Set(['features']);
 // Whether a path runs through an owners or repos entry of the user config to a key the owner or local scope holds as its own setting: only

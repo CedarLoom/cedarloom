@@ -314,7 +314,7 @@ export function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
 
 // Validates an owner answer against a freshly read pull request or issue, without I/O. Returns the comment body to post as the owner
 // (without the agent line) or why the answer is refused.
-function checkAnswer(input: AnswerInput): AnswerResult {
+export function checkAnswer(input: AnswerInput): AnswerResult {
   const rawLetter = typeof input.letter === 'string' ? input.letter.trim().toUpperCase() : '';
   if (!(LETTERS as readonly string[]).includes(rawLetter)) return { ok: false, reason: `not an option letter (A to D): ${String(input.letter)}` };
   const letter = rawLetter as Letter;
