@@ -8,8 +8,8 @@
 // the caller keeps it as it is. Each operation throws the runner's error, with gh's stderr, on a failed call.
 //
 // The issue providers: issues, their labels and comments, their events and timelines,
-// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, gitea and
-// forgejo, plus experimental gitlab, linear, jira and azure). A repository is the provider's repository or tracker path (owner/repo, group/team/project, team key,
+// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, gitlab, gitea and
+// forgejo, plus experimental linear, jira and azure). A repository is the provider's repository or tracker path (owner/repo, group/team/project, team key,
 // project key, or org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.mts';
@@ -129,7 +129,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     bypass: { level: 'emulated', note: "a ruleset's bypass list; classic branch protection's admin exemption is not named" },
     mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
   } },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+  gitlab: { experimental: false, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     enqueuePullRequest: PAID, dequeuePullRequest: PAID, queue: PAID, alerts: PAID, signedCommits: PAID, approvals: PAID, codeOwners: PAID, requiredReviewers: PAID, commitPattern: PAID, branchPattern: PAID,
     checkDetails: STATUS_ALONE,
     reviewPullRequest: ONE_COMMENT,
@@ -640,7 +640,7 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
     picture: { level: 'unbuilt', note: "the text CedarLoom reads leaves a file of the issue out, so the worker's brief does not name it" },
     authorAccess: { level: 'host', note: 'its accounts are no repository logins, so an author counts as Team by trustedAuthors alone' },
   } },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
+  gitlab: { experimental: false, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
     blockers: PAID, blocking: PAID, addBlocker: PAID, removeBlocker: PAID,
     authorBot: { level: 'emulated', note: 'by the login GitLab gives the bot user of an access token' },
   } },
