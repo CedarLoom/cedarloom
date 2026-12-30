@@ -148,7 +148,7 @@ function suiteFolder(scope: Scope, env: Env): string {
 }
 
 // Whether a suite folder holds a suite named name.
-export const hasSuite = (name: string): boolean => SCOPES.some((scope) => plainFile(join(suiteFolder(scope), `${name}.json`)) !== null);
+export const hasSuite = (name: string): boolean => SCOPES.some((scope) => plainFile(join(suiteFolder(scope, process.env), `${name}.json`)) !== null);
 
 // The file of the suite named name: the project's, else the user's.
 export function namedSuite(name: string, env: Env = process.env): string {
