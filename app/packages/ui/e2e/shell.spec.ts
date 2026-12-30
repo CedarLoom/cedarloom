@@ -639,3 +639,36 @@ test('Escape closes "Not sent yet", opened by a click or by a key', async ({ pag
   await words.press('Enter');
   await closes();
 });
+
+test('at 390 px with large text the counts stand two by two, clear of the title, and the menu works by keyboard', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await viewWith(page, { ...machine, ...dashboards }, '/');
+  const ways = page.getByRole('group', { name: 'Waiting for you' }).getByRole('button');
+  await expect(ways).toHaveCount(4);
+  // Through the CSSOM, which the CSP allows, unlike a style element.
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const boxes = await Promise.all([...(await ways.all()), page.getByRole('heading', { level: 1 })].map(boxOf));
+  for (const [at, one] of boxes.entries()) {
+    for (const other of boxes.slice(at + 1)) {
+      const apart =
+        one.x + one.width <= other.x ||
+        other.x + other.width <= one.x ||
+        one.y + one.height <= other.y ||
+        other.y + other.height <= one.y;
+      expect(apart, JSON.stringify([one, other])).toBe(true);
+    }
+  }
+  expect(new Set(boxes.slice(0, 4).map(({ x }) => Math.round(x))).size).toBe(2);
+  expect(new Set(boxes.slice(0, 4).map(({ y }) => Math.round(y))).size).toBe(2);
+  // Nothing of a count spills out of its button, over a neighbor.
+  expect(await ways.evaluateAll((all) => all.filter((way) => way.scrollHeight > way.clientHeight).length)).toBe(0);
+  const menu = page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Open the views' });
+  await menu.press('Enter');
+  const drawer = page.getByRole('dialog', { name: 'CedarLoom' });
+  await expect(drawer.getByRole('link', { name: 'Board' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});

@@ -185,7 +185,7 @@ const After = ({ client, topic, search }: TopicProps): ReactNode => {
   if (topic === 'limits')
     return (
       <>
-        <Anchor size="sm" renderRoot={(props) => <Link to="/accounts" {...props} />}>
+        <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/accounts" {...props} />}>
           {text('ui.settings.accounts-link')}
         </Anchor>
         <AccountLimits client={client} />
@@ -500,7 +500,7 @@ const Home = (reads: Reads): ReactNode => {
             lines={worth.map(({ id, key }) => ({
               id,
               to: (
-                <Anchor renderRoot={(props) => <Link {...settingAt(key)} {...props} />}>
+                <Anchor className="lone-link" renderRoot={(props) => <Link {...settingAt(key)} {...props} />}>
                   {text('ui.settings.advice', { advice: id })}
                 </Anchor>
               ),

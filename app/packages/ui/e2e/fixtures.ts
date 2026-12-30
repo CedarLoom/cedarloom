@@ -439,6 +439,15 @@ const smallText = (page: Page): Promise<string[]> =>
     }),
   );
 
+// The page loaded again in `language`, as by a browser that prefers it.
+export const reloadIn = async (page: Page, language: string): Promise<void> => {
+  await page.addInitScript((preferred) => {
+    Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
+  }, language);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', language);
+};
+
 // The page fits each width from a small phone to a wide window, in English and in German, with no text too small. It is
 // loaded again for each language and has its own width again afterwards. With `scan`, it also passes axe at 390 and
 // 1280 px in each language.
@@ -446,13 +455,7 @@ export const fitsEverywhere = async (page: Page, { scan = false } = {}): Promise
   const before = page.viewportSize();
   for (const language of ['de', 'en']) {
     // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
-    await page.addInitScript((preferred) => {
-      Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
-    }, language);
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    await page.reload();
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await reloadIn(page, language);
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
     // The line that says what a call came to is there before one.
