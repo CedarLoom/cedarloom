@@ -152,10 +152,10 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
   return item;
 }
 // Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, a blocker (holdingBlockers), or
-// the owner's ready.before step; null where it may start. batch: the issues of repo its run builds with it, which block nothing.
+// the owner's ready.before step; null where it may start. batch: the issues of repo its run builds with it, which block nothing while open.
 function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: string, risk: Risk, batch: number[] = []): string | null {
   if (item.labels.some((l) => sameLabel(l.name, deferred))) return `it is on hold (${deferred})`;
-  const blockers = holdingBlockers(repo, n).filter((b) => !batch.some((m) => b.ref.toLowerCase() === `${repo}#${m}`.toLowerCase()));
+  const blockers = holdingBlockers(repo, n).filter((b) => b.dropped !== null || !batch.some((m) => b.ref.toLowerCase() === `${repo}#${m}`.toLowerCase()));
   if (blockers.length) return blockedBy(blockers);
   const branch = branchOf(branchStem(null, n), item.title, item.labels.map((l) => l.name));
   return readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch });
