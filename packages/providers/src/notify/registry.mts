@@ -1,5 +1,5 @@
-// The notify providers' registry for the watcher: a notification through each provider, the user config's notify URL and one request to
-// it, which its heartbeat sends.
+// The notify providers' registry for the watcher: a notification through each provider, the URL the user config's notify names and one
+// request to it, which its heartbeat sends.
 import { command } from './command.mts';
 import type { Log, Notice, NotifyProvider, Sent } from '@cedarloom/contracts/notify';
 import { desktop } from './desktop.mts';

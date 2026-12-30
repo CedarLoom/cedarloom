@@ -470,7 +470,7 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
     'GET /api/journal': () => (fails ? [502, { code: 'command.failed', params }] : [200, { runs, findings }]),
   });
   const approvals = page.locator('.way[data-way="approvals"]');
-  await expect(approvals).toHaveText(/^Approvals 1, 0\scritical/);
+  await expect(approvals).toHaveText(/^Approvals 1$/);
   await page.keyboard.press('n');
   const pane = page.locator('.side-pane');
   await expect(pane.getByRole('heading', { name: 'Approvals: 1 of 1' })).toBeVisible();
@@ -490,26 +490,35 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   runs = [];
   findings = [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }];
   await page.reload();
-  await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
+  await expect(approvals).toHaveText(/^Approvals –$/);
   await page.keyboard.press('n');
   await expect(pane).toContainText('cannot be read, so this view leaves it out');
   fails = true;
   await page.reload();
-  await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
+  await expect(approvals).toHaveText(/^Approvals –$/);
 });
 
-test('an approval that would be refused says why and takes no answer', async ({ page }) => {
+test('an approval that would be refused says why and offers its pull request alone', async ({ page }) => {
   const gateRefusal = 'worker acme-1 ran without a sandbox';
   const runs = [{ ...gateRun(16, null, '2026-11-19T05:00:00.000Z'), gateRefusal }];
   const { card } = await waiting(page, { 'GET /api/journal': () => [200, { runs, findings: [] }] }, { runs });
-  await expect(card.getByRole('note').filter({ hasText: gateRefusal })).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Approve' })).toBeDisabled();
-  await expect(card.getByRole('button', { name: 'Reject' })).toBeDisabled();
+  await expect(card.getByRole('note').filter({ hasText: 'without a sandbox' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+  await expect(card.getByRole('link', { name: 'Open pull request' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/pull/16',
+  );
   await accessible(page);
 });
 
+// How far the command output in `of` reaches past its box.
+const overflow = (of: Locator): Promise<number> =>
+  of.locator('pre').evaluate((pre) => pre.scrollWidth - pre.clientWidth);
+
 test('an approval of no known risk asks like a critical one, and shows why it is refused', async ({ page }) => {
-  const reason = 'acme/app#16: its gate is on an older head';
+  // Long ids, which would run out of their box unwrapped.
+  const reason = `acme/app#16: its gate is on ${HEAD}${HEAD}${HEAD}`;
   const runs = [gateRun(16, null, '2026-11-19T05:00:00.000Z')];
   const { rows, card } = await waiting(
     page,
@@ -522,9 +531,24 @@ test('an approval of no known risk asks like a critical one, and shows why it is
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(card).toContainText(HEAD);
   await card.getByRole('button', { name: 'Yes, merge it' }).click();
-  await expect(card.getByRole('alert')).toContainText(reason);
+  const alert = card.getByRole('alert');
+  await expect(alert).toContainText('CedarLoom did not take your answer.');
+  await expect(alert.locator('pre')).toBeHidden();
+  await alert.getByText('Command output').click();
+  await expect(alert.locator('pre')).toContainText(reason);
   await expect(rows.first()).not.toContainText('Approved');
   await accessible(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await overflow(alert)).toBe(0);
+  await fits(page);
+  // A narrow window holds the card in a sheet, which only a press on its row opens, with the output folded again.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await rows.first().getByRole('button').click();
+  const sheetAlert = page.getByRole('dialog').getByRole('alert');
+  await sheetAlert.getByText('Command output').click();
+  await expect(sheetAlert.locator('pre')).toContainText(reason);
+  expect(await overflow(sheetAlert)).toBe(0);
+  await fits(page);
 });
 
 test('an approval shows its proof and leaves out each line without data and the checks of another commit', async ({

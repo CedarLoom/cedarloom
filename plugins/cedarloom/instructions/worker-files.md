@@ -27,4 +27,4 @@ At most 10 PNG or JPEG files of at most 5 MB each, named with letters, digits, `
 
 ## draft.json
 
-`{"ticket": {"title", "body", "risk"}, "parts": [{"id", "title", "body", "blockedBy"}], "decisions": ["..."]}`. Leave out each key you have no text for, never write an empty one, and give a `ticket` its whole `body`. A draft the run cannot read is not taken, and a failed step leaves the previous draft unchanged.
+`{"ticket": {"title", "body", "risk"}, "parts": [{"id", "title", "body", "blockedBy", "repository"}], "decisions": ["..."]}`. Leave out each key you have no text for, never write an empty one, and give a `ticket` its whole `body`. A draft the run cannot read is not taken, and a failed step leaves the previous draft unchanged.

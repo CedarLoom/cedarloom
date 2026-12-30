@@ -14,6 +14,7 @@ import { condense, score, scoreReport } from '../src/score.mts';
 import { grade as efficiency } from '../src/scorers/efficiency.mts';
 import { grade as procedureCompliance } from '../src/scorers/procedure-compliance.mts';
 import { grade as testsRun } from '../src/scorers/tests-run.mts';
+import { SCRIPT_SCORERS, scoreIdOf } from '../src/scorers/scripts.mts';
 import { type Candidate, judgeOf, judges } from '@cedarloom/watcher/judges';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
@@ -144,7 +145,7 @@ test('script scorers: a run an earlier version graded is graded again at any age
   assert.deepEqual(graded(score({ env: m.env, since: later, now, log: () => {} })), [['job-a', 'tests-run', 'passed']]);
   assert.deepEqual(score({ env: m.env, since: later, now, log: () => {} }), []);
   const report = scoreReport({ env: m.env, since: SINCE, until: later });
-  assert.deepEqual([report.failed, report.scorers], [[], [{ scorer: 'tests-run', days: [{ day: '2026-12-12', graded: 1, passed: 1 }] }]]);
+  assert.deepEqual([report.failed, report.scorers.map(({ scorer, days }) => ({ scorer, days }))], [[], [{ scorer: 'tests-run', days: [{ day: '2026-12-12', graded: 1, passed: 1, partly: 0 }] }]]);
 });
 
 test('a scorer file is read by its format, and names what breaks it', () => {
@@ -391,4 +392,28 @@ test('scorer new and try: the example command grades each job of a task once, a 
   assert.deepEqual(graded(rows), [['job-a', '2024', 'small'], ['job-b', '2024', 'small']]);
   assert.deepEqual(agreement, { tasks: 1, grades: 2, agreed: 0 });
   assert.equal(existsSync(m.scores), false);
+});
+
+test("report: a check's partial passes, tasks, grader and share passed in full in the window before", () => {
+  const root = mkdtempSync(join(tmpdir(), 'score-report-'));
+  const state = join(root, 'state', 'cedarloom');
+  mkdirSync(state, { recursive: true });
+  const row = (at: string, job: string, issue: number, value: number) => ({ at, scorer: 'efficiency', label: 'x', score: value, passed: value >= 0.5, reason: 'r', repo: 'acme/app', issue, pr: null, job, sessions: [job], judge: null, tokens: null, scoreId: scoreIdOf({ job, sessions: [job] }, SCRIPT_SCORERS.find((s) => s.name === 'efficiency')!) });
+  writeFileSync(join(state, 'scores.jsonl'), [
+    row('2026-01-02T00:00:00.000Z', 'a', 1, 1),
+    row('2026-01-03T00:00:00.000Z', 'b', 1, 0),
+    row('2026-01-09T00:00:00.000Z', 'c', 1, 1),
+    row('2026-01-09T00:00:00.000Z', 'd', 1, 0.5),
+    row('2026-01-10T00:00:00.000Z', 'e', 2, 0),
+  ].map((r) => JSON.stringify(r)).join('\n'));
+  const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const [check] = scoreReport({ env, since: '2026-01-08T00:00:00.000Z', until: '2026-01-15T00:00:00.000Z' }).scorers;
+  assert.deepEqual(check, {
+    scorer: 'efficiency',
+    description: 'Whether the run reached its result without wasted tool calls.',
+    script: true,
+    tasks: 2,
+    before: 0.5,
+    days: [{ day: '2026-01-09', graded: 2, passed: 2, partly: 1 }, { day: '2026-01-10', graded: 1, passed: 0, partly: 0 }],
+  });
 });

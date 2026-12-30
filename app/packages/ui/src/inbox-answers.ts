@@ -17,6 +17,8 @@ export interface Sent {
   state: 'giving' | 'held' | 'kept' | 'sending' | 'done' | 'failed';
   answer: Decision | 'answer';
   said: string;
+  /** The server's refusal of a failed one, where it gave it. */
+  refusal?: HeldAnswer['refusal'];
   /** The server's name for the answer, by which it is taken back. */
   id: string | null;
   /** The ask as it was then: its row keeps this form, and a newer question of the same step takes an answer again. */
@@ -47,6 +49,7 @@ const sentIn = (list: readonly HeldAnswer[], ask: Ask): Sent | undefined => {
     state: state === 'commit' || state === 'risk' || state === 'closed' ? 'failed' : state,
     answer: held.answer.kind === 'gate' ? held.answer.decision : 'answer',
     said: refusedText(held) ?? held.said,
+    refusal: held.refusal,
     id,
     ask,
   };
