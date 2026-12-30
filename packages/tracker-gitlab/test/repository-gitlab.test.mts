@@ -464,7 +464,7 @@ test('gitlab alerts: none on Community Edition or without access, and with Ultim
   for (const none of [lacking, { data: { project: null } }, failed(403)]) assert.deepEqual(provider({ [at]: none }).on.alerts('o/r', 'code-scanning'), []);
   assert.throws(() => provider({ [at]: failed(500) }).on.alerts('o/r', 'code-scanning'), /HTTP 500/);
   assert.throws(() => provider({ [at]: { errors: [{ message: 'Timeout on Project.vulnerabilities' }] } }).on.alerts('o/r', 'code-scanning'), /Timeout/);
-  const finding = (id: number, severity: string, location: object | null, resolvedOnDefaultBranch = false) => ({ id: `gid://gitlab/Vulnerability/${id}`, severity, resolvedOnDefaultBranch, location });
+  const finding = (id: number, severity: string, location: object | null, resolvedOnDefaultBranch = false) => ({ id: `gid://gitlab/Vulnerability/${id}`, severity, scanner: location && { name: 'Gemnasium' }, resolvedOnDefaultBranch, location });
   const page = (nodes: object[], endCursor: string | null) => ({ data: { project: { vulnerabilities: { pageInfo: { hasNextPage: endCursor !== null, endCursor }, nodes } } } });
   const { on, calls } = provider({
     [at]: (_: string, body: string) => (JSON.parse(body).variables.after === null
@@ -472,8 +472,8 @@ test('gitlab alerts: none on Community Edition or without access, and with Ultim
       : page([finding(14, 'UNKNOWN', null)], null)),
   });
   assert.deepEqual(on.alerts('o/r', 'dependabot'), [
-    { number: 12, severity: 'high', ecosystem: null, package: 'lodash', manifest: 'yarn.lock', patched: null, createdAt: null },
-    { number: 14, severity: null, ecosystem: null, package: null, manifest: null, patched: null, createdAt: null },
+    { number: 12, severity: 'high', ecosystem: null, package: 'lodash', manifest: 'yarn.lock', patched: null, tool: 'Gemnasium', createdAt: null },
+    { number: 14, severity: null, ecosystem: null, package: null, manifest: null, patched: null, tool: null, createdAt: null },
   ]);
   assert.deepEqual(calls.map((c) => c.body.variables), [{ path: 'o/r', after: null }, { path: 'o/r', after: 'next' }]);
 });

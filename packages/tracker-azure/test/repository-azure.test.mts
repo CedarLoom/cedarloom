@@ -793,13 +793,13 @@ test('azure repository: required reviewers come from the blocking reviewers poli
     ]);
     assert.deepEqual(on.branchRules('acme/web/app', 'dev').requiredReviewers, []);
     assert.deepEqual(on.alerts('acme/web/app', 'dependabot'), [
-      { number: 3, severity: 'high', ecosystem: null, package: 'lodash@4.17.0', manifest: '/package.json', patched: null, createdAt: null },
-      { number: 4, severity: null, ecosystem: null, package: 'minor', manifest: null, patched: null, createdAt: null },
+      { number: 3, severity: 'high', ecosystem: null, package: 'lodash@4.17.0', manifest: '/package.json', patched: null, tool: null, createdAt: null },
+      { number: 4, severity: null, ecosystem: null, package: 'minor', manifest: null, patched: null, tool: null, createdAt: null },
     ]);
     const asked = new URL(calls.find((c) => c.url.includes('/alerts?'))!.url);
     assert.deepEqual([asked.host, asked.pathname, asked.searchParams.get('criteria.alertType'), asked.searchParams.get('criteria.states')], ['advsec.dev.azure.com', '/acme/web/_apis/alert/repositories/app/alerts', 'dependency', 'active']);
-    alerts = ok({ value: [{ alertId: 9, severity: 'critical' }] });
-    assert.deepEqual(on.alerts('acme/web/app', 'code-scanning').map((a) => [a.number, a.severity]), [[9, 'critical']]);
+    alerts = ok({ value: [{ alertId: 9, severity: 'critical', tools: [{ name: 'CodeQL' }] }] });
+    assert.deepEqual(on.alerts('acme/web/app', 'code-scanning').map((a) => [a.number, a.severity, a.tool]), [[9, 'critical', 'CodeQL']]);
     alerts = JSON.stringify({ status: 403, headers: {}, body: '{}' });
     assert.deepEqual(on.alerts('acme/web/app', 'code-scanning'), []);
   });

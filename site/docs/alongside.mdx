@@ -21,7 +21,7 @@ Here is an example. You want nobody to push straight to `main`. You set that up 
 | Secrets and environments | Environments with their branches and reviewers | The guard refuses a session's writes to secrets, variables and environments ([Guard](/reference/plugins/github#guard)). |
 | Release and deploy approvals | Environments, release-please, tag rulesets | Releases and tags stay with you ([Owner-only decisions](/principles#owner-only-decisions)). |
 | Dependency updates | Dependabot or Renovate | With the trigger `alerts` on, the watcher fixes a vulnerable dependency for which Dependabot brings no fix; scheduled updates stay with your update bot ([Scheduled work](/reference/watcher/scheduled)). |
-| Code scanning | CodeQL on every pull request, a ruleset's code scanning rule | The watcher opens an issue for you for each code scanning alert. |
+| Code scanning | CodeQL on every pull request, a ruleset's code scanning rule | The watcher opens one issue for you per scanning tool, which links each of its open alerts. |
 | Who has access | Organization members, teams, two-factor, tokens | CedarLoom acts as your `gh` login or the token you give it. Give it the narrowest one that does the job. |
 
 The other forges have their own form of most rows: GitLab protected branches and approval rules, Gitea and Forgejo branch protection, Azure DevOps branch policies. What CedarLoom supports on each: [Providers](/reference/providers) and the [provider matrix](/reference/providers/matrix).

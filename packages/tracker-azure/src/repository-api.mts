@@ -28,7 +28,7 @@ export type AzurePolicyEval = {
   context?: { buildId?: number; [key: string]: unknown };
   configuration?: { id?: number; isEnabled?: boolean; isBlocking?: boolean; isDeleted?: boolean; type?: { id?: string; displayName?: string }; settings?: { displayName?: string; [key: string]: unknown } };
 };
-export type AzureAlert = { alertId: number; severity?: string; title?: string; logicalLocations?: { fullyQualifiedName?: string; kind?: string }[]; physicalLocations?: { filePath?: string }[] };
+export type AzureAlert = { alertId: number; severity?: string; title?: string; tools?: { name?: string }[]; logicalLocations?: { fullyQualifiedName?: string; kind?: string }[]; physicalLocations?: { filePath?: string }[] };
 export type AzurePolicyConfig = {
   id: number;
   isEnabled?: boolean;

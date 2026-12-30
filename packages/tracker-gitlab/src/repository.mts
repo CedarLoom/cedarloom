@@ -39,7 +39,7 @@ type Diff = { old_path: string; new_path: string; diff: string; new_file: boolea
 type Note = { id: number; type: string | null; body: string; author: User | null; created_at: string; updated_at?: string; system: boolean; resolvable: boolean; resolved?: boolean; position?: { head_sha: string; new_path: string | null; old_path: string | null; new_line: number | null; old_line: number | null } | null };
 type Discussion = { id: string; notes: Note[] };
 type Reviewer = { user: User; state: string; created_at: string };
-type Finding = { id: string; severity: string | null; resolvedOnDefaultBranch: boolean; location: { file?: string | null; dependency?: { package?: { name?: string | null } | null } | null } | null };
+type Finding = { id: string; severity: string | null; scanner: { name: string | null } | null; resolvedOnDefaultBranch: boolean; location: { file?: string | null; dependency?: { package?: { name?: string | null } | null } | null } | null };
 type Findings = { project?: { vulnerabilities?: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Finding[] } | null } | null };
 
 const MR_NUMBER = /^[1-9]\d*$/;
@@ -189,7 +189,7 @@ export const isBot = (user: Partial<User> | null) => user?.bot === true || /^(pr
 // The report types of each alert kind.
 const REPORTS: Record<AlertKind, string> = { dependabot: 'DEPENDENCY_SCANNING, CONTAINER_SCANNING', 'code-scanning': 'SAST, DAST', 'secret-scanning': 'SECRET_DETECTION' };
 // A page of a project's open findings of a kind (https://docs.gitlab.com/api/graphql/reference/#projectvulnerabilities).
-const findingsQuery = (kind: AlertKind) => `query($path: ID!, $after: String) { project(fullPath: $path) { vulnerabilities(reportType: [${REPORTS[kind]}], state: [DETECTED, CONFIRMED], first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id severity resolvedOnDefaultBranch location { ... on VulnerabilityLocationDependencyScanning { file dependency { package { name } } } ... on VulnerabilityLocationContainerScanning { dependency { package { name } } } } } } } }`;
+const findingsQuery = (kind: AlertKind) => `query($path: ID!, $after: String) { project(fullPath: $path) { vulnerabilities(reportType: [${REPORTS[kind]}], state: [DETECTED, CONFIRMED], first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id severity scanner { name } resolvedOnDefaultBranch location { ... on VulnerabilityLocationDependencyScanning { file dependency { package { name } } } ... on VulnerabilityLocationContainerScanning { dependency { package { name } } } } } } } }`;
 // Whether a failed call got one of these HTTP statuses.
 const answered = (error: unknown, ...statuses: number[]) => statuses.some((s) => s === (error as { status?: unknown }).status);
 // A protected branch's or tag's pattern as a regular expression: * matches any text, slashes too.
@@ -653,7 +653,7 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     // detected until a person resolves it, so it is left out here.
     alerts: (repo, kind) => unless([403, 404], [], () => findings(repo, kind)).filter((f) => !f.resolvedOnDefaultBranch).map((f) => {
       const severity = f.severity?.toLowerCase() ?? '';
-      return { number: Number(/\d+$/.exec(f.id)?.[0]), severity: (SEVERITIES as readonly string[]).includes(severity) ? severity : null, ecosystem: null, package: f.location?.dependency?.package?.name ?? null, manifest: f.location?.file ?? null, patched: null, createdAt: null };
+      return { number: Number(/\d+$/.exec(f.id)?.[0]), severity: (SEVERITIES as readonly string[]).includes(severity) ? severity : null, ecosystem: null, package: f.location?.dependency?.package?.name ?? null, manifest: f.location?.file ?? null, patched: null, tool: f.scanner?.name ?? null, createdAt: null };
     }),
     // GitLab names no patched version, so nothing asks which fix it brings itself.
     alertTool: () => 'none',

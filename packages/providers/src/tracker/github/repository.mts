@@ -671,7 +671,7 @@ export const github = (run: Run): RepositoryProvider => {
     },
     jobLog: (repo, id) => gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${id}/logs`),
     rerunFailed: (repo, id) => { gh('run', 'rerun', String(id), '--failed', '-R', repo); },
-    alerts: (repo, kind) => conditional(run, `repos/${repo}/${ALERTS[kind]}`, `.[] | {number, severity: ${kind === 'dependabot' ? '.security_advisory.severity' : '.rule.security_severity_level'}, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, patched: .security_vulnerability.first_patched_version.identifier, createdAt: .created_at}`),
+    alerts: (repo, kind) => conditional(run, `repos/${repo}/${ALERTS[kind]}`, `.[] | {number, severity: ${kind === 'dependabot' ? '.security_advisory.severity' : '.rule.security_severity_level'}, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, patched: .security_vulnerability.first_patched_version.identifier, tool: .tool.name, createdAt: .created_at}`),
     // Only an admin may read the setting. GitHub answers 404 where it is off, and to one who may not know the repository's settings too.
     alertTool: (repo) => {
       try {
