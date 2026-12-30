@@ -1,12 +1,10 @@
 // cedarloom overview: the watcher's health, work in progress, open and merged pull requests and what starts next.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { endedInQueue } from '@cedarloom/shared/task-record';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
-import { type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, stateFolder, watcherAsync } from '../plugin.mts';
+import { type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, watcherAsync } from '../plugin.mts';
 import { openRows, ownerReasons } from '../open-pulls.mts';
 import { readyBoard } from '../ready-board.mts';
 import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
