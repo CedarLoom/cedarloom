@@ -7,7 +7,7 @@ import { resolved } from '../plugin.mts';
 import { refuseUndiscovered } from '../repositories.mts';
 import { same } from '../values.mts';
 
-const isMode = (value: string): value is Mode => (MODES as readonly string[]).includes(value);
+const isChange = (value: string): value is Mode | 'follow' => [...MODES, 'follow'].includes(value);
 const USAGE = `mode <owner | owner/repo> <${MODES.join('|')}|follow> [--follow <owner/repo>]...`;
 
 export default command({
@@ -23,7 +23,7 @@ export default command({
     const [name, mode] = positionals;
     if (name === undefined || mode === undefined) throw new Usage(USAGE);
     const owner = LOGIN.test(name), target = owner ? name : repoArg(name);
-    if (mode !== 'follow' && !isMode(mode)) throw new Usage(`mode: must be one of ${MODES.join(', ')}, or follow`);
+    if (!isChange(mode)) throw new Usage(`mode: must be one of ${MODES.join(', ')}, or follow`);
     if (mode === 'follow' && owner) throw new Usage(`mode: follow is a repository's, whose owner's mode then holds; ${USAGE}`);
     const follow = all('follow').map(repoArg);
     if (follow.length && !(owner && follow.every((repo) => same(repo.split('/')[0] ?? '', target)))) throw new Usage(`mode: --follow names repositories of the owner whose mode is set; ${USAGE}`);
