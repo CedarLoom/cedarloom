@@ -2228,6 +2228,16 @@
     "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": [["builtIn", "select", { "true": ["Off"], "other": ["Not approved"] }]],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
+    "ui.factory.empty": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["No task of the filtered projects is in the factory."],
+          "other": ["No task is in the factory: nothing runs, waits or ended lately."]
+        }
+      ]
+    ],
     "ui.factory.filter": [
       [
         "filter",
@@ -2728,6 +2738,17 @@
       ]
     ],
     "ui.flows.running": [["count"], " running"],
+    "ui.flows.runs-empty": [
+      [
+        "list",
+        "select",
+        {
+          "filtered": ["No run of the filtered projects in this period."],
+          "ended": ["No flow run has ended in this period."],
+          "other": ["No flow has run in this period."]
+        }
+      ]
+    ],
     "ui.flows.saved.all": ["Saved. Running tasks keep the flow they started with."],
     "ui.flows.saved.done": ["Saved ", ["name"]],
     "ui.flows.saved.not": ["Not saved. The changes stay in this browser when you leave the page."],
@@ -3104,11 +3125,16 @@
       " failed, ",
       ["warned", "plural", { "one": ["#", " warning"], "other": ["#", " warnings"] }]
     ],
-    "ui.health.folded": [
+    "ui.health.empty": [
       [
-        "count",
-        "plural",
-        { "one": ["#", " check passed or gave advice"], "other": ["#", " checks passed or gave advice"] }
+        "list",
+        "select",
+        {
+          "limits": ["The watcher reported no limit."],
+          "held": ["No start was held in the last 7 days."],
+          "actions": ["The guard logged no action in the last 14 days."],
+          "other": ["No check passed."]
+        }
       ]
     ],
     "ui.health.meter": [
@@ -3116,7 +3142,6 @@
       ": ",
       ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
     ],
-    "ui.health.none": ["No check failed."],
     "ui.health.reading": [
       ["value", "select", { "null": ["Not read."], "other": ["Measured: ", ["value"], "."] }],
       ["threshold", "select", { "null": [], "other": [" Limit: ", ["threshold"], "."] }],
@@ -3220,7 +3245,16 @@
         }
       ]
     ],
-    "ui.history.none": ["Nothing was recorded in this window that the actor, kind, task and filter keep."],
+    "ui.history.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Nothing in this window matches the actor, kind, task and project filters."],
+          "other": ["Nothing was recorded in this window."]
+        }
+      ]
+    ],
     "ui.history.open-task": [["named", "select", { "yes": ["Open task ", ["task"]], "other": ["Open task"] }]],
     "ui.history.outcome": [
       [
@@ -3267,6 +3301,13 @@
         }
       ]
     ],
+    "ui.home.finished-empty": [
+      [
+        "filtered",
+        "select",
+        { "yes": ["No task of the filtered projects has ended."], "other": ["No task has ended yet."] }
+      ]
+    ],
     "ui.home.last-output": ["Last output"],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
@@ -3284,7 +3325,17 @@
       ]
     ],
     "ui.home.most": ["most by ", ["repo"]],
-    "ui.home.none": [["filter", "select", { "all": ["No agent runs"], "other": ["No agent in this state"] }]],
+    "ui.home.none": [
+      [
+        "filter",
+        "select",
+        {
+          "all": ["No agent is at work"],
+          "scope": ["No agent of the filtered projects is at work"],
+          "other": ["No agent in this state"]
+        }
+      ]
+    ],
     "ui.home.open-task": ["Open the task"],
     "ui.home.running": ["Running now"],
     "ui.home.show-changed": ["Show them"],
@@ -3886,7 +3937,16 @@
       ]
     ],
     "ui.logs.lines": ["Lines, repeats folded"],
-    "ui.logs.none": ["No log line matches the levels, window, search and filter."],
+    "ui.logs.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["No log line matches the search and the project filter."],
+          "other": ["The watcher logged no line at these levels in this window."]
+        }
+      ]
+    ],
     "ui.logs.since": [
       [
         "since",
@@ -4385,6 +4445,17 @@
       ". That counts once it is on the main branch, and only where it lowers the value or asks you more often."
     ],
     "ui.project.elsewhere": ["Only in the repository: your own config cannot set it."],
+    "ui.project.empty": [
+      [
+        "list",
+        "select",
+        {
+          "running": ["No agent works on this project now."],
+          "queued": ["No work of this project waits to start."],
+          "other": ["No open pull request of this project is watched."]
+        }
+      ]
+    ],
     "ui.project.fact": [
       [
         "fact",
@@ -6994,6 +7065,9 @@
     ],
     "ui.tasks.counted": [["merged"], " merged, ", ["failed"], " failed"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
+    "ui.tasks.empty": [
+      ["filtered", "select", { "yes": ["No task matches the filters."], "other": ["The watcher has run no task yet."] }]
+    ],
     "ui.tasks.filter": [
       [
         "filter",
@@ -7715,6 +7789,7 @@
     ],
     "ui.uptime.column": [["column", "select", { "from": ["From"], "state": ["State"], "other": ["Duration"] }]],
     "ui.uptime.edge": [["edge", "select", { "start": ["7 days ago"], "other": ["now"] }]],
+    "ui.uptime.never": ["The watcher never ran. Start it with cedarloom start."],
     "ui.uptime.planned.heading": ["Planned stops"],
     "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],
     "ui.uptime.reason": [

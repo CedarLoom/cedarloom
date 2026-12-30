@@ -444,6 +444,7 @@ export const MESSAGE_IDS = [
   'ui.extension.toolbar',
   'ui.extension.unapproved',
   'ui.extension.yes-no',
+  'ui.factory.empty',
   'ui.factory.filter',
   'ui.factory.for',
   'ui.factory.github',
@@ -694,6 +695,7 @@ export const MESSAGE_IDS = [
   'ui.flows.risk',
   'ui.flows.risk.level',
   'ui.flows.running',
+  'ui.flows.runs-empty',
   'ui.flows.saved.all',
   'ui.flows.saved.done',
   'ui.flows.saved.not',
@@ -817,9 +819,8 @@ export const MESSAGE_IDS = [
   'ui.health.again',
   'ui.health.cap',
   'ui.health.checks',
-  'ui.health.folded',
+  'ui.health.empty',
   'ui.health.meter',
-  'ui.health.none',
   'ui.health.reading',
   'ui.health.reason',
   'ui.health.section',
@@ -844,6 +845,7 @@ export const MESSAGE_IDS = [
   'ui.home.changed',
   'ui.home.checks',
   'ui.home.fact',
+  'ui.home.finished-empty',
   'ui.home.last-output',
   'ui.home.logs',
   'ui.home.logs.all',
@@ -1072,6 +1074,7 @@ export const MESSAGE_IDS = [
   'ui.project.change',
   'ui.project.copy',
   'ui.project.elsewhere',
+  'ui.project.empty',
   'ui.project.fact',
   'ui.project.needs',
   'ui.project.no-clone',
@@ -2117,6 +2120,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.costs',
   'ui.tasks.counted',
   'ui.tasks.duration',
+  'ui.tasks.empty',
   'ui.tasks.filter',
   'ui.tasks.gone',
   'ui.tasks.group',
@@ -2321,6 +2325,7 @@ export const MESSAGE_IDS = [
   'ui.uptime.band.planned',
   'ui.uptime.column',
   'ui.uptime.edge',
+  'ui.uptime.never',
   'ui.uptime.planned.heading',
   'ui.uptime.planned.item',
   'ui.uptime.reason',
@@ -2816,6 +2821,7 @@ export interface MessagePlaceholders {
   'ui.extension.toolbar': never;
   'ui.extension.unapproved': 'builtIn';
   'ui.extension.yes-no': 'value';
+  'ui.factory.empty': 'filtered';
   'ui.factory.filter': 'filter';
   'ui.factory.for': 'age';
   'ui.factory.github': never;
@@ -3066,6 +3072,7 @@ export interface MessagePlaceholders {
   'ui.flows.risk': never;
   'ui.flows.risk.level': 'level';
   'ui.flows.running': 'count';
+  'ui.flows.runs-empty': 'list';
   'ui.flows.saved.all': never;
   'ui.flows.saved.done': 'name';
   'ui.flows.saved.not': never;
@@ -3189,9 +3196,8 @@ export interface MessagePlaceholders {
   'ui.health.again': never;
   'ui.health.cap': 'cap' | 'used';
   'ui.health.checks': 'failed' | 'warned';
-  'ui.health.folded': 'count';
+  'ui.health.empty': 'list';
   'ui.health.meter': 'cap' | 'scope';
-  'ui.health.none': never;
   'ui.health.reading': 'next' | 'threshold' | 'value';
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
@@ -3203,7 +3209,7 @@ export interface MessagePlaceholders {
   'ui.history.all-tasks': never;
   'ui.history.filter': 'filter';
   'ui.history.kind': 'kind';
-  'ui.history.none': never;
+  'ui.history.none': 'filtered';
   'ui.history.open-task': 'named' | 'task';
   'ui.history.outcome': 'outcome';
   'ui.history.pane': never;
@@ -3216,6 +3222,7 @@ export interface MessagePlaceholders {
   'ui.home.changed': 'ended' | 'started';
   'ui.home.checks': 'passed' | 'total';
   'ui.home.fact': 'fact';
+  'ui.home.finished-empty': 'filtered';
   'ui.home.last-output': never;
   'ui.home.logs': never;
   'ui.home.logs.all': never;
@@ -3326,7 +3333,7 @@ export interface MessagePlaceholders {
   'ui.logs.level': 'level';
   'ui.logs.levels': 'level';
   'ui.logs.lines': never;
-  'ui.logs.none': never;
+  'ui.logs.none': 'filtered';
   'ui.logs.since': 'since';
   'ui.machine.gate': 'id';
   'ui.machine.limit': 'limit' | 'state';
@@ -3444,6 +3451,7 @@ export interface MessagePlaceholders {
   'ui.project.change': 'name';
   'ui.project.copy': 'value';
   'ui.project.elsewhere': never;
+  'ui.project.empty': 'list';
   'ui.project.fact': 'fact';
   'ui.project.needs': 'count' | 'questions';
   'ui.project.no-clone': 'kind';
@@ -4489,6 +4497,7 @@ export interface MessagePlaceholders {
   'ui.tasks.costs': 'phases';
   'ui.tasks.counted': 'failed' | 'merged';
   'ui.tasks.duration': 'amount' | 'unit';
+  'ui.tasks.empty': 'filtered';
   'ui.tasks.filter': 'filter';
   'ui.tasks.gone': never;
   'ui.tasks.group': 'group';
@@ -4693,6 +4702,7 @@ export interface MessagePlaceholders {
   'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';
   'ui.uptime.column': 'column';
   'ui.uptime.edge': 'edge';
+  'ui.uptime.never': never;
   'ui.uptime.planned.heading': never;
   'ui.uptime.planned.item': 'duration' | 'reason';
   'ui.uptime.reason': 'key' | 'reason';

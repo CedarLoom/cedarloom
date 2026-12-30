@@ -291,7 +291,10 @@ const FactoryGrid = ({
   filter,
   onHover,
   onOpen,
+  hidden,
 }: {
+  /** Whether the project filter left tasks out. */
+  hidden: boolean;
   tasks: readonly FactoryTask[];
   focusedRepo: string | null;
   filter: FactoryFilter;
@@ -300,7 +303,7 @@ const FactoryGrid = ({
 }): ReactNode =>
   tasks.length === 0 ? (
     <Text size="sm" c="dimmed">
-      {text('ui.empty')}
+      {text('ui.factory.empty', { filtered: hidden ? 'yes' : 'no' })}
     </Text>
   ) : (
     <div
@@ -362,7 +365,8 @@ export const FactoryMap = ({ overview, keep, settled, ...reads }: FactoryMapProp
   const [pin, setPin] = useState<string | null>(null);
   // The card reads the hovered task from the current tasks, so a run that moves it moves the card's state too.
   const [hoverKey, setHoverKey] = useState<string | null>(null);
-  const scoped = factoryTasks(overview, { ...reads, now, links }).filter(({ repo }) => keep(repo));
+  const every = factoryTasks(overview, { ...reads, now, links });
+  const scoped = every.filter(({ repo }) => keep(repo));
   const all = usePlaces(scoped, settled);
   const hover = all.find((task) => idOf(task) === hoverKey) ?? null;
   // Clear the key when its task leaves, so the card does not reopen if the task returns.
@@ -371,7 +375,6 @@ export const FactoryMap = ({ overview, keep, settled, ...reads }: FactoryMapProp
   // A pin ends with its repository, so a change of project scope never leaves every square dimmed.
   if (pin !== null && !repos.some(({ repo }) => repo === pin)) setPin(null);
   const totals = factoryTotals(all, pin);
-  const needsAll = all.filter(({ state }) => state === 'needs').length;
   return (
     <Paper
       component="section"
@@ -386,11 +389,12 @@ export const FactoryMap = ({ overview, keep, settled, ...reads }: FactoryMapProp
         total={all.length}
         repoCount={repos.length}
         filter={filter}
-        needsCount={needsAll}
+        needsCount={all.filter(({ state }) => state === 'needs').length}
         choose={setFilter}
       />
       <FactoryGrid
         tasks={all}
+        hidden={every.length > scoped.length}
         focusedRepo={hover?.repo ?? pin}
         filter={filter}
         onHover={(task) => setHoverKey(task === null ? null : idOf(task))}
