@@ -8,6 +8,11 @@ it('a rule that lets its calls pass goes on without that action, and one that is
   expect(switchedOn({ enabled: false, action: 'ask' })).toEqual({ field: 'enabled', value: true });
 });
 
+it('a rule is turned off by its switch alone, beside what its entry holds', () => {
+  expect(fieldChange(undefined, 'enabled', false)).toEqual({ value: { enabled: false } });
+  expect(fieldChange({ reason: 'Mine.' }, 'enabled', false)).toEqual({ field: 'enabled', value: false });
+});
+
 it('a field taken out takes the entry with it only where it was the last', () => {
   expect(fieldChange({ reason: 'Mine.' }, 'reason', null)).toEqual({ value: null });
   expect(fieldChange({ reason: 'Mine.', action: 'ask' }, 'reason', null)).toEqual({ field: 'reason', value: null });

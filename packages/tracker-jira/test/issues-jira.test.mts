@@ -228,7 +228,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       ];
       assert.deepEqual(p.events('PROJ', 123, false), events);
       assert.deepEqual(p.timeline('PROJ', 123), events);
-      assert.deepEqual(p.blockers('PROJ', 123, false), [{ repo: 'PROJ', number: 125, state: 'OPEN' }]);
+      assert.deepEqual(p.blockers('PROJ', 123, false), [{ repo: 'PROJ', number: 125, state: 'OPEN', stateReason: null }]);
       p.addBlocker('PROJ', 123, '10004');
       assert.deepEqual(calls[11]!.body, { type: { name: 'Blocks' }, inwardIssue: { id: '10004' }, outwardIssue: { key: 'PROJ-123' } });
       p.removeBlocker('PROJ', 123, '10004');
@@ -379,8 +379,33 @@ test('jira outside edit: a title or description edit by another account or an un
   assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com', 'summary')] }).editors, [{ author: 'mallory@example.com', association: 'NONE' }]);
   assert.deepEqual(read({ total: 1, histories: [edit(null, 'summary')] }).editors, [{ author: null, association: 'NONE' }]);
   assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com', 'labels')] }).editors, []);
-  assert.deepEqual(read({ total: 200, histories: [edit('jane@example.com')] }).editors, [{ author: null, association: 'NONE' }]);
+  // Data Center gives no pages of a changelog cut short.
+  withEnv({ JIRA_URL: 'https://jira.example.com' }, () => assert.deepEqual(read({ total: 200, histories: [edit('jane@example.com')] }).editors, [{ author: null, association: 'NONE' }]));
 });
+
+test('jira outside edit: every page of 250 changes is read for its editors on Cloud, and a missing, failed or 21st page lists an unknown one', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+  // Mallory changed the title in entry 1 and Jane the description in entry 250; the issue's own answer holds the newest 100.
+  const entry = (i: number) => (i === 1 ? edit('mallory@example.com', 'summary') : i === 250 ? edit('jane@example.com') : edit('ada@example.com', 'labels'));
+  const entries = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => entry(from + i + 1));
+  const read = (total: number, broken?: string) => {
+    let pages = 0;
+    const run = (args: string[]) => {
+      const url = new URL(args[1]!);
+      if (!url.pathname.endsWith('/changelog')) return issueOf({ total, histories: entries(total - 100, total).toReversed() });
+      pages++;
+      const from = Number(url.searchParams.get('startAt'));
+      if (from === 100 && broken !== undefined) return broken;
+      return jiraReply({ total, isLast: from + 100 >= total, values: entries(from, Math.min(total, from + 100)) });
+    };
+    return { editors: jiraIssues(run).read('PROJ', 2).editors.map((e) => e.author), pages };
+  };
+  assert.deepEqual(read(250), { editors: ['mallory@example.com', 'jane@example.com'], pages: 3 });
+  assert.deepEqual(read(250, jiraReply({ total: 250, isLast: false, values: [] })).editors, [null]);
+  assert.deepEqual(read(250, jiraReply({ total: 250, isLast: true, values: [] })).editors, [null]);
+  assert.deepEqual(read(250, JSON.stringify({ status: 500, headers: {}, body: '' })).editors, [null]);
+  assert.deepEqual(read(2000).editors, ['mallory@example.com', 'jane@example.com']);
+  assert.deepEqual(read(2001), { editors: [null], pages: 20 });
+}));
 
 test('jira outside edit: an edited comment lists an unknown editor, as Jira names its last one only', () => {
   const comment = (extra: object) => jiraReply({ startAt: 0, maxResults: 100, total: 1, comments: [{ id: '1', author: user('jane@example.com'), body: 'C', created: '2026-03-21T10:00:00.000+0000', ...extra }] });
@@ -405,7 +430,7 @@ test('jira links: an added blocker is listed on the blocked issue and removed ag
   type End = { id?: string; key?: string };
   let links: { id: string; type: { name: string }; inwardIssue: End; outwardIssue: End }[] = [];
   const statuses: Record<string, object> = {};
-  const full = (end: End) => { const n = end.key?.split('-')[1] ?? end.id!.slice(3); return { id: `100${n}`, key: `PROJ-${n}` }; };
+  const full = (end: End) => { const n = end.key?.split('-')[1] ?? end.id!.slice(3); return { id: `100${n}`, key: `PROJ-${n}`, fields: { status: statuses[`PROJ-${n}`] } }; };
   const run = (args: string[], input?: string) => {
     const { method, url, body } = sentBy(args, input);
     const path = url.split('/rest/api/3')[1]!.split('?')[0]!;
@@ -422,13 +447,15 @@ test('jira links: an added blocker is listed on the blocked issue and removed ag
   };
   const p = jiraIssues(run);
   p.addBlocker('PROJ', 1, p.id('PROJ', 2));
-  assert.deepEqual(p.blockers('PROJ', 1, false), [{ repo: 'PROJ', number: 2, state: 'OPEN' }]);
+  assert.deepEqual(p.blockers('PROJ', 1, false), [{ repo: 'PROJ', number: 2, state: 'OPEN', stateReason: null }]);
   assert.deepEqual(p.blocking('PROJ', 2), [{ repo: 'PROJ', number: 1, state: 'OPEN' }]);
   assert.deepEqual(p.blockers('PROJ', 2, false), []);
   p.removeBlocker('PROJ', 1, '1002');
   assert.deepEqual(p.blockers('PROJ', 1, false), []);
   p.close('PROJ', 3, { duplicateOf: 4 });
   assert.equal(p.view('PROJ', 3).stateReason, 'DUPLICATE');
+  p.addBlocker('PROJ', 1, p.id('PROJ', 3));
+  assert.deepEqual(p.blockers('PROJ', 1, false), [{ repo: 'PROJ', number: 3, state: 'CLOSED', stateReason: 'DUPLICATE' }]);
   p.close('PROJ', 4, { reason: 'completed' });
   assert.equal(p.view('PROJ', 4).stateReason, 'COMPLETED');
 }));

@@ -54,16 +54,19 @@ void test('below follows each base to the pull request whose head it is, and giv
   assert.equal(below([pr(1, 'a', 'b'), pr(2, 'b', 'a')], pr(2, 'b', 'a'), 'main'), null);
 });
 
-void test('the three cases name a lower pull request; two blockers, a time or another repository name none', () => {
-  const none = { times: [], pulls: [], bad: [] };
+void test('the three cases name a lower pull request; two blockers, a dropped one, a time or another repository name none', () => {
+  const open = (ref: string) => ({ ref, dropped: null });
+  const none = { times: [], pulls: [], tickets: [], bad: [] };
   const closing = (n: number) => (n === 10 ? 1 : null);
   // A single blocker with an open pull request, also the chain a split writes.
-  assert.equal(lowerOf({ repo: 'o/r', blockers: ['o/r#10'], after: none }, closing), 1);
-  assert.equal(lowerOf({ repo: 'O/R', blockers: ['o/r#10'], after: none }, closing), 1);
-  assert.equal(lowerOf({ repo: 'o/r', blockers: ['o/r#11'], after: none }, closing), null);
-  assert.equal(lowerOf({ repo: 'o/r', blockers: ['o/r#10', 'o/r#12'], after: none }, closing), null);
-  assert.equal(lowerOf({ repo: 'o/r', blockers: ['other/r#10'], after: none }, closing), null);
-  assert.equal(lowerOf({ repo: 'o/r', blockers: ['o/r#10'], after: { ...none, times: [1] } }, closing), null);
+  assert.equal(lowerOf({ repo: 'o/r', blockers: [open('o/r#10')], after: none }, closing), 1);
+  assert.equal(lowerOf({ repo: 'o/r', blockers: [{ ref: 'o/r#10', dropped: 'closed as not planned' }], after: none }, closing), null);
+  assert.equal(lowerOf({ repo: 'O/R', blockers: [open('o/r#10')], after: none }, closing), 1);
+  assert.equal(lowerOf({ repo: 'o/r', blockers: [open('o/r#11')], after: none }, closing), null);
+  assert.equal(lowerOf({ repo: 'o/r', blockers: [open('o/r#10'), open('o/r#12')], after: none }, closing), null);
+  assert.equal(lowerOf({ repo: 'o/r', blockers: [open('other/r#10')], after: none }, closing), null);
+  assert.equal(lowerOf({ repo: 'o/r', blockers: [open('o/r#10')], after: { ...none, times: [1] } }, closing), null);
+  assert.equal(lowerOf({ repo: 'o/r', blockers: [], after: { ...none, pulls: ['o/r#7'], tickets: [{ ref: 'o/r#9', until: 'closed' }] } }, closing), null);
   // An ordered series: a Starts after line that names one pull request alone.
   assert.equal(lowerOf({ repo: 'o/r', blockers: [], after: { ...none, pulls: ['o/r#7'] } }, closing), 7);
   assert.equal(lowerOf({ repo: 'o/r', blockers: [], after: { ...none, pulls: ['o/r#7', 'o/r#8'] } }, closing), null);

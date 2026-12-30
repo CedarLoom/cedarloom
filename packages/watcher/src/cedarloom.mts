@@ -13,8 +13,9 @@ import type { LogLevel } from '@cedarloom/shared/log';
 await import('@cedarloom/shared/compile-cache').catch(() => {});
 const { loader, log, logAt, message } = await import('./common.mts');
 const { LEVELS } = await import('@cedarloom/shared/log');
-const { onRateLimit } = await import('@cedarloom/providers/registry');
+const { onHistoryCut, onRateLimit } = await import('@cedarloom/providers/registry');
 onRateLimit((line) => log(line, 'warn'));
+onHistoryCut((line) => log(line, 'warn'));
 
 const read = () => import('./commands/read.mts');
 type Command = { takes: (rest: string[]) => boolean; run: (rest: string[]) => unknown };

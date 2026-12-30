@@ -8,11 +8,16 @@
       ["end"],
       ". Hover over or focus a bar for its line."
     ],
+    "ui.accounts.limit-from": [
+      ["from", "select", { "account": ["Set for this account"], "other": ["As the lines above say"] }]
+    ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
       ": new work stops at ",
       ["line"]
     ],
+    "ui.accounts.limits": ["Limits of single accounts"],
+    "ui.accounts.limits-link": ["Change the limits in Settings"],
     "ui.accounts.lines": [
       [
         "from",
@@ -69,6 +74,7 @@
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
+    "ui.agents.as-review": ["Same as Review"],
     "ui.agents.effort": ["Effort"],
     "ui.agents.effort-up-to": ["(effort up to ", ["effort"], ")"],
     "ui.agents.form": [
@@ -97,6 +103,7 @@
     "ui.agents.move-down": ["Move down"],
     "ui.agents.move-up": ["Move up"],
     "ui.agents.order-hint": ["First agent runs first."],
+    "ui.agents.per-risk": ["Different per risk"],
     "ui.agents.read-only": ["The editor cannot show all of this value, so it stays as it is. Change it with:"],
     "ui.agents.remove-agent": ["Remove"],
     "ui.agents.reset": ["Reset"],
@@ -146,6 +153,8 @@
     ],
     "ui.agents.scopes": ["Config layer to write"],
     "ui.agents.waits": ["Waits for the bucket to refill"],
+    "ui.answer.output": ["Command output"],
+    "ui.answer.refused": ["CedarLoom did not take your answer."],
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
@@ -1103,10 +1112,13 @@
         }
       ]
     ],
-    "ui.bench.setup.add": ["Add a setup"],
+    "ui.bench.setup.add": ["Add models"],
     "ui.bench.setup.add-today": ["Add today's setup"],
+    "ui.bench.setup.add-typed": ["Add"],
+    "ui.bench.setup.another": ["Another model"],
     "ui.bench.setup.cap": ["Token limit per try"],
     "ui.bench.setup.checker": ["Another model checks the fixes"],
+    "ui.bench.setup.close": ["Close"],
     "ui.bench.setup.flow": ["Flow"],
     "ui.bench.setup.no-flow": ["One session, no flow"],
     "ui.bench.setup.number": ["Setup ", ["number"]],
@@ -1156,7 +1168,7 @@
         "part",
         "select",
         {
-          "setup": ["Add a setup to run."],
+          "setup": ["Add models to run."],
           "model": ["A setup has no model yet."],
           "twice": ["Two setups are the same. Change or remove one."],
           "task": ["Pick at least one task."],
@@ -2691,16 +2703,14 @@
     "ui.gates.confirm": ["Yes, merge it"],
     "ui.gates.confirm-title": ["Approve this critical change?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
-    "ui.gates.refused": [
-      "CedarLoom takes no answer here: ",
-      ["why"],
-      ". Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
-    ],
+    "ui.gates.open": ["Open pull request"],
+    "ui.gates.refused": ["CedarLoom takes no answer here, because a worker may have run without a sandbox."],
     "ui.gates.title": ["Owner gates"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
     ],
     "ui.guards.add": ["Add a rule"],
+    "ui.guards.count": [["count", "plural", { "one": ["#", " rule"], "other": ["#", " rules"] }]],
     "ui.guards.delete": ["Delete"],
     "ui.guards.do": ["What the guard does"],
     "ui.guards.do.how": [
@@ -2846,6 +2856,7 @@
     "ui.guards.parts.name": [
       ["part", "select", { "rules": ["Rules"], "texts": ["Rule texts"], "other": ["Branch rules"] }]
     ],
+    "ui.guards.protects": ["Protects the guard itself"],
     "ui.guards.providers": ["Provider"],
     "ui.guards.reason": ["What a session is told, in your words"],
     "ui.guards.reason.example": ["I do this myself: tell me what is ready."],
@@ -2961,6 +2972,7 @@
       ]
     ],
     "ui.guards.test.result": ["Test result"],
+    "ui.guards.turned-off": ["Turned off"],
     "ui.guards.uncounted": ["How often a rule refused something is not known: ", ["problem"], "."],
     "ui.guards.unknown": ["The guard has no rule ", ["id"], "."],
     "ui.guards.unsaved": ["Nothing is saved: the fields marked in red say why."],
@@ -5149,6 +5161,17 @@
       "."
     ],
     "ui.settings.nothing-changed": ["Nothing is set here."],
+    "ui.settings.number": [
+      [
+        "on",
+        "select",
+        {
+          "true": [["kind", "select", { "check": ["At least"], "other": ["At most"] }]],
+          "other": [["kind", "select", { "auto": ["Automatic"], "check": ["Not checked"], "other": ["No limit"] }]]
+        }
+      ]
+    ],
+    "ui.settings.opened": ["Not saved yet: it needs a value."],
     "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.overview": ["All topics"],
     "ui.settings.part-description": [
@@ -6303,6 +6326,8 @@
     ],
     "ui.usage.none": ["No agent of your user config has an account to read."],
     "ui.usage.not-started": ["not started"],
+    "ui.usage.now-own": ["this account has its own line"],
+    "ui.usage.now-reading": ["Reading the use now…"],
     "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
     "ui.usage.section": [
       [

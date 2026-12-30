@@ -4,7 +4,7 @@ import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { inAreas } from './ready.mts';
 import { SHARED, type Area } from '@cedarloom/shared/order';
 
-// An issue that may batch: its labels and milestone (null for none), the files its text names, its risk class, and its open blockers
+// An issue that may batch: its labels and milestone (null for none), the files its text names, its risk class, and its blockers
 // as the watcher reads them (`#12` in the repository, `owner/repo#12` in another). group: the batch the owner named for it by hand
 // (`cedarloom batch start`), which takes no issue and file limit.
 export type BatchIssue = { number: number; labels: string[]; milestone: string | null; files: string[]; risk: Risk; blockers: string[]; group?: string };
@@ -23,7 +23,7 @@ const keysOf = (i: BatchIssue, areas: Area[]): { kind: 'hand' | 'label' | 'miles
   return { kind: 'area', keys: [...new Set([...i.files.map(areaOf), ...i.labels.map((l) => l.toLowerCase()).filter((l) => /^area[:/]/.test(l))])] };
 };
 
-// The batches of issues, which come in the start order and are all startable but for their open blockers. Critical issues and those
+// The batches of issues, which come in the start order and are all startable but for their blockers. Critical issues and those
 // in solo (a retry, a model override) keep their own run. An issue joins the first batch that shares a key of its kind while the batch
 // holds fewer than batch.issues issues and, with it, names at most batch.softFiles files. An issue joins only after every open blocker
 // of it is in that batch; one with a blocker no batch holds, or a blocker later in the order than a pass reaches, keeps its own run.

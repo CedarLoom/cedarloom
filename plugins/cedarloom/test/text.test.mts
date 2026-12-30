@@ -333,6 +333,11 @@ test('ready reads the Size and Starts after fields of a GitHub issue form', () =
   const form = (after: string) => `### Goal\n\nThe ready check passes this body.\n\n### Done when\n\n- ${item}\n\n### Size\n\nS\n\n### Starts after\n\n${after}\n`;
   assert.equal(ready(form('_No response_')).length, 0);
   assert.equal(ready(form('2026-12-13T18:16Z, acme/lib#3')).length, 0);
+  assert.equal(ready(form('acme/lib#3 closed, `acme/lib#4 released`')).length, 0);
+  assert.deepEqual(ready(form('acme/lib#3 done, #4 closed')), [
+    'starts after: acme/lib#3 done, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released',
+    'starts after: #4 closed, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released',
+  ]);
   assert.equal(ready(form('release 304')).length, 1);
   // One item per line: each line is read, so a bad second item fails as on a Starts after line.
   assert.equal(ready(form('2026-12-13T18:16Z\nrelease 304')).length, 1);

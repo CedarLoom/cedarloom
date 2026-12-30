@@ -1,0 +1,21 @@
+.role-model {
+  max-width: 21rem;
+}
+
+/* The four risks side by side, two in a row where the row is narrow. */
+.role-risks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--cl-space-xs);
+}
+
+@container (width <= 44rem) {
+  .role-risks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* What runs takes a line per risk once they differ, so the first other model moves nothing. */
+.setting-line-control:has(.role-risks) > .role-effect {
+  min-height: 6.5rem;
+}

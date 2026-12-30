@@ -5,6 +5,7 @@ import { labelRisk } from '@cedarloom/config/flow';
 import { classModels, labelSources, type OverrideStep, resolveRunModels, type RunModels, shownIgnored, type Source, storedSources } from '@cedarloom/config/model-override';
 import { ISSUE_PROVIDERS, type LabelHistory, type ListedIssue, type Post } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
+import type { AwaitedTicket } from '@cedarloom/shared/issue-text';
 import { whoseWork } from '@cedarloom/shared/order';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
@@ -12,11 +13,13 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { fromOutside } from '@cedarloom/shared/thread';
 import { issueLoginAt } from '../branch-rules.mts';
 import { keysOf } from '../caps.mts';
-import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, TASKS, trackerOf } from '../common.mts';
+import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
 import { OUTSIDE, startAnyway } from '../issue-trust.mts';
 import type { AnyCandidate } from '../model-servers.mts';
 import { clearExpired, readOverrides, type Stored, storedOf } from '../overrides.mts';
+import { refOf } from '../queue.mts';
+import type { Holding } from '../ready.mts';
 import { issueHome, openFlowRuns } from '../runs/facts.mts';
 import { read as readTasks } from '../tasks.mts';
 
@@ -155,7 +158,33 @@ export function textToOwner(repo: string, n: number, item: Post, ready: string, 
   dropLabel(repo, n, 'issue', ready);
   return `${why}; labelled ${labelsOf(repo).needsHuman}`;
 }
-// The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
-// key: the tracker writes its issues as KEY-number.
-export const openBlockers = (repo: string, n: number, key = false) => trackerOf(repo).blockers(repo, n, true).filter((b) => b.state === 'OPEN')
-  .map((b) => (key ? `${b.repo}-${b.number}` : `${b.repo}#${b.number}`));
+// How a blocker was closed without its work done, by the stateReason that says so. Any other reason, and none, frees what it blocked.
+const DROPPED: Record<string, string> = { NOT_PLANNED: 'closed as not planned', DUPLICATE: 'closed as a duplicate' };
+// The issues that hold issue n of repo back, the open and the dropped ones, each ref as owner/repo#number, read on every read: closing a
+// blocker need not change the issue. key: the tracker writes its issues as KEY-number.
+export const holdingBlockers = (repo: string, n: number, key = false): Holding[] => trackerOf(repo).blockers(repo, n, true).flatMap((b) => {
+  const dropped = b.state === 'OPEN' ? null : DROPPED[b.stateReason ?? ''];
+  return dropped === undefined ? [] : [{ ref: refOf(b.repo, b.number, key), dropped }];
+});
+// What a ticket item of a Starts after line still waits for, or null, read on every ready read. closed: the ticket was closed as holdingBlockers
+// frees one. released: the newest merged pull request of its repository that closes it is in the newest release too. A failed read holds it
+// with its error. The state comes first, so a ticket that is open costs one read.
+export function ticketHold({ ref, until }: AwaitedTicket): string | null {
+  const [, repo = '', number = ''] = /^(.+)#(\d+)$/.exec(ref) ?? [], n = Number(number);
+  const waits = (why: string) => `${ref} ${until} (${why})`;
+  try {
+    const tracker = trackerOf(repo);
+    const found = tracker.closing(repo, n);
+    if (found === null) return waits('no such ticket, or the watcher cannot read it');
+    if (found.state === 'OPEN') return waits('the ticket is open');
+    const dropped = DROPPED[tracker.view(repo, n).stateReason ?? ''];
+    if (dropped !== undefined) return waits(dropped);
+    if (until === 'closed') return null;
+    const { repo: name, issues } = tracker.solved(repo, [n]);
+    const commit = issues.get(n)?.closedBy.filter((p) => p.merged && sameRepo(p.baseRepository, name)).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1)?.mergeCommit;
+    if (!commit) return waits(`no merged pull request of ${repo} closed it`);
+    const tag = repositoryOf(repo).latestRelease(repo);
+    if (tag === null) return waits(`${repo} has no release`);
+    return ['ahead', 'identical'].includes(repositoryOf(repo).compareStatus(repo, commit, tag, true)) ? null : waits(`its pull request is not in ${tag}, the newest release`);
+  } catch (e) { return waits(`the watcher cannot read it: ${message(e)}`); }
+}

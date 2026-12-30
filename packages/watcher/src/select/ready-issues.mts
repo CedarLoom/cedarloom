@@ -20,7 +20,7 @@ import { pickAt, pickReadyFlow, triages } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, slotsTaken } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
-import { textToOwner, labelerOf, openBlockers, taskRisk } from './issue-reads.mts';
+import { textToOwner, labelerOf, holdingBlockers, taskRisk, ticketHold } from './issue-reads.mts';
 import { type ListedIssue, overrideOf, pulledBy, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
 
 type Limit = { room: number; waits: string };
@@ -66,11 +66,11 @@ function readyRoom(l: ReadyList): Limit | null {
   return { room, waits: 'room under the worker cap' };
 }
 export type Candidates = ReturnType<typeof readCandidates>;
-// The issues as the pick judges them (ready.mts pick): who labelled each, its files, its open blockers and the pull request it stacks on.
+// The issues as the pick judges them (ready.mts pick): who labelled each, its files, its blockers and the pull request it stacks on.
 function readCandidates({ repo, home, base, head, prs, cfg, poll, inside, names, ready, issues, free, board }: ReadyList) {
   const labeler = labelerOf(home, ready, poll);
-  // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
-  const blockers = (n: number) => openBlockers(home, n).map((b) => (b.toLowerCase().startsWith(`${home.toLowerCase()}#`) ? b.slice(home.length) : b));
+  // The issues that hold it back, read on every read: closing a blocker need not change the issue's updatedAt.
+  const blockers = (n: number) => holdingBlockers(home, n).map((b) => (b.ref.toLowerCase().startsWith(`${home.toLowerCase()}#`) ? { ...b, ref: b.ref.slice(home.length) } : b));
   // Where the repository has areas, each issue's files: the paths it names, resolved against the default branch's files (treeOf,
   // ready.mts filesOf); and the open pull requests' files, which count in their areas (areaScopes).
   const areas = areasOf(poll.cfg, repo);
@@ -86,20 +86,20 @@ function readCandidates({ repo, home, base, head, prs, cfg, poll, inside, names,
   const stackFor = (i: ListedIssue) => {
     if (!inside || i.queued !== undefined || !stacksOn(cfg)) return null;
     try {
-      const lower = lowerOf({ repo, blockers: openBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && sameRepo(issueHome(r), home))?.pr ?? null);
+      const lower = lowerOf({ repo, blockers: holdingBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && sameRepo(issueHome(r), home))?.pr ?? null);
       const stack = lower === null ? null : stackOn(prs, lower, { def: base, needsHuman: names.needsHuman, owned: (n) => stackRuns.some((r) => r.pr === n), occupied, bots: cfg.reviewBots.logins });
       if (stack) occupied.add(stack.parent);
       return stack;
     } catch (e) { note(poll, `${repo}#${i.number} stack`, `not stacked: ${message(e)}`, 'warn'); return null; }
   };
   const stacked = new Map<number, NonNullable<ReturnType<typeof stackFor>>>();
-  // A queued issue's blockers were read with the queue: it comes here only once none is open.
+  // A queued issue's blockers were read with the queue: it comes here only once none holds it.
   const candidates = issues.map((i) => {
     const stack = free(i) ? stackFor(i) : null;
     if (stack) stacked.set(i.number, stack);
     return { number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: stack ? [] : blockers(i.number), ...(stack ? { stacked: true as const } : {}) } : { labeler: null, blockers: [] }) };
   });
-  const blockersRead = (i: ListedIssue) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
+  const blockersRead = (i: ListedIssue) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers.map((b) => b.ref) ?? null : null);
   board(blockersRead);
   return { areas, batchOn, stacked, candidates, blockersRead };
 }
@@ -120,7 +120,7 @@ function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList, flowOf: 
   };
 }
 type PickOptions = Parameters<typeof pick>[1] & Required<Pick<Parameters<typeof pick>[1], 'areaRoom' | 'formless'>>;
-// What the pick judges the issues by, each pull request a body names read once.
+// What the pick judges the issues by, each pull request and ticket a body's Starts after line names read once.
 function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): PickOptions {
   const { repo, cfg, poll, names } = l;
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
@@ -134,7 +134,13 @@ function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): Pi
     pullStates.set(k, state);
     return state;
   };
-  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickReadyFlow(cfg, l.home, { risk, repo, paths: [], labels }, at).template) };
+  const ticketHolds = new Map<string, string | null>();
+  const ticket: PickOptions['ticket'] = (item) => {
+    const k = `${item.ref.toLowerCase()} ${item.until}`;
+    if (!ticketHolds.has(k)) ticketHolds.set(k, ticketHold(item));
+    return ticketHolds.get(k) ?? null;
+  };
+  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, ticket, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickReadyFlow(cfg, l.home, { risk, repo, paths: [], labels }, at).template) };
 }
 // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
 // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a kaizen run (hostWaits) nor a scheduled run (readyWaits).
@@ -157,7 +163,7 @@ function heldAlone(l: ReadyList, { candidates }: Candidates, options: PickOption
   }
   return held;
 }
-// Batches (flow.batch, batch.mts): the issues that would start but for their open blockers and the room, which stay with their run
+// Batches (flow.batch, batch.mts): the issues that would start but for their blockers and the room, which stay with their run
 // where it is the owner's queue, a stacked part, a retry, a model override or critical work, or where it has no class yet or its flow is still to refine it, which its run does
 // first and then gives it back (runs/class.mts). So does one without the ready form where the batch's flow has no triage. A batch starts as its first issue, with that issue's turn and
 // slot, and the files and risk of all; its other issues leave the pick and wait with it.
@@ -177,7 +183,7 @@ function planBatches(l: ReadyList, { areas, batchOn, stacked, candidates }: Cand
     try { groups = handGroups(repo); } catch (e) { note(poll, 'batches', `groups started by hand not read: ${message(e)}`, 'warn'); }
     const hand = new Map(groups.flatMap((g, i) => g.map((n) => [n, `hand:${i}`] as const)));
     const startable = issues.filter((i) => eligible.has(i.number)).sort((a, b) => tier(a) - tier(b) || a.number - b.number);
-    return groupBatches(startable.map((i) => ({ number: i.number, labels: i.labels.map((l) => l.name), milestone: milestoneOf(home, i), ...(hand.has(i.number) ? { group: hand.get(i.number)! } : {}), files: candidates.find((c) => c.number === i.number)?.files ?? [], risk: taskRisk(home, i.labels.map((l) => l.name)), blockers: candidates.find((c) => c.number === i.number)?.blockers ?? [] })), cfg.flow.batch, solo, areas);
+    return groupBatches(startable.map((i) => ({ number: i.number, labels: i.labels.map((l) => l.name), milestone: milestoneOf(home, i), ...(hand.has(i.number) ? { group: hand.get(i.number)! } : {}), files: candidates.find((c) => c.number === i.number)?.files ?? [], risk: taskRisk(home, i.labels.map((l) => l.name)), blockers: candidates.find((c) => c.number === i.number)?.blockers.map((b) => b.ref) ?? [] })), cfg.flow.batch, solo, areas);
   })() : [];
   if (batchOn) try { recordPlan(repo, planned); } catch (e) { note(poll, 'batches', `not written: ${message(e)}`, 'error'); }
   return planned;

@@ -15,7 +15,7 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 - **Plan mode** is the `plan` primary agent, which the user selects; no hook refuses it.
 - **No hook event tells an unattended run apart**, so the question switch refuses only while away, as on Antigravity.
 - **The shell tool** is `shell`, and its input's `command` is the whole command line.
-- **Subagents:** whether the tool and context hooks run in a subagent's session has not been run.
+- **Subagents:** the tool and context hooks run in a subagent's session too, so the guard refuses its calls.
 - **MCP tools** are named `<server>_<tool>` with nothing that marks them, and `tool.execute.before` also runs for the calls Code Mode makes. The shim compares the name with the servers of `ctx.mcp.list()`; where it cannot read that list, any name with a `_` counts as an MCP tool.
 - **Runtime:** plugin code runs inside OpenCode, not under Node.js, so the shim starts the hook scripts with the `node` of `PATH` (`program` in `packages/shared/src/git.mts`), and asynchronously: a synchronous spawn would stall every session of that process.
 
@@ -28,11 +28,15 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 
 ## Workers
 
-The worker provider is `packages/hosts/src/agent/opencode.mts`, built from OpenCode's source and untested against a live model.
+The worker provider is `packages/hosts/src/agent/opencode.mts`. `node .github/scripts/live-agents.mjs opencode` runs it on a real OpenCode, at a pinned version, against a server on this machine that plays the model with fixed answers.
+
+- **Proven there:** the plain session provider starts the worker in `auto` mode on an endpoint of your own; it writes and commits a file; the guard refuses a call in the session and one in a subagent; a usage limit with its reset time ends the run; the readers take the session ID, the messages and the token counts.
+- **Not proven:** that a real model builds a ticket, so the worker stays experimental; the other model providers and their limit errors; the terminal session provider; a sandbox; versions other than the pinned one.
 
 - **The main interface takes no model**, so every worker runs `opencode run`, also in a terminal window, where you watch it but cannot answer it. Orca launches the main interface, so the `orca` session provider refuses an OpenCode worker.
 - **A shared server:** `opencode run` joins the user's background server when one runs, whose tools keep the environment that server started with. A worker passes `--standalone`, which starts a private one for the run.
 - **Version:** a worker needs OpenCode 2.3.0 (`openCode` in the plugin's `release.json`), as it passes `--archived`, which 2.2.6 brought. The npm package is `@opencode/cli`; `opencode-ai` ends with version 1.
 - **Project config loads from every folder up to the root**: `.opencode`, `opencode.json` and `opencode.jsonc`, each able to add plugins. A worker refuses a branch or main checkout that holds one.
 - **`OPENCODE_CONFIG_DIR` replaces the global config folder**, which the worker's hook check reads, so the terminal provider sets it for the window.
+- **The database** (`opencode.db`) of version 2 holds `session_v2`, `session_message` and `session_part`. A session it moved from version 1 has its parts in `data.content` of the message, in place of `session_part`. The usage scan and the transcripts read these three (`packages/monitor/src/scan/opencode.mts`, `transcripts.mts`).
 - **Usage limits** end a run with an `error` event whose `error.type` is a `provider.*` limit type (`LIMITS` in `opencode.mts`); OpenCode retries a passing rate limit itself.

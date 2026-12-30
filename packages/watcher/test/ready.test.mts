@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { LABELS } from '@cedarloom/config/config';
 import { branchOf, branchStem, filesOf, paths, pick, threadText } from '../src/ready.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { testFolder } from '../../shared/test/temp.mts';
+import { holdingBlockers, ticketHold } from '../src/select/issue-reads.mts';
 
-const issue = (number: number, labeler: string | null, labels: string[] = [], blockers: string[] = [], files: string[] = [], body = SPEC) => ({ number, labeler, blockers, files, body, labels: labels.map((name) => ({ name })) });
+const issue = (number: number, labeler: string | null, labels: string[] = [], blockers: string[] = [], files: string[] = [], body = SPEC) => ({ number, labeler, blockers: blockers.map((ref) => ({ ref, dropped: null as string | null })), files, body, labels: labels.map((name) => ({ name })) });
 const trusted = (login: string | null) => login === 'owner' || login === 'collab';
 // What a pick is asked with, where no body names a time or a pull request to wait for.
-const asked = { trusted, labels: LABELS, waits: 'room', now: 0, pull: () => assert.fail('no pull request to read') };
+const asked = { trusted, labels: LABELS, waits: 'room', now: 0, pull: () => assert.fail('no pull request to read'), ticket: () => assert.fail('no ticket to read') };
 
 test('ready: a worker starts only for issues a person with write access marked ready, unclaimed, oldest first, within the room', () => {
   const issues = [
@@ -52,12 +56,32 @@ test('ready: an issue with an open blocking issue waits, in this repository or a
   assert.deepEqual(skipped, [{ number: 3, reason: 'blocked by #2, acme/lib#7' }]);
 });
 
+test('ready: a blocker closed as not planned or as a duplicate holds the issue, and says so; one completed or closed without a reason frees it', () => {
+  // gh answers issue #n's blockers, with their closing reasons only where it is asked for them.
+  const bin = join(testFolder('ready-'), 'bin'), path = process.env['PATH'];
+  const closed = (number: number, stateReason: string | null) => ({ repo: 'o/r', number, state: 'CLOSED', stateReason });
+  const blockers = { 1: [closed(11, 'NOT_PLANNED'), closed(12, 'COMPLETED')], 2: [closed(13, 'DUPLICATE'), { ...closed(14, null), state: 'OPEN' }], 3: [closed(12, 'COMPLETED')], 4: [closed(15, null)] };
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const line = process.argv.slice(2).join(' '), n = /repos\\/o\\/r\\/issues\\/(\\d+)\\/dependencies\\/blocked_by/.exec(line)?.[1];
+if (!n) { console.error('unexpected call: ' + line); process.exit(1); }
+const found = ${JSON.stringify(blockers)}[n].map(({ stateReason, ...b }) => (line.includes('.state_reason') ? { ...b, stateReason } : b));
+console.log(['HTTP/2.0 200 OK', '', found.length, ...found.map((b) => JSON.stringify(b))].join('\\n'));
+`, { mode: 0o755 });
+  process.env['PATH'] = `${bin}${delimiter}${path}`;
+  try {
+    const { picked, skipped } = pick([1, 2, 3, 4].map((n) => ({ ...issue(n, 'owner'), blockers: holdingBlockers('o/r', n) })), { ...asked, room: 5 });
+    assert.deepEqual(picked, [3, 4]);
+    assert.deepEqual(skipped, [{ number: 1, reason: 'blocked by o/r#11 (closed as not planned)' }, { number: 2, reason: 'blocked by o/r#13 (closed as a duplicate), o/r#14' }]);
+  } finally { process.env['PATH'] = path; }
+});
+
 test('ready: an issue whose Starts after line names a future time waits, naming it; one whose starts after time has passed is picked', () => {
   const now = Date.parse('2026-12-13T18:00:00Z');
   const after = (n: number, line: string) => issue(n, 'owner', [], [], [], `${SPEC}\n**Starts after:** ${line}\n`);
   const pull = () => assert.fail('no pull request to read');
   const listed = issue(4, 'owner', [], [], [], `${SPEC}\n- **Starts after:** 2026-12-13T17:00Z\n\n> Starts after: 2026-12-13T19:00Z\n\n1. Starts after: 2026-12-13T20:00Z\n`);
-  const { picked, skipped } = pick([after(1, '2026-12-13T18:16Z'), after(2, '`2026-12-13T17:59Z`'), after(3, '2026-12-13T18:00:01Z'), listed], { trusted, labels: LABELS, waits: 'room', room: 5, now, pull });
+  const { picked, skipped } = pick([after(1, '2026-12-13T18:16Z'), after(2, '`2026-12-13T17:59Z`'), after(3, '2026-12-13T18:00:01Z'), listed], { ...asked, room: 5, now, pull });
   assert.deepEqual(picked, [2]);
   assert.deepEqual(skipped, [{ number: 1, reason: 'starts after 2026-12-13T18:16Z' }, { number: 3, reason: 'starts after 2026-12-13T18:00:01Z' }, { number: 4, reason: 'starts after 2026-12-13T19:00Z and 2026-12-13T20:00Z' }]);
 });
@@ -66,7 +90,7 @@ test('ready: an issue whose Starts after line names an unmerged pull request wai
   const now = Date.parse('2026-12-13T18:00:00Z');
   const after = (n: number, line: string) => issue(n, 'owner', [], [], [], `${SPEC}\n**Starts after:** ${line}\n`);
   const states: Record<string, ReturnType<Parameters<typeof pick>[1]['pull']>> = { 'acme/lib#304': 'merged', 'acme/lib#305': 'open', 'acme/lib#306': 'closed', 'acme/lib#9': { unread: 'gh: Not Found (HTTP 404)' } };
-  const { picked, skipped } = pick([after(1, 'acme/lib#304'), after(2, 'acme/lib#304, acme/lib#305'), after(3, 'acme/lib#9'), after(4, '2026-12-14T00:00Z, acme/lib#305'), after(5, 'acme/lib#306')], { trusted, labels: LABELS, waits: 'room', room: 5, now, pull: (ref) => states[ref]! });
+  const { picked, skipped } = pick([after(1, 'acme/lib#304'), after(2, 'acme/lib#304, acme/lib#305'), after(3, 'acme/lib#9'), after(4, '2026-12-14T00:00Z, acme/lib#305'), after(5, 'acme/lib#306')], { ...asked, room: 5, now, pull: (ref) => states[ref]! });
   assert.deepEqual(picked, [1]);
   assert.deepEqual(skipped, [
     { number: 2, reason: 'starts after acme/lib#305 merges' },
@@ -76,12 +100,59 @@ test('ready: an issue whose Starts after line names an unmerged pull request wai
   ]);
 });
 
-test('ready check skip: a Starts after item that is neither a UTC time nor a pull request, or a line with no item, fails the ready check', () => {
+test('ready: a Starts after ticket holds the issue until it is closed as completed, or until its pull request is in the newest release, and the log says what is missing', () => {
+  // gh answers each ticket's state and reason, the pull requests that close it, and acme/lib's newest release v2, which holds commit in alone. acme/none has no release.
+  const pr = (oid: string, mergedAt: string, base = 'acme/lib') => ({ title: 'x', merged: true, mergedAt, baseRefOid: 'b', mergeCommit: { oid }, baseRepository: { nameWithOwner: base }, changedFiles: 0, files: { nodes: [] } });
+  const tickets = {
+    1: { state: 'OPEN' }, 2: { state: 'CLOSED', stateReason: 'COMPLETED', prs: [] }, 3: { state: 'CLOSED', stateReason: 'NOT_PLANNED', prs: [pr('in', '2026-12-01T00:00:00Z')] },
+    4: { state: 'CLOSED', stateReason: 'DUPLICATE' }, 5: { state: 'CLOSED', stateReason: 'COMPLETED', prs: [pr('out', '2026-12-02T00:00:00Z'), pr('in', '2026-12-01T00:00:00Z')] },
+    6: { state: 'CLOSED', stateReason: 'COMPLETED', prs: [pr('in', '2026-12-02T00:00:00Z'), { ...pr('out', ''), merged: false, mergedAt: null }] }, 7: { state: 'CLOSED', stateReason: 'COMPLETED', prs: [pr('in', '2026-12-01T00:00:00Z', 'acme/app')] },
+    8: { state: 'CLOSED', stateReason: 'COMPLETED', prs: [pr('in', '2026-12-01T00:00:00Z', 'acme/none')] }, 9: { state: 'CLOSED', stateReason: '' }, 10: { state: 'CLOSED', stateReason: 'COMPLETED', prs: [pr('gone', '2026-12-01T00:00:00Z')] },
+  };
+  const bin = join(testFolder('ready-'), 'bin'), path = process.env['PATH'];
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const line = process.argv.slice(2).join(' '), tickets = ${JSON.stringify(tickets)};
+const fail = (text) => { console.error(text); process.exit(1); };
+const answer = (repository) => console.log(JSON.stringify({ data: { repository } }));
+const viewed = /^issue view (\\d+) /.exec(line)?.[1], solved = / i(\\d+): issue\\(/.exec(line)?.[1], asked = / n=(\\d+)/.exec(line)?.[1], compared = /repos\\/acme\\/lib\\/compare\\/(\\w+)\\.\\.\\.v2/.exec(line)?.[1];
+if (viewed) console.log(JSON.stringify({ ...tickets[viewed], title: '', body: '', labels: [], milestone: null, createdAt: '', updatedAt: '' }));
+else if (solved) answer({ nameWithOwner: /name=(\\w+)/.exec(line)[1] === 'none' ? 'acme/none' : 'acme/lib', ['i' + solved]: { title: '', body: '', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: tickets[solved].prs } } });
+else if (asked) { if (!tickets[asked]) fail('GraphQL: Could not resolve to an Issue with the number of ' + asked); answer({ issue: { state: tickets[asked].state, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } }); }
+else if (line.includes('repos/acme/lib/releases/latest')) console.log('v2');
+else if (line.includes('repos/acme/none/releases/latest')) fail('gh: Not Found (HTTP 404)');
+else if (compared === 'gone') fail('gh: No commit found (HTTP 404)');
+else if (compared) console.log(compared === 'in' ? 'ahead' : 'diverged');
+else fail('unexpected call: ' + line);
+`, { mode: 0o755 });
+  process.env['PATH'] = `${bin}${delimiter}${path}`;
+  const lines = ['acme/lib#1 closed', 'acme/lib#2 closed', 'acme/lib#3 closed', 'acme/lib#4 closed', 'acme/lib#9 closed', 'acme/lib#99 closed', 'acme/lib#1 released', 'acme/lib#2 released', 'acme/lib#3 released', 'acme/lib#5 released', 'acme/lib#6 released', 'acme/lib#7 released', 'acme/none#8 released', 'acme/lib#10 released', '2026-12-14T00:00Z, acme/lib#6 released, acme/lib#5 released'];
+  try {
+    const { picked, skipped } = pick(lines.map((line, i) => issue(i + 1, 'owner', [], [], [], `${SPEC}\n**Starts after:** ${line}\n`)), { ...asked, room: 20, now: Date.parse('2026-12-13T18:00:00Z'), ticket: ticketHold });
+    assert.deepEqual(picked, [2, 5, 11]);
+    assert.deepEqual(skipped.map((s) => s.reason), [
+      'starts after acme/lib#1 closed (the ticket is open)',
+      'starts after acme/lib#3 closed (closed as not planned)',
+      'starts after acme/lib#4 closed (closed as a duplicate)',
+      'starts after acme/lib#99 closed (no such ticket, or the watcher cannot read it)',
+      'starts after acme/lib#1 released (the ticket is open)',
+      'starts after acme/lib#2 released (no merged pull request of acme/lib closed it)',
+      'starts after acme/lib#3 released (closed as not planned)',
+      'starts after acme/lib#5 released (its pull request is not in v2, the newest release)',
+      'starts after acme/lib#7 released (no merged pull request of acme/lib closed it)',
+      'starts after acme/none#8 released (acme/none has no release)',
+      'starts after acme/lib#10 released (the watcher cannot read it: gh: No commit found (HTTP 404))',
+      'starts after 2026-12-14T00:00Z and acme/lib#5 released (its pull request is not in v2, the newest release)',
+    ]);
+  } finally { process.env['PATH'] = path; }
+});
+
+test('ready check skip: a Starts after item that is neither a UTC time, a pull request nor a ticket, or a line with no item, fails the ready check', () => {
   const body = `${SPEC}\n**Starts after:** release 304, 2026-02-30T10:00Z, acme/lib#304\n\n**Starts after:**\n`;
-  const { skipped } = pick([issue(1, 'owner', [], [], [], body)], { trusted, labels: LABELS, waits: 'room', room: 5, now: 0, pull: () => 'merged' });
+  const { skipped } = pick([issue(1, 'owner', [], [], [], body)], { ...asked, room: 5, pull: () => 'merged' });
   assert.deepEqual(skipped[0]!.problems, [
-    'starts after: release 304, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
-    'starts after: 2026-02-30T10:00Z, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+    'starts after: release 304, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released',
+    'starts after: 2026-02-30T10:00Z, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released',
     'starts after: a line with no item (write its items on the line itself, separated by commas)',
   ]);
 });
@@ -125,6 +196,6 @@ test('ready: an issue\'s branch names its number, after its tracker\'s slug for 
 
 test('ready pick: a queued issue needs no ready label, and each source, the queue and the ready label, picks up to the free room', () => {
   const queued = (number: number, position: number) => ({ ...issue(number, null), queued: position });
-  const { picked, skipped } = pick([issue(10, 'owner'), issue(11, 'owner'), queued(20, 0), queued(30, 1)], { trusted, room: 1, waits: 'room under the worker cap', now: 0, pull: () => 'merged', labels: LABELS });
+  const { picked, skipped } = pick([issue(10, 'owner'), issue(11, 'owner'), queued(20, 0), queued(30, 1)], { ...asked, room: 1, waits: 'room under the worker cap' });
   assert.deepEqual([picked, skipped.map((s) => s.number)], [[20, 10], [30, 11]]);
 });

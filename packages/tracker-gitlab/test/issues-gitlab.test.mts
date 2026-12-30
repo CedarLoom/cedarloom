@@ -174,7 +174,7 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     ];
     assert.deepEqual(p.events('example/project', 1, false), expectedEvents);
     assert.deepEqual(p.timeline('example/project', 1), expectedEvents);
-    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'example/project', number: 14, state: 'OPEN' }]);
+    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'example/project', number: 14, state: 'OPEN', stateReason: null }]);
     p.addBlocker('example/project', 1, '4:14');
     assert.deepEqual(calls[22]!.body, { target_project_id: '4', target_issue_iid: '14', link_type: 'is_blocked_by' });
     p.removeBlocker('example/project', 1, '4:14');
@@ -186,18 +186,19 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
   },
 ));
 
-test('gitlab issues: one closed as a duplicate says so, and a blocker in another project keeps that project, by its /-/work_items/ address', () => withEnv(
+test('gitlab issues: one closed as a duplicate says so, also as a blocker, and a blocker in another project keeps that project, by its /-/work_items/ address', () => withEnv(
   { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
   () => {
     const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
     const [link] = JSON.parse(readFileSync(join(FIXTURES, 'links.json'), 'utf8')).body;
     const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
+    const duplicate = { closed_as_duplicate_of: 'https://gitlab.example.com/api/v4/projects/4/issues/2' };
     const { run } = replay([
-      reply([{ ...link, web_url: 'https://gitlab.example.com/other/tool/-/work_items/14' }]),
-      reply({ ...issue, _links: { closed_as_duplicate_of: 'https://gitlab.example.com/api/v4/projects/4/issues/2' } }),
+      reply([{ ...link, state: 'closed', _links: duplicate, web_url: 'https://gitlab.example.com/other/tool/-/work_items/14' }]),
+      reply({ ...issue, _links: duplicate }),
     ]);
     const p = gitlabIssues(run);
-    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'other/tool', number: 14, state: 'OPEN' }]);
+    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'other/tool', number: 14, state: 'CLOSED', stateReason: 'DUPLICATE' }]);
     assert.equal(p.view('example/project', 1).stateReason, 'DUPLICATE');
   },
 ));
@@ -294,6 +295,29 @@ test('gitlab outside edit: a title, description or checklist edit lists its edit
   const note = (updated_at: string) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify([{ id: 1, body: 'C', author: { username: 'jane' }, created_at: '2026-01-01T00:00:00Z', updated_at, system: false }]) });
   assert.deepEqual(gitlabIssues(replay([note('2026-01-02T00:00:00Z')]).run).comments('example/project', 1, false)[0]!.editors, [{ author: null, association: 'NONE' }]);
   assert.deepEqual(gitlabIssues(replay([note('2026-01-01T00:00:00Z')]).run).comments('example/project', 1, false)[0]!.editors, []);
+});
+
+test('gitlab outside edit: every page of 250 system notes is read for its editors, and a missing, failed or 21st page lists an unknown one', () => {
+  // Bob ticked a checklist item in note 1, Mallory changed the title in note 150 and Jane the description in note 250.
+  const edits: Record<number, [string, string]> = { 1: ['task', 'bob'], 150: ['title', 'mallory'], 250: ['description', 'jane'] };
+  const read = (total: number, broken?: string) => {
+    let pages = 0;
+    const run = (args: string[], input?: string) => {
+      if (!args[1]!.endsWith('/graphql')) return load('issue');
+      pages++;
+      const from = Number(sentBy(args, input).body.variables.after ?? 0);
+      if (from === 100 && broken !== undefined) return broken;
+      const nodes = Array.from({ length: Math.min(100, total - from) }, (_, i) => edits[from + i + 1] ?? ['label', 'ada']).map(([action, username]) => ({ author: { username }, systemNoteMetadata: { action } }));
+      return graphqlReply({ notes: { pageInfo: { hasNextPage: from + 100 < total, endCursor: String(from + nodes.length) }, nodes } });
+    };
+    return { editors: gitlabIssues(run).read('example/project', 1).editors.map((e) => e.author), pages };
+  };
+  assert.deepEqual(read(250), { editors: ['bob', 'mallory', 'jane'], pages: 3 });
+  assert.deepEqual(read(250, graphqlReply(null)).editors, [null]);
+  assert.deepEqual(read(250, graphqlReply({ notes: { pageInfo: { hasNextPage: true, endCursor: null }, nodes: [] } })).editors, [null]);
+  assert.deepEqual(read(250, JSON.stringify({ status: 500, headers: {}, body: '' })).editors, [null]);
+  assert.deepEqual(read(2000).editors, ['bob', 'mallory', 'jane']);
+  assert.deepEqual(read(2001), { editors: [null], pages: 20 });
 });
 
 test('gitlab origins: one read of the numbers, a token\'s bot user marked', () => withEnv({ GITLAB_HOST: undefined, GITLAB_TOKEN: 'gl-tok' }, () => {
