@@ -49,6 +49,7 @@ import { type OpenedRead, useRecentTasks } from './task-reads.ts';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { TellAgent } from './tell-agent.tsx';
+import { TryChange } from './try-change.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 import { Answer, LastOutput } from './task-verdict.tsx';
 import { TASK_TABS, type TaskTab } from './view-search.ts';
@@ -311,7 +312,7 @@ const HistoryLink = ({ task }: { task: Task }): ReactNode => {
   if (number === null) return null;
   const search = { task: itemOf({ repo: task.repo, number }), since: '90d' } as const;
   return (
-    <Anchor renderRoot={(props) => <Link to="/history" search={search} {...props} />}>
+    <Anchor className="lone-link" renderRoot={(props) => <Link to="/history" search={search} {...props} />}>
       {text('ui.view', { view: 'history' })}
     </Anchor>
   );
@@ -337,10 +338,14 @@ const TaskTitle = ({
       </Title>
       <Group gap="md">
         {title !== null && <Text c="dimmed">{ref}</Text>}
-        {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
+        {primaryGithub !== null && (
+          <Anchor className="lone-link" href={primaryGithub}>
+            {text('ui.details.github')}
+          </Anchor>
+        )}
         <HistoryLink task={task} />
         {task.pr !== null && links.pr !== null && (
-          <PullLink repo={task.repo} number={task.pr} url={links.pr}>
+          <PullLink className="lone-link" repo={task.repo} number={task.pr} url={links.pr}>
             {text('ui.pull.page')}
           </PullLink>
         )}
@@ -374,6 +379,10 @@ const HeaderActions = ({
       {card !== undefined && <TaskAction task={card} />}
       {card !== undefined && <HoldTask client={client} task={card} />}
       <TaskActions task={task} client={client} />
+      {/* No merge or close ended its pull request. */}
+      {task.pr !== null && task.outcome !== 'merged' && task.outcome !== 'closed' && (
+        <TryChange pull={itemOf({ repo: task.repo, number: task.pr })} />
+      )}
       <RetryTask
         key={`${task.repo}#${task.issue ?? task.pr}`}
         task={task}

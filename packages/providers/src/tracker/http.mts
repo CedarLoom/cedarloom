@@ -98,11 +98,11 @@ function sent(request: HttpRequest): string {
 }
 
 // The default Run: one HTTP request, args its method and URL, input its Payload. One for the process, so its clients share their pauses.
-const defaultRun: Run = (args, input) => {
+const defaultRun: Run = (args, input, ms) => {
   const [method = 'GET', url = ''] = args;
   assertSafeUrl(url);
   const { headers = {}, base64, body = base64 === undefined ? undefined : Buffer.from(base64, 'base64') } = input ? (JSON.parse(input) as Payload) : {};
-  return sent({ method, url, headers, ...(body === undefined ? {} : { body }) });
+  return sent({ method, url, headers, ...(body === undefined ? {} : { body }), ...(ms === undefined ? {} : { ms }) });
 };
 export const httpRunner = (): Run => defaultRun;
 

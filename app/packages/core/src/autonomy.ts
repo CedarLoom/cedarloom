@@ -75,8 +75,6 @@ export interface ActionRow extends ActionAnswer {
   narrowed: boolean;
   /** Whether one may, as it sets its own autonomy. */
   narrowable: boolean;
-  /** The loosest answer that takes effect, where what applies without the table's actions bounds it. */
-  most?: ActionAnswer;
 }
 
 /** An action's name for a reader; one this app does not know as cedarloom names it. */
@@ -136,11 +134,10 @@ export const rowsOf = (
   actions: JsonValue | undefined,
   resolve: (
     action: Action,
-  ) => Pick<ActionRow, 'scope'> &
-    Partial<Pick<ActionRow, 'narrowed' | 'narrowable'>> & { row: AnswerRow; most?: AnswerRow },
+  ) => Pick<ActionRow, 'scope'> & Partial<Pick<ActionRow, 'narrowed' | 'narrowable'>> & { row: AnswerRow },
 ): ActionRow[] =>
   ACTIONS.map((action) => {
-    const { row, scope, most, narrowed = false, narrowable = false } = resolve(action);
+    const { row, scope, narrowed = false, narrowable = false } = resolve(action);
     return {
       action,
       title: ACTION_TITLES[action],
@@ -151,7 +148,6 @@ export const rowsOf = (
       scope,
       narrowed,
       narrowable,
-      ...(most !== undefined && { most: answerOf(action, most) }),
     };
   }).toSorted((a, b) => SHOWN_AT.indexOf(a.action) - SHOWN_AT.indexOf(b.action));
 
@@ -176,18 +172,9 @@ export const withAnswer = (
   return { ...all, [action]: Object.keys(kept).length === 0 ? answer : { ...kept, answer } };
 };
 
-/** The answer of `row` moved to a stop of its slider: it tells the user as before, and always where what bounds it tells. */
-export const answerUpTo = ({ answer, most }: Pick<ActionRow, 'answer' | 'most'>, reach: Reach): ActionAnswer =>
-  reach === 'none'
-    ? { answer: 'ask', upTo: null }
-    : { answer: answer === 'allow' && (most?.answer ?? 'allow') === 'allow' ? 'allow' : 'notify', upTo: reach };
-
-/** Whether an answer is looser than any that takes effect. */
-export const isOver = ({ most, risks }: Pick<ActionRow, 'most' | 'risks'>, { answer, upTo }: ActionAnswer): boolean => {
-  if (most === undefined || answer === 'ask') return false;
-  if (ANSWERS.indexOf(answer) < ANSWERS.indexOf(most.answer)) return true;
-  return upTo !== null && most.upTo !== null && risks.indexOf(upTo) > risks.indexOf(most.upTo);
-};
+/** The answer of `row` moved to a stop of its slider: it tells the user as before. */
+export const answerUpTo = ({ answer }: Pick<ActionRow, 'answer'>, reach: Reach): ActionAnswer =>
+  reach === 'none' ? { answer: 'ask', upTo: null } : { answer: answer === 'allow' ? 'allow' : 'notify', upTo: reach };
 
 /** The actions without the answer of `action`, whose level's then applies; its lists stay. */
 export const withoutOwnAnswer = (actions: JsonValue | undefined, action: Action): Record<string, JsonValue> => {

@@ -11,7 +11,7 @@
 # the setup action with the Node image (version and digest) in .devcontainer/Dockerfile and the
 # npm that packageManager of ci/tools/package.json names, the Debian packages of that Dockerfile, the engine test images in
 # packages/providers/test/container-engine.test.mts and devcontainer-engine.test.mts, the Gitea, Forgejo and GitLab
-# images in .github/scripts/live-hosts.mjs, and pnpm in ci/tools with packageManager in
+# images in .github/scripts/live-hosts.mjs, OpenCode with its SHA-512 in .github/scripts/live-agents.mjs, and pnpm in ci/tools with packageManager in
 # package.json, whose versions match (check.mjs), @dietrichgebert/ponytail in package.json with the version and hashes of
 # extensions/ponytail/plugin/hooks/resolve.mts, and the tools of plugins/cedarloom-skills/skills/maintain/references/tools.md (StrykerJS
 # also in test-audit.md beside it).
@@ -44,6 +44,7 @@ updates:
         update-types: [minor, patch]
   # The root's @types/node stays on the major of the plugin's Node.js runtime floor (22), so a newer Node API fails the type
   # check; the app's, in the catalog, on the major of its floor (26).
+  # undici stays on the major 7: 8 needs a newer Node.js than the plugin's floor.
   # openapi-types stays on the major 12 that fastify-type-provider-zod names as its peer: strictPeerDependencies refuses another, which
   # fails the entry's run.
   # The npm ecosystem updates pnpm-lock.yaml with pnpm.
@@ -60,6 +61,8 @@ updates:
       - dependency-name: openapi-types
         update-types: ['version-update:semver-major']
       - dependency-name: '@dietrichgebert/ponytail'
+      - dependency-name: undici
+        update-types: ['version-update:semver-major']
     groups:
       all:
         patterns:

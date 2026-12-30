@@ -10,7 +10,7 @@ export const validators: Record<string, Validator | undefined> = {
   "dispatchWorkflows": { form: '314b7b774741837defce363d9c2a1f2a8f99e5c7420a9174520a9cc7cd364886', check: validate89 },
   "monitor": { form: 'c1db19d9ab75e619f0b30454efbe5f3f21e86b92fd52bab249b418262f2cceff', check: validate90 },
   "kaizen": { form: 'c90f75cbf1b72ad75a111c0a27f2d2fe57b951d2810ec1354fbb15bb97927731', check: validate91 },
-  "scoring": { form: '8043bbf1920f36dff2fedff555c435870f00d2c7e34b3882caa87e11cc88e505', check: validate96 },
+  "scoring": { form: '3af9144ad558c3844eeed092ed36b32245aa4a7c56eebc395b9b87649208d7c5', check: validate96 },
   "bench": { form: 'bce2ff81278b29461ba645973bd60b8e39dffe4afc8b741a0f028c44ba5f1124', check: validate97 },
   "reviewSpecs": { form: 'bc481abc2d4ebc5c6fa4c2d2c118bf817aab845973199f10ca6d3f9ebbbc70a7', check: validate105 },
   "reviewFindings": { form: 'c19b2a5c4c6983a6ecb8403f125db826800d7c9c898b9da5ad8b2f8787bfc0e8', check: validate106 },
@@ -27,37 +27,39 @@ export const validators: Record<string, Validator | undefined> = {
   "flow": { form: 'b14d8d1151f611402e12a40aad305e9a3af14ae3761cfb7a0e8dac302c407e3d', check: validate139 },
   "gate": { form: 'a913c52ebb240d38eb7115fbfacbf16df7f864489ee0aa436e91cc0bd8be120a', check: validate143 },
   "providers": { form: '9eb12f0e90b22298fa8104398722dcc3b83c2c7fca66d20566037659580ce700', check: validate144 },
-  "alerts": { form: '9abe83b9dfb9f693682a9ab0b729027b34c8142e2401a49ab9f50a0ae8f3d46e', check: validate148 },
-  "notify": { form: '3a485b24659359a28f4cf4a673545d4a4a50b0428ae3651bc8c5fb6c99d0d260', check: validate149 },
-  "accounts": { form: '5fba2fb68bb226fa979746ed25d80578facf563446ef77cc5ae23ce2f30d9344', check: validate152 },
-  "usage": { form: '0572ed5154c0599e97681d1658997f8bd7aa21ee1b6e416e7008531f70f2a102', check: validate161 },
-  "pluginAgent": { form: 'bee2cf06cc74454f96f01939eb419167fcb5295b1740f83761a984a3978c7071', check: validate171 },
-  "workerPermissionMode": { form: '2173dcbfdc1015e51c425acf9e9d5072874a28ad295ed9c02cec8c16d7a06fd8', check: validate172 },
-  "workers": { form: 'd1b4bb6d7729b907f354247ad587516fe65d18186e14e8380f2dd4ee487bc540', check: validate173 },
-  "session": { form: '1ebf1555b2944c4cc4a585c1b3c82cf19488458f73b5dabc01c7ef64cb4aee6e', check: validate188 },
-  "sandbox": { form: '9f4b391a05f6d099ffd6fc9b5f41f052115263e13be5ef0f4e46c8686d08df12', check: validate190 },
-  "sandboxDomains": { form: 'b73a933165952216e79c96f78f7e2a11bb79d8b0bb2098fd2df4b84514eb55c4', check: validate191 },
-  "sandboxNetwork": { form: '4243c250ede3bc8b331d46d55f2f18e74a943c8f5ed1797283507b5f9194ef49', check: validate192 },
-  "sandboxRuntime": { form: '4243c250ede3bc8b331d46d55f2f18e74a943c8f5ed1797283507b5f9194ef49', check: validate193 },
-  "terminalCommand": { form: 'b596b806f48c2b5d2afd77db3d3aff79964cefcf157d6b992ecdcddffc0ca877', check: validate194 },
-  "worktreesBesideClone": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate195 },
-  "containerEngine": { form: '3541b71a0c686aa81e732b0615316b520b1dab175c8a77eb90bc43ebadce2fdd', check: validate196 },
-  "caps": { form: 'e36c1c6c1a2a36d91ad82a10e0df5776a91421f6b2032e132d2f2423bff0b9cd', check: validate197 },
-  "maxWorkers": { form: '7f0e8767488f652292c08c4294e60d8e12853448bd2c764aba5a822b03eae20b', check: validate200 },
-  "maxOpenPullRequests": { form: '6d892361aa31ee8d9b24f2664292e55b80ec39d415f24249d2d8cfe58d469b4d', check: validate203 },
-  "maxNeedsOwner": { form: '6d892361aa31ee8d9b24f2664292e55b80ec39d415f24249d2d8cfe58d469b4d', check: validate204 },
-  "maxTokensPerWeek": { form: '28e50e3381c9c2461c7ea8d5fb293b9519c9aa3709cdbaeeb4e8e01d2627c8e9', check: validate205 },
-  "mergeHours": { form: '4a12e7f678110fdeda2938081187cbe2c38581ffd5a89a9e6b437a700ccfd10e', check: validate207 },
-  "sessionHours": { form: 'cb548d4e5187862c7e69cabe9e832ae03cec853dc2a272ddbfa924c2e89a6996', check: validate209 },
-  "watch": { form: 'ea88d4af95ffe196ca4ac655a29a429d31337c87798c7ed372630726a411c0e6', check: validate210 },
-  "app": { form: 'dae1bbc8a2d968a277a0f9bf78a474963aadf2349dac050f08d7a7866ac4a530', check: validate211 },
-  "priority": { form: '4d415d799e8d8a6fe205d517f6eb0f7e0acae5055e2f23465d4b99211d54d5d9', check: validate215 },
-  "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate216 },
-  "ownerEntry": { form: 'be9ac1a669675c8afe1b119425f28a69191654a89c05d48c299a3d492e9287d2', check: validate219 },
-  "repoEntry": { form: '3eb0b4884c44535ce3fb39462761a154cb273d746d10721f27b2adbf4c12a3d0', check: validate232 },
-  "areas": { form: '652032964bb689194326f624db24cf15f16f0c9ce06633492739e451738298f3', check: validate238 },
-  "flow.select": { form: '91532659abba0451073f97dc39205db8d754f3e071d7e4acf1c7dc3e2cdc9784', check: validate241 },
-  "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate246 },
+  "alerts": { form: '9abe83b9dfb9f693682a9ab0b729027b34c8142e2401a49ab9f50a0ae8f3d46e', check: validate150 },
+  "notify": { form: '1f1df9585047f0b2901d312a304036b2a79f3ebdb53de1e98bd79febdea5d897', check: validate151 },
+  "hooks": { form: '91ae7c3507f5ae0c5acaed6a7aa98d9aa17ed12ba2a56db2d719c16b3f5c8f12', check: validate159 },
+  "chat": { form: '001ed66c43afb0e696db28cc303f29d9766a893fc083acc1ec64e5aa924ef921', check: validate169 },
+  "accounts": { form: '5fba2fb68bb226fa979746ed25d80578facf563446ef77cc5ae23ce2f30d9344', check: validate175 },
+  "usage": { form: '0572ed5154c0599e97681d1658997f8bd7aa21ee1b6e416e7008531f70f2a102', check: validate184 },
+  "pluginAgent": { form: 'bee2cf06cc74454f96f01939eb419167fcb5295b1740f83761a984a3978c7071', check: validate194 },
+  "workerPermissionMode": { form: '2173dcbfdc1015e51c425acf9e9d5072874a28ad295ed9c02cec8c16d7a06fd8', check: validate195 },
+  "workers": { form: '0f3dffcf5183ca9cb967090353d23e9f34486d36083ab118bfa5351eaeba46c9', check: validate196 },
+  "session": { form: '1ebf1555b2944c4cc4a585c1b3c82cf19488458f73b5dabc01c7ef64cb4aee6e', check: validate220 },
+  "sandbox": { form: '9f4b391a05f6d099ffd6fc9b5f41f052115263e13be5ef0f4e46c8686d08df12', check: validate222 },
+  "sandboxDomains": { form: 'b73a933165952216e79c96f78f7e2a11bb79d8b0bb2098fd2df4b84514eb55c4', check: validate223 },
+  "sandboxNetwork": { form: '4243c250ede3bc8b331d46d55f2f18e74a943c8f5ed1797283507b5f9194ef49', check: validate224 },
+  "sandboxRuntime": { form: '4243c250ede3bc8b331d46d55f2f18e74a943c8f5ed1797283507b5f9194ef49', check: validate225 },
+  "terminalCommand": { form: 'b596b806f48c2b5d2afd77db3d3aff79964cefcf157d6b992ecdcddffc0ca877', check: validate226 },
+  "worktreesBesideClone": { form: '7cb541e84f226754a46c21c79f131fa2898354e1242456e6fd1c162bce319553', check: validate227 },
+  "containerEngine": { form: '3541b71a0c686aa81e732b0615316b520b1dab175c8a77eb90bc43ebadce2fdd', check: validate228 },
+  "caps": { form: 'e36c1c6c1a2a36d91ad82a10e0df5776a91421f6b2032e132d2f2423bff0b9cd', check: validate229 },
+  "maxWorkers": { form: '7f0e8767488f652292c08c4294e60d8e12853448bd2c764aba5a822b03eae20b', check: validate232 },
+  "maxOpenPullRequests": { form: '6d892361aa31ee8d9b24f2664292e55b80ec39d415f24249d2d8cfe58d469b4d', check: validate235 },
+  "maxNeedsOwner": { form: '6d892361aa31ee8d9b24f2664292e55b80ec39d415f24249d2d8cfe58d469b4d', check: validate236 },
+  "maxTokensPerWeek": { form: '28e50e3381c9c2461c7ea8d5fb293b9519c9aa3709cdbaeeb4e8e01d2627c8e9', check: validate237 },
+  "mergeHours": { form: '4a12e7f678110fdeda2938081187cbe2c38581ffd5a89a9e6b437a700ccfd10e', check: validate239 },
+  "sessionHours": { form: 'cb548d4e5187862c7e69cabe9e832ae03cec853dc2a272ddbfa924c2e89a6996', check: validate241 },
+  "watch": { form: 'ea88d4af95ffe196ca4ac655a29a429d31337c87798c7ed372630726a411c0e6', check: validate242 },
+  "app": { form: 'dae1bbc8a2d968a277a0f9bf78a474963aadf2349dac050f08d7a7866ac4a530', check: validate243 },
+  "priority": { form: '4d415d799e8d8a6fe205d517f6eb0f7e0acae5055e2f23465d4b99211d54d5d9', check: validate247 },
+  "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate248 },
+  "ownerEntry": { form: '95cf414a73a43902209e7ec8334076d935d12806c730a8b53b4cb2f442163f94', check: validate251 },
+  "repoEntry": { form: '14dc49aaa1599ff0dfef7ff2848238b124d9045eef61878aa7881469f7079b16', check: validate264 },
+  "areas": { form: '652032964bb689194326f624db24cf15f16f0c9ce06633492739e451738298f3', check: validate271 },
+  "flow.select": { form: '91532659abba0451073f97dc39205db8d754f3e071d7e4acf1c7dc3e2cdc9784', check: validate274 },
+  "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate279 },
 };
 function joined(all, more) {
   if (all === null) return more;
@@ -878,6 +880,7 @@ validate94.errors = vErrors;
 return errors === 0;
 }
 
+const emptyObj0 = Object.create(null);
 
 function validate91(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -960,7 +963,7 @@ errors++;
 }
 let i1 = data3.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data3[i1];
 if(typeof item0 !== "string"){
@@ -1008,7 +1011,7 @@ errors++;
 }
 let i3 = data5.length;
 if(i3 > 1){
-const indices1 = Object.create(null);
+const indices1 = Object.create(emptyObj0);
 for(;i3--;){
 let item1 = data5[i3];
 if(typeof item1 !== "string"){
@@ -1061,7 +1064,7 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!(((key0 === "sample") || (key0 === "scorers")) || (pattern3.test(key0)))){
+if(!((((key0 === "sample") || (key0 === "scorers")) || (key0 === "off")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -1113,7 +1116,7 @@ errors++;
 }
 let i1 = data1.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data1[i1];
 if(typeof item0 !== "string"){
@@ -1135,10 +1138,53 @@ vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
+if(data.off !== undefined && func0.call(data, "off")){
+let data3 = data.off;
+if(Array.isArray(data3)){
+const len1 = data3.length;
+for(let i2=0; i2<len1; i2++){
+let data4 = data3[i2];
+if(typeof data4 === "string"){
+if(!pattern36.test(data4)){
+const err9 = {instancePath:instancePath+"/off/" + i2,params:{}};
+vErrors = joined(vErrors, [err9]);
+errors++;
+}
 }
 else {
-const err9 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err9]);
+const err10 = {instancePath:instancePath+"/off/" + i2,params:{}};
+vErrors = joined(vErrors, [err10]);
+errors++;
+}
+}
+let i3 = data3.length;
+if(i3 > 1){
+const indices1 = Object.create(emptyObj0);
+for(;i3--;){
+let item1 = data3[i3];
+if(typeof item1 !== "string"){
+continue;
+}
+if(typeof indices1[item1] == "number"){
+const err11 = {instancePath:instancePath+"/off",params:{}};
+vErrors = joined(vErrors, [err11]);
+errors++;
+break;
+}
+indices1[item1] = i3;
+}
+}
+}
+else {
+const err12 = {instancePath:instancePath+"/off",params:{}};
+vErrors = joined(vErrors, [err12]);
+errors++;
+}
+}
+}
+else {
+const err13 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 validate96.errors = vErrors;
@@ -1146,7 +1192,7 @@ return errors === 0;
 }
 
 
-const pattern38 = new RegExp("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", "u");
+const pattern39 = new RegExp("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", "u");
 
 function validate98(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -1246,7 +1292,7 @@ const len0 = data0.length;
 for(let i0=0; i0<len0; i0++){
 let data1 = data0[i0];
 if(typeof data1 === "string"){
-if(!pattern38.test(data1)){
+if(!pattern39.test(data1)){
 const err2 = {instancePath:instancePath+"/suites/" + i0,params:{}};
 vErrors = joined(vErrors, [err2]);
 errors++;
@@ -1260,7 +1306,7 @@ errors++;
 }
 let i1 = data0.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data0[i1];
 if(typeof item0 !== "string"){
@@ -1317,13 +1363,13 @@ return errors === 0;
 }
 
 
-const pattern39 = new RegExp("^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^*?\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$", "u");
+const pattern40 = new RegExp("^(?!\\/)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^*?\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$", "u");
 
 function validate105(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(typeof data === "string"){
-if(!pattern39.test(data)){
+if(!pattern40.test(data)){
 const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -1389,7 +1435,7 @@ function validate109(data, {instancePath="", parentData, parentDataProperty, roo
 let vErrors = null;
 let errors = 0;
 if(typeof data === "string"){
-if(!pattern39.test(data)){
+if(!pattern40.test(data)){
 const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -1542,7 +1588,7 @@ return errors === 0;
 }
 
 
-const pattern44 = new RegExp("^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$", "u");
+const pattern45 = new RegExp("^(?!\\/)(?!.*\\/$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))(?!.*\\/\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$", "u");
 
 function validate123(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -1552,7 +1598,7 @@ const len0 = data.length;
 for(let i0=0; i0<len0; i0++){
 let data0 = data[i0];
 if(typeof data0 === "string"){
-if(!pattern44.test(data0)){
+if(!pattern45.test(data0)){
 const err0 = {instancePath:instancePath+"/" + i0,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -2421,7 +2467,7 @@ return errors === 0;
 }
 
 
-const pattern57 = new RegExp("^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2})$", "u");
+const pattern58 = new RegExp("^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2})$", "u");
 
 function validate145(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -2432,6 +2478,26 @@ vErrors = joined(vErrors, [err0]);
 errors++;
 }
 validate145.errors = vErrors;
+return errors === 0;
+}
+
+
+function validate148(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data === "string"){
+if(!pattern33.test(data)){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+else {
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+validate148.errors = vErrors;
 return errors === 0;
 }
 
@@ -2465,14 +2531,14 @@ if(data.issueMap !== undefined && func0.call(data, "issueMap")){
 let data2 = data.issueMap;
 if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
 for(const key1 of Object.keys(data2)){
-if(!((pattern3.test(key1)) || (pattern57.test(key1)))){
+if(!((pattern3.test(key1)) || (pattern58.test(key1)))){
 const err2 = {instancePath:instancePath+"/issueMap",params:{additionalProperty: key1}};
 vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
 for(const key3 of Object.keys(data2)){
-if(pattern57.test(key3)){
+if(pattern58.test(key3)){
 let data3 = data2[key3];
 if(data3 && typeof data3 == "object" && !Array.isArray(data3)){
 if((data3.issues === undefined) || (!(func0.call(data3, "issues")))){
@@ -2499,39 +2565,30 @@ errors = vErrors.length;
 }
 }
 if(data3.repo !== undefined && func0.call(data3, "repo")){
-let data5 = data3.repo;
-if(typeof data5 === "string"){
-if(!pattern33.test(data5)){
-const err6 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/repo",params:{}};
+if(!(validate148(data3.repo, {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/repo",parentData:data3,parentDataProperty:"repo",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate148.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err6 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{}};
 vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
+}
+}
 else {
-const err7 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/repo",params:{}};
+const err7 = {instancePath:instancePath+"/issueMap",params:{}};
 vErrors = joined(vErrors, [err7]);
 errors++;
 }
 }
 }
 else {
-const err8 = {instancePath:instancePath+"/issueMap/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{}};
+const err8 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err8]);
-errors++;
-}
-}
-}
-}
-else {
-const err9 = {instancePath:instancePath+"/issueMap",params:{}};
-vErrors = joined(vErrors, [err9]);
-errors++;
-}
-}
-}
-else {
-const err10 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err10]);
 errors++;
 }
 validate144.errors = vErrors;
@@ -2540,7 +2597,7 @@ return errors === 0;
 
 
 
-function validate148(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate150(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -2564,15 +2621,15 @@ const err2 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err2]);
 errors++;
 }
-validate148.errors = vErrors;
+validate150.errors = vErrors;
 return errors === 0;
 }
 
 
-const pattern66 = new RegExp("^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "u");
-const pattern64 = new RegExp("^\\/", "u");
+const pattern65 = new RegExp("^\\/", "u");
+const pattern69 = new RegExp("^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "u");
 
-function validate150(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate153(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(Array.isArray(data)){
@@ -2585,7 +2642,7 @@ const len0 = data.length;
 if(len0 > 0){
 let data0 = data[0];
 if(typeof data0 === "string"){
-if(!pattern64.test(data0)){
+if(!pattern65.test(data0)){
 const err1 = {instancePath:instancePath+"/0",params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
@@ -2623,358 +2680,12 @@ const err5 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err5]);
 errors++;
 }
-validate150.errors = vErrors;
-return errors === 0;
-}
-
-
-function validate149(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-if(data && typeof data == "object" && !Array.isArray(data)){
-for(const key0 of Object.keys(data)){
-if(!(((((key0 === "ntfy") || (key0 === "heartbeat")) || (key0 === "command")) || (key0 === "providers")) || (pattern3.test(key0)))){
-const err0 = {instancePath,params:{additionalProperty: key0}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-}
-if(data.command !== undefined && func0.call(data, "command")){
-if(!(validate150(data.command, {instancePath:instancePath+"/command",parentData:data,parentDataProperty:"command",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate150.errors);
-errors = vErrors.length;
-}
-}
-if(data.providers !== undefined && func0.call(data, "providers")){
-let data1 = data.providers;
-if(Array.isArray(data1)){
-const len0 = data1.length;
-for(let i0=0; i0<len0; i0++){
-let data2 = data1[i0];
-if(typeof data2 === "string"){
-if(!pattern66.test(data2)){
-const err1 = {instancePath:instancePath+"/providers/" + i0,params:{}};
-vErrors = joined(vErrors, [err1]);
-errors++;
-}
-}
-else {
-const err2 = {instancePath:instancePath+"/providers/" + i0,params:{}};
-vErrors = joined(vErrors, [err2]);
-errors++;
-}
-}
-let i1 = data1.length;
-if(i1 > 1){
-const indices0 = Object.create(null);
-for(;i1--;){
-let item0 = data1[i1];
-if(typeof item0 !== "string"){
-continue;
-}
-if(typeof indices0[item0] == "number"){
-const err3 = {instancePath:instancePath+"/providers",params:{}};
-vErrors = joined(vErrors, [err3]);
-errors++;
-break;
-}
-indices0[item0] = i1;
-}
-}
-}
-else {
-const err4 = {instancePath:instancePath+"/providers",params:{}};
-vErrors = joined(vErrors, [err4]);
-errors++;
-}
-}
-}
-else {
-const err5 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err5]);
-errors++;
-}
-validate149.errors = vErrors;
-return errors === 0;
-}
-
-
-
-function validate154(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-if(typeof data === "string"){
-if(!pattern66.test(data)){
-const err0 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-}
-else {
-const err1 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err1]);
-errors++;
-}
-validate154.errors = vErrors;
-return errors === 0;
-}
-
-
-function validate153(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-const _errs0 = errors;
-let valid0 = false;
-const _errs1 = errors;
-if(!(data === "signed-in")){
-const err0 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-var _valid0 = _errs1 === errors;
-valid0 = valid0 || _valid0;
-if(!valid0){
-const _errs2 = errors;
-if(!(validate154(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate154.errors);
-errors = vErrors.length;
-}
-var _valid0 = _errs2 === errors;
-valid0 = valid0 || _valid0;
-}
-if(!valid0){
-const err1 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err1]);
-errors++;
-}
-else {
-errors = _errs0;
-if(vErrors !== null){
-if(_errs0){
-vErrors.length = _errs0;
-}
-else {
-vErrors = null;
-}
-}
-}
 validate153.errors = vErrors;
 return errors === 0;
 }
 
 
 function validate152(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-if(data && typeof data == "object" && !Array.isArray(data)){
-for(const key0 of Object.keys(data)){
-if(!((((((key0 === "claude") || (key0 === "codex")) || (key0 === "antigravity")) || (key0 === "opencode")) || (key0 === "copilot")) || (pattern3.test(key0)))){
-const err0 = {instancePath,params:{additionalProperty: key0}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-}
-if(data.claude !== undefined && func0.call(data, "claude")){
-if(!(validate153(data.claude, {instancePath:instancePath+"/claude",parentData:data,parentDataProperty:"claude",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate153.errors);
-errors = vErrors.length;
-}
-}
-if(data.codex !== undefined && func0.call(data, "codex")){
-if(!(validate153(data.codex, {instancePath:instancePath+"/codex",parentData:data,parentDataProperty:"codex",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate153.errors);
-errors = vErrors.length;
-}
-}
-if(data.antigravity !== undefined && func0.call(data, "antigravity")){
-if(!(validate153(data.antigravity, {instancePath:instancePath+"/antigravity",parentData:data,parentDataProperty:"antigravity",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate153.errors);
-errors = vErrors.length;
-}
-}
-if(data.opencode !== undefined && func0.call(data, "opencode")){
-if(!(validate153(data.opencode, {instancePath:instancePath+"/opencode",parentData:data,parentDataProperty:"opencode",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate153.errors);
-errors = vErrors.length;
-}
-}
-if(data.copilot !== undefined && func0.call(data, "copilot")){
-if(!(validate153(data.copilot, {instancePath:instancePath+"/copilot",parentData:data,parentDataProperty:"copilot",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate153.errors);
-errors = vErrors.length;
-}
-}
-}
-else {
-const err1 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err1]);
-errors++;
-}
-validate152.errors = vErrors;
-return errors === 0;
-}
-
-
-
-function validate163(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-if((typeof data == "number") && (isFinite(data))){
-if(data > 100 || isNaN(data)){
-const err0 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-if(data < 1 || isNaN(data)){
-const err1 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err1]);
-errors++;
-}
-}
-else {
-const err2 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err2]);
-errors++;
-}
-validate163.errors = vErrors;
-return errors === 0;
-}
-
-
-function validate162(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-if(data && typeof data == "object" && !Array.isArray(data)){
-for(const key0 of Object.keys(data)){
-if(!(((key0 === "fiveHour") || (key0 === "weekly")) || (pattern3.test(key0)))){
-const err0 = {instancePath,params:{additionalProperty: key0}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-}
-if(data.fiveHour !== undefined && func0.call(data, "fiveHour")){
-if(!(validate163(data.fiveHour, {instancePath:instancePath+"/fiveHour",parentData:data,parentDataProperty:"fiveHour",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate163.errors);
-errors = vErrors.length;
-}
-}
-if(data.weekly !== undefined && func0.call(data, "weekly")){
-if(!(validate163(data.weekly, {instancePath:instancePath+"/weekly",parentData:data,parentDataProperty:"weekly",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate163.errors);
-errors = vErrors.length;
-}
-}
-}
-else {
-const err1 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err1]);
-errors++;
-}
-validate162.errors = vErrors;
-return errors === 0;
-}
-
-
-function validate161(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-if(data && typeof data == "object" && !Array.isArray(data)){
-for(const key0 of Object.keys(data)){
-if(!((key0 === "lines") || (pattern3.test(key0)))){
-const err0 = {instancePath,params:{additionalProperty: key0}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-}
-if(data.lines !== undefined && func0.call(data, "lines")){
-let data0 = data.lines;
-if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
-for(const key1 of Object.keys(data0)){
-if(!((((((key1 === "claude") || (key1 === "codex")) || (key1 === "antigravity")) || (key1 === "opencode")) || (key1 === "copilot")) || (pattern3.test(key1)))){
-const err1 = {instancePath:instancePath+"/lines",params:{additionalProperty: key1}};
-vErrors = joined(vErrors, [err1]);
-errors++;
-}
-}
-if(data0.claude !== undefined && func0.call(data0, "claude")){
-if(!(validate162(data0.claude, {instancePath:instancePath+"/lines/claude",parentData:data0,parentDataProperty:"claude",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate162.errors);
-errors = vErrors.length;
-}
-}
-if(data0.codex !== undefined && func0.call(data0, "codex")){
-if(!(validate162(data0.codex, {instancePath:instancePath+"/lines/codex",parentData:data0,parentDataProperty:"codex",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate162.errors);
-errors = vErrors.length;
-}
-}
-if(data0.antigravity !== undefined && func0.call(data0, "antigravity")){
-if(!(validate162(data0.antigravity, {instancePath:instancePath+"/lines/antigravity",parentData:data0,parentDataProperty:"antigravity",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate162.errors);
-errors = vErrors.length;
-}
-}
-if(data0.opencode !== undefined && func0.call(data0, "opencode")){
-if(!(validate162(data0.opencode, {instancePath:instancePath+"/lines/opencode",parentData:data0,parentDataProperty:"opencode",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate162.errors);
-errors = vErrors.length;
-}
-}
-if(data0.copilot !== undefined && func0.call(data0, "copilot")){
-if(!(validate162(data0.copilot, {instancePath:instancePath+"/lines/copilot",parentData:data0,parentDataProperty:"copilot",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate162.errors);
-errors = vErrors.length;
-}
-}
-}
-else {
-const err2 = {instancePath:instancePath+"/lines",params:{}};
-vErrors = joined(vErrors, [err2]);
-errors++;
-}
-}
-}
-else {
-const err3 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err3]);
-errors++;
-}
-validate161.errors = vErrors;
-return errors === 0;
-}
-
-
-
-function validate171(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-if(!((((data === "claude") || (data === "codex")) || (data === "antigravity")) || (data === "copilot"))){
-const err0 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-validate171.errors = vErrors;
-return errors === 0;
-}
-
-
-
-function validate172(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
-let vErrors = null;
-let errors = 0;
-if(!(((((data === "default") || (data === "acceptEdits")) || (data === "auto")) || (data === "dontAsk")) || (data === "bypassPermissions"))){
-const err0 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err0]);
-errors++;
-}
-validate172.errors = vErrors;
-return errors === 0;
-}
-
-
-const pattern75 = new RegExp("^Iv[0-9A-Za-z.]{2,64}$", "u");
-
-function validate174(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -2996,7 +2707,7 @@ errors++;
 if(data.file !== undefined && func0.call(data, "file")){
 let data0 = data.file;
 if(typeof data0 === "string"){
-if(!pattern64.test(data0)){
+if(!pattern65.test(data0)){
 const err2 = {instancePath:instancePath+"/file",params:{}};
 vErrors = joined(vErrors, [err2]);
 errors++;
@@ -3032,8 +2743,8 @@ errors++;
 }
 }
 if(data.command !== undefined && func0.call(data, "command")){
-if(!(validate150(data.command, {instancePath:instancePath+"/command",parentData:data,parentDataProperty:"command",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate150.errors);
+if(!(validate153(data.command, {instancePath:instancePath+"/command",parentData:data,parentDataProperty:"command",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate153.errors);
 errors = vErrors.length;
 }
 }
@@ -3062,17 +2773,917 @@ vErrors = null;
 }
 }
 }
-validate174.errors = vErrors;
+validate152.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate173(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate151(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!((((((key0 === "tokens") || (key0 === "signingKey")) || (key0 === "claudeToken")) || (key0 === "codexToken")) || (key0 === "antigravityToken")) || (pattern3.test(key0)))){
+if(!((((((key0 === "ntfy") || (key0 === "chat")) || (key0 === "heartbeat")) || (key0 === "command")) || (key0 === "providers")) || (pattern3.test(key0)))){
+const err0 = {instancePath,params:{additionalProperty: key0}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+if(data.ntfy !== undefined && func0.call(data, "ntfy")){
+if(!(validate152(data.ntfy, {instancePath:instancePath+"/ntfy",parentData:data,parentDataProperty:"ntfy",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data.chat !== undefined && func0.call(data, "chat")){
+let data1 = data.chat;
+if(Array.isArray(data1)){
+const len0 = data1.length;
+for(let i0=0; i0<len0; i0++){
+let data2 = data1[i0];
+if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
+if(Object.keys(data2).length > 2){
+const err1 = {instancePath:instancePath+"/chat/" + i0,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+if(Object.keys(data2).length < 2){
+const err2 = {instancePath:instancePath+"/chat/" + i0,params:{}};
+vErrors = joined(vErrors, [err2]);
+errors++;
+}
+if((data2.service === undefined) || (!(func0.call(data2, "service")))){
+const err3 = {instancePath:instancePath+"/chat/" + i0,params:{missingProperty: "service"}};
+vErrors = joined(vErrors, [err3]);
+errors++;
+}
+for(const key1 of Object.keys(data2)){
+if(!(((key1 === "service") || (key1 === "file")) || (key1 === "command"))){
+const err4 = {instancePath:instancePath+"/chat/" + i0,params:{additionalProperty: key1}};
+vErrors = joined(vErrors, [err4]);
+errors++;
+}
+}
+if(data2.service !== undefined && func0.call(data2, "service")){
+let data3 = data2.service;
+if(!((((data3 === "slack") || (data3 === "discord")) || (data3 === "teams")) || (data3 === "google-chat"))){
+const err5 = {instancePath:instancePath+"/chat/" + i0+"/service",params:{}};
+vErrors = joined(vErrors, [err5]);
+errors++;
+}
+}
+if(data2.file !== undefined && func0.call(data2, "file")){
+let data4 = data2.file;
+if(typeof data4 === "string"){
+if(!pattern65.test(data4)){
+const err6 = {instancePath:instancePath+"/chat/" + i0+"/file",params:{}};
+vErrors = joined(vErrors, [err6]);
+errors++;
+}
+}
+else {
+const err7 = {instancePath:instancePath+"/chat/" + i0+"/file",params:{}};
+vErrors = joined(vErrors, [err7]);
+errors++;
+}
+}
+if(data2.command !== undefined && func0.call(data2, "command")){
+if(!(validate153(data2.command, {instancePath:instancePath+"/chat/" + i0+"/command",parentData:data2,parentDataProperty:"command",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate153.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err8 = {instancePath:instancePath+"/chat/" + i0,params:{}};
+vErrors = joined(vErrors, [err8]);
+errors++;
+}
+}
+}
+else {
+const err9 = {instancePath:instancePath+"/chat",params:{}};
+vErrors = joined(vErrors, [err9]);
+errors++;
+}
+}
+if(data.heartbeat !== undefined && func0.call(data, "heartbeat")){
+if(!(validate152(data.heartbeat, {instancePath:instancePath+"/heartbeat",parentData:data,parentDataProperty:"heartbeat",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data.command !== undefined && func0.call(data, "command")){
+if(!(validate153(data.command, {instancePath:instancePath+"/command",parentData:data,parentDataProperty:"command",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate153.errors);
+errors = vErrors.length;
+}
+}
+if(data.providers !== undefined && func0.call(data, "providers")){
+let data8 = data.providers;
+if(Array.isArray(data8)){
+const len1 = data8.length;
+for(let i1=0; i1<len1; i1++){
+let data9 = data8[i1];
+if(typeof data9 === "string"){
+if(!pattern69.test(data9)){
+const err10 = {instancePath:instancePath+"/providers/" + i1,params:{}};
+vErrors = joined(vErrors, [err10]);
+errors++;
+}
+}
+else {
+const err11 = {instancePath:instancePath+"/providers/" + i1,params:{}};
+vErrors = joined(vErrors, [err11]);
+errors++;
+}
+}
+let i2 = data8.length;
+if(i2 > 1){
+const indices0 = Object.create(emptyObj0);
+for(;i2--;){
+let item0 = data8[i2];
+if(typeof item0 !== "string"){
+continue;
+}
+if(typeof indices0[item0] == "number"){
+const err12 = {instancePath:instancePath+"/providers",params:{}};
+vErrors = joined(vErrors, [err12]);
+errors++;
+break;
+}
+indices0[item0] = i2;
+}
+}
+}
+else {
+const err13 = {instancePath:instancePath+"/providers",params:{}};
+vErrors = joined(vErrors, [err13]);
+errors++;
+}
+}
+}
+else {
+const err14 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err14]);
+errors++;
+}
+validate151.errors = vErrors;
+return errors === 0;
+}
+
+
+const pattern72 = new RegExp("^[a-z][a-z0-9-]{0,62}[a-z0-9]$", "u");
+const pattern76 = new RegExp("^[A-Za-z][A-Za-z0-9-]{0,63}$", "u");
+
+function validate161(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data === "string"){
+if(!pattern76.test(data)){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+else {
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+validate161.errors = vErrors;
+return errors === 0;
+}
+
+const pattern78 = new RegExp("^[\\w-]{1,64}(?:\\.[\\w-]{1,64}){0,15}$", "u");
+
+function validate165(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data === "string"){
+if(!pattern78.test(data)){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+else {
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+validate165.errors = vErrors;
+return errors === 0;
+}
+
+
+function validate159(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(data && typeof data == "object" && !Array.isArray(data)){
+for(const key0 of Object.keys(data)){
+if(!(((key0 === "port") || (key0 === "sources")) || (pattern3.test(key0)))){
+const err0 = {instancePath,params:{additionalProperty: key0}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+if(data.port !== undefined && func0.call(data, "port")){
+let data0 = data.port;
+if(!(((typeof data0 == "number") && (!(data0 % 1) && !isNaN(data0))) && (isFinite(data0)))){
+const err1 = {instancePath:instancePath+"/port",params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+if((typeof data0 == "number") && (isFinite(data0))){
+if(data0 > 65535 || isNaN(data0)){
+const err2 = {instancePath:instancePath+"/port",params:{}};
+vErrors = joined(vErrors, [err2]);
+errors++;
+}
+if(data0 < 1024 || isNaN(data0)){
+const err3 = {instancePath:instancePath+"/port",params:{}};
+vErrors = joined(vErrors, [err3]);
+errors++;
+}
+}
+}
+if(data.sources !== undefined && func0.call(data, "sources")){
+let data1 = data.sources;
+if(data1 && typeof data1 == "object" && !Array.isArray(data1)){
+for(const key1 of Object.keys(data1)){
+if(!((pattern3.test(key1)) || (pattern72.test(key1)))){
+const err4 = {instancePath:instancePath+"/sources",params:{additionalProperty: key1}};
+vErrors = joined(vErrors, [err4]);
+errors++;
+}
+}
+for(const key3 of Object.keys(data1)){
+if(pattern72.test(key3)){
+let data2 = data1[key3];
+const _errs9 = errors;
+let valid2 = false;
+const _errs10 = errors;
+if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
+if((data2.standard === undefined) || (!(func0.call(data2, "standard")))){
+const err5 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{missingProperty: "standard"}};
+vErrors = joined(vErrors, [err5]);
+errors++;
+}
+if(data2.hmac !== undefined && func0.call(data2, "hmac")){
+const err6 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/hmac",params:{}};
+vErrors = joined(vErrors, [err6]);
+errors++;
+}
+if(data2.token !== undefined && func0.call(data2, "token")){
+const err7 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/token",params:{}};
+vErrors = joined(vErrors, [err7]);
+errors++;
+}
+}
+var _valid0 = _errs10 === errors;
+valid2 = valid2 || _valid0;
+if(!valid2){
+const _errs15 = errors;
+if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
+if((data2.hmac === undefined) || (!(func0.call(data2, "hmac")))){
+const err8 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{missingProperty: "hmac"}};
+vErrors = joined(vErrors, [err8]);
+errors++;
+}
+if(data2.standard !== undefined && func0.call(data2, "standard")){
+const err9 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/standard",params:{}};
+vErrors = joined(vErrors, [err9]);
+errors++;
+}
+if(data2.token !== undefined && func0.call(data2, "token")){
+const err10 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/token",params:{}};
+vErrors = joined(vErrors, [err10]);
+errors++;
+}
+}
+var _valid0 = _errs15 === errors;
+valid2 = valid2 || _valid0;
+if(!valid2){
+const _errs20 = errors;
+if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
+if((data2.token === undefined) || (!(func0.call(data2, "token")))){
+const err11 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{missingProperty: "token"}};
+vErrors = joined(vErrors, [err11]);
+errors++;
+}
+if(data2.standard !== undefined && func0.call(data2, "standard")){
+const err12 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/standard",params:{}};
+vErrors = joined(vErrors, [err12]);
+errors++;
+}
+if(data2.hmac !== undefined && func0.call(data2, "hmac")){
+const err13 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/hmac",params:{}};
+vErrors = joined(vErrors, [err13]);
+errors++;
+}
+}
+var _valid0 = _errs20 === errors;
+valid2 = valid2 || _valid0;
+}
+}
+if(!valid2){
+const err14 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{}};
+vErrors = joined(vErrors, [err14]);
+errors++;
+}
+else {
+errors = _errs9;
+if(vErrors !== null){
+if(_errs9){
+vErrors.length = _errs9;
+}
+else {
+vErrors = null;
+}
+}
+}
+if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
+if((data2.repo === undefined) || (!(func0.call(data2, "repo")))){
+const err15 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{missingProperty: "repo"}};
+vErrors = joined(vErrors, [err15]);
+errors++;
+}
+if((data2.secret === undefined) || (!(func0.call(data2, "secret")))){
+const err16 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{missingProperty: "secret"}};
+vErrors = joined(vErrors, [err16]);
+errors++;
+}
+if((data2.title === undefined) || (!(func0.call(data2, "title")))){
+const err17 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{missingProperty: "title"}};
+vErrors = joined(vErrors, [err17]);
+errors++;
+}
+for(const key4 of Object.keys(data2)){
+if(!(((((((((key4 === "repo") || (key4 === "standard")) || (key4 === "hmac")) || (key4 === "token")) || (key4 === "secret")) || (key4 === "title")) || (key4 === "link")) || (key4 === "alert")) || (pattern3.test(key4)))){
+const err18 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{additionalProperty: key4}};
+vErrors = joined(vErrors, [err18]);
+errors++;
+}
+}
+if(data2.repo !== undefined && func0.call(data2, "repo")){
+if(!(validate148(data2.repo, {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/repo",parentData:data2,parentDataProperty:"repo",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate148.errors);
+errors = vErrors.length;
+}
+}
+if(data2.standard !== undefined && func0.call(data2, "standard")){
+if(!(data2.standard === true)){
+const err19 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/standard",params:{}};
+vErrors = joined(vErrors, [err19]);
+errors++;
+}
+}
+if(data2.hmac !== undefined && func0.call(data2, "hmac")){
+if(!(validate161(data2.hmac, {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/hmac",parentData:data2,parentDataProperty:"hmac",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate161.errors);
+errors = vErrors.length;
+}
+}
+if(data2.token !== undefined && func0.call(data2, "token")){
+if(!(validate161(data2.token, {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/token",parentData:data2,parentDataProperty:"token",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate161.errors);
+errors = vErrors.length;
+}
+}
+if(data2.secret !== undefined && func0.call(data2, "secret")){
+let data13 = data2.secret;
+if(data13 && typeof data13 == "object" && !Array.isArray(data13)){
+if(Object.keys(data13).length > 1){
+const err20 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/secret",params:{}};
+vErrors = joined(vErrors, [err20]);
+errors++;
+}
+if(Object.keys(data13).length < 1){
+const err21 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/secret",params:{}};
+vErrors = joined(vErrors, [err21]);
+errors++;
+}
+for(const key5 of Object.keys(data13)){
+if(!((key5 === "file") || (key5 === "command"))){
+const err22 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/secret",params:{additionalProperty: key5}};
+vErrors = joined(vErrors, [err22]);
+errors++;
+}
+}
+if(data13.file !== undefined && func0.call(data13, "file")){
+let data14 = data13.file;
+if(typeof data14 === "string"){
+if(!pattern65.test(data14)){
+const err23 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/secret/file",params:{}};
+vErrors = joined(vErrors, [err23]);
+errors++;
+}
+}
+else {
+const err24 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/secret/file",params:{}};
+vErrors = joined(vErrors, [err24]);
+errors++;
+}
+}
+if(data13.command !== undefined && func0.call(data13, "command")){
+if(!(validate153(data13.command, {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/secret/command",parentData:data13,parentDataProperty:"command",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate153.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err25 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/secret",params:{}};
+vErrors = joined(vErrors, [err25]);
+errors++;
+}
+}
+if(data2.title !== undefined && func0.call(data2, "title")){
+if(!(validate165(data2.title, {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/title",parentData:data2,parentDataProperty:"title",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate165.errors);
+errors = vErrors.length;
+}
+}
+if(data2.link !== undefined && func0.call(data2, "link")){
+if(!(validate165(data2.link, {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/link",parentData:data2,parentDataProperty:"link",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate165.errors);
+errors = vErrors.length;
+}
+}
+if(data2.alert !== undefined && func0.call(data2, "alert")){
+if(!(validate165(data2.alert, {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1")+"/alert",parentData:data2,parentDataProperty:"alert",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate165.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err26 = {instancePath:instancePath+"/sources/" + key3.replace(/~/g, "~0").replace(/\//g, "~1"),params:{}};
+vErrors = joined(vErrors, [err26]);
+errors++;
+}
+}
+}
+}
+else {
+const err27 = {instancePath:instancePath+"/sources",params:{}};
+vErrors = joined(vErrors, [err27]);
+errors++;
+}
+}
+}
+else {
+const err28 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err28]);
+errors++;
+}
+validate159.errors = vErrors;
+return errors === 0;
+}
+
+
+const pattern83 = new RegExp("^T[A-Z0-9]{2,20}:[UW][A-Z0-9]{2,20}$", "u");
+const pattern81 = new RegExp("^[1-9]\\d{0,19}$", "u");
+
+function validate170(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(data && typeof data == "object" && !Array.isArray(data)){
+if((data.token === undefined) || (!(func0.call(data, "token")))){
+const err0 = {instancePath,params:{missingProperty: "token"}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+if((data.account === undefined) || (!(func0.call(data, "account")))){
+const err1 = {instancePath,params:{missingProperty: "account"}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+for(const key0 of Object.keys(data)){
+if(!(((key0 === "token") || (key0 === "account")) || (pattern3.test(key0)))){
+const err2 = {instancePath,params:{additionalProperty: key0}};
+vErrors = joined(vErrors, [err2]);
+errors++;
+}
+}
+if(data.token !== undefined && func0.call(data, "token")){
+if(!(validate152(data.token, {instancePath:instancePath+"/token",parentData:data,parentDataProperty:"token",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data.account !== undefined && func0.call(data, "account")){
+let data1 = data.account;
+if(typeof data1 === "string"){
+if(!pattern81.test(data1)){
+const err3 = {instancePath:instancePath+"/account",params:{}};
+vErrors = joined(vErrors, [err3]);
+errors++;
+}
+}
+else {
+const err4 = {instancePath:instancePath+"/account",params:{}};
+vErrors = joined(vErrors, [err4]);
+errors++;
+}
+}
+}
+else {
+const err5 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err5]);
+errors++;
+}
+validate170.errors = vErrors;
+return errors === 0;
+}
+
+
+function validate169(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(data && typeof data == "object" && !Array.isArray(data)){
+for(const key0 of Object.keys(data)){
+if(!((((key0 === "telegram") || (key0 === "discord")) || (key0 === "slack")) || (pattern3.test(key0)))){
+const err0 = {instancePath,params:{additionalProperty: key0}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+if(data.telegram !== undefined && func0.call(data, "telegram")){
+if(!(validate170(data.telegram, {instancePath:instancePath+"/telegram",parentData:data,parentDataProperty:"telegram",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate170.errors);
+errors = vErrors.length;
+}
+}
+if(data.discord !== undefined && func0.call(data, "discord")){
+if(!(validate170(data.discord, {instancePath:instancePath+"/discord",parentData:data,parentDataProperty:"discord",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate170.errors);
+errors = vErrors.length;
+}
+}
+if(data.slack !== undefined && func0.call(data, "slack")){
+let data2 = data.slack;
+if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
+if((data2.token === undefined) || (!(func0.call(data2, "token")))){
+const err1 = {instancePath:instancePath+"/slack",params:{missingProperty: "token"}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+if((data2.account === undefined) || (!(func0.call(data2, "account")))){
+const err2 = {instancePath:instancePath+"/slack",params:{missingProperty: "account"}};
+vErrors = joined(vErrors, [err2]);
+errors++;
+}
+for(const key1 of Object.keys(data2)){
+if(!(((key1 === "token") || (key1 === "account")) || (pattern3.test(key1)))){
+const err3 = {instancePath:instancePath+"/slack",params:{additionalProperty: key1}};
+vErrors = joined(vErrors, [err3]);
+errors++;
+}
+}
+if(data2.token !== undefined && func0.call(data2, "token")){
+if(!(validate152(data2.token, {instancePath:instancePath+"/slack/token",parentData:data2,parentDataProperty:"token",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data2.account !== undefined && func0.call(data2, "account")){
+let data4 = data2.account;
+if(typeof data4 === "string"){
+if(!pattern83.test(data4)){
+const err4 = {instancePath:instancePath+"/slack/account",params:{}};
+vErrors = joined(vErrors, [err4]);
+errors++;
+}
+}
+else {
+const err5 = {instancePath:instancePath+"/slack/account",params:{}};
+vErrors = joined(vErrors, [err5]);
+errors++;
+}
+}
+}
+else {
+const err6 = {instancePath:instancePath+"/slack",params:{}};
+vErrors = joined(vErrors, [err6]);
+errors++;
+}
+}
+}
+else {
+const err7 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err7]);
+errors++;
+}
+validate169.errors = vErrors;
+return errors === 0;
+}
+
+
+
+function validate177(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data === "string"){
+if(!pattern69.test(data)){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+else {
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+validate177.errors = vErrors;
+return errors === 0;
+}
+
+
+function validate176(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+const _errs0 = errors;
+let valid0 = false;
+const _errs1 = errors;
+if(!(data === "signed-in")){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+var _valid0 = _errs1 === errors;
+valid0 = valid0 || _valid0;
+if(!valid0){
+const _errs2 = errors;
+if(!(validate177(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate177.errors);
+errors = vErrors.length;
+}
+var _valid0 = _errs2 === errors;
+valid0 = valid0 || _valid0;
+}
+if(!valid0){
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+else {
+errors = _errs0;
+if(vErrors !== null){
+if(_errs0){
+vErrors.length = _errs0;
+}
+else {
+vErrors = null;
+}
+}
+}
+validate176.errors = vErrors;
+return errors === 0;
+}
+
+
+function validate175(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(data && typeof data == "object" && !Array.isArray(data)){
+for(const key0 of Object.keys(data)){
+if(!((((((key0 === "claude") || (key0 === "codex")) || (key0 === "antigravity")) || (key0 === "opencode")) || (key0 === "copilot")) || (pattern3.test(key0)))){
+const err0 = {instancePath,params:{additionalProperty: key0}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+if(data.claude !== undefined && func0.call(data, "claude")){
+if(!(validate176(data.claude, {instancePath:instancePath+"/claude",parentData:data,parentDataProperty:"claude",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate176.errors);
+errors = vErrors.length;
+}
+}
+if(data.codex !== undefined && func0.call(data, "codex")){
+if(!(validate176(data.codex, {instancePath:instancePath+"/codex",parentData:data,parentDataProperty:"codex",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate176.errors);
+errors = vErrors.length;
+}
+}
+if(data.antigravity !== undefined && func0.call(data, "antigravity")){
+if(!(validate176(data.antigravity, {instancePath:instancePath+"/antigravity",parentData:data,parentDataProperty:"antigravity",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate176.errors);
+errors = vErrors.length;
+}
+}
+if(data.opencode !== undefined && func0.call(data, "opencode")){
+if(!(validate176(data.opencode, {instancePath:instancePath+"/opencode",parentData:data,parentDataProperty:"opencode",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate176.errors);
+errors = vErrors.length;
+}
+}
+if(data.copilot !== undefined && func0.call(data, "copilot")){
+if(!(validate176(data.copilot, {instancePath:instancePath+"/copilot",parentData:data,parentDataProperty:"copilot",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate176.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+validate175.errors = vErrors;
+return errors === 0;
+}
+
+
+
+function validate186(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if((typeof data == "number") && (isFinite(data))){
+if(data > 100 || isNaN(data)){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+if(data < 1 || isNaN(data)){
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+}
+else {
+const err2 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err2]);
+errors++;
+}
+validate186.errors = vErrors;
+return errors === 0;
+}
+
+
+function validate185(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(data && typeof data == "object" && !Array.isArray(data)){
+for(const key0 of Object.keys(data)){
+if(!(((key0 === "fiveHour") || (key0 === "weekly")) || (pattern3.test(key0)))){
+const err0 = {instancePath,params:{additionalProperty: key0}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+if(data.fiveHour !== undefined && func0.call(data, "fiveHour")){
+if(!(validate186(data.fiveHour, {instancePath:instancePath+"/fiveHour",parentData:data,parentDataProperty:"fiveHour",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate186.errors);
+errors = vErrors.length;
+}
+}
+if(data.weekly !== undefined && func0.call(data, "weekly")){
+if(!(validate186(data.weekly, {instancePath:instancePath+"/weekly",parentData:data,parentDataProperty:"weekly",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate186.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+validate185.errors = vErrors;
+return errors === 0;
+}
+
+
+function validate184(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(data && typeof data == "object" && !Array.isArray(data)){
+for(const key0 of Object.keys(data)){
+if(!((key0 === "lines") || (pattern3.test(key0)))){
+const err0 = {instancePath,params:{additionalProperty: key0}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+if(data.lines !== undefined && func0.call(data, "lines")){
+let data0 = data.lines;
+if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
+for(const key1 of Object.keys(data0)){
+if(!((((((key1 === "claude") || (key1 === "codex")) || (key1 === "antigravity")) || (key1 === "opencode")) || (key1 === "copilot")) || (pattern3.test(key1)))){
+const err1 = {instancePath:instancePath+"/lines",params:{additionalProperty: key1}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+}
+if(data0.claude !== undefined && func0.call(data0, "claude")){
+if(!(validate185(data0.claude, {instancePath:instancePath+"/lines/claude",parentData:data0,parentDataProperty:"claude",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate185.errors);
+errors = vErrors.length;
+}
+}
+if(data0.codex !== undefined && func0.call(data0, "codex")){
+if(!(validate185(data0.codex, {instancePath:instancePath+"/lines/codex",parentData:data0,parentDataProperty:"codex",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate185.errors);
+errors = vErrors.length;
+}
+}
+if(data0.antigravity !== undefined && func0.call(data0, "antigravity")){
+if(!(validate185(data0.antigravity, {instancePath:instancePath+"/lines/antigravity",parentData:data0,parentDataProperty:"antigravity",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate185.errors);
+errors = vErrors.length;
+}
+}
+if(data0.opencode !== undefined && func0.call(data0, "opencode")){
+if(!(validate185(data0.opencode, {instancePath:instancePath+"/lines/opencode",parentData:data0,parentDataProperty:"opencode",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate185.errors);
+errors = vErrors.length;
+}
+}
+if(data0.copilot !== undefined && func0.call(data0, "copilot")){
+if(!(validate185(data0.copilot, {instancePath:instancePath+"/lines/copilot",parentData:data0,parentDataProperty:"copilot",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate185.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err2 = {instancePath:instancePath+"/lines",params:{}};
+vErrors = joined(vErrors, [err2]);
+errors++;
+}
+}
+}
+else {
+const err3 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err3]);
+errors++;
+}
+validate184.errors = vErrors;
+return errors === 0;
+}
+
+
+
+function validate194(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(!((((data === "claude") || (data === "codex")) || (data === "antigravity")) || (data === "copilot"))){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+validate194.errors = vErrors;
+return errors === 0;
+}
+
+
+
+function validate195(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(!(((((data === "default") || (data === "acceptEdits")) || (data === "auto")) || (data === "dontAsk")) || (data === "bypassPermissions"))){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+validate195.errors = vErrors;
+return errors === 0;
+}
+
+
+const pattern91 = new RegExp("^Iv[0-9A-Za-z.]{2,64}$", "u");
+const pattern93 = new RegExp("^https?:\\/\\/[A-Za-z0-9._:\\[\\]-]+(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$", "u");
+const pattern94 = new RegExp("^(?:https:\\/\\/[A-Za-z0-9._:\\[\\]-]+|http:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d{1,5})?)(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$", "u");
+
+function validate212(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(typeof data === "string"){
+if(!pattern94.test(data)){
+const err0 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err0]);
+errors++;
+}
+}
+else {
+const err1 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err1]);
+errors++;
+}
+validate212.errors = vErrors;
+return errors === 0;
+}
+
+
+function validate196(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+let vErrors = null;
+let errors = 0;
+if(data && typeof data == "object" && !Array.isArray(data)){
+for(const key0 of Object.keys(data)){
+if(!(((((((key0 === "tokens") || (key0 === "models")) || (key0 === "signingKey")) || (key0 === "claudeToken")) || (key0 === "codexToken")) || (key0 === "antigravityToken")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -3093,8 +3704,8 @@ let data1 = data0.github;
 const _errs6 = errors;
 let valid2 = false;
 const _errs7 = errors;
-if(!(validate174(data1, {instancePath:instancePath+"/tokens/github",parentData:data0,parentDataProperty:"github",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(!(validate152(data1, {instancePath:instancePath+"/tokens/github",parentData:data0,parentDataProperty:"github",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 var _valid0 = _errs7 === errors;
@@ -3137,7 +3748,7 @@ errors++;
 if(data2.client !== undefined && func0.call(data2, "client")){
 let data3 = data2.client;
 if(typeof data3 === "string"){
-if(!pattern75.test(data3)){
+if(!pattern91.test(data3)){
 const err7 = {instancePath:instancePath+"/tokens/github/app/client",params:{}};
 vErrors = joined(vErrors, [err7]);
 errors++;
@@ -3150,8 +3761,8 @@ errors++;
 }
 }
 if(data2.key !== undefined && func0.call(data2, "key")){
-if(!(validate174(data2.key, {instancePath:instancePath+"/tokens/github/app/key",parentData:data2,parentDataProperty:"key",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(!(validate152(data2.key, {instancePath:instancePath+"/tokens/github/app/key",parentData:data2,parentDataProperty:"key",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
@@ -3196,38 +3807,38 @@ vErrors = null;
 }
 }
 if(data0.gitlab !== undefined && func0.call(data0, "gitlab")){
-if(!(validate174(data0.gitlab, {instancePath:instancePath+"/tokens/gitlab",parentData:data0,parentDataProperty:"gitlab",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(!(validate152(data0.gitlab, {instancePath:instancePath+"/tokens/gitlab",parentData:data0,parentDataProperty:"gitlab",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
 if(data0.gitea !== undefined && func0.call(data0, "gitea")){
-if(!(validate174(data0.gitea, {instancePath:instancePath+"/tokens/gitea",parentData:data0,parentDataProperty:"gitea",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(!(validate152(data0.gitea, {instancePath:instancePath+"/tokens/gitea",parentData:data0,parentDataProperty:"gitea",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
 if(data0.forgejo !== undefined && func0.call(data0, "forgejo")){
-if(!(validate174(data0.forgejo, {instancePath:instancePath+"/tokens/forgejo",parentData:data0,parentDataProperty:"forgejo",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(!(validate152(data0.forgejo, {instancePath:instancePath+"/tokens/forgejo",parentData:data0,parentDataProperty:"forgejo",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
 if(data0.azure !== undefined && func0.call(data0, "azure")){
-if(!(validate174(data0.azure, {instancePath:instancePath+"/tokens/azure",parentData:data0,parentDataProperty:"azure",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(!(validate152(data0.azure, {instancePath:instancePath+"/tokens/azure",parentData:data0,parentDataProperty:"azure",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
 if(data0.linear !== undefined && func0.call(data0, "linear")){
-if(!(validate174(data0.linear, {instancePath:instancePath+"/tokens/linear",parentData:data0,parentDataProperty:"linear",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(!(validate152(data0.linear, {instancePath:instancePath+"/tokens/linear",parentData:data0,parentDataProperty:"linear",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
 if(data0.jira !== undefined && func0.call(data0, "jira")){
-if(!(validate174(data0.jira, {instancePath:instancePath+"/tokens/jira",parentData:data0,parentDataProperty:"jira",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(!(validate152(data0.jira, {instancePath:instancePath+"/tokens/jira",parentData:data0,parentDataProperty:"jira",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
@@ -3238,43 +3849,251 @@ vErrors = joined(vErrors, [err13]);
 errors++;
 }
 }
-if(data.signingKey !== undefined && func0.call(data, "signingKey")){
-if(!(validate174(data.signingKey, {instancePath:instancePath+"/signingKey",parentData:data,parentDataProperty:"signingKey",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(data.models !== undefined && func0.call(data, "models")){
+let data12 = data.models;
+if(data12 && typeof data12 == "object" && !Array.isArray(data12)){
+for(const key4 of Object.keys(data12)){
+if(!(((((((((key4 === "openrouter") || (key4 === "deepseek")) || (key4 === "moonshotai")) || (key4 === "zai")) || (key4 === "minimax")) || (key4 === "alibaba")) || (key4 === "mistral")) || (key4 === "openai-compatible")) || (pattern3.test(key4)))){
+const err14 = {instancePath:instancePath+"/models",params:{additionalProperty: key4}};
+vErrors = joined(vErrors, [err14]);
+errors++;
+}
+}
+if(data12.openrouter !== undefined && func0.call(data12, "openrouter")){
+if(!(validate152(data12.openrouter, {instancePath:instancePath+"/models/openrouter",parentData:data12,parentDataProperty:"openrouter",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
-if(data.claudeToken !== undefined && func0.call(data, "claudeToken")){
-if(!(validate174(data.claudeToken, {instancePath:instancePath+"/claudeToken",parentData:data,parentDataProperty:"claudeToken",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(data12.deepseek !== undefined && func0.call(data12, "deepseek")){
+if(!(validate152(data12.deepseek, {instancePath:instancePath+"/models/deepseek",parentData:data12,parentDataProperty:"deepseek",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
-if(data.codexToken !== undefined && func0.call(data, "codexToken")){
-if(!(validate174(data.codexToken, {instancePath:instancePath+"/codexToken",parentData:data,parentDataProperty:"codexToken",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(data12.moonshotai !== undefined && func0.call(data12, "moonshotai")){
+if(!(validate152(data12.moonshotai, {instancePath:instancePath+"/models/moonshotai",parentData:data12,parentDataProperty:"moonshotai",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
 errors = vErrors.length;
 }
 }
-if(data.antigravityToken !== undefined && func0.call(data, "antigravityToken")){
-if(!(validate174(data.antigravityToken, {instancePath:instancePath+"/antigravityToken",parentData:data,parentDataProperty:"antigravityToken",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate174.errors);
+if(data12.zai !== undefined && func0.call(data12, "zai")){
+if(!(validate152(data12.zai, {instancePath:instancePath+"/models/zai",parentData:data12,parentDataProperty:"zai",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data12.minimax !== undefined && func0.call(data12, "minimax")){
+if(!(validate152(data12.minimax, {instancePath:instancePath+"/models/minimax",parentData:data12,parentDataProperty:"minimax",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data12.alibaba !== undefined && func0.call(data12, "alibaba")){
+if(!(validate152(data12.alibaba, {instancePath:instancePath+"/models/alibaba",parentData:data12,parentDataProperty:"alibaba",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data12.mistral !== undefined && func0.call(data12, "mistral")){
+if(!(validate152(data12.mistral, {instancePath:instancePath+"/models/mistral",parentData:data12,parentDataProperty:"mistral",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data12["openai-compatible"] !== undefined && func0.call(data12, "openai-compatible")){
+let data20 = data12["openai-compatible"];
+const _errs36 = errors;
+let valid6 = false;
+const _errs37 = errors;
+if(data20 && typeof data20 == "object" && !Array.isArray(data20)){
+if((data20.baseUrl === undefined) || (!(func0.call(data20, "baseUrl")))){
+const err15 = {instancePath:instancePath+"/models/openai-compatible",params:{missingProperty: "baseUrl"}};
+vErrors = joined(vErrors, [err15]);
+errors++;
+}
+for(const key5 of Object.keys(data20)){
+if(!(key5 === "baseUrl")){
+const err16 = {instancePath:instancePath+"/models/openai-compatible",params:{additionalProperty: key5}};
+vErrors = joined(vErrors, [err16]);
+errors++;
+}
+}
+if(data20.baseUrl !== undefined && func0.call(data20, "baseUrl")){
+let data21 = data20.baseUrl;
+if(typeof data21 === "string"){
+if(!pattern93.test(data21)){
+const err17 = {instancePath:instancePath+"/models/openai-compatible/baseUrl",params:{}};
+vErrors = joined(vErrors, [err17]);
+errors++;
+}
+}
+else {
+const err18 = {instancePath:instancePath+"/models/openai-compatible/baseUrl",params:{}};
+vErrors = joined(vErrors, [err18]);
+errors++;
+}
+}
+}
+else {
+const err19 = {instancePath:instancePath+"/models/openai-compatible",params:{}};
+vErrors = joined(vErrors, [err19]);
+errors++;
+}
+var _valid1 = _errs37 === errors;
+valid6 = valid6 || _valid1;
+if(!valid6){
+const _errs42 = errors;
+if(data20 && typeof data20 == "object" && !Array.isArray(data20)){
+if((data20.baseUrl === undefined) || (!(func0.call(data20, "baseUrl")))){
+const err20 = {instancePath:instancePath+"/models/openai-compatible",params:{missingProperty: "baseUrl"}};
+vErrors = joined(vErrors, [err20]);
+errors++;
+}
+if((data20.file === undefined) || (!(func0.call(data20, "file")))){
+const err21 = {instancePath:instancePath+"/models/openai-compatible",params:{missingProperty: "file"}};
+vErrors = joined(vErrors, [err21]);
+errors++;
+}
+for(const key6 of Object.keys(data20)){
+if(!((key6 === "baseUrl") || (key6 === "file"))){
+const err22 = {instancePath:instancePath+"/models/openai-compatible",params:{additionalProperty: key6}};
+vErrors = joined(vErrors, [err22]);
+errors++;
+}
+}
+if(data20.baseUrl !== undefined && func0.call(data20, "baseUrl")){
+if(!(validate212(data20.baseUrl, {instancePath:instancePath+"/models/openai-compatible/baseUrl",parentData:data20,parentDataProperty:"baseUrl",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate212.errors);
+errors = vErrors.length;
+}
+}
+if(data20.file !== undefined && func0.call(data20, "file")){
+let data23 = data20.file;
+if(typeof data23 === "string"){
+if(!pattern65.test(data23)){
+const err23 = {instancePath:instancePath+"/models/openai-compatible/file",params:{}};
+vErrors = joined(vErrors, [err23]);
+errors++;
+}
+}
+else {
+const err24 = {instancePath:instancePath+"/models/openai-compatible/file",params:{}};
+vErrors = joined(vErrors, [err24]);
+errors++;
+}
+}
+}
+else {
+const err25 = {instancePath:instancePath+"/models/openai-compatible",params:{}};
+vErrors = joined(vErrors, [err25]);
+errors++;
+}
+var _valid1 = _errs42 === errors;
+valid6 = valid6 || _valid1;
+if(!valid6){
+const _errs48 = errors;
+if(data20 && typeof data20 == "object" && !Array.isArray(data20)){
+if((data20.baseUrl === undefined) || (!(func0.call(data20, "baseUrl")))){
+const err26 = {instancePath:instancePath+"/models/openai-compatible",params:{missingProperty: "baseUrl"}};
+vErrors = joined(vErrors, [err26]);
+errors++;
+}
+if((data20.command === undefined) || (!(func0.call(data20, "command")))){
+const err27 = {instancePath:instancePath+"/models/openai-compatible",params:{missingProperty: "command"}};
+vErrors = joined(vErrors, [err27]);
+errors++;
+}
+for(const key7 of Object.keys(data20)){
+if(!((key7 === "baseUrl") || (key7 === "command"))){
+const err28 = {instancePath:instancePath+"/models/openai-compatible",params:{additionalProperty: key7}};
+vErrors = joined(vErrors, [err28]);
+errors++;
+}
+}
+if(data20.baseUrl !== undefined && func0.call(data20, "baseUrl")){
+if(!(validate212(data20.baseUrl, {instancePath:instancePath+"/models/openai-compatible/baseUrl",parentData:data20,parentDataProperty:"baseUrl",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate212.errors);
+errors = vErrors.length;
+}
+}
+if(data20.command !== undefined && func0.call(data20, "command")){
+if(!(validate153(data20.command, {instancePath:instancePath+"/models/openai-compatible/command",parentData:data20,parentDataProperty:"command",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate153.errors);
 errors = vErrors.length;
 }
 }
 }
 else {
-const err14 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err14]);
+const err29 = {instancePath:instancePath+"/models/openai-compatible",params:{}};
+vErrors = joined(vErrors, [err29]);
 errors++;
 }
-validate173.errors = vErrors;
+var _valid1 = _errs48 === errors;
+valid6 = valid6 || _valid1;
+}
+}
+if(!valid6){
+const err30 = {instancePath:instancePath+"/models/openai-compatible",params:{}};
+vErrors = joined(vErrors, [err30]);
+errors++;
+}
+else {
+errors = _errs36;
+if(vErrors !== null){
+if(_errs36){
+vErrors.length = _errs36;
+}
+else {
+vErrors = null;
+}
+}
+}
+}
+}
+else {
+const err31 = {instancePath:instancePath+"/models",params:{}};
+vErrors = joined(vErrors, [err31]);
+errors++;
+}
+}
+if(data.signingKey !== undefined && func0.call(data, "signingKey")){
+if(!(validate152(data.signingKey, {instancePath:instancePath+"/signingKey",parentData:data,parentDataProperty:"signingKey",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data.claudeToken !== undefined && func0.call(data, "claudeToken")){
+if(!(validate152(data.claudeToken, {instancePath:instancePath+"/claudeToken",parentData:data,parentDataProperty:"claudeToken",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data.codexToken !== undefined && func0.call(data, "codexToken")){
+if(!(validate152(data.codexToken, {instancePath:instancePath+"/codexToken",parentData:data,parentDataProperty:"codexToken",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+if(data.antigravityToken !== undefined && func0.call(data, "antigravityToken")){
+if(!(validate152(data.antigravityToken, {instancePath:instancePath+"/antigravityToken",parentData:data,parentDataProperty:"antigravityToken",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate152.errors);
+errors = vErrors.length;
+}
+}
+}
+else {
+const err32 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err32]);
+errors++;
+}
+validate196.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate188(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate220(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -3289,8 +4108,8 @@ var _valid0 = _errs1 === errors;
 valid0 = valid0 || _valid0;
 if(!valid0){
 const _errs2 = errors;
-if(!(validate154(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate154.errors);
+if(!(validate177(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate177.errors);
 errors = vErrors.length;
 }
 var _valid0 = _errs2 === errors;
@@ -3312,13 +4131,13 @@ vErrors = null;
 }
 }
 }
-validate188.errors = vErrors;
+validate220.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate190(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate222(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!((((data === "none") || (data === "srt")) || (data === "podman")) || (data === "docker"))){
@@ -3326,14 +4145,14 @@ const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
 }
-validate190.errors = vErrors;
+validate222.errors = vErrors;
 return errors === 0;
 }
 
 
-const pattern76 = new RegExp("^(?=.{1,253}$)(?:\\*\\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$", "u");
+const pattern96 = new RegExp("^(?=.{1,253}$)(?:\\*\\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$", "u");
 
-function validate191(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate223(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(Array.isArray(data)){
@@ -3346,7 +4165,7 @@ const len0 = data.length;
 for(let i0=0; i0<len0; i0++){
 let data0 = data[i0];
 if(typeof data0 === "string"){
-if(!pattern76.test(data0)){
+if(!pattern96.test(data0)){
 const err1 = {instancePath:instancePath+"/" + i0,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
@@ -3364,18 +4183,18 @@ const err3 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err3]);
 errors++;
 }
-validate191.errors = vErrors;
+validate223.errors = vErrors;
 return errors === 0;
 }
 
 
-const pattern77 = new RegExp("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", "u");
+const pattern97 = new RegExp("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", "u");
 
-function validate192(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate224(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(typeof data === "string"){
-if(!pattern77.test(data)){
+if(!pattern97.test(data)){
 const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -3386,17 +4205,17 @@ const err1 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
-validate192.errors = vErrors;
+validate224.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate193(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate225(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(typeof data === "string"){
-if(!pattern77.test(data)){
+if(!pattern97.test(data)){
 const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -3407,13 +4226,13 @@ const err1 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
-validate193.errors = vErrors;
+validate225.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate194(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate226(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(Array.isArray(data)){
@@ -3444,13 +4263,13 @@ const err3 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err3]);
 errors++;
 }
-validate194.errors = vErrors;
+validate226.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate195(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate227(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(typeof data !== "boolean"){
@@ -3458,13 +4277,13 @@ const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
 }
-validate195.errors = vErrors;
+validate227.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate196(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate228(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!((data === "podman") || (data === "docker"))){
@@ -3472,13 +4291,13 @@ const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
 }
-validate196.errors = vErrors;
+validate228.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate198(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate230(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
@@ -3498,12 +4317,12 @@ vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
-validate198.errors = vErrors;
+validate230.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate197(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate229(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -3549,8 +4368,8 @@ var _valid0 = _errs10 === errors;
 valid1 = valid1 || _valid0;
 if(!valid1){
 const _errs11 = errors;
-if(!(validate198(data3, {instancePath:instancePath+"/waits",parentData:data,parentDataProperty:"waits",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate198.errors);
+if(!(validate230(data3, {instancePath:instancePath+"/waits",parentData:data,parentDataProperty:"waits",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate230.errors);
 errors = vErrors.length;
 }
 var _valid0 = _errs11 === errors;
@@ -3586,13 +4405,13 @@ const err7 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err7]);
 errors++;
 }
-validate197.errors = vErrors;
+validate229.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate201(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate233(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
@@ -3612,12 +4431,12 @@ vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
-validate201.errors = vErrors;
+validate233.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate200(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate232(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -3632,8 +4451,8 @@ var _valid0 = _errs1 === errors;
 valid0 = valid0 || _valid0;
 if(!valid0){
 const _errs2 = errors;
-if(!(validate201(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate201.errors);
+if(!(validate233(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate233.errors);
 errors = vErrors.length;
 }
 var _valid0 = _errs2 === errors;
@@ -3655,13 +4474,13 @@ vErrors = null;
 }
 }
 }
-validate200.errors = vErrors;
+validate232.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate203(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate235(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
@@ -3681,13 +4500,13 @@ vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
-validate203.errors = vErrors;
+validate235.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate204(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate236(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
@@ -3707,13 +4526,13 @@ vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
-validate204.errors = vErrors;
+validate236.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate205(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate237(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -3751,13 +4570,13 @@ vErrors = null;
 }
 }
 }
-validate205.errors = vErrors;
+validate237.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate207(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate239(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -3795,13 +4614,13 @@ vErrors = null;
 }
 }
 }
-validate207.errors = vErrors;
+validate239.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate209(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate241(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
@@ -3821,14 +4640,14 @@ vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
-validate209.errors = vErrors;
+validate241.errors = vErrors;
 return errors === 0;
 }
 
 
-const pattern82 = new RegExp("^([01]\\d|2[0-3]):[0-5]\\d$", "u");
+const pattern102 = new RegExp("^([01]\\d|2[0-3]):[0-5]\\d$", "u");
 
-function validate210(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate242(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -3842,7 +4661,7 @@ errors++;
 if(data.cleanupTime !== undefined && func0.call(data, "cleanupTime")){
 let data0 = data.cleanupTime;
 if(typeof data0 === "string"){
-if(!pattern82.test(data0)){
+if(!pattern102.test(data0)){
 const err1 = {instancePath:instancePath+"/cleanupTime",params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
@@ -3888,13 +4707,13 @@ const err7 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err7]);
 errors++;
 }
-validate210.errors = vErrors;
+validate242.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate211(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate243(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -3949,13 +4768,13 @@ const err4 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err4]);
 errors++;
 }
-validate211.errors = vErrors;
+validate243.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate215(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate247(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!(((data === "high") || (data === "normal")) || (data === "low"))){
@@ -3963,13 +4782,13 @@ const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
 }
-validate215.errors = vErrors;
+validate247.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate216(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate248(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -3981,8 +4800,8 @@ errors++;
 }
 }
 if(data.maxWorkers !== undefined && func0.call(data, "maxWorkers")){
-if(!(validate201(data.maxWorkers, {instancePath:instancePath+"/maxWorkers",parentData:data,parentDataProperty:"maxWorkers",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate201.errors);
+if(!(validate233(data.maxWorkers, {instancePath:instancePath+"/maxWorkers",parentData:data,parentDataProperty:"maxWorkers",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate233.errors);
 errors = vErrors.length;
 }
 }
@@ -3998,13 +4817,13 @@ const err1 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
-validate216.errors = vErrors;
+validate248.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate220(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate252(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!(((data === "all") || (data === "mine")) || (data === "mine-and-shared"))){
@@ -4012,12 +4831,12 @@ const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
 }
-validate220.errors = vErrors;
+validate252.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate222(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate254(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -4032,8 +4851,8 @@ var _valid0 = _errs1 === errors;
 valid0 = valid0 || _valid0;
 if(!valid0){
 const _errs2 = errors;
-if(!(validate154(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate154.errors);
+if(!(validate177(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate177.errors);
 errors = vErrors.length;
 }
 var _valid0 = _errs2 === errors;
@@ -4055,12 +4874,12 @@ vErrors = null;
 }
 }
 }
-validate222.errors = vErrors;
+validate254.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate225(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate257(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -4075,8 +4894,8 @@ var _valid0 = _errs1 === errors;
 valid0 = valid0 || _valid0;
 if(!valid0){
 const _errs2 = errors;
-if(!(validate201(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate201.errors);
+if(!(validate233(data, {instancePath,parentData,parentDataProperty,rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate233.errors);
 errors = vErrors.length;
 }
 var _valid0 = _errs2 === errors;
@@ -4098,12 +4917,12 @@ vErrors = null;
 }
 }
 }
-validate225.errors = vErrors;
+validate257.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate229(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate261(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 const _errs0 = errors;
@@ -4141,12 +4960,12 @@ vErrors = null;
 }
 }
 }
-validate229.errors = vErrors;
+validate261.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate219(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate251(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -4159,15 +4978,15 @@ errors++;
 }
 if(data.workMode !== undefined && func0.call(data, "workMode")){
 let data0 = data.workMode;
-if(!((((data0 === "off") || (data0 === "watch")) || (data0 === "fix")) || (data0 === "build"))){
+if(!(((data0 === "off") || (data0 === "maintain")) || (data0 === "active"))){
 const err1 = {instancePath:instancePath+"/workMode",params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
 if(data.whoseWork !== undefined && func0.call(data, "whoseWork")){
-if(!(validate220(data.whoseWork, {instancePath:instancePath+"/whoseWork",parentData:data,parentDataProperty:"whoseWork",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate220.errors);
+if(!(validate252(data.whoseWork, {instancePath:instancePath+"/whoseWork",parentData:data,parentDataProperty:"whoseWork",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate252.errors);
 errors = vErrors.length;
 }
 }
@@ -4180,14 +4999,14 @@ errors++;
 }
 }
 if(data.session !== undefined && func0.call(data, "session")){
-if(!(validate222(data.session, {instancePath:instancePath+"/session",parentData:data,parentDataProperty:"session",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate222.errors);
+if(!(validate254(data.session, {instancePath:instancePath+"/session",parentData:data,parentDataProperty:"session",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate254.errors);
 errors = vErrors.length;
 }
 }
 if(data.maxWorkers !== undefined && func0.call(data, "maxWorkers")){
-if(!(validate225(data.maxWorkers, {instancePath:instancePath+"/maxWorkers",parentData:data,parentDataProperty:"maxWorkers",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate225.errors);
+if(!(validate257(data.maxWorkers, {instancePath:instancePath+"/maxWorkers",parentData:data,parentDataProperty:"maxWorkers",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate257.errors);
 errors = vErrors.length;
 }
 }
@@ -4198,8 +5017,8 @@ errors = vErrors.length;
 }
 }
 if(data.maxTokensPerWeek !== undefined && func0.call(data, "maxTokensPerWeek")){
-if(!(validate229(data.maxTokensPerWeek, {instancePath:instancePath+"/maxTokensPerWeek",parentData:data,parentDataProperty:"maxTokensPerWeek",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate229.errors);
+if(!(validate261(data.maxTokensPerWeek, {instancePath:instancePath+"/maxTokensPerWeek",parentData:data,parentDataProperty:"maxTokensPerWeek",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate261.errors);
 errors = vErrors.length;
 }
 }
@@ -4209,55 +5028,62 @@ const err3 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err3]);
 errors++;
 }
-validate219.errors = vErrors;
+validate251.errors = vErrors;
 return errors === 0;
 }
 
 
-const schema98 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"path":{},"workMode":{"enum":["off","watch","fix","build"]},"whoseWork":{"$ref":"shared25"},"priority":{"enum":["high","normal","low"]},"autonomy":{},"session":{"$ref":"shared26"},"maxWorkers":{"$ref":"shared27"},"maxOpenPullRequests":{"$ref":"shared9"},"maxTokensPerWeek":{"$ref":"shared28"},"areas":{}}};
+const schema105 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"path":{},"watched":{"type":"boolean"},"workMode":{"enum":["off","maintain","active"]},"whoseWork":{"$ref":"shared30"},"priority":{"enum":["high","normal","low"]},"autonomy":{},"session":{"$ref":"shared31"},"maxWorkers":{"$ref":"shared32"},"maxOpenPullRequests":{"$ref":"shared9"},"maxTokensPerWeek":{"$ref":"shared33"},"areas":{},"try":{"type":"array","minItems":1,"items":{"$ref":"shared14"}}}};
 
-function validate232(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate264(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!((func0.call(schema98.properties, key0)) || (pattern3.test(key0)))){
+if(!((func0.call(schema105.properties, key0)) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
 }
 }
-if(data.workMode !== undefined && func0.call(data, "workMode")){
-let data0 = data.workMode;
-if(!((((data0 === "off") || (data0 === "watch")) || (data0 === "fix")) || (data0 === "build"))){
-const err1 = {instancePath:instancePath+"/workMode",params:{}};
+if(data.watched !== undefined && func0.call(data, "watched")){
+if(typeof data.watched !== "boolean"){
+const err1 = {instancePath:instancePath+"/watched",params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
-if(data.whoseWork !== undefined && func0.call(data, "whoseWork")){
-if(!(validate220(data.whoseWork, {instancePath:instancePath+"/whoseWork",parentData:data,parentDataProperty:"whoseWork",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate220.errors);
-errors = vErrors.length;
-}
-}
-if(data.priority !== undefined && func0.call(data, "priority")){
-let data2 = data.priority;
-if(!(((data2 === "high") || (data2 === "normal")) || (data2 === "low"))){
-const err2 = {instancePath:instancePath+"/priority",params:{}};
+if(data.workMode !== undefined && func0.call(data, "workMode")){
+let data1 = data.workMode;
+if(!(((data1 === "off") || (data1 === "maintain")) || (data1 === "active"))){
+const err2 = {instancePath:instancePath+"/workMode",params:{}};
 vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
+if(data.whoseWork !== undefined && func0.call(data, "whoseWork")){
+if(!(validate252(data.whoseWork, {instancePath:instancePath+"/whoseWork",parentData:data,parentDataProperty:"whoseWork",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate252.errors);
+errors = vErrors.length;
+}
+}
+if(data.priority !== undefined && func0.call(data, "priority")){
+let data3 = data.priority;
+if(!(((data3 === "high") || (data3 === "normal")) || (data3 === "low"))){
+const err3 = {instancePath:instancePath+"/priority",params:{}};
+vErrors = joined(vErrors, [err3]);
+errors++;
+}
+}
 if(data.session !== undefined && func0.call(data, "session")){
-if(!(validate222(data.session, {instancePath:instancePath+"/session",parentData:data,parentDataProperty:"session",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate222.errors);
+if(!(validate254(data.session, {instancePath:instancePath+"/session",parentData:data,parentDataProperty:"session",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate254.errors);
 errors = vErrors.length;
 }
 }
 if(data.maxWorkers !== undefined && func0.call(data, "maxWorkers")){
-if(!(validate225(data.maxWorkers, {instancePath:instancePath+"/maxWorkers",parentData:data,parentDataProperty:"maxWorkers",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate225.errors);
+if(!(validate257(data.maxWorkers, {instancePath:instancePath+"/maxWorkers",parentData:data,parentDataProperty:"maxWorkers",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate257.errors);
 errors = vErrors.length;
 }
 }
@@ -4268,24 +5094,46 @@ errors = vErrors.length;
 }
 }
 if(data.maxTokensPerWeek !== undefined && func0.call(data, "maxTokensPerWeek")){
-if(!(validate229(data.maxTokensPerWeek, {instancePath:instancePath+"/maxTokensPerWeek",parentData:data,parentDataProperty:"maxTokensPerWeek",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate229.errors);
+if(!(validate261(data.maxTokensPerWeek, {instancePath:instancePath+"/maxTokensPerWeek",parentData:data,parentDataProperty:"maxTokensPerWeek",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate261.errors);
+errors = vErrors.length;
+}
+}
+if(data.try !== undefined && func0.call(data, "try")){
+let data8 = data.try;
+if(Array.isArray(data8)){
+if(data8.length < 1){
+const err4 = {instancePath:instancePath+"/try",params:{}};
+vErrors = joined(vErrors, [err4]);
+errors++;
+}
+const len0 = data8.length;
+for(let i0=0; i0<len0; i0++){
+if(!(validate132(data8[i0], {instancePath:instancePath+"/try/" + i0,parentData:data8,parentDataProperty:i0,rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate132.errors);
 errors = vErrors.length;
 }
 }
 }
 else {
-const err3 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err3]);
+const err5 = {instancePath:instancePath+"/try",params:{}};
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
-validate232.errors = vErrors;
+}
+}
+else {
+const err6 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err6]);
+errors++;
+}
+validate264.errors = vErrors;
 return errors === 0;
 }
 
 
 
-function validate238(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate271(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
@@ -4297,8 +5145,8 @@ errors++;
 }
 }
 if(data.maxWorkers !== undefined && func0.call(data, "maxWorkers")){
-if(!(validate225(data.maxWorkers, {instancePath:instancePath+"/maxWorkers",parentData:data,parentDataProperty:"maxWorkers",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate225.errors);
+if(!(validate257(data.maxWorkers, {instancePath:instancePath+"/maxWorkers",parentData:data,parentDataProperty:"maxWorkers",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate257.errors);
 errors = vErrors.length;
 }
 }
@@ -4314,20 +5162,20 @@ const err1 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
-validate238.errors = vErrors;
+validate271.errors = vErrors;
 return errors === 0;
 }
 
 
-const pattern91 = new RegExp("^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$", "u");
-const pattern92 = new RegExp("^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$", "u");
-const pattern93 = new RegExp("^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$", "u");
+const pattern111 = new RegExp("^(?!\\/)[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,200}$", "u");
+const pattern112 = new RegExp("^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,100}$", "u");
+const pattern113 = new RegExp("^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$", "u");
 
-function validate242(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate275(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(typeof data === "string"){
-if(!pattern93.test(data)){
+if(!pattern113.test(data)){
 const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -4338,17 +5186,17 @@ const err1 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
-validate242.errors = vErrors;
+validate275.errors = vErrors;
 return errors === 0;
 }
 
-const pattern94 = new RegExp("^[a-z][a-z0-9-]{0,63}$", "u");
+const pattern114 = new RegExp("^[a-z][a-z0-9-]{0,63}$", "u");
 
-function validate244(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate277(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(typeof data === "string"){
-if(!pattern94.test(data)){
+if(!pattern114.test(data)){
 const err0 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -4359,12 +5207,12 @@ const err1 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
-validate244.errors = vErrors;
+validate277.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate241(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate274(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(Array.isArray(data)){
@@ -4433,7 +5281,7 @@ errors++;
 }
 let i2 = data2.length;
 if(i2 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i2--;){
 let item0 = data2[i2];
 if(typeof item0 !== "string"){
@@ -4486,7 +5334,7 @@ errors++;
 }
 let i4 = data4.length;
 if(i4 > 1){
-const indices1 = Object.create(null);
+const indices1 = Object.create(emptyObj0);
 for(;i4--;){
 let item1 = data4[i4];
 if(typeof item1 !== "string"){
@@ -4525,7 +5373,7 @@ const len3 = data6.length;
 for(let i5=0; i5<len3; i5++){
 let data7 = data6[i5];
 if(typeof data7 === "string"){
-if(!pattern91.test(data7)){
+if(!pattern111.test(data7)){
 const err19 = {instancePath:instancePath+"/" + i0+"/when/paths/" + i5,params:{}};
 vErrors = joined(vErrors, [err19]);
 errors++;
@@ -4539,7 +5387,7 @@ errors++;
 }
 let i6 = data6.length;
 if(i6 > 1){
-const indices2 = Object.create(null);
+const indices2 = Object.create(emptyObj0);
 for(;i6--;){
 let item2 = data6[i6];
 if(typeof item2 !== "string"){
@@ -4578,7 +5426,7 @@ const len4 = data8.length;
 for(let i7=0; i7<len4; i7++){
 let data9 = data8[i7];
 if(typeof data9 === "string"){
-if(!pattern92.test(data9)){
+if(!pattern112.test(data9)){
 const err25 = {instancePath:instancePath+"/" + i0+"/when/labels/" + i7,params:{}};
 vErrors = joined(vErrors, [err25]);
 errors++;
@@ -4592,7 +5440,7 @@ errors++;
 }
 let i8 = data8.length;
 if(i8 > 1){
-const indices3 = Object.create(null);
+const indices3 = Object.create(emptyObj0);
 for(;i8--;){
 let item3 = data8[i8];
 if(typeof item3 !== "string"){
@@ -4622,14 +5470,14 @@ errors++;
 }
 }
 if(data0.template !== undefined && func0.call(data0, "template")){
-if(!(validate242(data0.template, {instancePath:instancePath+"/" + i0+"/template",parentData:data0,parentDataProperty:"template",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate242.errors);
+if(!(validate275(data0.template, {instancePath:instancePath+"/" + i0+"/template",parentData:data0,parentDataProperty:"template",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate275.errors);
 errors = vErrors.length;
 }
 }
 if(data0.step !== undefined && func0.call(data0, "step")){
-if(!(validate244(data0.step, {instancePath:instancePath+"/" + i0+"/step",parentData:data0,parentDataProperty:"step",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate244.errors);
+if(!(validate277(data0.step, {instancePath:instancePath+"/" + i0+"/step",parentData:data0,parentDataProperty:"step",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate277.errors);
 errors = vErrors.length;
 }
 }
@@ -4646,17 +5494,17 @@ const err31 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err31]);
 errors++;
 }
-validate241.errors = vErrors;
+validate274.errors = vErrors;
 return errors === 0;
 }
 
 
-const schema103 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"enabled":{"type":"boolean"},"trigger":{"enum":["issue.opened","issue.labeled","issue.unlabeled","issue.assigned","issue.commented","issue.closed","issue.reopened","issue.status-changed","issue.matched","pr.opened","pr.ready","pr.review-requested","pr.reviewed","pr.checks-failed","pr.checks-passed","pr.conflicted","pr.needs-care","pr.merged","pr.closed","release.published","workflow.completed","branch.pushed","branch.red","alert.opened","run.ended","merges","schedule"]},"at":{"type":"string","pattern":"^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"},"count":{"$ref":"shared31"},"filter":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"labels":{"$ref":"shared32"},"authors":{"$ref":"shared32"},"assignees":{"$ref":"shared32"},"statuses":{"$ref":"shared32"},"query":{"$ref":"shared32"},"branches":{"$ref":"shared32"},"reviewers":{"$ref":"shared32"},"states":{"$ref":"shared32"},"workflows":{"$ref":"shared32"},"conclusions":{"$ref":"shared32"},"templates":{"$ref":"shared32"},"outcomes":{"$ref":"shared32"}}},"flow":{"$ref":"shared29"},"step":{"$ref":"shared30"},"activeHours":{"$ref":"shared6"},"timezone":{},"maxRunsPerWindow":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"runs":{"$ref":"shared31"},"minutes":{"type":"integer","minimum":1,"maximum":10080}},"required":["runs","minutes"]},"models":{},"precheck":{"type":"array","minItems":1,"maxItems":50,"prefixItems":[{"type":"string","pattern":"^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$"}],"items":{"type":"string","pattern":"^[^\\0]{0,1000}$"}},"waitHours":{"type":"integer","minimum":0,"maximum":168}}};
-const pattern96 = new RegExp("^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$", "u");
-const pattern100 = new RegExp("^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$", "u");
-const pattern101 = new RegExp("^[^\\0]{0,1000}$", "u");
+const schema110 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"enabled":{"type":"boolean"},"trigger":{"enum":["issue.opened","issue.labeled","issue.unlabeled","issue.assigned","issue.commented","issue.closed","issue.reopened","issue.status-changed","issue.matched","pr.opened","pr.ready","pr.review-requested","pr.reviewed","pr.checks-failed","pr.checks-passed","pr.conflicted","pr.needs-care","pr.merged","pr.closed","release.published","workflow.completed","branch.pushed","branch.red","alert.opened","run.ended","merges","schedule"]},"at":{"type":"string","pattern":"^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"},"count":{"$ref":"shared36"},"filter":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"labels":{"$ref":"shared37"},"authors":{"$ref":"shared37"},"assignees":{"$ref":"shared37"},"statuses":{"$ref":"shared37"},"query":{"$ref":"shared37"},"branches":{"$ref":"shared37"},"reviewers":{"$ref":"shared37"},"states":{"$ref":"shared37"},"workflows":{"$ref":"shared37"},"conclusions":{"$ref":"shared37"},"templates":{"$ref":"shared37"},"outcomes":{"$ref":"shared37"}}},"flow":{"$ref":"shared34"},"step":{"$ref":"shared35"},"activeHours":{"$ref":"shared6"},"timezone":{},"maxRunsPerWindow":{"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"runs":{"$ref":"shared36"},"minutes":{"type":"integer","minimum":1,"maximum":10080}},"required":["runs","minutes"]},"models":{},"precheck":{"type":"array","minItems":1,"maxItems":50,"prefixItems":[{"type":"string","pattern":"^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$"}],"items":{"type":"string","pattern":"^[^\\0]{0,1000}$"}},"waitHours":{"type":"integer","minimum":0,"maximum":168}}};
+const pattern116 = new RegExp("^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$", "u");
+const pattern120 = new RegExp("^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$", "u");
+const pattern121 = new RegExp("^[^\\0]{0,1000}$", "u");
 
-function validate247(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate280(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(!(((typeof data == "number") && (!(data % 1) && !isNaN(data))) && (isFinite(data)))){
@@ -4676,13 +5524,13 @@ vErrors = joined(vErrors, [err2]);
 errors++;
 }
 }
-validate247.errors = vErrors;
+validate280.errors = vErrors;
 return errors === 0;
 }
 
-const pattern98 = new RegExp("^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$", "u");
+const pattern118 = new RegExp("^[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}](?:(?:[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]|\\u200d){0,253}[^\\s\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}])?$", "u");
 
-function validate249(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate282(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(Array.isArray(data)){
@@ -4700,7 +5548,7 @@ const len0 = data.length;
 for(let i0=0; i0<len0; i0++){
 let data0 = data[i0];
 if(typeof data0 === "string"){
-if(!pattern98.test(data0)){
+if(!pattern118.test(data0)){
 const err2 = {instancePath:instancePath+"/" + i0,params:{}};
 vErrors = joined(vErrors, [err2]);
 errors++;
@@ -4714,7 +5562,7 @@ errors++;
 }
 let i1 = data.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data[i1];
 if(typeof item0 !== "string"){
@@ -4735,17 +5583,17 @@ const err5 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err5]);
 errors++;
 }
-validate249.errors = vErrors;
+validate282.errors = vErrors;
 return errors === 0;
 }
 
 
-function validate246(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
+function validate279(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!((func0.call(schema103.properties, key0)) || (pattern3.test(key0)))){
+if(!((func0.call(schema110.properties, key0)) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -4769,7 +5617,7 @@ errors++;
 if(data.at !== undefined && func0.call(data, "at")){
 let data2 = data.at;
 if(typeof data2 === "string"){
-if(!pattern96.test(data2)){
+if(!pattern116.test(data2)){
 const err3 = {instancePath:instancePath+"/at",params:{}};
 vErrors = joined(vErrors, [err3]);
 errors++;
@@ -4782,8 +5630,8 @@ errors++;
 }
 }
 if(data.count !== undefined && func0.call(data, "count")){
-if(!(validate247(data.count, {instancePath:instancePath+"/count",parentData:data,parentDataProperty:"count",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate247.errors);
+if(!(validate280(data.count, {instancePath:instancePath+"/count",parentData:data,parentDataProperty:"count",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate280.errors);
 errors = vErrors.length;
 }
 }
@@ -4791,81 +5639,81 @@ if(data.filter !== undefined && func0.call(data, "filter")){
 let data4 = data.filter;
 if(data4 && typeof data4 == "object" && !Array.isArray(data4)){
 for(const key1 of Object.keys(data4)){
-if(!((func0.call(schema103.properties.filter.properties, key1)) || (pattern3.test(key1)))){
+if(!((func0.call(schema110.properties.filter.properties, key1)) || (pattern3.test(key1)))){
 const err5 = {instancePath:instancePath+"/filter",params:{additionalProperty: key1}};
 vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
 if(data4.labels !== undefined && func0.call(data4, "labels")){
-if(!(validate249(data4.labels, {instancePath:instancePath+"/filter/labels",parentData:data4,parentDataProperty:"labels",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.labels, {instancePath:instancePath+"/filter/labels",parentData:data4,parentDataProperty:"labels",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.authors !== undefined && func0.call(data4, "authors")){
-if(!(validate249(data4.authors, {instancePath:instancePath+"/filter/authors",parentData:data4,parentDataProperty:"authors",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.authors, {instancePath:instancePath+"/filter/authors",parentData:data4,parentDataProperty:"authors",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.assignees !== undefined && func0.call(data4, "assignees")){
-if(!(validate249(data4.assignees, {instancePath:instancePath+"/filter/assignees",parentData:data4,parentDataProperty:"assignees",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.assignees, {instancePath:instancePath+"/filter/assignees",parentData:data4,parentDataProperty:"assignees",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.statuses !== undefined && func0.call(data4, "statuses")){
-if(!(validate249(data4.statuses, {instancePath:instancePath+"/filter/statuses",parentData:data4,parentDataProperty:"statuses",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.statuses, {instancePath:instancePath+"/filter/statuses",parentData:data4,parentDataProperty:"statuses",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.query !== undefined && func0.call(data4, "query")){
-if(!(validate249(data4.query, {instancePath:instancePath+"/filter/query",parentData:data4,parentDataProperty:"query",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.query, {instancePath:instancePath+"/filter/query",parentData:data4,parentDataProperty:"query",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.branches !== undefined && func0.call(data4, "branches")){
-if(!(validate249(data4.branches, {instancePath:instancePath+"/filter/branches",parentData:data4,parentDataProperty:"branches",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.branches, {instancePath:instancePath+"/filter/branches",parentData:data4,parentDataProperty:"branches",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.reviewers !== undefined && func0.call(data4, "reviewers")){
-if(!(validate249(data4.reviewers, {instancePath:instancePath+"/filter/reviewers",parentData:data4,parentDataProperty:"reviewers",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.reviewers, {instancePath:instancePath+"/filter/reviewers",parentData:data4,parentDataProperty:"reviewers",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.states !== undefined && func0.call(data4, "states")){
-if(!(validate249(data4.states, {instancePath:instancePath+"/filter/states",parentData:data4,parentDataProperty:"states",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.states, {instancePath:instancePath+"/filter/states",parentData:data4,parentDataProperty:"states",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.workflows !== undefined && func0.call(data4, "workflows")){
-if(!(validate249(data4.workflows, {instancePath:instancePath+"/filter/workflows",parentData:data4,parentDataProperty:"workflows",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.workflows, {instancePath:instancePath+"/filter/workflows",parentData:data4,parentDataProperty:"workflows",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.conclusions !== undefined && func0.call(data4, "conclusions")){
-if(!(validate249(data4.conclusions, {instancePath:instancePath+"/filter/conclusions",parentData:data4,parentDataProperty:"conclusions",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.conclusions, {instancePath:instancePath+"/filter/conclusions",parentData:data4,parentDataProperty:"conclusions",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.templates !== undefined && func0.call(data4, "templates")){
-if(!(validate249(data4.templates, {instancePath:instancePath+"/filter/templates",parentData:data4,parentDataProperty:"templates",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.templates, {instancePath:instancePath+"/filter/templates",parentData:data4,parentDataProperty:"templates",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
 if(data4.outcomes !== undefined && func0.call(data4, "outcomes")){
-if(!(validate249(data4.outcomes, {instancePath:instancePath+"/filter/outcomes",parentData:data4,parentDataProperty:"outcomes",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate249.errors);
+if(!(validate282(data4.outcomes, {instancePath:instancePath+"/filter/outcomes",parentData:data4,parentDataProperty:"outcomes",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate282.errors);
 errors = vErrors.length;
 }
 }
@@ -4877,14 +5725,14 @@ errors++;
 }
 }
 if(data.flow !== undefined && func0.call(data, "flow")){
-if(!(validate242(data.flow, {instancePath:instancePath+"/flow",parentData:data,parentDataProperty:"flow",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate242.errors);
+if(!(validate275(data.flow, {instancePath:instancePath+"/flow",parentData:data,parentDataProperty:"flow",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate275.errors);
 errors = vErrors.length;
 }
 }
 if(data.step !== undefined && func0.call(data, "step")){
-if(!(validate244(data.step, {instancePath:instancePath+"/step",parentData:data,parentDataProperty:"step",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate244.errors);
+if(!(validate277(data.step, {instancePath:instancePath+"/step",parentData:data,parentDataProperty:"step",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate277.errors);
 errors = vErrors.length;
 }
 }
@@ -4915,8 +5763,8 @@ errors++;
 }
 }
 if(data20.runs !== undefined && func0.call(data20, "runs")){
-if(!(validate247(data20.runs, {instancePath:instancePath+"/maxRunsPerWindow/runs",parentData:data20,parentDataProperty:"runs",rootData,dynamicAnchors}))){
-vErrors = joined(vErrors, validate247.errors);
+if(!(validate280(data20.runs, {instancePath:instancePath+"/maxRunsPerWindow/runs",parentData:data20,parentDataProperty:"runs",rootData,dynamicAnchors}))){
+vErrors = joined(vErrors, validate280.errors);
 errors = vErrors.length;
 }
 }
@@ -4964,7 +5812,7 @@ const len0 = data23.length;
 if(len0 > 0){
 let data24 = data23[0];
 if(typeof data24 === "string"){
-if(!pattern100.test(data24)){
+if(!pattern120.test(data24)){
 const err16 = {instancePath:instancePath+"/precheck/0",params:{}};
 vErrors = joined(vErrors, [err16]);
 errors++;
@@ -4983,7 +5831,7 @@ for(let i0=1; i0<len1; i0++){
 let data25 = data23[i0];
 const _errs36 = errors;
 if(typeof data25 === "string"){
-if(!pattern101.test(data25)){
+if(!pattern121.test(data25)){
 const err18 = {instancePath:instancePath+"/precheck/" + i0,params:{}};
 vErrors = joined(vErrors, [err18]);
 errors++;
@@ -5029,7 +5877,7 @@ const err24 = {instancePath,params:{}};
 vErrors = joined(vErrors, [err24]);
 errors++;
 }
-validate246.errors = vErrors;
+validate279.errors = vErrors;
 return errors === 0;
 }
 

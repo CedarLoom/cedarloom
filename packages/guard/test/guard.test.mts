@@ -477,7 +477,7 @@ function dispatchRepo(machine: object | string = { repos: { 'o/r': { dispatchWor
 }
 
 test('guard: an agent\'s comment on a watched repository needs the agent line; one the user dictated passes, but not in a worker', async () => {
-  const { dir, run } = dispatchRepo({ repos: { 'o/r': { workMode: 'fix' } } });
+  const { dir, run } = dispatchRepo({ repos: { 'o/r': { workMode: 'maintain' } } });
   const line = '<!-- cedarloom: agent -->';
   writeFileSync(join(dir, 'plain.md'), 'Fixed.\n');
   writeFileSync(join(dir, 'marked.md'), `Fixed.\n\n${line}\n`);
@@ -521,9 +521,10 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
   ]) assert.equal(await reason(command), '', command);
   assert.match(await reason('CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Fixed."', { CEDARLOOM_WORKER: '1' }), /comment without the line/);
   assert.equal(await reason('gh issue comment 1 --body "Fixed."', { GH_REPO: 'other/repo' }), '');
-  // An owner entry covers its repositories; a switched-off entry covers none, wherever the call goes.
-  assert.match(await dispatchRepo({ owners: { o: { workMode: 'fix' } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
-  assert.equal(await dispatchRepo({ repos: { 'o/r': { workMode: 'off' } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
+  // An owner entry covers its repositories; an entry left alone covers none, wherever the call goes.
+  assert.match(await dispatchRepo({ owners: { o: { workMode: 'maintain' } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
+  assert.equal(await dispatchRepo({ owners: { o: { workMode: 'maintain' } }, repos: { 'o/r': { watched: false } } }).run('gh issue comment 1 --body "Fixed."'), null);
+  assert.equal(await dispatchRepo({ repos: { 'o/r': { path: '/srv/r', watched: false } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
 });
 
 test('guard: a session\'s approving review is refused where the watcher approves under the owner\'s login, and only there', async () => {
@@ -805,7 +806,7 @@ test('guard: autonomy.actions.removals, by default passing at autonomy full alon
     ['acli jira workitem delete --key ENG-12', /refused a removal of a Jira work item/],
   ];
   for (const level of ['none', 'low', 'medium', 'high']) {
-    const refused = removalGuard({}, { repos: { 'o/r': { workMode: 'fix', autonomy: { level } } } });
+    const refused = removalGuard({}, { repos: { 'o/r': { workMode: 'maintain', autonomy: { level } } } });
     for (const [command, message] of removals) assert.match(await refused(command) ?? '', message, `${level}: ${command}`);
     assert.equal(refused.log(), '');
   }
@@ -813,11 +814,11 @@ test('guard: autonomy.actions.removals, by default passing at autonomy full alon
   const forbidden = removalGuard({}, { autonomy: { level: 'full', actions: { removals: 'ask' } } });
   for (const [command, message] of removals) assert.match(await forbidden(command) ?? '', message, `never, removals ask: ${command}`);
   assert.equal(forbidden.log(), '');
-  const allowed = removalGuard({}, { repos: { 'o/r': { workMode: 'fix', autonomy: { level: 'high' } } }, autonomy: { actions: { removals: 'allow' } } });
+  const allowed = removalGuard({}, { repos: { 'o/r': { workMode: 'maintain', autonomy: { level: 'high' } } }, autonomy: { actions: { removals: 'allow' } } });
   assert.equal(await allowed('gh issue close 5 -R o/r --reason "not planned"'), null);
   assert.match(allowed.log(), / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/m);
   // No repository the call shows decides: one entry that asks refuses every removal, whatever -R, GH_REPO or the clone says.
-  const scoped = removalGuard({}, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { removals: 'ask' } } } } }, 'o/r');
+  const scoped = removalGuard({}, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'maintain', autonomy: { actions: { removals: 'ask' } } } } }, 'o/r');
   assert.match(await scoped('gh issue close 5 -R o/r --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('gh issue close 5 --comment "repos/o/r" -R o/x --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('gh issue close 5 --reason "not planned"') ?? '', REMOVED);
@@ -1062,12 +1063,18 @@ test('guard: a script of a cedarloom command is judged as the command', async ()
     ['node packages/flow/src/flows.mts save a.flow.json --scope user', 'cedarloom-owner-settings'],
     ['npx -y tsx@latest packages/flow/src/flows.mts save a.flow.json --scope user', 'cedarloom-owner-settings'],
     ['node packages/flow/src/flows.mts "$VERB" a --scope user', 'cedarloom-owner-settings'],
+    ['node packages/monitor/src/scorer.mts new x --command', 'cedarloom-owner-settings'],
+    ['node packages/monitor/src/scorer.mts --count 1 new x --command', 'cedarloom-owner-settings'],
+    ['node packages/monitor/src/scorer.mts --count try new x', 'cedarloom-owner-settings'],
+    ['node /p/node_modules/@cedarloom/monitor/src/scorer.mjs new x --command', 'cedarloom-owner-settings'],
   ] as const) assert.ok((await guard(command))?.endsWith(`[${rule}]`), command);
   for (const command of [
     `node packages/watcher/src/backlog.mts apply --plan ${plain} --apply`,
     `packages/watcher/src/backlog.mts apply --plan ${plain} --apply`,
     `node packages/watcher/src/backlog.mts apply --plan ${owners}`,
     'node packages/flow/src/flows.mts save a.flow.json',
+    'node packages/monitor/src/scorer.mts try x',
+    'node packages/monitor/src/scorer.mts --count 1 try new',
     // The backlog skill's own script, another command.
     `node /p/skills/backlog/scripts/backlog.mts apply --plan ${plain} --tracker gh --apply`,
     `cd /p/skills/backlog/scripts && node backlog.mts apply --plan ${plain} --tracker gh --apply`,
@@ -1301,9 +1308,8 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'npx @cedarloom/cli config set autonomy.level full',
     'cedarloom merge on o/r',
     'cedarloom watch add o/r',
-    'cedarloom mode o/r build',
-    'cedarloom mode o fix',
-    'cedarloom mode o/r watch',
+    'cedarloom mode o/r active',
+    'cedarloom mode o maintain',
     'cedarloom mode o/r "$MODE"',
     'cedarloom mode $ARGS',
     'cedarloom watch "$X" o/r',
@@ -1334,10 +1340,6 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom merge off o/r',
     'cedarloom mode o off',
   ]) assert.equal(await guard(command), null, command);
-  // The mode watch narrows only where the watcher works: not in a repository or for an owner in the mode off.
-  const watching = removalGuard({}, { owners: { acme: { workMode: 'fix' }, idle: { workMode: 'off' } }, repos: { 'o/r': { path: '/srv/r' }, 'o/off': { path: '/srv/off', workMode: 'off' } } });
-  for (const target of ['o/r', 'acme', 'acme/site']) assert.equal(await watching(`cedarloom mode ${target} watch`), null, target);
-  for (const target of ['o/off', 'idle', 'idle/site', 'other/x', '$REPO', 'acme/$(echo off)', 'acme/o*']) assert.match(await watching(`cedarloom mode ${target} watch`) ?? '', /refused a change of the owner's settings/, target);
 });
 
 test('guard: the ready label passes only where every layer answers other than ask at the issue\'s class, and the pass is recorded', async () => {
@@ -1348,7 +1350,7 @@ test('guard: the ready label passes only where every layer answers other than as
   const strict = removalGuard(issues, {});
   assert.match(await strict(add(5)) ?? '', READY);
   // The user config's top level counts as a layer: a repository's level alone does not pass it, as the guard cannot tell the repository.
-  assert.match(await removalGuard(issues, { repos: { 'o/r': { workMode: 'fix', autonomy: { level: 'high' } } } })(add(5)) ?? '', READY);
+  assert.match(await removalGuard(issues, { repos: { 'o/r': { workMode: 'maintain', autonomy: { level: 'high' } } } })(add(5)) ?? '', READY);
   // Low, medium and high issues notify; critical ones, one without a risk label, a new issue and one the guard cannot read ask.
   const critical = removalGuard(issues, { autonomy: { level: 'full', actions: { ready: { upTo: 'high' } } } });
   assert.equal(await critical(add(5)), null);
@@ -1423,7 +1425,7 @@ test('guard: the ready label passes only where every layer answers other than as
   assert.deepEqual(allow.choices().map(({ task, row }) => ({ task, row })), [{ task: 'o/r#7', row: { action: 'ready', risk: 'critical', answer: 'allow' } }]);
   assert.match(allow.log(), /o\/r#7: .*gh issue edit 7 -R o\/r --add-label cl:ready-for-agent/);
   // One layer's ask refuses its class in every repository.
-  const oneRepo = removalGuard(issues, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { ready: { upTo: 'high' } } } } } });
+  const oneRepo = removalGuard(issues, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'maintain', autonomy: { actions: { ready: { upTo: 'high' } } } } } });
   assert.equal(await oneRepo(add(5)), null);
   assert.match(await oneRepo(add(7)) ?? '', READY);
   // The row's repo and label lists: a block entry, or an allow list that leaves the issue out, refuses it; block wins.
@@ -1478,8 +1480,8 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   // Owner labels and owner settings stay the owner's at full too.
   assert.match(await never('gh issue edit 5 -R o/r --add-label cl:removal-ok') ?? '', /refused a change that sets an owner's label/);
   for (const command of ['cedarloom config set autonomy.level none', `cedarloom config set autonomy.actions.release '"allow"'`, `cedarloom config set autonomy.levels '{}'`, 'cedarloom config import part.json']) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
-  for (const command of ['cedarloom triggers disable pull-requests', 'cedarloom triggers disable --json pull-requests', 'cedarloom triggers $VERB pull-requests', 'cedarloom triggers enable pull-requests --scope=local', 'cedarloom triggers remove pull-requests --scope owner']) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
-  for (const command of ['cedarloom triggers enable nightly', 'cedarloom triggers disable pull-requests --scope project']) assert.equal(await never(command), null, command);
+  for (const command of ['cedarloom triggers disable pull-requests', 'cedarloom triggers disable --json pull-requests', 'cedarloom triggers $VERB pull-requests', 'cedarloom hooks add ci --repo o/r --standard --secret-file /s --title t', 'cedarloom hooks remove ci', 'cedarloom hooks $VERB ci', 'cedarloom chat connect telegram --token-file /t', 'cedarloom chat disconnect telegram', 'cedarloom chat $VERB telegram', 'cedarloom triggers enable pull-requests --scope=local', 'cedarloom triggers remove pull-requests --scope owner']) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
+  for (const command of ['cedarloom hooks list', 'cedarloom hooks test ci', 'cedarloom triggers enable nightly', 'cedarloom triggers disable pull-requests --scope project']) assert.equal(await never(command), null, command);
   // A tag or a pipeline run passed by its level hides no other action of the same text.
   assert.match(await never(`glab issue note 3 -m "/tag v1\n/label ~cl:removal-ok"`) ?? '', /refused a change that sets an owner's label/);
   const keep = removalGuard({}, { autonomy: { level: 'full', actions: { removals: 'ask', release: 'allow' } } });
@@ -1496,7 +1498,7 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   const releasesOnly = removalGuard({}, { autonomy: { actions: { release: 'allow' } } });
   assert.match(await releasesOnly(`glab api graphql -f query='mutation { tagCreate(input: {}) { errors } pipelineCreate(input: {}) { errors } }'`) ?? '', /refused a workflow or pipeline run/);
   assert.match(await releasesOnly('glab issue note 3 -m "/tag v1\n/run_pipeline"') ?? '', /refused a workflow or pipeline run/);
-  const oneRepo = removalGuard({}, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { dispatch: 'ask' } } } } }, 'o/r');
+  const oneRepo = removalGuard({}, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'maintain', autonomy: { actions: { dispatch: 'ask' } } } } }, 'o/r');
   assert.match(await oneRepo(run) ?? '', /refused a workflow or pipeline run/);
   assert.equal(await oneRepo(edit), null);
   // A run or config edit passes only where its workflow or key is in every context's allow list and in no block list; a call that names
@@ -1510,7 +1512,7 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   for (const command of ['cedarloom config set models.build.agent claude', 'cedarloom config set repos.acme/app.models.build.agent claude', 'cedarloom config set owners.acme.models.build.agent claude']) assert.match(await keys(command) ?? '', /refused a change of a user or local config setting/, command);
   for (const command of ['cedarloom config set models.light standard', 'cedarloom config set repos.acme/app.models.light standard']) assert.equal(await keys(command), null, command);
   for (const command of [`cedarloom config set autonomy.actions.dispatch.allow '[]'`, `cedarloom config set autonomy.actions.configEdits '{"block":[]}'`]) assert.match(await listed(command) ?? '', /refused a change of the owner's settings/, command);
-  const watched = removalGuard({}, { autonomy: { level: 'full', actions: { dispatch: { allow: [{ workflow: '*.yml' }] } } }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { dispatch: { block: [{ workflow: 'ci.yml' }] } } } } } }, 'o/r');
+  const watched = removalGuard({}, { autonomy: { level: 'full', actions: { dispatch: { allow: [{ workflow: '*.yml' }] } } }, repos: { 'o/x': { workMode: 'maintain', autonomy: { actions: { dispatch: { block: [{ workflow: 'ci.yml' }] } } } } } }, 'o/r');
   assert.match(await watched('gh workflow run ci.yml --ref main') ?? '', /refused a workflow or pipeline run/);
   assert.equal(await watched('gh workflow run docs.yml --ref main'), null);
 });

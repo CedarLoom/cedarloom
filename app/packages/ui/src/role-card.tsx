@@ -28,10 +28,13 @@ import { text } from './message.ts';
 import { type ChoiceContext, ChoiceEditor } from './model-choice.tsx';
 import { Overridden } from './overridden.tsx';
 import { InEffect, valueText } from './role-effect.tsx';
-import { type Back, backFrom } from './setting-rows.ts';
+import { RoleSelect } from './role-select.tsx';
+import { type Back, backFrom, valueAt } from './setting-rows.ts';
 import { SettingLine, SettingParts } from './setting-line.tsx';
 import { SettingName } from './setting-name.tsx';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
+import { withoutFile } from './share.ts';
+import { Share, useStanding } from './share-row.tsx';
 import { ChangedUnder, Outcome, saveSetting, useFocusBack, useSettingChange, whileHeld } from './setting-change.tsx';
 
 // The `models.<role>` value a config layer holds.
@@ -57,9 +60,11 @@ const fallbackLayer = (settings: SettingsRead): ConfigLayer =>
   (['local', 'owner', 'user'] as const).find((scope) => heldIn(settings, scope, 'fableFallback') !== undefined) ??
   'default';
 
-// What the picked layer's controls offer: a project config names Claude only.
-const offeredIn = (setup: AgentSetup, scope: ConfigScope): AgentSetup =>
-  scope === 'project' ? { ...setup, agents: ['claude'] } : setup;
+// The agents whose models a role's pick offers: those the user config lists, Claude alone where it lists none.
+const agentsOf = ({ values: { user } }: SettingsRead, setup: AgentSetup): string[] => {
+  const listed = Array.isArray(user['agents']) ? user['agents'].map(String) : ['claude'];
+  return setup.agents.filter((agent) => listed.includes(agent));
+};
 
 const startOf = (setup: AgentSetup, role: ModelRole): ChoiceContext['start'] => {
   // The last entry is the critical class's where the classes differ.
@@ -170,15 +175,14 @@ const Choice = ({
   pick: (choice: ModelChoice) => void;
 }): ReactNode => {
   if (choice === null) return <ReadOnly value={held ?? null} role={role} scope={scope} />;
-  const offered = offeredIn(setup, scope);
   return (
     <ChoiceEditor
       id={`agent-role-${role}-choice`}
       label={text('ui.agents.here', { scope })}
       context={{
         role,
-        setup: offered,
-        start: startOf(offered, role),
+        setup,
+        start: startOf(setup, role),
         command: commandFor(role, scope, valueOf(role, choice)),
         disabled,
       }}
@@ -243,17 +247,37 @@ const RoleState = ({ settings, role, scope }: Pick<EditorProps, 'settings' | 'ro
           ? backFrom(settings, scope, ['models', role], undefined).origin
           : 'here'
       }
+      standing={useStanding([`models.${role}`])}
     />
     <TurnedOff settingKey={`models.${role}`} read={settings} />
     <Overridden settingKey={`models.${role}`} />
   </>
 );
 
-// What runs now and from which layer, with Change and the link back.
+// What gives the user's own value of the role in a project to the team.
+const ShareRole = ({ settings, role, scope }: Pick<EditorProps, 'settings' | 'role' | 'scope'>): ReactNode => {
+  const held = heldIn(settings, scope, role);
+  const path = ['models', role];
+  const item = {
+    key: path.join('.'),
+    inherited: withoutFile(settings, path, defaultOf(settings, role)),
+    effects: settings.schema.properties?.['models']?.['x-effect'] ?? [],
+  };
+  return (
+    <Share
+      name={text('ui.agents.role-name', { role })}
+      value={held === undefined ? '' : valueText(held)}
+      items={[item]}
+    />
+  );
+};
+
+// The pick of the role's model, what runs now and from which layer, with Change for a value of several models, and the link back.
 const RoleParts = ({
   open,
   busy,
   issue,
+  control,
   edit,
   reset,
   ...props
@@ -262,6 +286,8 @@ const RoleParts = ({
   busy: boolean;
   /** Why the layer cannot set the role. */
   issue: ReturnType<typeof agentScopeRefusal>;
+  /** The pick of its model. */
+  control: ReactNode;
   edit: () => void;
   reset: () => void;
 }): ReactNode => {
@@ -277,9 +303,11 @@ const RoleParts = ({
         ' ',
       )}
       state={<RoleState settings={settings} role={role} scope={scope} />}
+      share={<ShareRole settings={settings} role={role} scope={scope} />}
       back={back !== null && <BackLink name={name} back={back} disabled={busy} onClick={reset} />}
     >
-      <Group justify="space-between" gap="xs">
+      {control}
+      <Group justify="space-between" align="flex-start" gap="xs" mt="xs" className="role-effect">
         <InEffect role={role} setup={setup} fallbackLayer={fallbackLayer(settings)} />
         <Button
           size="compact-sm"
@@ -295,7 +323,38 @@ const RoleParts = ({
   );
 };
 
-/** One model role in a row: what runs now and from which layer, its default, and Change, which opens what the picked layer holds in the side column. */
+// The role's pick, as a change that is sent leaves it.
+const RolePick = ({
+  setup,
+  settings,
+  role,
+  scope,
+  change: { field, saving },
+  disabled,
+  start,
+}: EditorProps & {
+  change: ReturnType<typeof useLayerDraft>;
+  disabled: boolean;
+  start: (value: JsonValue) => void;
+}): ReactNode => {
+  const pending = saving.sending ? saving.variables : undefined;
+  return (
+    <RoleSelect
+      role={role}
+      setup={setup}
+      agents={agentsOf(settings, setup)}
+      servers={Object.keys(valueAt(settings.values.user, ['modelServers']) ?? {})}
+      held={pending === undefined ? field.value : (pending.value ?? undefined)}
+      // A layer over the user config adds its reviewers, so it starts with none.
+      inherited={role === 'review' && scope !== 'user' ? undefined : field.inherited}
+      headedBy={`agent-role-${role}-title`}
+      disabled={disabled}
+      start={start}
+    />
+  );
+};
+
+/** One model role in a row: its model or one per risk, what runs now and from which layer, its default, and Change, which opens what the picked layer holds in the side column. */
 export const RoleCard = (props: EditorProps): ReactNode => {
   const { setup, role, scope } = props;
   const [open, setOpen] = useState(false);
@@ -304,9 +363,9 @@ export const RoleCard = (props: EditorProps): ReactNode => {
   const issue = agentScopeRefusal(setup.repo, scope, `models.${role}`, roleAllowedInProject(role));
   const busy = saving.sending || issue !== null;
   const keepFocus = useFocusBack(busy);
-  const reset = (): void => {
+  const send = (value: JsonValue): void => {
     keepFocus(document.activeElement);
-    start(null);
+    start(value);
   };
   const close = (): void => {
     change.setDraft(null);
@@ -317,7 +376,15 @@ export const RoleCard = (props: EditorProps): ReactNode => {
   const isSaidThere = open && saving.error !== null;
   return (
     <SettingLine headedBy={`agent-role-${role}-title`}>
-      <RoleParts {...props} open={open} busy={busy} issue={issue} edit={() => setOpen(true)} reset={reset} />
+      <RoleParts
+        {...props}
+        open={open}
+        busy={busy}
+        issue={issue}
+        control={<RolePick {...props} change={change} disabled={busy || open} start={send} />}
+        edit={() => setOpen(true)}
+        reset={() => send(null)}
+      />
       {open && <LayerEditor {...props} change={change} refused={issue !== null} close={close} />}
       {!isSaidThere && <Outcome change={change} field={field} scope={scope} />}
     </SettingLine>

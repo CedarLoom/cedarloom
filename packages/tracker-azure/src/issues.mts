@@ -1,10 +1,11 @@
 // The Azure DevOps Boards issue provider (packages/contracts/src/tracker.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { azureViewer } from './viewer.mts';
 import { UNKNOWN_EDITOR, type Editor, type Run } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
+import { type HistoryPage, textHistory } from '@cedarloom/providers/tracker/text-history';
 import { azureAccess, signedIn } from './access.mts';
 import { batchVersion, commentText, commentToSend, describe, fieldText, itemVersion } from './texts.mts';
 import { type AzurePr, prArtifactParts, prBaseRepo, repoForProject, targetOf, workItemIdFromUrl } from './work-item-addresses.mts';
@@ -67,6 +68,13 @@ type IsClosed = (state?: string, workItemType?: string) => boolean;
 // The category decides; a state in Resolved, or without a category, goes by its name.
 const closes = ({ name, category }: WorkItemState) => category === 'Completed' || category === 'Removed' || (category !== 'Proposed' && category !== 'InProgress' && CLOSED_STATES.has(name.toLowerCase()));
 const stateOf = (wi: AzureWorkItem, isClosed: IsClosed) => (isClosed(wi.fields['System.State'], wi.fields['System.WorkItemType']) ? 'CLOSED' : 'OPEN');
+// Why a closed item closed, by its duplicate link or its reason; null while open. wi: read with its relations.
+const reasonOf = (wi: AzureWorkItem, isClosed: IsClosed): string | null => {
+  const reason = wi.fields['System.Reason'] ?? '';
+  if (stateOf(wi, isClosed) !== 'CLOSED') return null;
+  if (/duplicate/i.test(reason) || (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL)) return 'DUPLICATE';
+  return /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
+};
 const identityLogin = (id?: AzureIdentity): string | null => id?.uniqueName || id?.id || null;
 const parseTags = (raw?: string): string[] => (raw ?? '').split(';').map((t) => t.trim()).filter(Boolean);
 const formatTags = (tags: string[]) => tags.join('; ');
@@ -113,12 +121,18 @@ const etags: EtagCache = new Map();
 export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
   const http = httpClient(run, azureAccess, { etags, around: signedIn });
 
-  // The accounts that changed a work item's title or description, from its revisions; unknown where they are not all read. A failed call throws.
-  const textEditors = (base: string, project: string, n: number): Editor[] => {
-    const page = 200;
-    const { value } = getJson<{ value: AzureRevision[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/revisions?$top=${page}&api-version=${API_VERSION}`);
-    if (value.length >= page) return [UNKNOWN_EDITOR];
-    const sorted = value.toSorted((a, b) => (a.rev ?? 0) - (b.rev ?? 0));
+  // The accounts that changed a work item's title or description, from its revisions, numbered up to its rev;
+  // unknown where they are not all read. A failed first call throws.
+  const textEditors = (repo: string, { id, rev = Infinity }: AzureWorkItem): Editor[] => {
+    const { base, project } = targetOf(repo);
+    const page = (read: number): HistoryPage<AzureRevision> => {
+      const { value } = getJson<{ value: AzureRevision[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${id}/revisions?$top=200&$skip=${read}&api-version=${API_VERSION}`);
+      const last = read + value.length >= rev;
+      return value.length || last ? { entries: value, last } : null;
+    };
+    const revisions = textHistory(`${repo}#${id}`, page, page(0));
+    if (!revisions) return [UNKNOWN_EDITOR];
+    const sorted = revisions.toSorted((a, b) => (a.rev ?? 0) - (b.rev ?? 0));
     return sorted.slice(1).flatMap((r, i): Editor[] => (['System.Title', 'System.Description'] as const).every((f) => (r.fields[f] ?? '') === (sorted[i]?.fields[f] ?? '')) ? [] : [r.fields['System.ChangedBy'] ? { author: identityLogin(r.fields['System.ChangedBy']), association: 'NONE' } : UNKNOWN_EDITOR]);
   };
 
@@ -211,13 +225,13 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     return pick.name;
   };
 
-  const batchRead = (base: string, project: string, ids: number[], fields: string[], errorPolicy?: 'Omit'): AzureWorkItem[] => {
+  const batchRead = (base: string, project: string, ids: number[], read: string[] | 'relations', errorPolicy?: 'Omit'): AzureWorkItem[] => {
     if (!ids.length) return [];
     const byId = new Map<number, AzureWorkItem>();
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200);
       const { data } = http.send<{ value: (AzureWorkItem | null)[] }>('POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${batchVersion()}`, {
-        body: { ids: chunk, fields, ...(errorPolicy ? { errorPolicy } : {}) },
+        body: { ids: chunk, ...(read === 'relations' ? { $expand: read } : { fields: read }), ...(errorPolicy ? { errorPolicy } : {}) },
       });
       for (const wi of data.value) if (wi) byId.set(wi.id, wi);
     }
@@ -266,20 +280,21 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     return updatesToEvents(all, closedIn(base, project).isClosed);
   };
 
-  // The work items linked to n by rel, each with its state.
-  const linked = (repo: string, n: number, rel: string, cached: boolean): Blocker[] => {
+  // The work items linked to n by rel, each with its state and why it closed.
+  const linked = (repo: string, n: number, rel: string, cached: boolean): ReturnType<IssueProvider['blockers']> => {
     const { base, project } = targetOf(repo);
     const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`, cached);
     const ids = (wi.relations ?? [])
       .filter((r) => r.rel === rel)
       .map((r) => workItemIdFromUrl(r.url))
       .filter((id): id is number => id !== null);
-    return batchRead(base, project, ids, ['System.State', 'System.WorkItemType', 'System.TeamProject']).map((b): Blocker => {
-      const bProject = b.fields['System.TeamProject'] ?? project;
+    return batchRead(base, project, ids, 'relations').map((b) => {
+      const { isClosed } = closedIn(base, b.fields['System.TeamProject'] ?? project);
       return {
         repo: repoForProject(repo, b.fields['System.TeamProject']),
         number: b.id,
-        state: stateOf(b, closedIn(base, bProject).isClosed),
+        state: stateOf(b, isClosed),
+        stateReason: reasonOf(b, isClosed),
       };
     });
   };
@@ -359,10 +374,6 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           break;
         }
         for (const wi of batch) {
-          const closed = stateOf(wi, isClosed) === 'CLOSED';
-          const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
-          const reason = wi.fields['System.Reason'] ?? '';
-          const stateReason = !closed ? null : hasDup || /duplicate/i.test(reason) ? 'DUPLICATE' : /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
           let commentNodes: { author: { login: string | null }; body: string; createdAt: string; url: string }[] = [];
           let totalComments = 0;
           try {
@@ -412,8 +423,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
             number: wi.id,
             title: wi.fields['System.Title'] ?? '',
             body: bodyOf(wi),
-            state: closed ? 'CLOSED' : 'OPEN',
-            stateReason,
+            state: stateOf(wi, isClosed),
+            stateReason: reasonOf(wi, isClosed),
             url: htmlUrl(base, project, wi),
             createdAt: wi.fields['System.CreatedDate'] ?? '',
             updatedAt: wi.fields['System.ChangedDate'] ?? '',
@@ -490,13 +501,10 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     view: (repo, n) => {
       const { base, project } = targetOf(repo);
       const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${itemVersion()}`);
-      const closed = stateOf(wi, closedIn(base, project).isClosed) === 'CLOSED';
-      const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
-      const reason = wi.fields['System.Reason'] ?? '';
-      const stateReason = !closed ? null : hasDup || /duplicate/i.test(reason) ? 'DUPLICATE' : /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
+      const { isClosed } = closedIn(base, project);
       return {
-        state: closed ? 'CLOSED' : 'OPEN',
-        stateReason,
+        state: stateOf(wi, isClosed),
+        stateReason: reasonOf(wi, isClosed),
         title: wi.fields['System.Title'] ?? '',
         body: bodyOf(wi),
         labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
@@ -513,7 +521,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         author,
         association: 'NONE',
-        editors: textEditors(base, project, n),
+        editors: textEditors(repo, wi),
         body: bodyOf(wi),
         at: wi.fields['System.CreatedDate'] ?? '',
         url: htmlUrl(base, project, wi),

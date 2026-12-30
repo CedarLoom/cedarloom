@@ -1,8 +1,10 @@
 // The subcommands start and supervise: the watcher's supervisor, by the user's service manager or as a detached process.
 import { spawn } from 'node:child_process';
-import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { intakeText } from '@cedarloom/config/config';
+import { userFile } from '@cedarloom/config/files';
 import { notice } from '@cedarloom/contracts/notify';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel } from '@cedarloom/shared/log';
@@ -21,9 +23,31 @@ const NODE = lasting(process.execPath);
 // A notice to the owner from the supervisor, whose watcher does not stay up to send one.
 async function tell(line: string) {
   try {
-    const [{ notify }, { extensionNotify }, { userFile }] = await Promise.all([import('@cedarloom/providers/notify/registry'), import('@cedarloom/extensions/notify'), import('@cedarloom/config/files')]);
-    await notify(notice('watcher ends', `CedarLoom: ${line}.`), userFile(process.env), log, extensionNotify);
-  } catch (e) { log(`the owner not told that the watcher keeps ending: ${message(e)}`, 'error'); }
+    const [{ notify }, { extensionNotify }, { chatNotify }] = await Promise.all([import('@cedarloom/providers/notify/registry'), import('@cedarloom/extensions/notify'), import('../chat.mts')]);
+    await notify(notice('watcher ends', `CedarLoom: ${line}.`), userFile(process.env), log, extensionNotify, chatNotify);
+  } catch (e) { log(`the owner not told of it: ${message(e)}`, 'error'); }
+}
+
+// How often the supervisor looks whether the user config's hooks or chat changed.
+const HOOKS_GAP = 5_000;
+// The intake (intake.mts) beside the watcher, while the user config names a sender of alerts (hooks) or a chat service (chat), started anew
+// once they change. A user config that cannot be read changes nothing.
+function superviseIntake(level: LogLevel) {
+  let was = '', intake: ReturnType<typeof supervise> | null = null, turn = Promise.resolve();
+  const end = async () => { intake?.stop(); await intake?.done; intake = null; };
+  const follow = async () => {
+    let now: string;
+    try { now = intakeText(JSON.parse(readFileSync(userFile(process.env), 'utf8'))); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return; now = ''; }
+    if (now === was) return;
+    was = now;
+    // The port is free again once the one before ended.
+    await end();
+    if (now) intake = supervise(NODE, [SELF, 'intake', level], (line) => log(line, 'error'), undefined, undefined, (line) => void tell(line), 'intake');
+  };
+  const look = () => { turn = turn.then(follow); };
+  look();
+  const timer = setInterval(look, HOOKS_GAP);
+  return { stop: async () => { clearInterval(timer); await turn; await end(); } };
 }
 
 // The supervisor at level, which it passes to the watcher. Its own end and each end of the watcher make an error line, so every level
@@ -61,6 +85,7 @@ export async function superviseWatcher(level: LogLevel) {
     try { writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), level, version: VERSION, ...kept, supervisor: { ...selfProc, at } }); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   };
   record();
+  const intake = superviseIntake(level);
   try {
     if (left) {
       const leftTarget: TargetProc = { pid: left.pid, started: left.started };
@@ -78,6 +103,7 @@ export async function superviseWatcher(level: LogLevel) {
     stop = s.stop;
     await s.done;
   } finally {
+    await intake.stop();
     if (!left || !isUp(left)) clearStopIntent([selfProc]);
   }
 }

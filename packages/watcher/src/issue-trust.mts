@@ -6,12 +6,15 @@ import { fromOutside, OUTSIDE_LINE } from '@cedarloom/shared/thread';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { type Config, labelsOf, message } from './common.mts';
 
+// An issue's text as a run takes it.
+export type IssueText = { title: string; body: string };
+
 // A post with the outside line (packages/shared/src/thread.mts) passes none of the questions about a post, whoever wrote or edited it.
 export type IssueTrust = {
   // Whether the author of a post, an issue or a comment, counts, whoever edited it.
   author: (post: Post) => boolean;
-  // Whether every account that edited the post, an issue's title too, counts; one the tracker cannot name does only as UNNAMED_WRITER in
-  // repo's own tracker, where the author counts, as the edit may be the author's.
+  // Whether every account that edited the post, an issue's title too, counts; one the tracker cannot name does only as UNNAMED_WRITER, where
+  // the author counts, as the edit may be the author's: in repo's own tracker, or where the issue still has the text of started.
   edits: (post: Post) => boolean;
   // Whether the post counts: its author and every editor do.
   counts: (post: Post) => boolean;
@@ -31,9 +34,10 @@ export type IssueTrust = {
 // The rule for the issues of home, repo itself or an outside tracker whose issues build in repo: trustedAuthors count, and in repo's own
 // tracker its owner and the accounts with write access to it (writes). An outside tracker's owners and admins own nothing here, and its
 // accounts are no logins of repo, as those of an own tracker on another host than the repository's are not. The App's bot (appBot,
-// undefined while unread) posts in a repository's own GitHub tracker only.
-export function issueTrust({ repo, home, cfg: { trustedAuthors, providers }, appBot, writes }: {
-  repo: string; home: string; cfg: Pick<Config, 'trustedAuthors' | 'providers'>; appBot?: string | null | undefined; writes: (login: string | undefined) => boolean;
+// undefined while unread) posts in a repository's own GitHub tracker only. started: the title and body that counted as the issue's run
+// started (runs/facts.mts startedText): on Forgejo a label, the watcher's own claim too, looks like an edit.
+export function issueTrust({ repo, home, cfg: { trustedAuthors, providers }, appBot, writes, started }: {
+  repo: string; home: string; cfg: Pick<Config, 'trustedAuthors' | 'providers'>; appBot?: string | null | undefined; writes: (login: string | undefined) => boolean; started?: IssueText | null | undefined;
 }): IssueTrust {
   const inside = sameRepo(home, repo) && providers.issues === providers.repository, github = inside && providers.issues === 'github';
   const ruleOf = (authors: string[]) => trusts({ trustedAuthors: authors }, inside ? writes : () => false);
@@ -43,8 +47,9 @@ export function issueTrust({ repo, home, cfg: { trustedAuthors, providers }, app
   const named = (e: Editor): Editor => ({ author: e.author, association: inside ? 'COLLABORATOR' : 'NONE' });
   const author = (post: Post) => !fromOutside(post.body) && rule(inside ? post : { ...post, association: 'NONE' });
   const account = (e: Editor) => listed(named(e));
-  const unnamedWriter = (e: Editor) => inside && e.author === null && e.association === UNNAMED_WRITER.association;
-  const edits = (post: Post) => !fromOutside(post.body) && post.editors.every((e) => (unnamedWriter(e) ? author(post) : rule(named(e))));
+  const unnamedWriter = (e: Editor) => e.author === null && e.association === UNNAMED_WRITER.association;
+  const asStarted = (post: Post & { title?: string }) => !!started && post.title === started.title && post.body === started.body;
+  const edits = (post: Post) => !fromOutside(post.body) && post.editors.every((e) => (unnamedWriter(e) && (inside || asStarted(post)) ? author(post) : rule(named(e))));
   const counts = (post: Post) => author(post) && edits(post);
   return {
     author,

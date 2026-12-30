@@ -1,8 +1,9 @@
 // Providers: the repository and issue providers of a repository (providers), and the extensions a project config requests (extensions).
 import { BUILT_IN_EXTENSIONS, isBuiltIn } from '@cedarloom/contracts/built-in';
-import { HOSTED, type Hosted, names, parseUrl, status, TRACKER_KEY } from '@cedarloom/contracts/names';
+import { FULL_SHA } from '@cedarloom/contracts/manifest';
+import { HOSTED, type Hosted, names, parseUrl, sourceKey, status, TRACKER_KEY } from '@cedarloom/contracts/names';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Effect, entries, fields, isObject, keyed, type Layers, named, once, pattern, REPOSITORY, ruled, type Schema, setsField, shown, valueAt } from './values.mts';
+import { type Effect, entries, fields, isObject, keyed, type Layers, named, once, pattern, REPOSITORY, ruled, type Schema, setsField, shown, unknownKeys, valueAt } from './values.mts';
 
 // The entry of an outside tracker's key in providers.issueMap (TRACKER_KEY): the issue provider that serves it and the watched repository
 // its issues build in.
@@ -13,10 +14,10 @@ export type ProviderSettings = {
   // providers.issueMap: each key of an outside tracker with its issue provider (packages/contracts/src/names.mts) and the watched repository its
   // issues build in, as the last layer that sets a key gives the map; none by default.
   issueMap: Record<string, TrackerEntry>;
-  // The capabilities whose provider is experimental, untested against a live account.
+  // The capabilities whose provider is experimental (packages/contracts/src/names.mts ProviderStatus).
   experimental: Hosted[];
-  // The project config's requested extensions (built-in ids or git URLs); CedarLoom only reports the ones off, missing or not approved.
-  extensions: string[];
+  // The project config's requested extensions; CedarLoom only reports the ones off, missing, not approved or at another commit.
+  extensions: ExtensionRequest[];
 };
 export const PROVIDER_SOURCES = ['providers.repository', 'providers.issues', 'providers.issueMap'];
 export const PROVIDER_EFFECTS: Record<string, Effect[]> = { providers: ['security', 'merging'], extensions: ['security'] };
@@ -29,35 +30,34 @@ export function issueMapErrors(providers: unknown, prefix: string): string[] {
   return once(repos) && !map.some(([key]) => repos.some((repo) => sameRepo(repo, key))) ? [] : [`${prefix}providers.issueMap: ${ISSUE_MAP}`];
 }
 
-// The errors of project extensions: a list of unique built-in ids or git URLs. Never installs or fetches anything.
-const ENTRY = `${BUILT_IN_EXTENSIONS.join(', ')} or a git URL`;
-export function extensionsErrors(value: unknown): string[] {
+// An extension the project config asks for: the id of one that ships with CedarLoom, or an outside one's git URL and full commit id.
+export type ExtensionRequest = string | { source: string; commit: string };
+const outsideEntry = (source: string) => `{ "source": ${JSON.stringify(source)}, "commit": "<full commit id>" }`;
+const ENTRY = `${BUILT_IN_EXTENSIONS.join(', ')} or ${outsideEntry('<git url>')}`;
+const isSource = (value: unknown): value is string => typeof value === 'string' && value.length <= 1000 && parseUrl(value) !== null;
+// The errors of project extensions, each asked for once. Never installs or fetches anything.
+export function extensionsErrors(value: unknown, ignored: string[]): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) return [`extensions: must be a list, each ${ENTRY}`];
-  const errors: string[] = [];
   const seen = new Set<string>();
-  value.forEach((entry, i) => {
+  return value.flatMap((entry: unknown, i) => {
     const at = `extensions[${i}]`;
-    if (typeof entry !== 'string' || !entry.length || entry.length > 1000) {
-      errors.push(`${at}: must be ${ENTRY}`);
-      return;
+    if (isSource(entry)) return [`${at}: a git URL alone names no version, write ${outsideEntry(entry)}`];
+    if (!isObject(entry) && !(typeof entry === 'string' && isBuiltIn(entry))) return [`${at}: must be ${ENTRY}`];
+    const errors: string[] = [];
+    let name = String(entry);
+    if (isObject(entry)) {
+      const { source, commit } = entry;
+      errors.push(...unknownKeys(entry, at, ['source', 'commit'], ignored));
+      if (typeof commit !== 'string' || !FULL_SHA.test(commit)) errors.push(`${at}.commit: must be a full commit id, 40 or 64 lowercase hex characters`);
+      if (!isSource(source)) return [`${at}.source: must be a git URL`, ...errors];
+      name = source;
     }
-    if (!isBuiltIn(entry) && parseUrl(entry) === null) {
-      errors.push(`${at}: must be ${ENTRY}`);
-      return;
-    }
-    const norm = (() => {
-      const s = entry.trim().replace(/\/+$/, '').replace(/\.git$/, '');
-      const scheme = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)([^/]*)(.*)$/.exec(s);
-      if (scheme) return `${scheme[1]!.toLowerCase()}${scheme[2]!.toLowerCase()}${scheme[3]!}`;
-      const scp = /^([^/:@]+@[^/:]+):(.*)$/.exec(s);
-      if (scp) return `${scp[1]!.toLowerCase()}:${scp[2]!}`;
-      return s;
-    })();
-    if (seen.has(norm)) errors.push(`${at}: duplicate extension request ${shown(entry)}`);
-    else seen.add(norm);
+    const key = sourceKey(name);
+    if (seen.has(key)) errors.push(`${at}: duplicate extension request ${shown(name)}`);
+    seen.add(key);
+    return errors;
   });
-  return errors;
 }
 
 export function resolveProviderSettings({ found, repoFile }: Layers): ProviderSettings {
@@ -66,7 +66,7 @@ export function resolveProviderSettings({ found, repoFile }: Layers): ProviderSe
     providers,
     issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => setsField(valueAt(settings, ['providers', 'issueMap'])))?.settings['providers'] as { issueMap: Record<string, TrackerEntry> } | undefined)?.issueMap ?? {}).map(([key, entry]) => [key, { issues: (entry as TrackerEntry).issues, repo: (entry as TrackerEntry).repo }])) as Record<string, TrackerEntry>,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
-    extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
+    extensions: ((repoFile?.settings['extensions'] as ExtensionRequest[] | undefined) ?? []).map((e) => (typeof e === 'string' ? e : { source: e.source, commit: e.commit })),
   };
 }
 

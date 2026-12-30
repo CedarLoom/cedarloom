@@ -1,5 +1,5 @@
 // Writes the support matrix of docs/providers/matrix.md from the repository and issue provider declarations: each provider's
-// operations as the registry makes them, its supportedEvents, whether the guard covers it, and its support entries
+// status, its operations as the registry makes them, its supportedEvents, whether the guard covers it, and its support entries
 // (packages/providers/src/registry.mts Support). A row a provider declares nothing for is native; a declaration for a row that does not exist, an
 // unsupported event without one, or a provider whose operations differ from GitHub's fails.
 // Usage: node .github/scripts/provider-matrix.mjs [--check | --summary]   (--check: exit 1 when the page differs; --summary: counts)
@@ -99,6 +99,7 @@ function render() {
     const m = matrix(capability);
     const head = m.providers.map((p) => TITLES[p]);
     out.push(`## ${CAPABILITIES[capability].title}`, '', row(['Cells', ...head]), row(['---', ...head.map(() => '---')]));
+    out.push(row(['status', ...m.providers.map((p) => (CAPABILITIES[capability].declared[p].experimental ? 'experimental' : 'supported'))]));
     const tally = counts(m);
     for (const level of Object.keys(LEVELS)) out.push(row([LEVELS[level], ...tally.map(([, c]) => String(c[level]))]));
     for (const g of m.groups) {

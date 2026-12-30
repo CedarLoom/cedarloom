@@ -12,8 +12,8 @@ Files one issue in the repository from the file: its first line, without a headi
 
 Files a rough idea as one issue, without the ready check: its first line, without a heading's `#` and cut to 80 characters, is the title, and the whole text is the body. It prints the issue's link. The GitLab check above holds here too.
 
-- `--plan` adds the refine label (`labels.refine`) once the issue is filed and wakes the watcher, whose default trigger `refine` drafts the spec from the idea ([Triage and refine](../watcher/start-order.md#triage-and-refine)). It builds nothing: `cedarloom ready` starts the build in the [work mode](../watcher/config.md#work-mode) `build`; in any other mode, such as the default `fix`, the issue waits until you change it.
-- Where planning cannot start, it prints each reason, exits 1 and files nothing: the watcher does not watch the repository, the trigger `refine` is off, the work mode is `off` or `watch`, or `fix` while the trigger `refine` starts another flow than `builtin/refine`, or your login cannot push there.
+- `--plan` adds the refine label (`labels.refine`) once the issue is filed and wakes the watcher, whose default trigger `refine` drafts the spec from the idea ([Triage and refine](../watcher/start-order.md#triage-and-refine)). It builds nothing: `cedarloom ready` starts the build in the [work mode](../watcher/config.md#work-mode) `active`; in any other mode, such as the default `maintain`, the issue waits until you change it.
+- Where planning cannot start, it prints each reason, exits 1 and files nothing: the watcher does not watch the repository, the trigger `refine` is off, the work mode is `off`, or `maintain` while the trigger `refine` starts another flow than `builtin/refine`, or your login cannot push there.
 - Where the label fails after the issue is filed, it prints the link, says that the issue is unplanned and exits 1. Add the label to plan it: the same command again would file a second issue.
 - With [`whoseWork`](../watcher/config.md#several-watchers-on-one-repository) `mine` your watcher plans the issue once it is assigned to its login, and the command says so.
 
@@ -22,7 +22,7 @@ Files a rough idea as one issue, without the ready check: its first line, withou
 Reads an issue, its comments and its blockers through the configured `IssueProvider` (`github`, `linear`, `jira`, `gitlab`, `gitea`, `forgejo` or `azure`) via the plugin's `issue.mts`.
 
 - `<ref>` is `<repo>#<n>` (`owner/repo#42`, `group/sub/project#42`, `org/project/repo#42`) or `<KEY>-<n>` (`ENG-42`, `PROJ-42`).
-- `--json` prints `{ provider, repo, number, ref, state, stateReason, title, body, labels, milestone, createdAt, updatedAt, comments, blockers }`.
+- `--json` prints `{ provider, repo, number, ref, state, stateReason, title, body, labels, milestone, createdAt, updatedAt, comments, blockers }`, each blocker with its `repo`, `number`, `state` and `stateReason`.
 
 ## `cedarloom issue edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json]`
 

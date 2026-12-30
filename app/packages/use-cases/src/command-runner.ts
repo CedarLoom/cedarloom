@@ -80,6 +80,9 @@ export const stoppedEarly = (error: unknown): boolean =>
   (('signal' in error && typeof error.signal === 'string') ||
     ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'));
 
+const isTrial = (command: string, args: readonly string[]): boolean =>
+  command === 'cedarloom' && args[0] === 'scorer' && args[1] === 'try' && !args.includes('--dry-run');
+
 /** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
   if (
@@ -88,12 +91,14 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
     !['--dry-run', '--mine', '--wrong'].some((flag) => args.includes(flag))
   )
     return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
+  // A trial asks the judge once per job of ten tasks.
+  if (isTrial(command, args)) return 1_800_000;
   if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
   return 120_000;
 };
 
 /**
- * The environment a command runs with, or undefined to inherit `base`: a cedarloom command gets CEDARLOOM_ACTOR=app, which
+ * The environment a command runs with over `base`: git fetches nothing by itself, a cedarloom command gets CEDARLOOM_ACTOR=app, which
  * its history records (but not `start` and `update`, whose watcher outlives the app), and `cedarloom update` loses ORCA_PROVIDER_TREE so a restarted watcher from an older CLI outlives the
  * Orca session that started the app.
  */
@@ -101,8 +106,9 @@ export const envFor = (
   command: Parameters<Exec>[0],
   args: readonly string[],
   base: NodeJS.ProcessEnv,
-): NodeJS.ProcessEnv | undefined => {
-  if (command !== 'cedarloom') return undefined;
+): NodeJS.ProcessEnv => {
+  // A read of a partial clone fetches no object it lacks.
+  if (command === 'git') return { ...base, GIT_NO_LAZY_FETCH: '1' };
   const env: NodeJS.ProcessEnv = { ...base, CEDARLOOM_ACTOR: 'app' };
   if (args[0] === 'update') delete env['ORCA_PROVIDER_TREE'];
   // The watcher started or updated from here runs workers, whose commands are not the app's.
@@ -282,7 +288,7 @@ const run = (
       // A process group of its own, so a stop reaches what the command started; Windows ends the tree by taskkill.
       detached: process.platform !== 'win32',
       windowsHide: true,
-      ...(env === undefined ? {} : { env }),
+      env,
     });
     const { stop, settle, why } = stoppable(child, command, args, signal);
     const full = () => stop({ code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });
@@ -359,6 +365,7 @@ const READS = new Set([
   'run list',
   'run log',
   'run show',
+  'scorer list',
   'triggers events',
   'triggers list',
 ]);
@@ -485,12 +492,12 @@ export const startIn =
     });
   };
 
-// The most of a spawned command's stderr kept, for the refusal of a run that failed.
+// The most of a spawned command's stderr kept, its end, for the refusal of a run that failed; `startIn` keeps the start.
 const STDERR_KEPT = 64 * 1024;
 
 /**
  * Starts a command from PATH in cwd, as `run` finds it, in a process group of its own, so a stop ends
- * `cedarloom` and the `ext run` it starts, which then stops the extension's group. On Windows, a stop ends the whole
+ * `cedarloom` and the `ext run` or `try` it starts, which then stops the groups it started. On Windows, a stop ends the whole
  * process tree at once, with no chance to clean up.
  */
 export const spawnIn =
@@ -516,7 +523,7 @@ export const spawnIn =
     });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-      if (stderr.length < STDERR_KEPT) stderr += chunk.slice(0, STDERR_KEPT - stderr.length);
+      stderr = (stderr + chunk).slice(-STDERR_KEPT);
     });
     child.stdin.on('error', () => {
       // A command that exited before reading its stdin fails by its exit code.

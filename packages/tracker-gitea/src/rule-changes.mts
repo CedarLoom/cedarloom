@@ -1,7 +1,7 @@
 // The rules cedarloom setup offers to set on Gitea and Forgejo, each as the one request that sets it (repoCreateBranchProtection and
 // repoEditBranchProtection of the API).
-import type { RepositoryProvider, RuleChange, RuleOffer } from '@cedarloom/contracts/tracker';
-import { ownPath } from '@cedarloom/contracts/tracker-rules';
+import type { RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { ownPath, type RuleChange, type RuleOffer } from '@cedarloom/contracts/tracker-rules';
 import { type GiteaApi, repoPath } from './api.mts';
 
 export const giteaRuleChanges = ({ send }: GiteaApi, protectedNames: (repo: string) => string[]): Pick<RepositoryProvider, 'ruleOffer' | 'applyRuleChange' | 'identity'> => ({

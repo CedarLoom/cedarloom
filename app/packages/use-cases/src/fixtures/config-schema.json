@@ -626,28 +626,28 @@
               "type": "boolean",
               "enum": [true],
               "default": true,
-              "description": "true adds the working rules to each session at its start, after the context is cleared and after compaction.",
+              "description": "On adds the working rules to each session at its start, after the context is cleared and after compaction.",
               "title": "Working rules in sessions"
             },
             "guard": {
               "type": "boolean",
               "enum": [true],
               "default": true,
-              "description": "true keeps the guard, which refuses the calls that are the owner's on the repository and issue hosts, through gh or an HTTP client: merges outside the merge path, releases, admin settings and the gh token.",
+              "description": "On keeps the guard, which refuses the calls that are the owner's on the repository and issue hosts, through gh or an HTTP client: merges outside the merge path, releases, admin settings and the gh token.",
               "title": "Command guard"
             },
             "away": {
               "type": "boolean",
               "enum": [true],
               "default": true,
-              "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex).",
+              "description": "On keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex).",
               "title": "Away mode"
             },
             "scores": {
               "type": "boolean",
               "enum": [true],
               "default": true,
-              "description": "true lets the usage scan count repeated tool calls and adds the efficiency part, a task's failed and repeated tool calls, to the task score.",
+              "description": "On lets the usage scan count repeated tool calls and adds the efficiency part, a task's failed and repeated tool calls, to the task score.",
               "title": "Score each task"
             }
           },
@@ -682,7 +682,7 @@
                       "type": "boolean",
                       "enum": [true],
                       "default": true,
-                      "description": "true keeps the rule on in this repository where your user config switches it off.",
+                      "description": "On keeps the rule on in this repository where your user config switches it off.",
                       "title": "Rule is on"
                     },
                     "action": {
@@ -960,7 +960,7 @@
                 "block": {
                   "$ref": "#/$defs/project/$defs/paths",
                   "description": "Paths held as ciPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-                  "title": "More paths to hold"
+                  "title": "CI files: more to hold"
                 }
               },
               "title": "CI files"
@@ -973,7 +973,7 @@
                 "block": {
                   "$ref": "#/$defs/project/$defs/paths",
                   "description": "Paths held as hookPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-                  "title": "More paths to hold"
+                  "title": "Hooks and agent settings: more to hold"
                 }
               },
               "title": "Hooks and agent settings"
@@ -986,7 +986,7 @@
                 "block": {
                   "$ref": "#/$defs/project/$defs/paths",
                   "description": "Paths held as gatePaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-                  "title": "More paths to hold"
+                  "title": "Merge gate and guard: more to hold"
                 }
               },
               "title": "Merge gate and guard"
@@ -999,7 +999,7 @@
                 "block": {
                   "$ref": "#/$defs/project/$defs/paths",
                   "description": "Paths held as trustPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-                  "title": "More paths to hold"
+                  "title": "Access and config files: more to hold"
                 }
               },
               "title": "Access and config files"
@@ -1012,7 +1012,7 @@
                 "block": {
                   "$ref": "#/$defs/project/$defs/paths",
                   "description": "Paths held as providerPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-                  "title": "More paths to hold"
+                  "title": "Files that decide who is trusted: more to hold"
                 }
               },
               "title": "Files that decide who is trusted"
@@ -1025,7 +1025,7 @@
                 "block": {
                   "$ref": "#/$defs/project/$defs/paths",
                   "description": "Paths held as supplyChainPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-                  "title": "More paths to hold"
+                  "title": "Update and release files: more to hold"
                 }
               },
               "title": "Update and release files"
@@ -1089,14 +1089,14 @@
         "resumeOnReply": {
           "$ref": "#/$defs/project/$defs/off",
           "default": true,
-          "description": "false leaves a worker's question on a cl:needs-human pull request for you to take up by hand: your reply no longer lifts cl:needs-human and starts the follow-up worker with your answer. Set false where you answer workers' questions by hand.",
+          "description": "Off leaves a worker's question on a cl:needs-human pull request for you to take up by hand: your reply no longer lifts cl:needs-human and starts the follow-up worker with your answer. Switch it off where you answer workers' questions by hand.",
           "examples": [false],
           "title": "Resume when you reply"
         },
         "stacks": {
           "$ref": "#/$defs/project/$defs/off",
           "default": true,
-          "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. Set false in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
+          "description": "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. Switch it off in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
           "examples": [false],
           "title": "Stack pull requests"
         },
@@ -1109,12 +1109,12 @@
           "properties": {
             "signedCommits": {
               "enum": [true],
-              "description": "Each commit of a pull request needs a verified signature. true checks it also where the host has no such rule. A project config may not turn a check off.",
+              "description": "Each commit of a pull request needs a verified signature. On checks it also where the host has no such rule. A project config may not turn a check off.",
               "title": "Require signed commits"
             },
             "linearHistory": {
               "enum": [true],
-              "description": "No merge commit lands on the branch. true checks it also where the host has no such rule. A project config may not turn a check off.",
+              "description": "No merge commit lands on the branch. On checks it also where the host has no such rule. A project config may not turn a check off.",
               "title": "Forbid merge commits"
             },
             "mergeMethods": {
@@ -1138,7 +1138,7 @@
             },
             "upToDate": {
               "enum": [true],
-              "description": "The head must hold the tip of the branch it merges into. true checks it also where the host has no such rule. A project config may not turn a check off.",
+              "description": "The head must hold the tip of the branch it merges into. On checks it also where the host has no such rule. A project config may not turn a check off.",
               "title": "Require up-to-date branch"
             },
             "approvals": {
@@ -1150,7 +1150,7 @@
             },
             "resolvedThreads": {
               "enum": [true],
-              "description": "Every review thread must be resolved. true checks it also where the host has no such rule. A project config may not turn a check off.",
+              "description": "Every review thread must be resolved. On checks it also where the host has no such rule. A project config may not turn a check off.",
               "title": "Require resolved review threads"
             },
             "commitPattern": {
@@ -1173,7 +1173,7 @@
                   "negate": {
                     "type": "boolean",
                     "default": false,
-                    "description": "true: no name or message may match."
+                    "description": "On: no name or message may match."
                   }
                 }
               },
@@ -1200,7 +1200,7 @@
                   "negate": {
                     "type": "boolean",
                     "default": false,
-                    "description": "true: no name or message may match."
+                    "description": "On: no name or message may match."
                   }
                 }
               },
@@ -1696,7 +1696,7 @@
                   }
                 }
               },
-              "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, pull-requests, the care of open pull requests, on by default too, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement, refine, shape and pull-requests take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count.",
+              "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, pull-requests, the care of open pull requests, on by default too, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off; implement, refine, shape and pull-requests take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count.",
               "title": "What starts flows"
             },
             "points": {
@@ -2121,7 +2121,7 @@
             "enabled": {
               "$ref": "#/$defs/project/$defs/off",
               "default": true,
-              "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself.",
+              "description": "Off keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Switch it off where you handle the alerts yourself.",
               "title": "Read security alerts"
             }
           },
@@ -2614,11 +2614,47 @@
           "title": "Extensions this repository wants",
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 1
+            "anyOf": [
+              {
+                "title": "Built-in extension",
+                "type": "string",
+                "enum": ["cswap", "ponytail"]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^//": {}
+                },
+                "required": ["source", "commit"],
+                "properties": {
+                  "source": {
+                    "title": "Git URL",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "The git URL of the extension's repository, each repository once."
+                  },
+                  "commit": {
+                    "title": "Commit",
+                    "type": "string",
+                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                    "description": "The full id of the commit this repository asks for, in lowercase. A branch or tag of the source must hold it."
+                  }
+                }
+              }
+            ]
           },
-          "description": "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL. CedarLoom never turns on, installs or approves them; doctor and setup report those that are off, missing or not approved, the outside ones with their Directory ratings.",
-          "examples": [["cswap", "https://github.com/example/ext.git"]]
+          "description": "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL and full commit id. CedarLoom never turns on, installs, updates or approves them; doctor and setup report those that are off, missing, not approved or installed at another commit, the outside ones with their Directory ratings.",
+          "examples": [
+            [
+              "cswap",
+              {
+                "source": "https://github.com/example/ext.git",
+                "commit": "016bb23e71c23113950850971523e6d92212cd0f"
+              }
+            ]
+          ]
         }
       }
     }
@@ -5837,7 +5873,7 @@
                           "title": "Rule is on",
                           "type": "boolean",
                           "default": true,
-                          "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
+                          "description": "Off: the guard no longer refuses what this rule matches. Only the top level of the user config switches it off.",
                           "x-on-only": true
                         },
                         "action": {
@@ -5866,7 +5902,7 @@
                           "title": "Rule is on",
                           "type": "boolean",
                           "default": true,
-                          "description": "false switches the rule off. Only the top level of the user config sets false.",
+                          "description": "A rule that is off refuses nothing. Only the top level of the user config switches it off.",
                           "x-on-only": true
                         },
                         "description": {
@@ -6058,7 +6094,7 @@
                         "reads": {
                           "title": "It only reads",
                           "type": "boolean",
-                          "description": "true: the tool changes nothing, so its calls pass. Only the top level of the user config sets it."
+                          "description": "On: the tool changes nothing, so its calls pass. Only the top level of the user config sets it."
                         }
                       },
                       "description": "An MCP tool: the inputs the guard judges, or that it only reads."
@@ -6142,7 +6178,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "CI files: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6153,7 +6189,7 @@
                       "description": "Built-in ciPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "CI files: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6175,7 +6211,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Hooks and agent settings: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6186,7 +6222,7 @@
                       "description": "Built-in hookPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Hooks and agent settings: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6208,7 +6244,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Merge gate and guard: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6219,7 +6255,7 @@
                       "description": "Built-in gatePaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Merge gate and guard: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6241,7 +6277,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Access and config files: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6252,7 +6288,7 @@
                       "description": "Built-in trustPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Access and config files: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6274,7 +6310,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Files that decide who is trusted: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6285,7 +6321,7 @@
                       "description": "Built-in providerPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Files that decide who is trusted: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6307,7 +6343,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Update and release files: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6318,7 +6354,7 @@
                       "description": "Built-in supplyChainPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Update and release files: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -6439,12 +6475,12 @@
                 "codeOwners": {
                   "title": "Code owner review",
                   "enum": [false],
-                  "description": "false: a missing code owner review is not named."
+                  "description": "Off: a missing code owner review is not named."
                 },
                 "lastPushApproval": {
                   "title": "Approval after last push",
                   "enum": [false],
-                  "description": "false: a missing approval after the last push is not named."
+                  "description": "Off: a missing approval after the last push is not named."
                 },
                 "resolvedThreads": {
                   "title": "Require resolved review threads",
@@ -6454,7 +6490,7 @@
                 "requiredReviewers": {
                   "title": "Required team reviews",
                   "enum": [false],
-                  "description": "false: a missing review of a team the host requires by path is not named."
+                  "description": "Off: a missing review of a team the host requires by path is not named."
                 },
                 "commitPattern": {
                   "title": "Commit message pattern",
@@ -6561,7 +6597,7 @@
                   "description": "Path globs and extensions no commit may change, the longest path in characters and the largest file in bytes."
                 }
               },
-              "description": "The checks of the host's branch rules. Unset, a rule is checked where the host has it; false turns its check off; any other value is checked beside the host's, and the stricter of the two holds. A project config only adds."
+              "description": "The checks of the host's branch rules. Unset, a rule is checked where the host has it; off turns its check off; any other value is checked beside the host's, and the stricter of the two holds. A project config only adds."
             },
             "alerts": {
               "title": "Security alerts",
@@ -6575,7 +6611,7 @@
                   "title": "Read security alerts",
                   "type": "boolean",
                   "default": true,
-                  "description": "false keeps the watcher from reading the repository's security alerts."
+                  "description": "Off keeps the watcher from reading the repository's security alerts."
                 }
               },
               "description": "The watcher's security alerts; flow.triggers.alerts starts their fixes."
@@ -6584,13 +6620,13 @@
               "title": "Resume when you reply",
               "type": "boolean",
               "default": true,
-              "description": "true lets your reply to a worker's question resume it."
+              "description": "On lets your reply to a worker's question resume it."
             },
             "stacks": {
               "title": "Stack pull requests",
               "type": "boolean",
               "default": true,
-              "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch."
+              "description": "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch."
             },
             "daysKept": {
               "title": "Days to keep worktrees",
@@ -6637,6 +6673,16 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
+                },
+                "off": {
+                  "title": "Scorers switched off",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true,
+                  "description": "The scorers that grade no job, by name. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -6997,7 +7043,7 @@
                   "title": "Review with the agent's own command",
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a review or security review step uses its agent's own review command where the agent has one; false: CedarLoom's skill makes the review. A step's own reviewCommand wins."
+                  "description": "On: a review or security review step uses its agent's own review command where the agent has one; off: CedarLoom's skill makes the review. A step's own reviewCommand wins."
                 },
                 "growth": {
                   "title": "Growth per fix round",
@@ -7580,7 +7626,7 @@
                         "enabled": {
                           "title": "Trigger is on",
                           "type": "boolean",
-                          "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
+                          "description": "On switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
                         },
                         "trigger": {
                           "title": "Event that starts it",
@@ -7896,7 +7942,7 @@
                       "title": "Build related issues together",
                       "type": "boolean",
                       "default": false,
-                      "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+                      "description": "On: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
                     },
                     "flow": {
                       "title": "Flow for batches",
@@ -7990,8 +8036,8 @@
             },
             "workMode": {
               "title": "What the watcher does",
-              "enum": ["off", "watch", "fix", "build"],
-              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+              "enum": ["off", "maintain", "active"],
+              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository's own beats its owner's; maintain where neither sets one."
             },
             "whoseWork": {
               "title": "Whose work it takes",
@@ -9012,7 +9058,7 @@
                 }
               ],
               "default": false,
-              "description": "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit."
+              "description": "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. Off: no limit."
             }
           },
           "description": "An owner's settings, for each of its repositories."
@@ -10678,7 +10724,7 @@
                           "title": "Rule is on",
                           "type": "boolean",
                           "default": true,
-                          "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
+                          "description": "Off: the guard no longer refuses what this rule matches. Only the top level of the user config switches it off.",
                           "x-on-only": true
                         },
                         "action": {
@@ -10707,7 +10753,7 @@
                           "title": "Rule is on",
                           "type": "boolean",
                           "default": true,
-                          "description": "false switches the rule off. Only the top level of the user config sets false.",
+                          "description": "A rule that is off refuses nothing. Only the top level of the user config switches it off.",
                           "x-on-only": true
                         },
                         "description": {
@@ -10899,7 +10945,7 @@
                         "reads": {
                           "title": "It only reads",
                           "type": "boolean",
-                          "description": "true: the tool changes nothing, so its calls pass. Only the top level of the user config sets it."
+                          "description": "On: the tool changes nothing, so its calls pass. Only the top level of the user config sets it."
                         }
                       },
                       "description": "An MCP tool: the inputs the guard judges, or that it only reads."
@@ -10983,7 +11029,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "CI files: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -10994,7 +11040,7 @@
                       "description": "Built-in ciPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "CI files: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11016,7 +11062,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Hooks and agent settings: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11027,7 +11073,7 @@
                       "description": "Built-in hookPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Hooks and agent settings: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11049,7 +11095,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Merge gate and guard: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11060,7 +11106,7 @@
                       "description": "Built-in gatePaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Merge gate and guard: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11082,7 +11128,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Access and config files: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11093,7 +11139,7 @@
                       "description": "Built-in trustPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Access and config files: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11115,7 +11161,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Files that decide who is trusted: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11126,7 +11172,7 @@
                       "description": "Built-in providerPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Files that decide who is trusted: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11148,7 +11194,7 @@
                   },
                   "properties": {
                     "allow": {
-                      "title": "Paths no longer held",
+                      "title": "Update and release files: no longer held",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11159,7 +11205,7 @@
                       "description": "Built-in supplyChainPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
                     },
                     "block": {
-                      "title": "More paths to hold",
+                      "title": "Update and release files: more to hold",
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -11280,12 +11326,12 @@
                 "codeOwners": {
                   "title": "Code owner review",
                   "enum": [false],
-                  "description": "false: a missing code owner review is not named."
+                  "description": "Off: a missing code owner review is not named."
                 },
                 "lastPushApproval": {
                   "title": "Approval after last push",
                   "enum": [false],
-                  "description": "false: a missing approval after the last push is not named."
+                  "description": "Off: a missing approval after the last push is not named."
                 },
                 "resolvedThreads": {
                   "title": "Require resolved review threads",
@@ -11295,7 +11341,7 @@
                 "requiredReviewers": {
                   "title": "Required team reviews",
                   "enum": [false],
-                  "description": "false: a missing review of a team the host requires by path is not named."
+                  "description": "Off: a missing review of a team the host requires by path is not named."
                 },
                 "commitPattern": {
                   "title": "Commit message pattern",
@@ -11402,7 +11448,7 @@
                   "description": "Path globs and extensions no commit may change, the longest path in characters and the largest file in bytes."
                 }
               },
-              "description": "The checks of the host's branch rules. Unset, a rule is checked where the host has it; false turns its check off; any other value is checked beside the host's, and the stricter of the two holds. A project config only adds."
+              "description": "The checks of the host's branch rules. Unset, a rule is checked where the host has it; off turns its check off; any other value is checked beside the host's, and the stricter of the two holds. A project config only adds."
             },
             "alerts": {
               "title": "Security alerts",
@@ -11416,7 +11462,7 @@
                   "title": "Read security alerts",
                   "type": "boolean",
                   "default": true,
-                  "description": "false keeps the watcher from reading the repository's security alerts."
+                  "description": "Off keeps the watcher from reading the repository's security alerts."
                 }
               },
               "description": "The watcher's security alerts; flow.triggers.alerts starts their fixes."
@@ -11425,13 +11471,13 @@
               "title": "Resume when you reply",
               "type": "boolean",
               "default": true,
-              "description": "true lets your reply to a worker's question resume it."
+              "description": "On lets your reply to a worker's question resume it."
             },
             "stacks": {
               "title": "Stack pull requests",
               "type": "boolean",
               "default": true,
-              "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch."
+              "description": "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch."
             },
             "daysKept": {
               "title": "Days to keep worktrees",
@@ -11478,6 +11524,16 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
+                },
+                "off": {
+                  "title": "Scorers switched off",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true,
+                  "description": "The scorers that grade no job, by name. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -11838,7 +11894,7 @@
                   "title": "Review with the agent's own command",
                   "type": "boolean",
                   "default": false,
-                  "description": "true: a review or security review step uses its agent's own review command where the agent has one; false: CedarLoom's skill makes the review. A step's own reviewCommand wins."
+                  "description": "On: a review or security review step uses its agent's own review command where the agent has one; off: CedarLoom's skill makes the review. A step's own reviewCommand wins."
                 },
                 "growth": {
                   "title": "Growth per fix round",
@@ -12421,7 +12477,7 @@
                         "enabled": {
                           "title": "Trigger is on",
                           "type": "boolean",
-                          "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
+                          "description": "On switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
                         },
                         "trigger": {
                           "title": "Event that starts it",
@@ -12737,7 +12793,7 @@
                       "title": "Build related issues together",
                       "type": "boolean",
                       "default": false,
-                      "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+                      "description": "On: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
                     },
                     "flow": {
                       "title": "Flow for batches",
@@ -12835,10 +12891,16 @@
               "pattern": "^\\/",
               "description": "The absolute path of the repository's clone, which has the watcher poll it too."
             },
+            "watched": {
+              "title": "Watched",
+              "type": "boolean",
+              "default": true,
+              "description": "false leaves the repository alone, whatever its owner's entry says: the watcher does not poll it, and no list shows it."
+            },
             "workMode": {
               "title": "What the watcher does",
-              "enum": ["off", "watch", "fix", "build"],
-              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+              "enum": ["off", "maintain", "active"],
+              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository's own beats its owner's; maintain where neither sets one."
             },
             "whoseWork": {
               "title": "Whose work it takes",
@@ -13859,7 +13921,7 @@
                 }
               ],
               "default": false,
-              "description": "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit."
+              "description": "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. Off: no limit."
             },
             "areas": {
               "title": "Code areas",
@@ -13926,6 +13988,21 @@
                 }
               },
               "description": "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }."
+            },
+            "try": {
+              "title": "Commands to try a pull request",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "A program and its arguments, run without a shell."
+              },
+              "description": "The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers."
             }
           },
           "description": "A repository's settings."
@@ -16036,7 +16113,7 @@
                   "title": "Rule is on",
                   "type": "boolean",
                   "default": true,
-                  "description": "false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.",
+                  "description": "Off: the guard no longer refuses what this rule matches. Only the top level of the user config switches it off.",
                   "x-on-only": true
                 },
                 "action": {
@@ -16065,7 +16142,7 @@
                   "title": "Rule is on",
                   "type": "boolean",
                   "default": true,
-                  "description": "false switches the rule off. Only the top level of the user config sets false.",
+                  "description": "A rule that is off refuses nothing. Only the top level of the user config switches it off.",
                   "x-on-only": true
                 },
                 "description": {
@@ -16257,7 +16334,7 @@
                 "reads": {
                   "title": "It only reads",
                   "type": "boolean",
-                  "description": "true: the tool changes nothing, so its calls pass. Only the top level of the user config sets it."
+                  "description": "On: the tool changes nothing, so its calls pass. Only the top level of the user config sets it."
                 }
               },
               "description": "An MCP tool: the inputs the guard judges, or that it only reads."
@@ -16368,7 +16445,7 @@
           },
           "properties": {
             "allow": {
-              "title": "Paths no longer held",
+              "title": "CI files: no longer held",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16379,7 +16456,7 @@
               "description": "Built-in ciPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
             },
             "block": {
-              "title": "More paths to hold",
+              "title": "CI files: more to hold",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16401,7 +16478,7 @@
           },
           "properties": {
             "allow": {
-              "title": "Paths no longer held",
+              "title": "Hooks and agent settings: no longer held",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16412,7 +16489,7 @@
               "description": "Built-in hookPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
             },
             "block": {
-              "title": "More paths to hold",
+              "title": "Hooks and agent settings: more to hold",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16434,7 +16511,7 @@
           },
           "properties": {
             "allow": {
-              "title": "Paths no longer held",
+              "title": "Merge gate and guard: no longer held",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16445,7 +16522,7 @@
               "description": "Built-in gatePaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
             },
             "block": {
-              "title": "More paths to hold",
+              "title": "Merge gate and guard: more to hold",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16467,7 +16544,7 @@
           },
           "properties": {
             "allow": {
-              "title": "Paths no longer held",
+              "title": "Access and config files: no longer held",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16478,7 +16555,7 @@
               "description": "Built-in trustPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
             },
             "block": {
-              "title": "More paths to hold",
+              "title": "Access and config files: more to hold",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16500,7 +16577,7 @@
           },
           "properties": {
             "allow": {
-              "title": "Paths no longer held",
+              "title": "Files that decide who is trusted: no longer held",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16511,7 +16588,7 @@
               "description": "Built-in providerPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
             },
             "block": {
-              "title": "More paths to hold",
+              "title": "Files that decide who is trusted: more to hold",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16533,7 +16610,7 @@
           },
           "properties": {
             "allow": {
-              "title": "Paths no longer held",
+              "title": "Update and release files: no longer held",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16544,7 +16621,7 @@
               "description": "Built-in supplyChainPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
             },
             "block": {
-              "title": "More paths to hold",
+              "title": "Update and release files: more to hold",
               "type": "array",
               "items": {
                 "type": "string",
@@ -16680,12 +16757,12 @@
         "codeOwners": {
           "title": "Code owner review",
           "enum": [false],
-          "description": "false: a missing code owner review is not named."
+          "description": "Off: a missing code owner review is not named."
         },
         "lastPushApproval": {
           "title": "Approval after last push",
           "enum": [false],
-          "description": "false: a missing approval after the last push is not named."
+          "description": "Off: a missing approval after the last push is not named."
         },
         "resolvedThreads": {
           "title": "Require resolved review threads",
@@ -16695,7 +16772,7 @@
         "requiredReviewers": {
           "title": "Required team reviews",
           "enum": [false],
-          "description": "false: a missing review of a team the host requires by path is not named."
+          "description": "Off: a missing review of a team the host requires by path is not named."
         },
         "commitPattern": {
           "title": "Commit message pattern",
@@ -16802,7 +16879,7 @@
           "description": "Path globs and extensions no commit may change, the longest path in characters and the largest file in bytes."
         }
       },
-      "description": "The checks of the host's branch rules. Unset, a rule is checked where the host has it; false turns its check off; any other value is checked beside the host's, and the stricter of the two holds. A project config only adds.",
+      "description": "The checks of the host's branch rules. Unset, a rule is checked where the host has it; off turns its check off; any other value is checked beside the host's, and the stricter of the two holds. A project config only adds.",
       "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
@@ -16821,7 +16898,7 @@
           "title": "Read security alerts",
           "type": "boolean",
           "default": true,
-          "description": "false keeps the watcher from reading the repository's security alerts."
+          "description": "Off keeps the watcher from reading the repository's security alerts."
         }
       },
       "description": "The watcher's security alerts; flow.triggers.alerts starts their fixes.",
@@ -16834,7 +16911,7 @@
       "title": "Resume when you reply",
       "type": "boolean",
       "default": true,
-      "description": "true lets your reply to a worker's question resume it.",
+      "description": "On lets your reply to a worker's question resume it.",
       "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
@@ -16845,7 +16922,7 @@
       "title": "Stack pull requests",
       "type": "boolean",
       "default": true,
-      "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.",
+      "description": "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.",
       "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
@@ -16900,6 +16977,16 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "The rubric scorers the judge runs, by name; all of them when unset."
+        },
+        "off": {
+          "title": "Scorers switched off",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "The scorers that grade no job, by name. Only the user config sets it."
         }
       },
       "description": "The judge's grading.",
@@ -17269,7 +17356,7 @@
           "title": "Review with the agent's own command",
           "type": "boolean",
           "default": false,
-          "description": "true: a review or security review step uses its agent's own review command where the agent has one; false: CedarLoom's skill makes the review. A step's own reviewCommand wins."
+          "description": "On: a review or security review step uses its agent's own review command where the agent has one; off: CedarLoom's skill makes the review. A step's own reviewCommand wins."
         },
         "growth": {
           "title": "Growth per fix round",
@@ -17852,7 +17939,7 @@
                 "enabled": {
                   "title": "Trigger is on",
                   "type": "boolean",
-                  "description": "true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
+                  "description": "On switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
                 },
                 "trigger": {
                   "title": "Event that starts it",
@@ -18168,7 +18255,7 @@
               "title": "Build related issues together",
               "type": "boolean",
               "default": false,
-              "description": "true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+              "description": "On: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
             },
             "flow": {
               "title": "Flow for batches",
@@ -18386,11 +18473,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Claude, fast grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Claude, fast grade: effort",
                   "type": "string"
                 }
               }
@@ -18401,11 +18488,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Claude, standard grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Claude, standard grade: effort",
                   "type": "string"
                 }
               }
@@ -18416,11 +18503,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Claude, frontier grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Claude, frontier grade: effort",
                   "type": "string"
                 }
               }
@@ -18442,11 +18529,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Codex, fast grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Codex, fast grade: effort",
                   "type": "string"
                 }
               }
@@ -18457,11 +18544,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Codex, standard grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Codex, standard grade: effort",
                   "type": "string"
                 }
               }
@@ -18472,11 +18559,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Codex, frontier grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Codex, frontier grade: effort",
                   "type": "string"
                 }
               }
@@ -18493,7 +18580,7 @@
           },
           "properties": {
             "fast": {
-              "title": "Fast grade",
+              "title": "Antigravity, fast grade: models",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -18508,7 +18595,7 @@
               }
             },
             "standard": {
-              "title": "Standard grade",
+              "title": "Antigravity, standard grade: models",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -18523,7 +18610,7 @@
               }
             },
             "frontier": {
-              "title": "Frontier grade",
+              "title": "Antigravity, frontier grade: models",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -18549,7 +18636,7 @@
           },
           "properties": {
             "fast": {
-              "title": "Fast grade",
+              "title": "OpenCode, fast grade: models",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -18565,7 +18652,7 @@
               }
             },
             "standard": {
-              "title": "Standard grade",
+              "title": "OpenCode, standard grade: models",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -18581,7 +18668,7 @@
               }
             },
             "frontier": {
-              "title": "Frontier grade",
+              "title": "OpenCode, frontier grade: models",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -18613,11 +18700,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Copilot CLI, fast grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Copilot CLI, fast grade: effort",
                   "type": "string"
                 }
               }
@@ -18628,11 +18715,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Copilot CLI, standard grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Copilot CLI, standard grade: effort",
                   "type": "string"
                 }
               }
@@ -18643,11 +18730,11 @@
               "required": ["model"],
               "properties": {
                 "model": {
-                  "title": "Model name",
+                  "title": "Copilot CLI, frontier grade: model",
                   "type": "string"
                 },
                 "effort": {
-                  "title": "Effort level",
+                  "title": "Copilot CLI, frontier grade: effort",
                   "type": "string"
                 }
               }
@@ -18691,7 +18778,7 @@
               },
               "properties": {
                 "fiveHour": {
-                  "title": "Five-hour window",
+                  "title": "Claude: Five-hour window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18699,7 +18786,7 @@
                   "description": "The used percent of the fiveHour window at which the watcher starts no more workers."
                 },
                 "weekly": {
-                  "title": "Weekly window",
+                  "title": "Claude: Weekly window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18718,7 +18805,7 @@
               },
               "properties": {
                 "fiveHour": {
-                  "title": "Five-hour window",
+                  "title": "Codex: Five-hour window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18726,7 +18813,7 @@
                   "description": "The used percent of the fiveHour window at which the watcher starts no more workers."
                 },
                 "weekly": {
-                  "title": "Weekly window",
+                  "title": "Codex: Weekly window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18745,7 +18832,7 @@
               },
               "properties": {
                 "fiveHour": {
-                  "title": "Five-hour window",
+                  "title": "Antigravity: Five-hour window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18753,7 +18840,7 @@
                   "description": "The used percent of the fiveHour window at which the watcher starts no more workers."
                 },
                 "weekly": {
-                  "title": "Weekly window",
+                  "title": "Antigravity: Weekly window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18772,7 +18859,7 @@
               },
               "properties": {
                 "fiveHour": {
-                  "title": "Five-hour window",
+                  "title": "OpenCode: Five-hour window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18780,7 +18867,7 @@
                   "description": "The used percent of the fiveHour window at which the watcher starts no more workers."
                 },
                 "weekly": {
-                  "title": "Weekly window",
+                  "title": "OpenCode: Weekly window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18799,7 +18886,7 @@
               },
               "properties": {
                 "fiveHour": {
-                  "title": "Five-hour window",
+                  "title": "Copilot CLI: Five-hour window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18807,7 +18894,7 @@
                   "description": "The used percent of the fiveHour window at which the watcher starts no more workers."
                 },
                 "weekly": {
-                  "title": "Weekly window",
+                  "title": "Copilot CLI: Weekly window",
                   "type": "number",
                   "minimum": 1,
                   "maximum": 100,
@@ -18836,19 +18923,19 @@
           "title": "Stop at token cap",
           "type": "boolean",
           "default": true,
-          "description": "true stops a job at its tokens cap."
+          "description": "On stops a job at its tokens cap."
         },
         "outputTokens": {
           "title": "Stop at output cap",
           "type": "boolean",
           "default": false,
-          "description": "true stops a job at its outputTokens cap."
+          "description": "On stops a job at its outputTokens cap."
         },
         "minutes": {
           "title": "Stop at time cap",
           "type": "boolean",
           "default": true,
-          "description": "true stops a job at its minutes cap."
+          "description": "On stops a job at its minutes cap."
         },
         "waits": {
           "title": "Longest wait per job",
@@ -18864,13 +18951,13 @@
             }
           ],
           "default": 24,
-          "description": "The hours of waits after which the watcher sets a job aside; false: never."
+          "description": "The hours of waits after which the watcher sets a job aside; off: never."
         },
         "progress": {
           "title": "Stop stalled workers",
           "type": "boolean",
           "default": true,
-          "description": "true stops a worker that makes no progress."
+          "description": "On stops a worker that makes no progress."
         }
       },
       "description": "The usage caps that stop a job.",
@@ -18925,7 +19012,7 @@
         }
       ],
       "default": false,
-      "description": "The tokens used on this machine in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit.",
+      "description": "The tokens used on this machine in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. Off: no limit.",
       "x-scopes": ["user", "owner", "local"]
     },
     "mergeHours": {
@@ -18941,7 +19028,7 @@
         }
       ],
       "default": false,
-      "description": "The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.",
+      "description": "The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. Off: at any hour.",
       "x-scopes": ["user"],
       "x-effect": ["merging"]
     },
@@ -18954,7 +19041,7 @@
       "x-effect": ["security"]
     },
     "workers": {
-      "title": "Sandboxed worker credentials",
+      "title": "Worker credentials",
       "type": "object",
       "additionalProperties": false,
       "patternProperties": {
@@ -19070,7 +19157,7 @@
                         "approve": {
                           "type": "boolean",
                           "default": false,
-                          "description": "true lets the watcher open a flow run's pull request as the App and approve it under your login once it may merge it, where the branch asks for one approval."
+                          "description": "On lets the watcher open a flow run's pull request as the App and approve it under your login once it may merge it, where the branch asks for one approval."
                         }
                       },
                       "description": "A GitHub App that mints short-lived repository-scoped tokens."
@@ -19330,6 +19417,367 @@
           },
           "description": "The token of each repository and issue provider, by provider name: a sandboxed worker gets those of its repository, and the watcher reads those its environment lacks."
         },
+        "models": {
+          "title": "Open model keys",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "openrouter": {
+              "title": "OpenRouter key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the openrouter route, for the watcher's route check and its OpenCode workers."
+            },
+            "deepseek": {
+              "title": "DeepSeek key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the deepseek route, for the watcher's route check and its OpenCode workers."
+            },
+            "moonshotai": {
+              "title": "Moonshot AI key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the moonshotai route, for the watcher's route check and its OpenCode workers."
+            },
+            "zai": {
+              "title": "Z.ai key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the zai route, for the watcher's route check and its OpenCode workers."
+            },
+            "minimax": {
+              "title": "MiniMax key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the minimax route, for the watcher's route check and its OpenCode workers."
+            },
+            "alibaba": {
+              "title": "Alibaba Cloud key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the alibaba route, for the watcher's route check and its OpenCode workers."
+            },
+            "mistral": {
+              "title": "Mistral key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the mistral route, for the watcher's route check and its OpenCode workers."
+            },
+            "openai-compatible": {
+              "title": "Your own model endpoint",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["baseUrl"],
+                  "properties": {
+                    "baseUrl": {
+                      "type": "string",
+                      "pattern": "^https?:\\/\\/[A-Za-z0-9._:\\[\\]-]+(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$",
+                      "description": "The address of a server that takes no key."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["baseUrl", "file"],
+                  "properties": {
+                    "baseUrl": {
+                      "type": "string",
+                      "pattern": "^(?:https:\\/\\/[A-Za-z0-9._:\\[\\]-]+|http:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d{1,5})?)(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$",
+                      "description": "The address, https:// outside this machine."
+                    },
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["baseUrl", "command"],
+                  "properties": {
+                    "baseUrl": {
+                      "type": "string",
+                      "pattern": "^(?:https:\\/\\/[A-Za-z0-9._:\\[\\]-]+|http:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d{1,5})?)(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$",
+                      "description": "The address, https:// outside this machine."
+                    },
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The address of your own OpenAI-compatible endpoint, as OpenCode workers and the watcher reach it, with its key where it takes one."
+            }
+          },
+          "description": "The key of each open-model route, by its OpenCode provider id: the watcher checks the route with it where its environment has none, and hands it to OpenCode workers and to no other agent."
+        },
         "signingKey": {
           "title": "Commit signing key",
           "anyOf": [
@@ -19495,7 +19943,7 @@
           "description": "A container-sandboxed Antigravity worker's Gemini API key, billed at API rates (experimental, untested live)."
         }
       },
-      "description": "The credentials of a sandboxed worker.",
+      "description": "The credentials of a sandboxed worker, and the keys of the open-model routes.",
       "x-scopes": ["user"],
       "x-effect": ["security"]
     },
@@ -19549,7 +19997,7 @@
       "title": "Container runtime",
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
-      "description": "The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor (experimental); unset, the engine's default.",
+      "description": "The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor, experimental but for runsc on Docker; unset, the engine's default.",
       "x-scopes": ["user"],
       "x-effect": ["security"]
     },
@@ -19569,7 +20017,7 @@
       "title": "Worktrees beside the clone",
       "type": "boolean",
       "default": false,
-      "description": "true puts worker worktrees beside the clone.",
+      "description": "On puts worker worktrees beside the clone.",
       "x-scopes": ["user"]
     },
     "sessionHours": {
@@ -19624,15 +20072,124 @@
       "properties": {
         "ntfy": {
           "title": "Notify through ntfy",
-          "type": "string",
-          "pattern": "^https:\\/\\/",
-          "description": "The https URL of an ntfy topic."
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["file"],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "pattern": "^\\/",
+                  "description": "The absolute path of a file only you can read."
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["command"],
+              "properties": {
+                "command": {
+                  "type": "array",
+                  "minItems": 1,
+                  "prefixItems": [
+                    {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of the program."
+                    }
+                  ],
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "A program and its arguments, run with no shell, that prints the secret."
+                }
+              }
+            }
+          ],
+          "description": "The https URL of an ntfy topic, which is a secret: a file that holds it or a command that prints it."
+        },
+        "chat": {
+          "title": "Chats to notify",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["service"],
+            "minProperties": 2,
+            "maxProperties": 2,
+            "properties": {
+              "service": {
+                "enum": ["slack", "discord", "teams", "google-chat"],
+                "description": "The chat service."
+              },
+              "file": {
+                "type": "string",
+                "pattern": "^\\/",
+                "description": "The absolute path of a file only you can read."
+              },
+              "command": {
+                "type": "array",
+                "minItems": 1,
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\/",
+                    "description": "The absolute path of the program."
+                  }
+                ],
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "A program and its arguments, run with no shell, that prints the secret."
+              }
+            }
+          },
+          "description": "Chats that get every notification, each by its service and the https URL of its incoming webhook, which is a secret: a file that holds it or a command that prints it."
         },
         "heartbeat": {
           "title": "Heartbeat check address",
-          "type": "string",
-          "pattern": "^https:\\/\\/",
-          "description": "The https ping URL of a heartbeat check."
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["file"],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "pattern": "^\\/",
+                  "description": "The absolute path of a file only you can read."
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["command"],
+              "properties": {
+                "command": {
+                  "type": "array",
+                  "minItems": 1,
+                  "prefixItems": [
+                    {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of the program."
+                    }
+                  ],
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "A program and its arguments, run with no shell, that prints the secret."
+                }
+              }
+            }
+          ],
+          "description": "The https ping URL of a heartbeat check, which is a secret: a file that holds it or a command that prints it."
         },
         "command": {
           "title": "Program to notify with",
@@ -19664,6 +20221,346 @@
         }
       },
       "description": "Where the watcher sends notifications.",
+      "x-scopes": ["user"],
+      "x-effect": ["security"]
+    },
+    "hooks": {
+      "title": "Tickets from alerts",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "port": {
+          "title": "Port for alerts",
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535,
+          "default": 8790,
+          "description": "The port on 127.0.0.1 that takes deliveries, while a source is set."
+        },
+        "sources": {
+          "title": "Senders of alerts",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {},
+            "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "repo": {
+                  "title": "Repository of its tickets",
+                  "type": "string",
+                  "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                  "description": "The repository whose tickets its alerts become, as owner/repo."
+                },
+                "standard": {
+                  "title": "Standard Webhooks",
+                  "enum": [true],
+                  "description": "On: a delivery is signed as Standard Webhooks says."
+                },
+                "hmac": {
+                  "title": "Header of the signature",
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$",
+                  "description": "The header that holds the HMAC-SHA256 of the raw body in hex."
+                },
+                "token": {
+                  "title": "Header of the token",
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$",
+                  "description": "The header that holds the secret itself."
+                },
+                "secret": {
+                  "title": "Shared secret",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "minProperties": 1,
+                  "maxProperties": 1,
+                  "properties": {
+                    "file": {
+                      "title": "File with the secret",
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    },
+                    "command": {
+                      "title": "Command that prints the secret",
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  },
+                  "description": "The secret shared with the sender: a file that holds it or a command that prints it."
+                },
+                "title": {
+                  "title": "Field of the title",
+                  "type": "string",
+                  "pattern": "^[\\w-]{1,64}(?:\\.[\\w-]{1,64}){0,15}$",
+                  "description": "Where the ticket's title stands in the JSON body."
+                },
+                "link": {
+                  "title": "Field of the link",
+                  "type": "string",
+                  "pattern": "^[\\w-]{1,64}(?:\\.[\\w-]{1,64}){0,15}$",
+                  "description": "Where the alert's link stands in the JSON body."
+                },
+                "alert": {
+                  "title": "Field that names the alert",
+                  "type": "string",
+                  "pattern": "^[\\w-]{1,64}(?:\\.[\\w-]{1,64}){0,15}$",
+                  "description": "What tells one alert from another in the JSON body; the link when unset, else the title."
+                }
+              },
+              "description": "A sender of alerts.",
+              "required": ["repo", "secret", "title"],
+              "anyOf": [
+                {
+                  "required": ["standard"],
+                  "properties": {
+                    "hmac": {
+                      "not": {}
+                    },
+                    "token": {
+                      "not": {}
+                    }
+                  }
+                },
+                {
+                  "required": ["hmac"],
+                  "properties": {
+                    "standard": {
+                      "not": {}
+                    },
+                    "token": {
+                      "not": {}
+                    }
+                  }
+                },
+                {
+                  "required": ["token"],
+                  "properties": {
+                    "standard": {
+                      "not": {}
+                    },
+                    "hmac": {
+                      "not": {}
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "The senders of alerts, by name."
+        }
+      },
+      "description": "Experimental. The services and scripts whose alerts the watcher files as tickets.",
+      "x-scopes": ["user"],
+      "x-effect": ["security"]
+    },
+    "chat": {
+      "title": "Answers by message",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "telegram": {
+          "title": "Telegram",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "token": {
+              "title": "Token of the Telegram bot",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The token of your Telegram bot: a file that holds it or a command that prints it."
+            },
+            "account": {
+              "title": "Your Telegram account",
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,19}$",
+              "description": "The number of the one account whose messages count."
+            }
+          },
+          "description": "Your Telegram bot. cedarloom chat connect telegram sets it up.",
+          "required": ["token", "account"]
+        },
+        "discord": {
+          "title": "Discord",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "token": {
+              "title": "Token of the Discord bot",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The token of your Discord bot: a file that holds it or a command that prints it."
+            },
+            "account": {
+              "title": "Your Discord account",
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,19}$",
+              "description": "The number of the one account whose messages count."
+            }
+          },
+          "description": "Your Discord bot. cedarloom chat connect discord sets it up.",
+          "required": ["token", "account"]
+        },
+        "slack": {
+          "title": "Slack",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "token": {
+              "title": "Token of the Slack bot",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The app-level token and the bot token of your Slack app: a file that holds both or a command that prints both."
+            },
+            "account": {
+              "title": "Your Slack account",
+              "type": "string",
+              "pattern": "^T[A-Z0-9]{2,20}:[UW][A-Z0-9]{2,20}$",
+              "description": "The one user whose messages count, in the one workspace."
+            }
+          },
+          "description": "Your Slack app. cedarloom chat connect slack sets it up.",
+          "required": ["token", "account"]
+        }
+      },
+      "description": "Experimental. The messaging services in which you answer questions and file ideas.",
       "x-scopes": ["user"],
       "x-effect": ["security"]
     },
@@ -19740,10 +20637,18 @@
       "x-scopes": ["local"],
       "x-effect": ["security"]
     },
+    "watched": {
+      "title": "Watched",
+      "type": "boolean",
+      "default": true,
+      "description": "false leaves the repository alone, whatever its owner's entry says: the watcher does not poll it, and no list shows it.",
+      "x-scopes": ["local"],
+      "x-effect": ["security", "merging"]
+    },
     "workMode": {
       "title": "What the watcher does",
-      "enum": ["off", "watch", "fix", "build"],
-      "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one.",
+      "enum": ["off", "maintain", "active"],
+      "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository's own beats its owner's; maintain where neither sets one.",
       "x-scopes": ["owner", "local"],
       "x-effect": ["security", "merging"]
     },
@@ -19829,6 +20734,23 @@
       },
       "description": "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.",
       "x-scopes": ["local"]
+    },
+    "try": {
+      "title": "Commands to try a pull request",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "A program and its arguments, run without a shell."
+      },
+      "description": "The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers.",
+      "x-scopes": ["local"],
+      "x-effect": ["security"]
     },
     "extensions": {
       "title": "Extensions this repository wants",

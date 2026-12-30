@@ -507,7 +507,7 @@ const off = (k, v, text) => () => (val(k) === v ? [text, k] : null);
 
 /* ---------- What runs without asking ---------- */
 set('auto', 'In this place', { pl: 'op' });
-S('workMode', 'What the watcher does here', 'sel', 'fix', 'Watch only shows work. Fix works on open pull requests and a red main branch. Build starts new issues too.', { o: [['off', 'Off: not watched'], ['watch', 'Watch: shows, starts nothing'], ['fix', 'Fix: open pull requests'], ['build', 'Build: new issues too']], rank: ['off', 'watch', 'fix', 'build'], qb: 'CedarLoom then starts more work by itself here, and that work uses your accounts.' });
+S('workMode', 'What the watcher does here', 'sel', 'maintain', 'Off only shows work. Maintain works on open pull requests and a red main branch. Active starts new issues too.', { o: [['off', 'Off: shows, starts nothing'], ['maintain', 'Maintain: open pull requests'], ['active', 'Active: new issues too']], rank: ['off', 'maintain', 'active'], qb: 'CedarLoom then starts more work by itself here, and that work uses your accounts.' });
 S('whoseWork', 'Whose work it takes', 'sel', 'all', 'Mine is the tickets assigned to you and your own pull requests. Your lists show the same work.', { o: [['all', "All: everyone's"], ['mine-and-shared', 'Mine and shared: also tickets assigned to nobody'], ['mine', 'Mine: only your own']], rank: ['mine', 'mine-and-shared', 'all'], qb: 'CedarLoom then also works on tickets and pull requests of other people here.' });
 S('priority', 'Start priority', 'sel', 'normal', 'A project with a higher priority starts its work first.', { pl: 'p', o: [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']] });
 
@@ -748,8 +748,9 @@ S('features.ponytail', 'Ponytail (less code)', 'sw', false, 'Sessions are told t
 
 /* ---------- This computer and browser ---------- */
 set('computer', 'Notifications');
-S('notify.ntfy', 'Notify through ntfy', 'text', '', 'The address is a secret: once saved it is shown as stored, never in full.', { ph: 'No address' });
-S('notify.heartbeat', 'Heartbeat check address', 'text', '', 'CedarLoom calls this address while the watcher is alive.', { ph: 'No address' });
+S('notify.ntfy', 'Notify through ntfy', 'sel', 'none', 'Where the address of the topic is read from. CedarLoom never shows the address itself.', { o: [['none', 'Not given'], ['file', 'From a file'], ['command', 'From a command']] });
+S('notify.chat', 'Chats to notify', 'list', [], 'Slack, Discord, Teams and Google Chat. CedarLoom never shows the address of a chat.', { ph: 'Service and file' });
+S('notify.heartbeat', 'Heartbeat check address', 'sel', 'none', 'Where the address is read from that CedarLoom calls while the watcher is alive.', { o: [['none', 'Not given'], ['file', 'From a file'], ['command', 'From a command']] });
 S('notify.command', 'Program to notify with', 'text', '', 'The whole command, saved as one.', { ph: 'No program' });
 S('notify.providers', 'Extensions to notify with', 'list', [], 'Extensions that pass on notifications.', { ph: 'Extension name' });
 set('computer', 'Warnings on Home');
@@ -778,7 +779,7 @@ const PL = { all: { n: 'All projects', kind: 'Everywhere', up: null }, org: { n:
 const OWN = {
   all: { 'autonomy.level': 2, 'autonomy.actions.merge': 3, 'autonomy.actions.dependencies': 1, 'autonomy.actions.dependencies.allow': ['react'], sensitivePaths: ['infra/**'], 'watch.logDays': 30, maxWorkers: 3, 'guard.rules.github-dispatch': false, 'branchRules.requiredChecks': 'also', 'branchRules.approvals': 'off', 'watch.owners': ['larkspur-studio: fix'], 'watch.repos': ['larkspur-studio/tidepool-web: build'] },
   org: { maxOpenPullRequests: 8, 'autonomy.actions.questions': 1, session: 'terminal' },
-  proj: { maxOpenPullRequests: 20, 'autonomy.actions.merge': 1, 'flow.followUps': 1, workMode: 'build' },
+  proj: { maxOpenPullRequests: 20, 'autonomy.actions.merge': 1, 'flow.followUps': 1, workMode: 'active' },
 };
 // Which values of the project stand in the repository's own file, and which of them wait for a commit.
 const FILE = new Set(['flow.followUps']), WAIT = new Set();
@@ -1153,7 +1154,7 @@ const STATE = {
   sessions: () => `Sessions start ${val('mode') === 'here' ? 'here, and you answer' : 'in away mode'}; they run ${esc(say(B.session, val('session'))).toLowerCase()}. Worker sandbox: ${esc(say(B.sandbox, val('sandbox'))).toLowerCase()}.`,
   connect: () => `${esc(say(B['providers.repository'], val('providers.repository')))} for code, ${esc(say(B['providers.issues'], val('providers.issues')))} for issues. ${val('watch.owners', 'all').length} owner and ${val('watch.repos', 'all').length} repository watched.`,
   improve: () => `Scores ${esc(say(B['features.scores'], val('features.scores'))).toLowerCase()}, grading ${val('features.judge') ? 'on' : 'off'}, Kaizen ${val('features.kaizen') ? 'on' : 'off'}, Bench ${val('features.bench') ? 'on' : 'off'}.`,
-  computer: () => `Logs are kept ${esc(val('watch.logDays'))} days. ${val('notify.ntfy') || val('notify.command') ? 'Notifications are sent.' : 'No notification is set up.'} Theme: ${esc(say(B['display.theme'], val('display.theme'))).toLowerCase()}.`,
+  computer: () => `Logs are kept ${esc(val('watch.logDays'))} days. ${val('notify.ntfy') !== 'none' || val('notify.command') ? 'Notifications are sent.' : 'No notification is set up.'} Theme: ${esc(say(B['display.theme'], val('display.theme'))).toLowerCase()}.`,
 };
 function topic(t) {
   const all = A.filter((s) => s.t === t), rows = all.filter((s) => can(s));

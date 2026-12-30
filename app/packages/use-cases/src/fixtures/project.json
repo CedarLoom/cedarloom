@@ -29,7 +29,7 @@
   },
   "settings": {
     "workMode": {
-      "value": "build",
+      "value": "active",
       "layer": "default",
       "key": ["repos", "acme/site", "workMode"]
     },
@@ -77,6 +77,11 @@
       "value": {},
       "layer": "default",
       "key": ["repos", "acme/site", "areas"]
+    },
+    "try": {
+      "value": [],
+      "layer": "default",
+      "key": ["repos", "acme/site", "try"]
     },
     "flow.default": {
       "value": "builtin/implement",

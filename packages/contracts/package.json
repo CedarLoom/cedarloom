@@ -9,6 +9,7 @@
     "./built-in": "./src/built-in.mts",
     "./alerts": "./src/alerts.mts",
     "./batch": "./src/batch.mts",
+    "./chat": "./src/chat.mts",
     "./manifest": "./src/manifest.mts",
     "./model": "./src/model.mts",
     "./names": "./src/names.mts",
@@ -20,6 +21,7 @@
     "./schema": "./src/schema.mts",
     "./session": "./src/session.mts",
     "./tracker": "./src/tracker.mts",
+    "./tracker-accounts": "./src/tracker-accounts.mts",
     "./tracker-rules": "./src/tracker-rules.mts",
     "./trigger-events": "./src/trigger-events.mts"
   }

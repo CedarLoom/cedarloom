@@ -1,8 +1,9 @@
 // The OpenRouter model provider: the default route to the hosted open models (https://openrouter.ai/docs/quickstart). Its /models
-// answers without a key, so the probe asks /key, which refuses a bad one.
+// answers without a key, so the probe asks /key too, which refuses a bad one.
+import { MODEL_ENV } from '@cedarloom/contracts/model';
 import { hosted } from './hosted.mts';
 
-export const openrouter = hosted('openrouter', 'OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1', {
+export const openrouter = hosted('openrouter', MODEL_ENV.openrouter.key, 'https://openrouter.ai/api/v1', {
   'moonshotai/Kimi-K3.1-Pro': 'moonshotai/kimi-k3.1-pro',
   'deepseek-ai/DeepSeek-V4-Pro-0813': 'deepseek/deepseek-v4-pro-0813',
   'zai-org/GLM-5.3': 'z-ai/glm-5.3',

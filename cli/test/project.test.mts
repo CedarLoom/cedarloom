@@ -6,7 +6,7 @@ import { fakeHost, fakeHostRules, type HostData, hostAnswer, setup } from './fix
 test('cli: project prints each setting of a watched repository with the layer it comes from and the key that sets it there', () => {
   const { home, cli } = setup(JSON.stringify({
     maxWorkers: 4, autonomy: { level: 'full' },
-    owners: { acme: { workMode: 'watch', priority: 'low' } }, repos: { 'Acme/site': { flow: { default: 'builtin/implement' }, workMode: 'fix', maxWorkers: 'auto', areas: { web: { paths: ['web/**'], maxWorkers: 1 } } } },
+    owners: { acme: { workMode: 'off', priority: 'low' } }, repos: { 'Acme/site': { flow: { default: 'builtin/implement' }, workMode: 'maintain', maxWorkers: 'auto', areas: { web: { paths: ['web/**'], maxWorkers: 1 } }, try: [['pnpm', 'dev']] } },
   }));
   fakeHost<HostData>(home, hostAnswer, { owned: {}, files: { 'acme/site/cedarloom.json': '{ "autonomy": { "actions": { "merge": { "upTo": "high" } } } }' } });
   const project = (repo: string) => cli.env({ PATH: '/usr/bin:/bin' })('project', repo, '--json');
@@ -15,7 +15,7 @@ test('cli: project prints each setting of a watched repository with the layer it
   const entry = ['repos', 'Acme/site'];
   const { acts: _acts, ...printed } = JSON.parse(out.stdout);
   assert.deepEqual(printed, { repo: 'acme/site', settings: {
-    workMode: { value: 'fix', layer: 'local', key: [...entry, 'workMode'] },
+    workMode: { value: 'maintain', layer: 'local', key: [...entry, 'workMode'] },
     whoseWork: { value: 'all', layer: 'default', key: [...entry, 'whoseWork'] },
     priority: { value: 'low', layer: 'owner', key: [...entry, 'priority'] },
     // Set at the top level, and changed for this repository in its entry.
@@ -27,6 +27,7 @@ test('cli: project prints each setting of a watched repository with the layer it
     maxOpenPullRequests: { value: 20, layer: 'default', key: [...entry, 'maxOpenPullRequests'] },
     maxTokensPerWeek: { value: false, layer: 'default', key: [...entry, 'maxTokensPerWeek'] },
     areas: { value: { web: { paths: ['web/**'], maxWorkers: 1 } }, layer: 'local', key: [...entry, 'areas'] },
+    try: { value: [['pnpm', 'dev']], layer: 'local', key: [...entry, 'try'] },
     'flow.default': { value: 'builtin/implement', layer: 'local', key: [...entry, 'flow', 'default'] },
     'flow.select': { value: [], layer: 'default', key: [...entry, 'flow', 'select'] },
   } });
@@ -36,8 +37,8 @@ test('cli: project prints each setting of a watched repository with the layer it
 });
 
 test('cli: project says per risk class what happens alone, for each work mode and autonomy level', () => {
-  const repos = { 'o/off': { workMode: 'off' }, 'o/watch': { workMode: 'watch' }, 'o/fix': { workMode: 'fix' }, ...Object.fromEntries(['none', 'low', 'medium', 'high', 'full'].map((level) => [`o/${level}`, { workMode: 'build', autonomy: { level } }])) };
-  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'full' }, repos: { ...repos, 'o/high': { workMode: 'build', autonomy: { level: 'high' }, flow: { select: [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }] } }, 'o/reviews': { workMode: 'build', flow: { select: [{ when: { risk: ['low', 'medium'] }, template: 'builtin/implement-review', step: 'reviews' }] } } } }));
+  const repos = { 'o/off': { workMode: 'off' }, 'o/maintain': { workMode: 'maintain' }, ...Object.fromEntries(['none', 'low', 'medium', 'high', 'full'].map((level) => [`o/${level}`, { workMode: 'active', autonomy: { level } }])) };
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'full' }, repos: { ...repos, 'o/high': { workMode: 'active', autonomy: { level: 'high' }, flow: { select: [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }] } }, 'o/reviews': { workMode: 'active', flow: { select: [{ when: { risk: ['low', 'medium'] }, template: 'builtin/implement-review', step: 'reviews' }] } } } }));
   fakeHost<HostData>(home, hostAnswer, { owned: {}, files: {} });
   const project = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('project', ...args);
   type Row = { start: { auto: boolean }; review: { model: string | null }; merge: { auto: boolean } };
@@ -51,8 +52,7 @@ test('cli: project says per risk class what happens alone, for each work mode an
   };
   assert.deepEqual(Object.keys(repos).map((repo) => [repo, ...acts(repo)]), [
     ['o/off', 'mode off', '----', '----', '----'],
-    ['o/watch', 'mode watch', '----', '----', '----'],
-    ['o/fix', 'mode fix', '----', '----', 'yyyy'],
+    ['o/maintain', 'mode maintain', '----', '----', 'yyyy'],
     ['o/none', '', 'yyyy', '----', '----'],
     ['o/low', '', 'yyyy', '----', 'y---'],
     ['o/medium', '', 'yyyy', '----', 'yy--'],
@@ -62,14 +62,14 @@ test('cli: project says per risk class what happens alone, for each work mode an
   // A rule that enters a flow past its build names no builder.
   const built = (repo: string) => (JSON.parse(project(repo, '--json').stdout).acts.rows as { build: { model: string | null } }[]).map((r) => (r.build.model === null ? '-' : 'y')).join('');
   assert.deepEqual([built('o/high'), built('o/reviews')], ['yyyy', '--yy']);
-  const text = project('o/fix').stdout;
-  assert.match(text, /^work mode fix: a ready ticket does not start by itself$/m);
+  const text = project('o/maintain').stdout;
+  assert.match(text, /^work mode maintain: a ready ticket does not start by itself$/m);
   assert.match(text, /^low +by you +claude \S+ +nobody +CedarLoom$/m);
 });
 
 test("cli: project --branch-rules names each rule in which CedarLoom's own differs from the host's", () => {
   const { home, cli } = setup(JSON.stringify({
-    repos: { 'o/r': { branchRules: { signedCommits: true, linearHistory: false, approvals: 2, requiredChecks: ['test'] }, workMode: 'fix' }, 'o/part': { branchRules: { signedCommits: true, approvals: 2 }, workMode: 'fix' }, 'o/free': { workMode: 'fix' } },
+    repos: { 'o/r': { branchRules: { signedCommits: true, linearHistory: false, approvals: 2, requiredChecks: ['test'] }, workMode: 'maintain' }, 'o/part': { branchRules: { signedCommits: true, approvals: 2 }, workMode: 'maintain' }, 'o/free': { workMode: 'maintain' } },
   }));
   fakeHost<HostData>(home, hostAnswer, {});
   fakeHostRules(home, {

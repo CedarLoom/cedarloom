@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type Answers, dashboards, ownerSteps, type Reply } from './fixtures.ts';
+import { type Answers, dashboards, ownerSteps, recordedRead, type Reply } from './fixtures.ts';
 
 // The features the views show as the app answers them, with bench on or off in a layer, in the repository acme/app.
 const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
@@ -220,9 +220,9 @@ export const stats = (label: string, value: number): Reply => [
 
 // Three watched repositories of two organizations, GitHub's read of two of them.
 const projectRepos = [
-  { repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' },
-  { repo: 'acme/site', workMode: 'build', clone: null },
-  { repo: 'beta/docs', workMode: 'watch', clone: null },
+  { repo: 'acme/app', workMode: 'active', clone: '/home/sam/src/app' },
+  { repo: 'acme/site', workMode: 'active', clone: null },
+  { repo: 'beta/docs', workMode: 'off', clone: null },
 ];
 export const projectRelease = {
   tag: 'v1.4.0',
@@ -255,4 +255,36 @@ export const projectAnswers: Answers = {
   'GET /api/settings': () => [200, settingsRead],
   'GET /api/cost': () => [200, { weeks: [], repos: [] }],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
+};
+
+// The settings of a user, whose save of a value ends only once `ends` does; `hold` changes the value behind the page's
+// back, and `sent` is what the page saved.
+export const lateSettings = (ends: () => Promise<void>) => {
+  const held = settingsRead.values.user;
+  let user: object = held;
+  const sent: unknown[] = [];
+  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  const answers: Answers = {
+    'GET /api/settings': read,
+    'POST /api/settings': async (request) => {
+      const { value }: { value: number | null } = request.postDataJSON();
+      sent.push(value);
+      if (value !== null) await ends();
+      user = value === null ? held : { ...held, daysKept: value };
+      return read();
+    },
+  };
+  const hold = (daysKept: number): void => {
+    user = { ...held, daysKept };
+  };
+  return { answers, sent, hold };
+};
+
+// What the topics of Settings read beside the settings themselves.
+export const topicReads: Answers = {
+  'GET /api/features': () => [200, featuresOf(false, 'default')],
+  'GET /api/agents': () => [200, agentsRead],
+  'GET /api/guard': () => [200, recordedRead('guard-list.json')],
+  'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
+  'GET /api/branch-rules': () => [200, { read: null }],
 };

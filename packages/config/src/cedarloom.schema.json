@@ -452,28 +452,28 @@
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true adds the working rules to each session at its start, after the context is cleared and after compaction.",
+          "description": "On adds the working rules to each session at its start, after the context is cleared and after compaction.",
           "title": "Working rules in sessions"
         },
         "guard": {
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true keeps the guard, which refuses the calls that are the owner's on the repository and issue hosts, through gh or an HTTP client: merges outside the merge path, releases, admin settings and the gh token.",
+          "description": "On keeps the guard, which refuses the calls that are the owner's on the repository and issue hosts, through gh or an HTTP client: merges outside the merge path, releases, admin settings and the gh token.",
           "title": "Command guard"
         },
         "away": {
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex).",
+          "description": "On keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex).",
           "title": "Away mode"
         },
         "scores": {
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true lets the usage scan count repeated tool calls and adds the efficiency part, a task's failed and repeated tool calls, to the task score.",
+          "description": "On lets the usage scan count repeated tool calls and adds the efficiency part, a task's failed and repeated tool calls, to the task score.",
           "title": "Score each task"
         }
       },
@@ -508,7 +508,7 @@
                   "type": "boolean",
                   "enum": [true],
                   "default": true,
-                  "description": "true keeps the rule on in this repository where your user config switches it off.",
+                  "description": "On keeps the rule on in this repository where your user config switches it off.",
                   "title": "Rule is on"
                 },
                 "action": {
@@ -786,7 +786,7 @@
             "block": {
               "$ref": "#/$defs/paths",
               "description": "Paths held as ciPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-              "title": "More paths to hold"
+              "title": "CI files: more to hold"
             }
           },
           "title": "CI files"
@@ -799,7 +799,7 @@
             "block": {
               "$ref": "#/$defs/paths",
               "description": "Paths held as hookPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-              "title": "More paths to hold"
+              "title": "Hooks and agent settings: more to hold"
             }
           },
           "title": "Hooks and agent settings"
@@ -812,7 +812,7 @@
             "block": {
               "$ref": "#/$defs/paths",
               "description": "Paths held as gatePaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-              "title": "More paths to hold"
+              "title": "Merge gate and guard: more to hold"
             }
           },
           "title": "Merge gate and guard"
@@ -825,7 +825,7 @@
             "block": {
               "$ref": "#/$defs/paths",
               "description": "Paths held as trustPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-              "title": "More paths to hold"
+              "title": "Access and config files: more to hold"
             }
           },
           "title": "Access and config files"
@@ -838,7 +838,7 @@
             "block": {
               "$ref": "#/$defs/paths",
               "description": "Paths held as providerPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-              "title": "More paths to hold"
+              "title": "Files that decide who is trusted: more to hold"
             }
           },
           "title": "Files that decide who is trusted"
@@ -851,7 +851,7 @@
             "block": {
               "$ref": "#/$defs/paths",
               "description": "Paths held as supplyChainPaths besides the built-in ones. Entries add up over the config layers; no wildcards.",
-              "title": "More paths to hold"
+              "title": "Update and release files: more to hold"
             }
           },
           "title": "Update and release files"
@@ -915,14 +915,14 @@
     "resumeOnReply": {
       "$ref": "#/$defs/off",
       "default": true,
-      "description": "false leaves a worker's question on a cl:needs-human pull request for you to take up by hand: your reply no longer lifts cl:needs-human and starts the follow-up worker with your answer. Set false where you answer workers' questions by hand.",
+      "description": "Off leaves a worker's question on a cl:needs-human pull request for you to take up by hand: your reply no longer lifts cl:needs-human and starts the follow-up worker with your answer. Switch it off where you answer workers' questions by hand.",
       "examples": [false],
       "title": "Resume when you reply"
     },
     "stacks": {
       "$ref": "#/$defs/off",
       "default": true,
-      "description": "false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. Set false in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
+      "description": "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. Switch it off in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests.",
       "examples": [false],
       "title": "Stack pull requests"
     },
@@ -935,12 +935,12 @@
       "properties": {
         "signedCommits": {
           "enum": [true],
-          "description": "Each commit of a pull request needs a verified signature. true checks it also where the host has no such rule. A project config may not turn a check off.",
+          "description": "Each commit of a pull request needs a verified signature. On checks it also where the host has no such rule. A project config may not turn a check off.",
           "title": "Require signed commits"
         },
         "linearHistory": {
           "enum": [true],
-          "description": "No merge commit lands on the branch. true checks it also where the host has no such rule. A project config may not turn a check off.",
+          "description": "No merge commit lands on the branch. On checks it also where the host has no such rule. A project config may not turn a check off.",
           "title": "Forbid merge commits"
         },
         "mergeMethods": {
@@ -964,7 +964,7 @@
         },
         "upToDate": {
           "enum": [true],
-          "description": "The head must hold the tip of the branch it merges into. true checks it also where the host has no such rule. A project config may not turn a check off.",
+          "description": "The head must hold the tip of the branch it merges into. On checks it also where the host has no such rule. A project config may not turn a check off.",
           "title": "Require up-to-date branch"
         },
         "approvals": {
@@ -976,7 +976,7 @@
         },
         "resolvedThreads": {
           "enum": [true],
-          "description": "Every review thread must be resolved. true checks it also where the host has no such rule. A project config may not turn a check off.",
+          "description": "Every review thread must be resolved. On checks it also where the host has no such rule. A project config may not turn a check off.",
           "title": "Require resolved review threads"
         },
         "commitPattern": {
@@ -999,7 +999,7 @@
               "negate": {
                 "type": "boolean",
                 "default": false,
-                "description": "true: no name or message may match."
+                "description": "On: no name or message may match."
               }
             }
           },
@@ -1026,7 +1026,7 @@
               "negate": {
                 "type": "boolean",
                 "default": false,
-                "description": "true: no name or message may match."
+                "description": "On: no name or message may match."
               }
             }
           },
@@ -1522,7 +1522,7 @@
               }
             }
           },
-          "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, pull-requests, the care of open pull requests, on by default too, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); implement, refine, shape and pull-requests take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count.",
+          "description": "Overrides for the flow triggers of the defaults (implement, which starts the issues labelled ready, and refine, which starts those with the refine label alone, both on by default, pull-requests, the care of open pull requests, on by default too, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off; implement, refine, shape and pull-requests take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count.",
           "title": "What starts flows"
         },
         "points": {
@@ -1947,7 +1947,7 @@
         "enabled": {
           "$ref": "#/$defs/off",
           "default": true,
-          "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself.",
+          "description": "Off keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Switch it off where you handle the alerts yourself.",
           "title": "Read security alerts"
         }
       },
@@ -2440,11 +2440,47 @@
       "title": "Extensions this repository wants",
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "anyOf": [
+          {
+            "title": "Built-in extension",
+            "type": "string",
+            "enum": ["cswap", "ponytail"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^//": {}
+            },
+            "required": ["source", "commit"],
+            "properties": {
+              "source": {
+                "title": "Git URL",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "description": "The git URL of the extension's repository, each repository once."
+              },
+              "commit": {
+                "title": "Commit",
+                "type": "string",
+                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                "description": "The full id of the commit this repository asks for, in lowercase. A branch or tag of the source must hold it."
+              }
+            }
+          }
+        ]
       },
-      "description": "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL. CedarLoom never turns on, installs or approves them; doctor and setup report those that are off, missing or not approved, the outside ones with their Directory ratings.",
-      "examples": [["cswap", "https://github.com/example/ext.git"]]
+      "description": "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL and full commit id. CedarLoom never turns on, installs, updates or approves them; doctor and setup report those that are off, missing, not approved or installed at another commit, the outside ones with their Directory ratings.",
+      "examples": [
+        [
+          "cswap",
+          {
+            "source": "https://github.com/example/ext.git",
+            "commit": "016bb23e71c23113950850971523e6d92212cd0f"
+          }
+        ]
+      ]
     }
   }
 }

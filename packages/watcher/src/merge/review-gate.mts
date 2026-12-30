@@ -35,7 +35,7 @@ export function postFindings(repo: string, pr: Pr, cfg: Config, poll: Poll) {
   try { findings = handedOver(review.worktree); } catch (e) { return note(poll, `${at} findings`, `of review follow-up ${job.job} not posted: ${message(e)}`, 'warn'); }
   if (!findings.length || takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) return;
   let summary = cfg.reviewFindings === 'summary';
-  if (cfg.reviewFindings === null) try { summary = repositoryOf(repo).isPublic(repo); } catch (e) {
+  if (cfg.reviewFindings === null) try { summary = repositoryOf(repo).visibility(repo) !== 'private'; } catch (e) {
     summary = true;
     note(poll, `${at} findings`, `posted as on a public repository, its visibility was not read: ${message(e)}`, 'warn');
   }

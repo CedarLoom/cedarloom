@@ -24,8 +24,8 @@ export const useStartText = (watched: WatchedRepos): ((row: QueueRow) => StartTe
   return (row) => {
     if (runs?.running === false) return { status: 'off', words: stoppedWord(runs) };
     const mode = modeIn(watched, row.repo);
-    if (row.ticket && mode !== null && mode !== 'build') return { status: 'off', words: stateText('off') };
-    if (row.state !== 'started' || mode !== 'build') return { status: row.state, words: stateText(row.state) };
+    if (row.ticket && mode !== null && mode !== 'active') return { status: 'off', words: stateText('off') };
+    if (row.state !== 'started' || mode !== 'active') return { status: row.state, words: stateText(row.state) };
     if (light === null) return { status: 'waiting', words: text('ui.loading') };
     return light === 'running'
       ? { status: 'started', words: text('ui.free.now') }

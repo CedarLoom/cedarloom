@@ -136,7 +136,10 @@ const PaneBody = ({ detail }: { detail: MishapInfo }): ReactNode => {
         ))}
       </ul>
       <MishapProposal improvement={improvement} />
-      <Anchor renderRoot={(props) => <Link to="/kaizen/mishaps/$slug" params={{ slug: row.slug }} {...props} />}>
+      <Anchor
+        className="lone-link"
+        renderRoot={(props) => <Link to="/kaizen/mishaps/$slug" params={{ slug: row.slug }} {...props} />}
+      >
         {text('ui.kaizen.cause-page')}
       </Anchor>
     </Stack>
@@ -204,7 +207,11 @@ export const MishapDetailView = ({ client, watched }: { client: Api; watched: Wa
               <>
                 <Group gap="md" align="center">
                   <Title order={2}>{detail.row.slug}</Title>
-                  {detail.githubUrl !== null && <Anchor href={detail.githubUrl}>{text('ui.details.github')}</Anchor>}
+                  {detail.githubUrl !== null && (
+                    <Anchor className="lone-link" href={detail.githubUrl}>
+                      {text('ui.details.github')}
+                    </Anchor>
+                  )}
                 </Group>
                 <MishapBody detail={detail} />
               </>

@@ -8,13 +8,14 @@ import { runIssue } from '@cedarloom/providers/tracker/issue';
 import { type Job, remember } from '../src/common.mts';
 import { localSteps, runDraft } from '../src/flow-runner.mts';
 import { recordJson } from '../src/runs/facts.mts';
-import { withGitlab } from './fake-gitlab.mts';
+import { withGitlab, type Write } from './fake-gitlab.mts';
 import {
   advanceFlowRun,
   appendEvent,
   configWith,
   drop,
   end,
+  flowEnded,
   flowWorktree,
   gh,
   jobs,
@@ -33,7 +34,7 @@ import {
 const answered = { approve: () => false };
 const DRAFT_FILE = '.cedarloom/draft.json';
 // The draft the steps of a run share, as far as these tests read and write it.
-type Draft = { ticket: { title: string; body: string }; decisions: string[]; parts: { id: string; title: string; body: string; blockedBy?: string[] }[] };
+type Draft = { ticket: { title: string; body: string }; decisions: string[]; parts: { id: string; title: string; body: string; blockedBy?: string[]; repository?: string }[] };
 const writeDraft = (tree: string, value: Partial<Draft>) => {
   mkdirSync(join(tree, '.cedarloom'), { recursive: true });
   writeFileSync(join(tree, DRAFT_FILE), typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
@@ -453,5 +454,70 @@ test('flow draft builtin/refine parts: a repeated write files no part twice, and
   await withGitlab({ issues: { 1: issue } }, async (writes) => {
     assert.equal((await advanceFlowRun(await split('cedarloom/1-x'))).outcome, 'failed');
     assert.deepEqual(await writes(), []);
+  });
+});
+
+test('flow draft builtin/refine repositories: the parts land in the repositories the idea names, once each, with line, label and order, and none where a check fails', async (t) => {
+  installShapeSkills(t);
+  gh({});
+  const config = configWith(), named = ['o/r', 'o/web', 'o/app'];
+  const idea = { title: 'Add dates', body: 'The API gives dates and its clients show them.\n\n**Repositories:** o/r, o/web, `o/app`' };
+  const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), kept = readFileSync(user, 'utf8'), own = JSON.parse(kept);
+  writeFileSync(user, JSON.stringify({ ...own, repos: { ...own.repos, 'o/web': { workMode: 'maintain' }, 'o/app': { workMode: 'maintain' } } }));
+  for (const repo of named) remember(repo, { ...config, providers: { ...config.providers, repository: 'gitlab', issues: 'gitlab' } });
+  t.after(() => {
+    writeFileSync(user, kept);
+    for (const repo of named) remember(repo, config);
+  });
+  const split = async () => {
+    const runId = startFlowRun(start('builtin/refine', { branch: 'refine/1', body: idea.body, labels: ['cl:refine'] }));
+    await advanceFlowRun(runId);
+    const step = localSteps(runId, config, {})[0]!;
+    recordJson(runId, 'ticket-read-refine.json', 'ticket-read', 'refine', idea);
+    writeDraft(flowWorktree(runId), {
+      ticket: { title: 'Give dates', body: 'The API.', risk: 'low' },
+      parts: [
+        { id: 'web', title: 'Show dates on the web', body: 'The web.', blockedBy: ['ticket'], repository: 'o/web' },
+        { id: 'app', title: 'Show dates in the app', body: 'The app.', blockedBy: ['ticket', 'web'], repository: 'o/app' },
+      ],
+    } as Partial<Draft>);
+    step.end({ status: 'done', result: { summary: 'split in three', question: null, reason: null } });
+    return runId;
+  };
+  const issues = { 1: { title: idea.title, description: idea.body, labels: ['cl:refine'] } };
+  const to = (sent: Write[], method: string, path: string) => sent.filter((w) => w.method === method && w.path === path).map((w) => w.body);
+
+  // Both parts are filed, then a link is refused: the step waits, and the next poll runs it again.
+  await withGitlab({ issues, projects: { 'o/web': {}, 'o/app': {} }, refuse: '/issues/1/links' }, async (writes) => {
+    const runId = await split();
+    assert.equal((await advanceFlowRun(runId)).status, 'open');
+    assert.equal((await advanceFlowRun(runId)).outcome, 'done');
+    const sent = await writes();
+    assert.deepEqual(['o/web', 'o/app'].map((repo) => to(sent, 'POST', `${repo}/issues`).map((b) => [b['title'], b['labels'], b['description']!.split('\n').slice(0, 3)])), [
+      [['Show dates on the web', 'cl:plan', ['The web.', '', '**Part of:** o/r#1']]],
+      [['Show dates in the app', 'cl:plan', ['The app.', '', '**Part of:** o/r#1']]],
+    ]);
+    // o/r is project 1, o/web 2.
+    assert.deepEqual(['o/web', 'o/app'].map((repo) => to(sent, 'POST', `${repo}/issues/1/links`).map((b) => `${b['target_project_id']}:${b['target_issue_iid']}`)), [['1:1'], ['1:1', '2:1']]);
+    assert.deepEqual(to(sent, 'POST', '/issues'), []);
+    assert.match(to(sent, 'POST', '/issues/1/notes')[0]!['body']!, /- o\/web#1, blocked by o\/r#1\n- o\/app#1, blocked by o\/r#1, o\/web#1\n/);
+  });
+
+  // A tracker without blockers, whose comment fails once: the line that stands for them is written once.
+  await withGitlab({ issues, projects: { 'o/web': {}, 'o/app': {} }, noLinks: true, refuse: '/issues/1/notes' }, async (writes) => {
+    const runId = await split();
+    assert.equal((await advanceFlowRun(runId)).status, 'open');
+    assert.equal((await advanceFlowRun(runId)).outcome, 'done');
+    const sent = await writes();
+    assert.deepEqual(['o/web', 'o/app'].map((repo) => to(sent, 'PUT', `${repo}/issues/1`).map((b) => b['description']!.split('\n')[0])), [['**Starts after:** o/r#1 closed'], ['**Starts after:** o/r#1 closed, o/web#1 closed']]);
+  });
+
+  await withGitlab({ issues, projects: { 'o/web': { visibility: 'public' }, 'o/app': {} } }, async (writes) => {
+    const ended = await advanceFlowRun(await split());
+    assert.equal(ended.outcome, 'escalated');
+    flowEnded(ended);
+    const sent = await writes();
+    assert.deepEqual(sent.filter((w) => w.body['description'] !== undefined), []);
+    assert.match(to(sent, 'POST', '/issues/1/notes')[0]!['body']!, /no part was filed:\n> \n> ```text\n> the repositories are not all public or all private: o\/r is private, o\/web is public, o\/app is private\n> ```/);
   });
 });

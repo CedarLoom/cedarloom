@@ -5,9 +5,11 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
+import { FactoryMap } from './factory-map.tsx';
+import { factoryTasks } from './factory-map.ts';
 import { WithFindings } from './findings.tsx';
 import { endedToday, spentText, type Today } from './home-trends.ts';
-import { shortRepoOf } from './github-page.ts';
+import { type Links, shortRepoOf, useLinks } from './github-page.ts';
 import { Listing } from './listing.tsx';
 import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
 import { dataOf, Pending, Shown, useAnswer, useOnceTrue } from './load.tsx';
@@ -87,15 +89,16 @@ const Target = ({ task: { repo, issue, pr } }: { task: Task }): ReactNode => {
 };
 
 // The tasks that ended, newest first; a row opens its task in the side column.
-const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
+const Finished = ({ tasks, keep }: { tasks: readonly Task[]; keep: (ref: string) => boolean }): ReactNode => {
   const [picked, setPicked] = useState<string | null>(null);
-  const ended = tasks
+  const every = tasks
     .flatMap((task) =>
       task.outcome === null || task.end === null || endedInQueue(task)
         ? []
         : [{ task, key: taskKey(task), outcome: task.outcome, end: task.end }],
     )
     .toSorted((a, b) => b.end.localeCompare(a.end));
+  const ended = every.filter(({ task }) => keep(task.repo));
   const open = ended.find(({ key }) => key === picked);
   return (
     <Section id="overview-finished" title={text('ui.overview.section', { section: 'finished' })}>
@@ -103,7 +106,7 @@ const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
         {(first) => (
           <Listing
             columns={['outcome', 'task', 'repo', 'time']}
-            empty={text('ui.empty')}
+            empty={text('ui.home.finished-empty', { filtered: every.length > 0 ? 'yes' : 'no' })}
             rows={first.map(({ task, key, outcome, end }) => [
               key,
               <Outcome outcome={outcome} />,
@@ -114,7 +117,7 @@ const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
           />
         )}
       </ShowMore>
-      <Anchor size="sm" renderRoot={(props) => <Link to="/tasks" {...props} />}>
+      <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/tasks" {...props} />}>
         {text('ui.home.all-tasks')}
       </Anchor>
       {open !== undefined && (
@@ -135,36 +138,46 @@ const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
   );
 };
 
-// The lists under the counts, each of the repositories in scope; the tasks that ended stand last.
+// The factory map, the counts and the lists, each of the repositories in scope; the tasks that ended stand last.
 const Lists = ({
+  facts,
   overview,
   keep,
   answers: { tasks, thresholds },
   journal,
+  journalRead,
 }: {
+  facts: ReactNode;
   overview: Watched;
   keep: (ref: string) => boolean;
   answers: ReturnType<typeof useAttentionAnswers>;
   journal: components['schemas']['RunList'] | null;
+  journalRead: boolean;
 }): ReactNode => {
   const records = dataOf(tasks.answered)?.tasks ?? null;
   // What follows waits for the finished tasks, so nothing moves down once they are read.
   const read = useOnceTrue(tasks.answered !== null);
+  const stuckMinutes = dataOf(thresholds.answered)?.stuckMinutes ?? null;
   return (
     <WithFindings findings={[...overview.findings, ...(journal?.findings ?? [])]}>
+      <FactoryMap
+        overview={overview}
+        keep={keep}
+        tasks={records}
+        journal={journal}
+        stuckMinutes={stuckMinutes}
+        settled={journalRead}
+      />
+      {facts}
       <Running
         overview={overview}
         keep={keep}
         tasks={records}
         journal={journal}
-        stuckMinutes={dataOf(thresholds.answered)?.stuckMinutes ?? null}
+        stuckMinutes={stuckMinutes}
         settled={thresholds.answered !== null}
       />
-      {read ? (
-        records !== null && <Finished tasks={records.filter(({ repo }) => keep(repo))} />
-      ) : (
-        <Pending reads={undefined} />
-      )}
+      {read ? records !== null && <Finished tasks={records} keep={keep} /> : <Pending reads={undefined} />}
     </WithFindings>
   );
 };
@@ -201,7 +214,7 @@ const FirstSteps = ({ login }: { login: OwnerSteps['steps'][number] | undefined 
       </List.Item>
       <List.Item>
         <Anchor inherit underline="always" renderRoot={(props) => <Link to="/projects" {...props} />}>
-          {text('ui.home.step', { step: 'build' })}
+          {text('ui.home.step', { step: 'active' })}
         </Anchor>
       </List.Item>
       <List.Item>
@@ -213,9 +226,58 @@ const FirstSteps = ({ login }: { login: OwnerSteps['steps'][number] | undefined 
   </Stack>
 );
 
+// The map and what stands below it, once the overview answers. The counts wait for it too, so the map pushes nothing
+// down; where it failed they stand alone.
+const Watching = ({
+  keep,
+  ended,
+  spent,
+  now,
+  answers,
+  journal,
+  journalRead,
+}: {
+  keep: (ref: string) => boolean;
+  ended: readonly Task[] | null;
+  spent: Report['tokens'] | null;
+  now: number;
+  answers: ReturnType<typeof useAttentionAnswers>;
+  journal: components['schemas']['RunList'] | null;
+  journalRead: boolean;
+}): ReactNode => {
+  const facts = <Facts ended={ended === null ? null : endedToday(ended, now)} spent={spent} now={now} />;
+  return (
+    <Shown
+      {...answers.overview}
+      reads="pulls"
+      failed={(alert) => (
+        <>
+          {alert}
+          {facts}
+        </>
+      )}
+    >
+      {(answer) => (
+        <Lists
+          facts={facts}
+          overview={answer}
+          keep={keep}
+          answers={answers}
+          journal={journal}
+          journalRead={journalRead}
+        />
+      )}
+    </Shown>
+  );
+};
+
+// The repositories the filter offers and counts: those of the map's tasks and of the tasks the counts count.
+const refsOf = (watched: Watched, ended: readonly Task[] | null, at: { now: number; links: Links }): string[] =>
+  [...factoryTasks(watched, { ...at, stuckMinutes: null }), ...(ended ?? [])].map(({ repo }) => repo);
+
 /**
- * While no project is watched, the first steps. Else why a read of its own failed, the
- * counts of what ended and what it cost, then, once the overview answers, a line per agent at work and the tasks that ended.
+ * While no project is watched, the first steps. Else why a read of its own failed, then, once the overview answers, the
+ * factory map, the counts of what ended and what it cost, a line per agent at work and the tasks that ended.
  */
 export const Home = ({ client, watched: repos }: { client: Api; watched: WatchedRepos }): ReactNode => {
   // Also asks for the owner steps, which Home does not show, so the top bar counts them.
@@ -227,6 +289,7 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
     client.GET('/api/report', { params: { query: { since: '7d' } } }),
   );
   const now = useNow();
+  const links = useLinks();
   const tasks = dataOf(answers.tasks.answered);
   const journal = dataOf(journalRead.answered);
   // Whether a project is watched decides the whole page, so it waits for that list rather than change under the reader.
@@ -241,26 +304,24 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
       </Stack>
     );
   }
-  // The filter offers and counts the repositories of the running agents and of the tasks the counts count.
   const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;
   const watched = dataOf(overview.answered);
-  const refs = watched === null ? null : [...watched.inProgress, ...(ended ?? [])].map(({ repo }) => repo);
+  const refs = watched === null ? null : refsOf(watched, ended, { now, links });
   return (
     <Stack>
       <AttentionFailures asked={[answers.tasks, journalRead, reportRead]} />
       <Scoped refs={refs}>
-        {(keep) => {
-          const kept = ended?.filter(({ repo }) => keep(repo));
-          const spent = dataOf(reportRead.answered)?.tokens.filter(({ repo }) => keep(repo)) ?? null;
-          return (
-            <>
-              <Facts ended={kept === undefined ? null : endedToday(kept, now)} spent={spent} now={now} />
-              <Shown {...overview} reads="pulls">
-                {(answer) => <Lists overview={answer} keep={keep} answers={answers} journal={journal} />}
-              </Shown>
-            </>
-          );
-        }}
+        {(keep) => (
+          <Watching
+            keep={keep}
+            ended={ended?.filter(({ repo }) => keep(repo)) ?? null}
+            spent={dataOf(reportRead.answered)?.tokens.filter(({ repo }) => keep(repo)) ?? null}
+            now={now}
+            answers={answers}
+            journal={journal}
+            journalRead={journalRead.answered !== null}
+          />
+        )}
       </Scoped>
       <ExtensionSlotSection client={client} slot="home.widgets" contexts={[{}]} />
     </Stack>

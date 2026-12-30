@@ -19,7 +19,7 @@
         "enabled": {
           "$ref": "#/$defs/off",
           "default": true,
-          "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Set false where you handle the alerts yourself."
+          "description": "Off keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Switch it off where you handle the alerts yourself."
         }
       },
       "examples": [

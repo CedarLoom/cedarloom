@@ -104,7 +104,7 @@ const mergesIn = (cli: ReturnType<typeof setup>['cli']) => {
 };
 
 test('cli: merge on and off set the merge row of the repository\'s entry, and say what merges there', () => {
-  const { home, file, cli } = setup(JSON.stringify({ autonomy: { level: 'low' }, owners: { acme: { workMode: 'fix' } }, repos: { 'o/none': { workMode: 'fix', autonomy: { level: 'none' } }, 'o/tight': { workMode: 'fix' } } }));
+  const { home, file, cli } = setup(JSON.stringify({ autonomy: { level: 'low' }, owners: { acme: { workMode: 'maintain' } }, repos: { 'o/none': { workMode: 'maintain', autonomy: { level: 'none' } }, 'o/tight': { workMode: 'maintain' } } }));
   fakeHost<HostData>(home, hostAnswer, { owned: { acme: [{ nameWithOwner: 'acme/site', isArchived: false, isFork: false, viewerPermission: 'WRITE' }] }, files: { 'o/tight/cedarloom.json': '{ "autonomy": { "actions": { "merge": "ask" } } }' } });
   const merge = (...args: string[]) => { const out = cli.env({ PATH: '/usr/bin:/bin' })('merge', ...args); return [out.status, out.stdout.trim().split('\n').at(-1)]; };
   assert.deepEqual(merge('off', 'acme/site'), [0, 'acme/site merges by itself: nothing']);

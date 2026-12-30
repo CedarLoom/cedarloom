@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { HOSTED, REPO_NAME } from '@cedarloom/contracts/names';
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
+import type { ModelSource } from '@cedarloom/contracts/model';
+import { experimentalRuntime } from '@cedarloom/contracts/sandbox';
 import type { Secret } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { type Agent, AGENTS, DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
@@ -91,11 +93,14 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
   const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { ...source.app, key: shownSecret(source.app.key) } } : shownSecret(source));
-  const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
+  const shownModel = (source: ModelSource) => ('command' in source ? { ...source, command: source.command[0] ?? '' } : source);
+  const workers = { ...result.workers, models: Object.fromEntries(Object.entries(result.workers.models).map(([name, source]) => [name, shownModel(source)])), tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
+  const hooks = { ...result.hooks, sources: Object.fromEntries(Object.entries(result.hooks.sources).map(([name, source]) => [name, { ...source, secret: shownSecret(source.secret) }])) };
+  const chat = Object.fromEntries(Object.entries(result.chat).map(([name, link]) => [name, { ...link, token: shownSecret(link.token) }]));
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // instructionLimit: the bytes the instructions share in the session context. repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
   const { gates, ...settings } = result;
-  return { ...settings, flow: { ...result.flow, gates }, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, instructionLimit: CONTEXT_CAP, repo: repo ?? null };
+  return { ...settings, flow: { ...result.flow, gates }, workers, hooks, chat, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, instructionLimit: CONTEXT_CAP, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
@@ -258,11 +263,14 @@ function main() {
   const tokens = Object.entries(result.workers.tokens);
   if (!tokens.length) console.log('workers.tokens: none');
   for (const [name, source] of tokens) console.log(`workers.tokens.${name}: ${form(source)}`);
+  const routes = Object.entries(result.workers.models);
+  if (!routes.length) console.log('workers.models: none');
+  for (const [name, source] of routes) console.log(`workers.models.${name}: ${['baseUrl' in source ? `at ${shown(source.baseUrl)}` : [], 'file' in source || 'command' in source ? form(source) : []].flat().join(', ')}`);
   console.log(`session: ${shown(result.session)}`);
   console.log(`sandbox: ${result.sandbox}`);
   console.log(`sandboxDomains: ${result.sandboxDomains.length ? list(result.sandboxDomains) : 'open network'}`);
   console.log(`sandboxNetwork: ${result.sandboxNetwork ?? 'the engine\'s own'}`);
-  console.log(`sandboxRuntime: ${result.sandboxRuntime ? `${result.sandboxRuntime} (experimental)` : 'the engine\'s default'}`);
+  console.log(`sandboxRuntime: ${result.sandboxRuntime ? `${result.sandboxRuntime}${experimentalRuntime(result.sandbox, result.sandboxRuntime) ? ' (experimental)' : ''}` : 'the engine\'s default'}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   const servers = Object.entries(result.modelServers);
@@ -279,13 +287,13 @@ function main() {
   const scoped = (a: Action) => (a in MATCH_FIELDS ? `; allow ${result.scopes[a as Scoped].allow.map((l) => list(l.map(matchText))).join(' and ') || 'any'}; block ${list(result.scopes[a as Scoped].block.map(matchText))}` : '');
   const answerText = (a: Action) => { const at = READ_AT[a], row = result.answers[a], form = at ? row[at] : upToOf(a, row); return typeof form === 'string' ? form : `upTo ${form.upTo}, answer ${form.answer ?? 'notify'}`; };
   for (const a of ACTIONS) console.log(`autonomy.actions.${a}: ${answerText(a)}${scoped(a)}`);
-  console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
+  console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}${result.scoring.off.length ? `, off ${list(result.scoring.off)}` : ''}`);
   console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, retainTrials ${result.bench.retainTrials}, regression ${result.bench.regression}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);
-  // An entry as its name, then its mode, whoseWork, priority, autonomy, session, limits, path and area names where set.
-  const entry = (name: string, e: Partial<Limits> & WeekLimit & { workMode?: string; whoseWork?: string; priority?: string; autonomy?: { level?: string }; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.workMode, e.whoseWork === undefined ? '' : `whoseWork ${e.whoseWork}`, e.priority, e.autonomy?.level === undefined ? '' : `autonomy ${e.autonomy.level}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.maxTokensPerWeek ? `maxTokensPerWeek ${e.maxTokensPerWeek}` : '', e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
+  // An entry as its name, then watched false, its mode, whoseWork, priority, autonomy, session, limits, path and area names where set.
+  const entry = (name: string, e: Partial<Limits> & WeekLimit & { watched?: boolean; workMode?: string; whoseWork?: string; priority?: string; autonomy?: { level?: string }; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.watched === false ? 'watched false' : '', e.workMode, e.whoseWork === undefined ? '' : `whoseWork ${e.whoseWork}`, e.priority, e.autonomy?.level === undefined ? '' : `autonomy ${e.autonomy.level}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.maxTokensPerWeek ? `maxTokensPerWeek ${e.maxTokensPerWeek}` : '', e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`owners, watched: ${list(Object.entries(result.owners).map(([login, o]) => entry(login, o)))}`);
   console.log(`repos, watched: ${list(Object.entries(result.repos).map(([repo, e]) => entry(repo, e, sessionOf(result, repo, defaultSession))))}`);
   // The model roles carry their own layer, so models counts once per layer that sets a role or a level.

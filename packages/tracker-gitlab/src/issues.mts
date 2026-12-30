@@ -3,12 +3,13 @@
 import { gitlabBase } from '@cedarloom/contracts/origins';
 import { gitlabAccess as config, gitlabHttp } from './api.mts';
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { isBot, level, noteEditors, permissionOf } from './repository.mts';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpError, httpRunner, isNotFound, nextLink, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
+import { type HistoryPage, textHistory } from '@cedarloom/providers/tracker/text-history';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
 type GitLabIssue = {
@@ -38,6 +39,7 @@ type GitLabMr = {
   labels?: string[];
   merged_at?: string | null;
   merge_commit_sha?: string | null;
+  squash_commit_sha?: string | null;
   web_url?: string;
   changes_count?: string | number | null;
   source_branch?: string;
@@ -50,13 +52,14 @@ type GitLabDiff = { old_path: string; new_path: string; deleted_file?: boolean }
 type GitLabNote = { id: number; body: string; author?: GitLabUser; created_at: string; updated_at?: string; system?: boolean };
 // The fields of GitLab's issue list an issue.matched filter takes, which narrow the open issues of the project.
 const MATCH_FILTERS = ['labels', 'not[labels]', 'assignee_username', 'author_username', 'milestone', 'search', 'in'];
+type GitLabActivity = { author: { username: string } | null; systemNoteMetadata: { action: string | null } | null };
 type GitLabLabelEvent = { created_at: string; user?: GitLabUser; action: string; label?: { name: string } | null };
 type GitLabStateEvent = { created_at: string; user?: GitLabUser; state: string };
-type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: number; state: string; link_type: string; web_url?: string };
+type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: number; state: string; link_type: string; web_url?: string } & Pick<GitLabIssue, '_links'>;
 type GitLabLabel = { id: number; name: string };
 
 const stateOf = (state: string) => (state === 'closed' ? 'CLOSED' : 'OPEN');
-const reasonOf = (i: GitLabIssue) => (i.state !== 'closed' ? null : i['_links']?.closed_as_duplicate_of ? 'DUPLICATE' : 'COMPLETED');
+const reasonOf = (i: Pick<GitLabIssue, 'state' | '_links'>) => (i.state !== 'closed' ? null : i['_links']?.closed_as_duplicate_of ? 'DUPLICATE' : 'COMPLETED');
 const mrStateOf = (state: string) => (state === 'merged' ? 'MERGED' : state === 'opened' ? 'OPEN' : 'CLOSED');
 
 // Extracts the project path from a GitLab issue web_url (https://host/group/sub/-/work_items/1, .../-/issues/1 or .../issues/1), without
@@ -81,15 +84,22 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
   const project = (repo: string) => `/projects/${encodeURIComponent(repo)}`;
 
   // The accounts that changed an issue's title or description, from its system notes, whose action only GraphQL names (a ticked checklist
-  // item is a task); unknown where the answer lacks the issue, is cut short or holds a note without its action. A failed call throws.
+  // item is a task); unknown where the answer lacks the issue, not all notes are read or one lacks its action. A failed first call throws.
   const textEditors = (repo: string, n: number): Editor[] => {
-    const res = http.graphql<{ project?: { issue?: { notes: { pageInfo: { hasNextPage: boolean }; nodes: { author: { username: string } | null; systemNoteMetadata: { action: string | null } | null }[] } } | null } | null }>(
-      'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { notes(filter: ONLY_ACTIVITY, first: 100) { pageInfo { hasNextPage } nodes { author { username } systemNoteMetadata { action } } } } } }',
-      { path: repo, iid: String(n) },
-    );
-    const notes = res.errors ? undefined : res.data?.project?.issue?.notes;
-    if (!notes || notes.pageInfo.hasNextPage || notes.nodes.some((note) => !note.systemNoteMetadata?.action)) return [UNKNOWN_EDITOR];
-    return notes.nodes.filter((note) => ['title', 'description', 'task'].includes(note.systemNoteMetadata!.action!)).map((note) => ({ author: note.author?.username ?? null, association: 'NONE' }));
+    let after: string | null = null;
+    const page = (): HistoryPage<GitLabActivity> => {
+      const res = http.graphql<{ project?: { issue?: { notes: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: GitLabActivity[] } } | null } | null }>(
+        'query($path: ID!, $iid: String!, $after: String) { project(fullPath: $path) { issue(iid: $iid) { notes(filter: ONLY_ACTIVITY, first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { author { username } systemNoteMetadata { action } } } } } }',
+        { path: repo, iid: String(n), after },
+      );
+      const notes = res.errors ? undefined : res.data?.project?.issue?.notes;
+      if (!notes || (notes.pageInfo.hasNextPage && !notes.pageInfo.endCursor)) return null;
+      after = notes.pageInfo.endCursor;
+      return { entries: notes.nodes, last: !notes.pageInfo.hasNextPage };
+    };
+    const notes = textHistory(`${repo}#${n}`, page, page());
+    if (!notes || notes.some((note) => !note.systemNoteMetadata?.action)) return [UNKNOWN_EDITOR];
+    return notes.filter((note) => ['title', 'description', 'task'].includes(note.systemNoteMetadata!.action!)).map((note) => ({ author: note.author?.username ?? null, association: 'NONE' }));
   };
 
   const getJson = <T,>(path: string, cached = false): T => http.get<T>(path, { cached });
@@ -128,11 +138,11 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     headRefOid: mr.sha ?? mr.diff_refs?.head_sha ?? '',
     isCrossRepository: mr.source_project_id !== undefined && mr.target_project_id !== undefined && mr.source_project_id !== mr.target_project_id,
   });
-  // The issues linked to n as type, each with its state.
+  // The issues linked to n as type, each with its state and why it closed.
   const links = (repo: string, n: number, type: string, cached: boolean) =>
     getPages<GitLabLink>(`${project(repo)}/issues/${n}/links`, undefined, cached)
       .filter((l) => l.link_type === type)
-      .map((l): Blocker => ({ repo: repoFromUrl(l.web_url, repo), number: l.iid, state: stateOf(l.state) }));
+      .map((l) => ({ repo: repoFromUrl(l.web_url, repo), number: l.iid, state: stateOf(l.state), stateReason: reasonOf(l) }));
 
   const issues: IssueProvider = {
     list: (repo, { state, label, search, limit }) => {
@@ -264,7 +274,8 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
             merged: mr.state === 'merged',
             mergedAt: mr.merged_at ?? null,
             baseRefOid: mr.diff_refs?.base_sha ?? '',
-            mergeCommit: mr.merge_commit_sha ?? null,
+            // A fast-forward merge has no merge commit of its own.
+            mergeCommit: mr.state === 'merged' ? mr.merge_commit_sha ?? mr.squash_commit_sha ?? mr.sha ?? null : null,
             baseRepository: mr.target_project_id === undefined || mr.target_project_id === i.project_id ? repo : null,
             changedFiles: Number.isFinite(count) && count > 0 ? count : diffs.length,
             files: diffs.slice(0, 100).map((d) => ({ path: d.deleted_file ? (d.old_path || d.new_path) : d.new_path, deleted: Boolean(d.deleted_file) })),

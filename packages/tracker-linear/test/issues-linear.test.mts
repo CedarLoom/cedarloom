@@ -252,7 +252,7 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
   {
     const { run, calls } = replay(['blockers', 'add-blocker', 'blockers', 'remove-blocker']);
     const p = linearIssues(run);
-    assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'OPEN' }]);
+    assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'OPEN', stateReason: null }]);
     p.addBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
     assert.deepEqual(calls[1]!.body.variables.input, { issueId: '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d', relatedIssueId: 'ENG-42', type: 'blocks' });
     p.removeBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
@@ -429,7 +429,7 @@ test('linear labelled: the tasks of two teams are read by number, a missing one 
   assert.deepEqual(calls[0]!.body.variables, { filter: { team: { key: { eqIgnoreCase: 'eng' } }, number: { in: [42, 999, 7] } }, first: 3 });
 });
 
-test('linear duplicate: an issue in the duplicate state is closed as a duplicate and blocks nothing, and the move to it closes', () => {
+test('linear duplicate: an issue in the duplicate state is closed as a duplicate, also as a blocker, and the move to it closes', () => {
   const state = { id: 's', name: 'Merged away', type: 'duplicate' };
   const p = linearIssues(replay([
     answer({ issue: { number: 42, title: 'T', url: 'u', createdAt: 'c', updatedAt: 'u', state } }),
@@ -438,7 +438,7 @@ test('linear duplicate: an issue in the duplicate state is closed as a duplicate
   ]).run);
   const { state: read, stateReason } = p.view('ENG', 42);
   assert.deepEqual([read, stateReason], ['CLOSED', 'DUPLICATE']);
-  assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'CLOSED' }]);
+  assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'CLOSED', stateReason: 'DUPLICATE' }]);
   assert.deepEqual(p.events('ENG', 42, false).map((e) => e.event), ['moved', 'closed']);
 });
 

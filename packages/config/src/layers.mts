@@ -8,10 +8,9 @@ import type { PointLayer } from './flow.mts';
 import { checkedForms } from './forms.mts';
 import { originOnce } from './origin.mts';
 import { rowRefusals } from './per-class.mts';
-import { NOT_PROJECT, OFF_ONLY, OWNER_KEYS, PLACED, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
+import { ENTRY_KEYS, NOT_PROJECT, OFF_ONLY, OWNER_KEYS, PLACED, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
 import { ownLevels } from './action-rows.mts';
 import { autonomyErrors } from './settings-actions.mts';
-import { notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
 import { featureErrors, guardRuleErrors, guardToolErrors, knownRules, labelErrors, ownExampleErrors, ownIds } from './settings-guard.mts';
@@ -53,7 +52,7 @@ export function settingErrors(section: Record<string, unknown>, prefix: string, 
     ...switchErrors(section, layer),
     ...(layer === 'project' ? [] : labelErrors(section['labels'], prefix)),
     ...benchErrors(section, prefix, layer),
-    ...refused.map((key) => `${key}: ${USER_ONLY.includes(key) ? 'user-only, set it in the user config' : 'set it in the user or local config'}`),
+    ...refused.map((key) => `${key}: ${USER_ONLY.includes(key) ? 'user-only, set it in the user config' : ENTRY_KEYS.includes(key) ? 'only the repository\'s entry in repos of the user config may set it' : 'set it in the user or local config'}`),
     // Last, so a key the layer may not set is named as such before what its value lacks.
     ...unfit,
   ];
@@ -91,7 +90,6 @@ export function userErrors(given: unknown, rulesIn?: string): string[] {
     ...autonomyErrors(doc['autonomy'], 'autonomy', 'user', ownLevels(doc)),
     ...modelServerErrors(doc['modelServers']),
     ...serverBuildErrors(doc['models'], 'models', doc['modelServers']),
-    ...notifyErrors(doc['notify']),
     ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner', doc, [doc]))),
     ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at, name) => sectionErrors(entry, at, 'local', doc, [doc, ownerSection(doc['owners'], name)?.[1]].filter(isObject), rulesIn))),
   ];
@@ -131,7 +129,7 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[], before: 
   for (const [k] of entries(doc)) if (k !== 'merge' && !PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const held = mergeKeyError(doc['merge'] === undefined ? [] : ['merge'], `${MIGRATE} --scope project`);
-  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored, before), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions'], ignored), ...settingErrors(doc, '', 'project', ignored, before), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
   return errors.length ? errors : ownExampleErrors([['', doc]]);
 }
 

@@ -11,9 +11,9 @@ type Work = (typeof WORK)[number];
 // A repository's priority in the user config, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
-// What the watcher does in a repository: nothing, not even poll it; show it but start and merge nothing; only care for what exists (its
-// open pull requests, its red default branch, its security alerts); everything.
-export const MODES = ['off', 'watch', 'fix', 'build'] as const;
+// What the watcher does in a watched repository: show it but start and merge nothing; only care for what exists (its open pull requests,
+// its red default branch, its security alerts); everything.
+export const MODES = ['off', 'maintain', 'active'] as const;
 export type Mode = (typeof MODES)[number];
 // Whose work the watcher takes in a repository: everyone's, its own login's alone, or that and the work of nobody in particular: the
 // repository's own, as the fix of a red default branch, and the ready issues assigned to nobody.
@@ -69,7 +69,8 @@ type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 type EntryAutonomy = { level?: string; actions?: Record<string, unknown> };
 // What the watcher reads of an owner's entry of the user config (owners) and of a repository's (repos).
 type OwnerEntry = Partial<Limits> & WeekLimit & { workMode?: Mode; whoseWork?: WhoseWork; priority?: Priority; autonomy?: EntryAutonomy; session?: string };
-type Entry = OwnerEntry & { path?: string; areas?: Record<string, AreaEntry> };
+// watched: false leaves the repository alone, whatever its owner's entry says; try: the commands cedarloom try runs a pull request with (packages/watcher/src/try.mts).
+type Entry = OwnerEntry & { watched?: boolean; path?: string; areas?: Record<string, AreaEntry>; try?: string[][] };
 export type Watch = { owners: Record<string, OwnerEntry>; repos: Record<string, Entry> };
 
 // The entries of the user config doc's owners and repos, without comment keys.
@@ -79,8 +80,8 @@ export function entriesIn(doc: Record<string, unknown>): Watch {
 }
 // Whether the watcher polls each repository of an owner, by the owner's entry: it sets a work mode.
 export const watchesOwner = (entry: OwnerEntry | undefined): boolean => entry?.workMode !== undefined;
-// Whether an entry has the watcher poll its repository, whether or not its owner's are: it sets a work mode or the clone's path.
-export const watchesRepo = (entry: Entry | undefined): boolean => entry?.workMode !== undefined || entry?.path !== undefined;
+// Whether an entry has the watcher poll its repository, whether or not its owner's are: it sets a work mode or the clone's path, and not watched false.
+export const watchesRepo = (entry: Entry | undefined): boolean => entry?.watched !== false && (entry?.workMode !== undefined || entry?.path !== undefined);
 // The repositories whose own entry has the watcher poll them, by the name it spells, with the entry.
 export const watchedEntries = (watch: Pick<Watch, 'repos'>): [string, Entry][] => Object.entries(watch.repos).filter(([, entry]) => watchesRepo(entry));
 
@@ -103,8 +104,10 @@ export const actionsOf = (watch: Watch, repo: string): (Record<string, unknown> 
 export function entryValue<K extends 'workMode' | 'whoseWork' | 'priority' | 'session'>(watch: Watch, repo: string, key: K): Entry[K] | undefined {
   return entryOf(watch, repo)?.[key] ?? ownerOf(watch, repo)?.[key];
 }
-// repo's mode: the one its entries set, else fix: building is the user's choice.
-export const modeOf = (watch: Watch, repo: string): Mode => entryValue(watch, repo, 'workMode') ?? 'fix';
+// Whether repo's own entry leaves it alone: the watcher does not poll it, and no list holds it.
+export const isLeftAlone = (watch: Watch, repo: string): boolean => entryOf(watch, repo)?.watched === false;
+// repo's mode: off where it is left alone, else the one its entries set, else maintain: building is the user's choice.
+export const modeOf = (watch: Watch, repo: string): Mode => (isLeftAlone(watch, repo) ? 'off' : entryValue(watch, repo, 'workMode') ?? 'maintain');
 // Whose work the watcher takes in repo: whoseWork of its entries, else all.
 export const whoseWork = (watch: Watch, repo: string): WhoseWork => entryValue(watch, repo, 'whoseWork') ?? 'all';
 // repo's session provider: its own entry's, else its owner's, else fallback (the top-level session).

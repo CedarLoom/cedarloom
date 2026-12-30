@@ -289,6 +289,7 @@ const Lines = ({
     <Listing
       dense
       columns={['state', 'step', 'task', 'repo', 'duration', 'tokens', 'agent', 'model']}
+      wide={['agent', 'model']}
       empty={empty}
       rows={shown.map((line) => [
         line.key,
@@ -304,6 +305,12 @@ const Lines = ({
     />
   </div>
 );
+
+// Why the list is empty: its state filter, the project filter that hid every agent, or no agent at work.
+const emptyOf = (filter: Filter, kept: number, every: number): Filter | 'scope' => {
+  if (kept > 0) return filter;
+  return every > 0 ? 'scope' : 'all';
+};
 
 /**
  * One line per agent at work, filtered by its state. The list opens with the stuck ones first, once `settled` says that
@@ -348,7 +355,11 @@ export const Running = ({
           choose={setFilter}
         />
       </Group>
-      <Lines shown={listed} empty={text('ui.home.none', { filter })} pick={setPicked} />
+      <Lines
+        shown={listed}
+        empty={text('ui.home.none', { filter: emptyOf(filter, all.length, lines.length) })}
+        pick={setPicked}
+      />
       {open !== undefined && <RunPane key={open.key} shown={open} close={() => setPicked(null)} />}
     </Stack>
   );

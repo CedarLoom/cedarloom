@@ -9,6 +9,7 @@ import { size } from '@cedarloom/shared/issue-text';
 import { choiceIn } from '@cedarloom/shared/question';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
+import { answerByline } from '../byline.mts';
 import { addLabel, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes, recordAsk } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
@@ -18,7 +19,7 @@ import type { NoTriage, Triage } from '../triage.mts';
 import { triageOpen } from '../triage-open.mts';
 import { askTriage, setMissing, ticketOf } from '../triage-tickets.mts';
 import { askedOf, replyFields } from './decisions.mts';
-import { issueHome, recordJson } from './facts.mts';
+import { issueHome, recordJson, startedText } from './facts.mts';
 
 // The journal's id of the question, and the kind of the artifact that holds the model's answer or why there is none.
 export const TRIAGE_QUESTION = 'triage';
@@ -105,7 +106,7 @@ export async function runTriage(runId: string, state: RunState, step: string, ap
       if (asked.status === 'open') {
         const given = answerOf(state, n, asked, cfg);
         if (given === null) return STEP_PENDING;
-        appendEvent(runId, { event: 'question.answered', questionId: TRIAGE_QUESTION, ...given });
+        appendEvent(runId, { event: 'question.answered', questionId: TRIAGE_QUESTION, ...given, ...answerByline(repo, given.actor) });
         ({ answer } = given);
       }
       if (answer === DROP) return { outcome: 'fail', output: 'its owner drops the ticket' };
@@ -117,7 +118,7 @@ export async function runTriage(runId: string, state: RunState, step: string, ap
     if (!found) {
       // A class someone set since the run started needs no model.
       if (labelRisk(trackerOf(home).read(home, n, false).labels.map((l) => l.name), [names.risk]) !== null) return { outcome: 'ok' };
-      const { item, text, trusted, waits } = ticketOf(repo, home, n, cfg, appBot);
+      const { item, text, trusted, waits } = ticketOf(repo, home, n, cfg, appBot, startedText(state));
       if (waits) throw new Error('a bot wrote or edited the ticket, and the GitHub App bot login was not read');
       const one = trusted ? (await askTriage(repo, home, [{ id: n, text }])).get(n)! : { problem: uncounted(item) };
       found = 'problem' in one ? one : { ...one, low: one.priority === 3 && priority(item.labels) === null && size(item.body) === 'L' };

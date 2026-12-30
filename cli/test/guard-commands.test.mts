@@ -25,11 +25,20 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   mode: ['mode o/r build', /refused a change of the owner's settings/],
   'watch add': ['watch add o/r', /refused a change of the owner's settings/],
   'watch remove': ['watch remove o/r', /refused a change of the owner's settings/],
+  'chat connect telegram': ['chat connect telegram --token-file /t', /refused a change of the owner's settings/],
+  'chat connect discord': ['chat connect discord --token-file /t', /refused a change of the owner's settings/],
+  'chat disconnect discord': ['chat disconnect discord', /refused a change of the owner's settings/],
+  'chat connect slack': ['chat connect slack --token-file /t', /refused a change of the owner's settings/],
+  'chat disconnect slack': ['chat disconnect slack', /refused a change of the owner's settings/],
+  'chat disconnect telegram': ['chat disconnect telegram', /refused a change of the owner's settings/],
+  'hooks add': ['hooks add ci --repo o/r --standard --secret-file /s --title t', /refused a change of the owner's settings/],
+  'hooks remove': ['hooks remove ci', /refused a change of the owner's settings/],
   'config set': ['config set autonomy.level full', /refused a change of the owner's settings/],
   'config import': ['config import part.json', /refused a change of the owner's settings/],
   'model set': ['model set o/r#1 model:frontier', /refused cedarloom model/],
   tell: ['tell o/r#1 note', /refused cedarloom tell/],
   retry: ['retry o/r#1', /refused cedarloom retry/],
+  try: ['try o/r#1', /refused cedarloom try/],
   uninstall: ['uninstall', /\[guard-switch\]$/],
   'model clear': ['model clear o/r#1', /refused cedarloom model/],
   'ext approve': ['ext approve x', /refused cedarloom ext approve/],
@@ -37,6 +46,10 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'ext run': ['ext run x go --confirm', /refused cedarloom ext approve/],
   'ext set': ['ext set x key 1', /refused a change of the owner's settings/],
   'flow save': ['flow save a.json --expect none --scope user', /refused a change of the owner's settings/],
+  'scorer new': ['scorer new x --command', /refused a change of the owner's settings/],
+  'scorer copy': ['scorer copy x', /refused a change of the owner's settings/],
+  'scorer edit': ['scorer edit x --rubric y', /refused a change of the owner's settings/],
+  'scorer reset': ['scorer reset x', /refused a change of the owner's settings/],
   'flow delete': ['flow delete a --expect x --scope user', /refused a change of the owner's settings/],
   'triggers enable': ['triggers enable x', /refused a change of a user or local config setting/],
   'triggers disable': ['triggers disable x', /refused a change of a user or local config setting/],
@@ -48,9 +61,9 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
 // write by other means. The away skill runs answer and attention with the owner's reply, the setup skill setup --plan.
 const SESSION = [
   'start', 'stop', 'restart', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
-  'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch list', 'project', 'merge off', 'update',
+  'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch list', 'hooks list', 'hooks test', 'project', 'merge off', 'update',
   'config show', 'config export', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'task', 'pr', 'inventory', 'inventory diff', 'export',
-  'choices', 'history', 'measures', 'scores', 'score', 'triage', 'tickets', 'improvements', 'kaizen auto', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
+  'choices', 'history', 'measures', 'scores', 'score', 'scorer list', 'scorer check', 'scorer try', 'triage', 'tickets', 'improvements', 'kaizen auto', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
   'queue move', 'queue remove', 'model', 'model choices', 'attention list', 'attention seen', 'attention resolve', 'attention restore', 'bench init', 'bench run',
   'bench add', 'bench remove', 'bench list', 'bench suggest', 'bench rescore', 'bench runs', 'bench show', 'bench export', 'bench compare', 'bench diff', 'bench stop', 'bench screen', 'bench clean', 'bench report', 'bench promote', 'bench today', 'bench use', 'ext add', 'ext list',
   'ext update', 'ext revoke', 'ext view', 'ext remove', 'backlog fetch', 'backlog propose', 'proposals list', 'proposals file', 'proposals dismiss',
@@ -89,6 +102,10 @@ test('cli: each subcommand of the watcher script is listed here too', async () =
   const known = new Set([...Object.keys(OWNER), ...SESSION].map((name) => name.split(' ')[0]));
   assert.deepEqual([...first].filter((name) => !known.has(name)).toSorted((a, b) => a.localeCompare(b)), SCRIPT);
   for (const call of ['gate approve o/r#1', 'gate reject o/r#1']) assert.match(await guardCommand(`node ${WATCHER} ${call}`) ?? '', /refused cedarloom merge or a cedarloom gate decision/, call);
+});
+
+test('cli: try is refused to a session also by its script, whose --json takes the answer from any program', async () => {
+  for (const command of [`node ${WATCHER.replace(/cedarloom\.mts$/, 'try.mts')} o/r#1 --json`, 'echo x | npx @cedarloom/cli try o/r#1 --json', 'cedarloom "$VERB" o/r#1']) assert.match(await guardCommand(command) ?? '', /refused/, command);
 });
 
 test('cli: a gate decision is refused to a session however it is run', async () => {

@@ -14,8 +14,9 @@ import { pageReads, projectFacts } from './page-reads.mts';
 import { type Command, readsAhead, unchanged } from './read-ahead.mts';
 import { githubRuleChanges, repositoryFacts } from './rule-changes.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
+import { visibilityOf } from '@cedarloom/contracts/names';
 import { AFTER_LIMIT, hostPauses, type Pause, type Pauses } from '../pauses.mts';
-import { noRules, statusDetail } from '@cedarloom/contracts/tracker';
+import { firstHttps, noRules, statusDetail } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
 import type { AlertKind } from '@cedarloom/contracts/alerts';
 import type { BranchRules, Check, CheckDetail, DefaultBranch, Etags, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, Post, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, RepositorySettings, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
@@ -319,6 +320,8 @@ const detailOf = (c: Detailed): CheckDetail => (c.context !== undefined ? status
 const CONTEXTS = (context: string) => `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${context} } pageInfo { hasNextPage endCursor } } } } } } }`;
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
 const PR_CHECKS = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } } } } } }`;
+// A deployment a newer one of its environment replaced has the latest status INACTIVE.
+const DEPLOYMENTS = 'query($owner: String!, $name: String!, $oid: GitObjectID!) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { deployments(first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { latestStatus { state environmentUrl } } } } } } }';
 const HEAD_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { oid } } } }';
 // An owner's own repositories, paged; ownerAffiliations keeps out a user's repositories of others it collaborates on.
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
@@ -425,6 +428,11 @@ export const github = (run: Run): RepositoryProvider => {
   const provider: RepositoryProvider = {
     ...githubLinks,
     login: () => gh('api', 'user', '--jq', '.login').trim(),
+    account: (of) => {
+      if (of && !validLogin(of.login)) throw new Error('no login of an account');
+      const { id, login } = JSON.parse(gh('api', of ? `users/${of.login}` : 'user', '--jq', '{id, login}')) as { id: number; login: string };
+      return { host: githubHost(), id: String(id), login };
+    },
     viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
     permission: (repo, login) => {
       if (!validLogin(login)) return 'none';
@@ -442,9 +450,8 @@ export const github = (run: Run): RepositoryProvider => {
     rateLimits: () => JSON.parse(gh('api', 'rate_limit', '--jq', '.resources | {core, graphql}')) as ReturnType<RepositoryProvider['rateLimits']>,
 
     repository: (repo) => { const { admin, defaultBranch } = repositoryFacts(gh, repo); return { admin, defaultBranch }; },
-    // An internal repository is private too, but its whole enterprise reads it. newest: the answer is one object, whose many keys are no
-    // full page.
-    isPublic: (repo) => conditional<boolean>(run, `repos/${repo}`, '.visibility == "private"', true)[0] !== true,
+    // newest: the answer is one object, whose many keys are no full page.
+    visibility: (repo) => visibilityOf(conditional<string>(run, `repos/${repo}`, '.visibility | tojson', true)[0]),
     // The list names each ruleset; its conditions and rules come with the ruleset alone.
     // A ruleset deleted between the list and its read answers 404 and protects nothing; any other failed read throws.
     rulesets: (repo) => listed(gh('api', '--paginate', `repos/${repo}/rulesets`, '--jq', '.[].id')).flatMap((id): Ruleset[] => {
@@ -464,6 +471,10 @@ export const github = (run: Run): RepositoryProvider => {
         if (/HTTP 404/.test((error as { stderr?: string }).stderr ?? '')) return null;
         throw error;
       }
+    },
+    previewUrl: (repo, commit) => {
+      const { data } = JSON.parse(graphql(DEPLOYMENTS, { ...ownerName(repo), oid: commit })) as { data: { repository: { object: { deployments?: { nodes: { latestStatus: { state: string; environmentUrl: string | null } | null }[] } } | null } } };
+      return firstHttps((data.repository.object?.deployments?.nodes ?? []).map(({ latestStatus: s }) => (s?.state === 'SUCCESS' ? s.environmentUrl : null)));
     },
     branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${refPath(branch)}`, '--jq', '.object.sha').trim(),
     branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${refPath(branch)}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,

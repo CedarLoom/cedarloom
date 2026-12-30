@@ -2,7 +2,7 @@
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it. With --sandbox srt, on Linux only, a Claude Code worker runs inside srt as a plain one does, in a clone of its own: the
 // start reads its credentials and probes the sandbox, and hands the tokens to the window's runner (`boxed`) through a FIFO in the job
-// folder, so the launch script and the disk hold none.
+// folder, so the launch script and the disk hold none. An OpenCode worker's launch script gets the keys of its model routes the same way.
 // Usage: node terminal.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode>
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] [--sandbox none|srt] [--worktrees-beside-clone] [--read <folder>]... | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` and `boxed <job folder>` are the launch script's own calls.
@@ -13,7 +13,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { removeJob } from './cleanup.mts';
-import { credentialsInput, renewal, stageKey, tokensOf } from './credentials.mts';
+import { credentialsInput, renewal, stageKey, tokensOf, workerModelKeys } from './credentials.mts';
 import { accountOf, accountPlugins, pluginDirs, pluginFolders, pluginsOf, prepareClaude, workerPlugin } from './settings.mts';
 import { boxJobOf, probe, runEnv, sandboxOf, startJob } from './start.mts';
 import { telemetryArgs, telemetryLines } from './otel.mts';
@@ -42,7 +42,7 @@ const SELF = fileURLToPath(import.meta.url);
 // The time a window gets to record its worker before start fails.
 const LAUNCH_WAIT = 30_000;
 const jobsDir = () => stateDir('session/terminal');
-// The FIFO in a sandboxed job's folder that start writes the tokens to once its runner opens it.
+// The FIFO in a job's folder that start writes a sandboxed worker's tokens, or an OpenCode worker's model keys, to once its reader opens it.
 const TOKENS = 'tokens';
 // The watcher kills a start at 120 s (packages/watcher/src/common.mts exec): a sandboxed start's wait ends 95 s after this process began, if not
 // sooner, so ending its runner (10 s at most) and its rollback run first. Its runner waits as long for its tokens, then ends.
@@ -87,6 +87,7 @@ function start(argv: string[]) {
   let dirs: string[] = [];
   let account: WorkerAccount | undefined;
   let boxed: ReturnType<typeof sandboxOf> | undefined;
+  let models: Record<string, string> = {};
   const excluded = [...EXCLUDED];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given, reads }) => {
     const launch = prefix(values['terminal-command']);
@@ -122,7 +123,10 @@ function start(argv: string[]) {
     const execArgv = account ? (() => { const w = wrapped(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     // From the probe on, a failed start ends a runner that took no tokens, and what srt made for the job goes with the rollback.
     let runner: Job | undefined;
-    let handed = !boxed?.credentials;
+    const keys = Object.entries(models);
+    // One line per key, in the order the launch script reads them.
+    const secrets = boxed?.credentials ? credentialsInput(boxed.credentials) : keys.map(([, value]) => `${value}\n`).join('');
+    let handed = !secrets;
     try {
       if (boxed?.credentials) {
         // The sandbox job and the variables its runner wraps the CLI with, as the plain provider's launch has them; the probe refuses a
@@ -133,8 +137,8 @@ function start(argv: string[]) {
         const run = { file: cli, args: cliArgs, env: Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k))) };
         probe(boxed.box, boxJob, cli, boxed.credentials.tokens, run.env);
         record.box = { worker, job: boxJob, run };
-        execFileSync('mkfifo', ['-m', '600', join(dir, TOKENS)], { stdio: 'ignore' });
       }
+      if (secrets) execFileSync('mkfifo', ['-m', '600', join(dir, TOKENS)], { stdio: 'ignore' });
       const script = join(dir, 'run.sh');
       writeFileSync(script, [
         '#!/bin/sh',
@@ -157,6 +161,7 @@ function start(argv: string[]) {
         ...(boxed ? ['unset NODE_OPTIONS'] : telemetryLines(worker.agent)),
         // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
         `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
+        ...(keys.length ? [`{ ${keys.map(([name]) => `IFS= read -r ${name}`).join(' && ')}; } < ${quoted(join(dir, TOKENS))} || exit 1`, `export ${keys.map(([name]) => name).join(' ')}`] : []),
         // A sandboxed job's runner reads its tokens from the FIFO: this script holds none.
         boxed ? `exec ${quoted(process.execPath)} ${quoted(SELF)} boxed ${quoted(dir)}` : `exec ${execArgv.map(quoted).join(' ')}`,
         '',
@@ -170,7 +175,7 @@ function start(argv: string[]) {
       closeSync(log);
       if (child.pid === undefined) throw new Error(`${first} did not start`);
       child.unref();
-      // Returns once the window recorded its worker, and a sandboxed one's runner took its tokens, so a terminal that opens nothing fails
+      // Returns once the window recorded its worker, and it took its tokens or keys where it gets any, so a terminal that opens nothing fails
       // the start and costs no follow-up.
       const pause = new Int32Array(new SharedArrayBuffer(4));
       // The launcher's first output line, or the window's or a sandboxed runner's refusal, which is added last.
@@ -184,7 +189,7 @@ function start(argv: string[]) {
         } else {
           if (!alive(runner)) throw new Error(`the terminal window's worker ended before it took its credentials: ${said('last')}`);
           if (Date.now() > until) throw new Error(`the terminal window's worker took no credentials in time, so it was ended: ${said('last')}`);
-          handed = handTokens(join(dir, TOKENS), credentialsInput(boxed!.credentials!));
+          handed = handTokens(join(dir, TOKENS), secrets);
         }
         if (runner.pid === undefined || !handed) Atomics.wait(pause, 0, 0, 250);
       }
@@ -194,13 +199,14 @@ function start(argv: string[]) {
       try { if (!handed && runner?.pid !== undefined && alive(runner)) end(runner); } catch { /* the start's error says more */ }
       try { boxed?.box.remove?.(dir); } catch { /* the start's error says more */ }
       throw e;
-    } finally { if (boxed?.credentials) rmSync(join(dir, TOKENS), { force: true }); }
+    } finally { if (secrets) rmSync(join(dir, TOKENS), { force: true }); }
   }, ['terminal-command', 'plugins', 'account', 'accounts-provider', 'sandbox'], (worker, values) => {
     const plugins = pluginsOf(values['plugins']);
     const name = values['sandbox'] ?? 'none';
     account = accountOf(worker, values['account'], values['accounts-provider'], sandbox(name).name);
     if (name === 'none') {
       dirs = HOSTS[worker.agent].workerSettings ? pluginDirs(plugins) : [];
+      models = workerModelKeys(worker);
       return false;
     }
     if (name !== 'srt') throw refusal(`refused start: ${name}: runs no terminal worker, which srt alone sandboxes`);

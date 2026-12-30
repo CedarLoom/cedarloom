@@ -1,6 +1,6 @@
 # Model providers
 
-A model provider is one serving route of the open-weight models: a hosted API or an endpoint of your own ([decision 0009](../decisions/0009-providers-by-capability.md)). OpenCode runs the open models, as it already runs any `provider/model`. The grade table lists them on OpenCode beside the Claude, Codex and Gemini rows ([Model map](../plugins/index.md#model-map)). A listed model costs nothing until you configure one of its routes. Every model provider is experimental: its contract is kept against the vendors' documentation, never against a live account.
+A model provider is one serving route of the open-weight models: a hosted API or an endpoint of your own ([decision 0009](../decisions/0009-providers-by-capability.md)). OpenCode runs the open models, as it already runs any `provider/model`. The grade table lists them on OpenCode beside the Claude, Codex and Gemini rows ([Model map](../plugins/index.md#model-map)). A listed model costs nothing until you configure one of its routes. Your own endpoint, `openai-compatible`, is supported: a [weekly run](../development.md#live-providers) drives a real OpenCode worker through it, against a server with fixed answers. Every other model provider is experimental: its contract is kept against the vendor's documentation, never against a live account. The OpenCode worker is experimental on each of them ([Session providers](session.md)).
 
 ## Open-weight models
 
@@ -28,7 +28,7 @@ Every model also runs on `openai-compatible`, your own endpoint, under its Huggi
 
 ## Routes
 
-A pick tries the routes in this order and takes the first that is configured, serves the model and takes the key now. It asks each configured route once, all in parallel, within 5 seconds: `GET <base URL>/models` with the key, and on OpenRouter, whose model list answers without a key, `GET <base URL>/key`. A route with a key requires an `https://` base URL outside loopback (`localhost`, `127.0.0.1`, `[::1]`). An answer other than 2xx, such as a refused key, a rate limit or an outage, or none leaves the route out, and `openai-compatible` must also list the model.
+A pick tries the routes in this order and takes the first that is configured, takes the key and lists the model now. It asks each configured route once, all in parallel, within 5 seconds: `GET <base URL>/models` with the key, and on OpenRouter, whose model list answers without a key, `GET <base URL>/key` too. A route is taken for a model only where that list holds the route's id of it, so a model its host retired falls to the next route or the grade's next model. A route with a key requires an `https://` base URL outside loopback (`localhost`, `127.0.0.1`, `[::1]`). An answer other than 2xx, such as a refused key, a rate limit or an outage, or none leaves the route out. [`cedarloom doctor`](../cli/doctor.md) names each configured route that is missing its key or a model.
 
 | Provider | OpenCode provider id | Enable it with | Base URL |
 |---|---|---|---|
@@ -43,8 +43,9 @@ A pick tries the routes in this order and takes the first that is configured, se
 
 ## Enable a provider
 
-1. Set the provider's key variable in the environment OpenCode starts in, such as `export OPENROUTER_API_KEY=...` in your shell profile. OpenCode reads the same variable for its own catalog provider of that id.
-2. For your own endpoint, serve each model under its Hugging Face repo id, which vLLM does by default. Add the provider to `~/.config/opencode/opencode.json`, listing every grade-table model the endpoint serves under `models` ([OpenCode providers](https://opencode.ai/docs/providers)):
+1. For your own OpenCode sessions, set the provider's key variable in the environment OpenCode starts in, such as `export OPENROUTER_API_KEY=...` in your shell profile. OpenCode reads the same variable for its own catalog provider of that id.
+2. For the watcher, whose service gets no variable of your shell, name the key in `workers.models.<provider id>` of the user config ([The watcher's model keys](#the-watchers-model-keys)).
+3. For your own endpoint, serve each model under its Hugging Face repo id, which vLLM does by default. Add the provider to `~/.config/opencode/opencode.json`, listing every grade-table model the endpoint serves under `models` ([OpenCode providers](https://opencode.ai/docs/providers)):
 
 ```json
 {
@@ -63,6 +64,21 @@ A pick tries the routes in this order and takes the first that is configured, se
 ```
 
 An OpenCode worker of a graded build runs the grade's first open model a route takes ([Start order](../watcher/start-order.md#candidate-order)). In an OpenCode session `config.mts --roles` searches the routes, and its model roles line names the route's OpenCode model, such as `openrouter/z-ai/glm-5.3`, for each graded role, and the agent's default model where no model of the grade has a route.
+
+### The watcher's model keys
+
+Save the key in a file only you can read, or name a command that prints it, and name that source in the user config. The config never holds the key: the loader refuses one written into it, without printing it.
+
+```sh
+cedarloom config set workers.models.openrouter '{"file":"<its absolute path>"}'
+cedarloom config set workers.models.openai-compatible '{"baseUrl":"https://llm.example.com/v1","file":"<its absolute path>"}'
+```
+
+- `openai-compatible` takes the endpoint's address, `baseUrl`, alone where the server takes no key. With a key the address is `https://` outside this machine. It has no user, query or fragment, as each could hold a secret.
+- The watcher reads the keys for its route check and at each start of an OpenCode worker, within 10 seconds together. A route whose key is not read is left out, and a start whose own model runs on that route is refused.
+- An OpenCode worker of the `plain` or `terminal` session provider gets every key as the variable above, as its subagents may run on another route. No other agent's worker gets one, and no job file holds one. An extension's session provider gets none.
+- A route whose variable the watcher's own environment sets, `OPENAI_COMPATIBLE_BASE_URL` for your own endpoint, keeps that environment's values, and its entry here does not count.
+- Your own OpenCode sessions do not read these keys: a session's routes are those of its environment.
 
 ## Model servers
 

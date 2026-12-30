@@ -30,10 +30,10 @@ It asks whether CedarLoom may build tickets there, shows a plan, and changes not
 If you only want to see the project in the app, use these two commands together instead:
 
 ```sh
-cedarloom watch add you/trail-notes /home/you/trail-notes && cedarloom mode you/trail-notes watch
+cedarloom watch add you/trail-notes /home/you/trail-notes && cedarloom mode you/trail-notes off
 ```
 
-The first one is the command that the app shows while it has no project. Alone, it adds a new project in the mode **Fix**, in which CedarLoom already works on open pull requests and a red default branch. The second one sets the mode **Watch**, in which nothing starts. Step 3 explains the modes.
+The first one is the command that the app shows while it has no project. Alone, it adds a new project in the mode **Maintain**, in which CedarLoom already works on open pull requests and a red default branch. The second one sets the mode **Off**, in which nothing starts. Step 3 explains the modes.
 
 ## Step 2: Find it in the app
 
@@ -43,22 +43,21 @@ Each row shows the **Work mode**, the **State** and the number of **Open pull re
 
 ## Step 3: Choose what CedarLoom does there
 
-Click the button in the column **Work mode**. A menu opens with four modes:
+Click the button in the column **Work mode**. A menu opens with three modes:
 
 | Mode | What CedarLoom does in this project |
 |---|---|
-| **Off** | nothing |
-| **Watch** | shows it, and starts and merges nothing |
-| **Fix** | works on open pull requests and a red default branch, and merges them where your [level of autonomy](/reference/watcher/config#autonomy) allows it. It fixes security alerts only with the `alerts` trigger (`flow.triggers.alerts`, off by default) |
-| **Build** | builds new tickets too |
+| **Off** | shows it, and starts and merges nothing. A running agent finishes its task |
+| **Maintain** | works on open pull requests and a red default branch, and merges them where your [level of autonomy](/reference/watcher/config#autonomy) allows it. It fixes security alerts only with the `alerts` trigger (`flow.triggers.alerts`, off by default) |
+| **Active** | builds new tickets too |
 
 Pick one. It is saved at once, and the button shows the new mode. To go back, pick the former mode in the same menu.
 
-For a project you are not sure about, start with **Watch**. Before you pick **Build**, read the [warning about what a worker can reach](/guides/let-cedarloom-build-your-tickets#before-you-start).
+For a project you are not sure about, start with **Off**. Before you pick **Active**, read the [warning about what a worker can reach](/guides/let-cedarloom-build-your-tickets#before-you-start).
 
 :::note
 
-**Off** also takes the project out of this list, so the app cannot turn it on again. `cedarloom mode you/trail-notes watch` in a terminal brings it back.
+**Off** keeps the project in this list. `cedarloom watch remove you/trail-notes` in a terminal takes it out, and `cedarloom watch add you/trail-notes` brings it back.
 
 :::
 

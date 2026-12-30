@@ -78,6 +78,7 @@
       "clear": true
     }
   ],
+  "efforts": [],
   "setups": [
     {
       "setup": "claude/opus/high/full [claude-opus-5-5]",
@@ -87,6 +88,11 @@
         "effort": "high",
         "variant": "full"
       },
+      "state": "ended",
+      "tries": 12,
+      "msLeft": 0,
+      "unbeaten": true,
+      "worse": false,
       "today": true,
       "models": ["claude-opus-5-5"],
       "reviewModels": ["claude-opus-5-5"],
@@ -101,6 +107,11 @@
         "effort": "medium",
         "variant": "full"
       },
+      "state": "ended",
+      "tries": 12,
+      "msLeft": 0,
+      "unbeaten": true,
+      "worse": false,
       "today": false,
       "models": ["claude-sonnet-5-5"],
       "reviewModels": ["claude-opus-5-5"],
@@ -115,6 +126,11 @@
         "effort": "high",
         "variant": "full"
       },
+      "state": "ended",
+      "tries": 12,
+      "msLeft": 0,
+      "unbeaten": false,
+      "worse": true,
       "today": false,
       "models": ["gpt-6"],
       "reviewModels": ["claude-opus-5-5"],

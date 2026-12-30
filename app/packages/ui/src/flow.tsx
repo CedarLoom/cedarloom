@@ -7,7 +7,7 @@ import type { Api } from './api.ts';
 import { DayBars } from './day-bars.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
-import { InNote } from './frame.tsx';
+import { InCalm } from './frame.tsx';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -318,9 +318,9 @@ export const FlowView = ({ client }: { client: Api }): ReactNode => {
   const scope = useMeasureQuery();
   return (
     <Stack>
-      <InNote>
+      <InCalm>
         <Text size="sm">{text('ui.note.metrics')}</Text>
-      </InNote>
+      </InCalm>
       <Group align="flex-end">
         <WindowPicker value={since} choose={setSince} />
       </Group>

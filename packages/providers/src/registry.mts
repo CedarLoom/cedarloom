@@ -121,6 +121,11 @@ export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record
     issues: made('issues', HOSTS.issues, names.issues, issueRun),
   };
 };
+// The repository provider names picks over its own runner, each of whose calls ends after ms.
+export const repositoryWithin = (names: Record<Hosted, string>, ms: number): RepositoryProvider => {
+  const own: Run = names.repository === 'github' ? budget : (load('./tracker/http.mts') as typeof import('./tracker/http.mts')).httpRunner();
+  return hosted(names, { repository: (args, input) => own(args, input, ms) }).repository;
+};
 // The pictures of a ticket's text as files for its worker (tracker/pictures.mts), whose code loads on first use too.
 export const loadPictures: typeof import('./tracker/pictures.mts').loadPictures = (...args) => (load('./tracker/pictures.mts') as typeof import('./tracker/pictures.mts')).loadPictures(...args);
 // A text as the watcher posts it on an issue of the issue provider name: on GitLab without a line it runs as a quick action (inert), as
@@ -146,3 +151,5 @@ export const posting = (names: Record<Hosted, string>, run?: Run | Partial<Recor
 // through, held while its host is paused (pausedAt); calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; runner, a custom runner of the provider's CLI; aheadRunner, one of gh whose reads can go out several at once; standalone, the runner of a script run on its own.
 export { aheadRunner, budget, calls, onRateLimit, runner, standalone } from './tracker/github/repository.mts';
+// Where the lines on issue histories not read to their end go.
+export { onHistoryCut } from './tracker/text-history.mts';

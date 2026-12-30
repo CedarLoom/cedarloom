@@ -76,12 +76,24 @@ export const BenchPlan = z.object({
 });
 export type BenchPlan = z.infer<typeof BenchPlan>;
 
-/** `cedarloom bench today <suite> --json`: the configuration most tasks of a suite run in now, the models a run can take and the tries per task (k) the config sets. */
+/** `cedarloom bench today <suite> --json`: the configuration most tasks of a suite run in now, the models a run can take, the efforts each of their agents takes (none: the model's name holds it), the tries per task (k) the config sets, and what a try took before: per model, effort and task size (null: a task without one) the medians over the earlier runs in the repository, empty without one. */
 export const BenchToday = z.object({
   suite: z.string(),
   today: BenchConfiguration.nullable(),
   models: z.array(z.object(Model)),
+  efforts: z.record(z.string(), z.array(z.string())),
   k: z.int().positive(),
+  prices: z.array(
+    z.object({
+      ...Model,
+      size: z.string().nullable(),
+      tries: z.int().positive(),
+      // Null where a run has no price.
+      usd: z.number().nonnegative().nullable(),
+      ms: z.number().nonnegative(),
+      tokens: z.int().nonnegative(),
+    }),
+  ),
 });
 export type BenchToday = z.infer<typeof BenchToday>;
 

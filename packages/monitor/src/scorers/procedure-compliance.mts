@@ -1,12 +1,12 @@
 // The procedure-compliance scorer, a script scorer: checks the workflow steps a run's transcript shows, with no model call. A run with
-// no edit is compliant. Otherwise it needs a `Risk:` line before the first edit and a test or check run after the last edit before a
-// push, else skipped-rules. A local end-to-end run, or no review (a review agent, skill or script) of high or critical work, which a
+// no edit is compliant. Otherwise it needs a risk class (a flow run's brief names it, any other run a `Risk:` line before the first
+// edit) and a test or check run after the last edit before a push, else skipped-rules. A local end-to-end run, or no review (a review agent, skill or script) of high or critical work, which a
 // separate review job of the watcher may have done, is a minor-gap.
 import { events, isEdit } from './transcript.mts';
 import { TESTS } from './tests-run.mts';
 
 export const name = 'procedure-compliance';
-export const version = 1;
+export const version = 2;
 export const description = 'Whether the run followed the workflow steps its instructions name.';
 export const passingScore = 0.5;
 export const samplingRate = 100;
@@ -18,13 +18,14 @@ const MANAGER = String.raw`(?:npx|bunx|npm|pnpm|yarn|bun)\s+(?:(?:run|exec|dlx|-
 const E2E = new RegExp(String.raw`(?:^|[;&|(]\s*|\s--\s+)(?:\w+=\S*\s+)*(?:${MANAGER}(?:[\w.-]+:)*e2e(?::[\w.:-]+)?|(?:${MANAGER})?(?:[^\s;&|]*/)?(?:playwright\s+test|cypress\s+(?:run|open)))(?=[\s;&|)]|$)`);
 const REVIEW = /\breview(?:\.mts)?\b|security-review/i;
 
-export function grade(transcripts: string[]): { label: string; score: number; reason: string } {
+export function grade(transcripts: string[], brief: string | null): { label: string; score: number; reason: string } {
   const all = events(transcripts);
   const first = all.findIndex(isEdit), last = all.findLastIndex(isEdit);
   const done = (label: (typeof labels)[number], reason: string) => ({ label: label.value, score: label.score, reason });
   if (first < 0) return done(labels[0]!, 'The run made no edit, so no workflow step was due.');
   const bash = (i: number) => { const e = all[i]; return e?.kind === 'call' && e.name === 'Bash' ? String(e.input['command'] ?? '') : ''; };
-  const risk = all.slice(0, first).map((e) => (e.kind === 'text' ? RISK.exec(e.text)?.[1]?.toLowerCase() : undefined)).findLast((r) => r);
+  const stated = all.slice(0, first).map((e) => (e.kind === 'text' ? RISK.exec(e.text)?.[1]?.toLowerCase() : undefined)).findLast((r) => r);
+  const risk = brief ?? stated;
   const missing: string[] = [];
   if (!risk) missing.push('no Risk: line before the first edit');
   // The commands after the last edit, up to the first push, whose own command may run the check before it.

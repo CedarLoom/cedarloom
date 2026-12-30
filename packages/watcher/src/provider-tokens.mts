@@ -3,17 +3,16 @@
 import { PROVIDER_ENV } from '@cedarloom/config/policy';
 import { refusedTokens } from '@cedarloom/providers/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
-import { modeOf } from '@cedarloom/shared/order';
 import { type Config, type Memory, message, namesOf, note, watchEntries } from './common.mts';
 
 // The variable of each token the watched repositories and the outside trackers need, with its provider. GitHub's CLI keeps its own login.
 function needed(cfg: Pick<Config, 'owners' | 'repos' | 'providers' | 'issueMap'>): Map<string, string> {
-  const own = [...watchEntries(cfg).values()].filter(([repo]) => modeOf(cfg, repo) !== 'off').flatMap(([repo]) => {
+  const own = [...watchEntries(cfg).values()].flatMap(([repo]) => {
     // A repository whose config is refused is not polled, and its poll says why.
     try { return [namesOf(repo)]; } catch { return []; }
   });
   // An owner's repositories without an entry are listed and polled on the user config's own providers.
-  if (Object.values(cfg.owners).some((o) => o.workMode !== 'off')) own.push(cfg.providers);
+  if (Object.keys(cfg.owners).length) own.push(cfg.providers);
   const names = [...own.flatMap((picked) => Object.values(picked)), ...Object.values(cfg.issueMap).map((t) => t.issues)];
   return new Map(names.filter((name) => name !== 'github').map((name) => [PROVIDER_ENV[name]!.token(undefined), name]));
 }

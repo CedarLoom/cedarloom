@@ -66,8 +66,8 @@ void test('autonomy: an action judged at one risk takes one answer in every scop
   const actions = { removals: 'notify', dispatch: { answer: 'allow', block } };
   assert.deepEqual(at({ autonomy: { actions } }), ['notify', 'allow', block]);
   assert.deepEqual(at({ autonomy: { level: 'mine', levels: { mine: actions } } }), ['notify', 'allow', block]);
-  assert.deepEqual(at({ owners: { owner: { workMode: 'fix', autonomy: { actions } } } }), ['notify', 'allow', block]);
-  assert.deepEqual(at({ repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions } } } }), ['notify', 'allow', block]);
+  assert.deepEqual(at({ owners: { owner: { workMode: 'maintain', autonomy: { actions } } } }), ['notify', 'allow', block]);
+  assert.deepEqual(at({ repos: { 'owner/repo': { workMode: 'maintain', autonomy: { actions } } } }), ['notify', 'allow', block]);
   assert.deepEqual(at({ autonomy: { level: 'full' } }, { autonomy: { actions: { removals: 'ask', dispatch: { answer: 'ask', block } } } }), ['ask', 'ask', block]);
   // The lists alone leave the answer to the layer below.
   assert.deepEqual(at({ autonomy: { level: 'full', actions: { dispatch: { block } } } }), ['notify', 'notify', block]);
@@ -89,8 +89,8 @@ void test('autonomy: an answer per risk of an action judged at one risk is refus
   assert.equal(top({ dispatch: { high: 'allow', block: [{ workflow: 'deploy.yml' }] } }), 'critical; write "dispatch": {"block":[{"workflow":"deploy.yml"}]}');
   const row = { closes: { critical: 'ask' } };
   assert.equal(refused('autonomy.levels.mine.closes', { autonomy: { levels: { mine: row } } }), 'critical; write "closes": "ask"');
-  assert.equal(refused('owners["owner"].autonomy.actions.closes', { owners: { owner: { workMode: 'fix', autonomy: { actions: row } } } }), 'critical; write "closes": "ask"');
-  assert.equal(refused('repos["owner/repo"].autonomy.actions.closes', { repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: row } } } }), 'critical; write "closes": "ask"');
+  assert.equal(refused('owners["owner"].autonomy.actions.closes', { owners: { owner: { workMode: 'maintain', autonomy: { actions: row } } } }), 'critical; write "closes": "ask"');
+  assert.equal(refused('repos["owner/repo"].autonomy.actions.closes', { repos: { 'owner/repo': { workMode: 'maintain', autonomy: { actions: row } } } }), 'critical; write "closes": "ask"');
   // In a project config an answer for a lower class held for the higher ones too.
   assert.equal(refused('autonomy.actions.closes', {}, { autonomy: { actions: { closes: { medium: 'ask' } } } }), 'critical; write "closes": "ask"');
   // An action without lists takes no object, and one read at several classes no answer without its class.

@@ -1,32 +1,50 @@
-// A GitLab API of one project for the issue provider, in a process of its own, as the provider waits for each answer: it keeps the issues,
-// their blockers and the notes it is sent as they are, and logs each write. It fails the writes of a path that holds refuse once, and ends with the test's
-// process.
+// A GitLab API of the project o/r, and of others by name, in a process of its own, as the providers wait for each answer: it keeps the issues,
+// their blockers and the notes it is sent as they are, and logs each write, one of another project than o/r with its name before the path. me
+// added each label. It fails the writes of a path that holds refuse once, refuses every blocker with noLinks, and ends with the test's process.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 
 export type Write = { method: string; path: string; body: Record<string, string> };
-type State = { issues: Record<number, { title: string; description: string; labels?: string[] }>; refuse?: string };
+// Private without a visibility; access: me's access level in it, 40 (Maintainer) without one.
+export type Project = { visibility?: string; access?: number };
+type State = { issues: Record<number, { title: string; description: string; labels?: string[] }>; projects?: Record<string, Project>; refuse?: string; noLinks?: true };
 
 const SERVER = `const { createServer } = require('node:http');
-const { issues, ...ctl } = JSON.parse(process.argv[1]), writes = [], notes = [], links = {}, at = '2026-12-01T00:00:00Z';
+const { issues, projects, ...ctl } = JSON.parse(process.argv[1]), writes = [], at = '2026-12-01T00:00:00Z';
+const known = Object.entries({ 'o/r': {}, ...projects }).map(([repo, p], i) => ({ repo, id: i + 1, visibility: 'private', access: 40, issues: repo === 'o/r' ? issues : {}, notes: {}, links: {}, ...p }));
 let refuse = ctl.refuse;
-const shown = (n) => ({ iid: Number(n), state: 'opened', labels: [], author: { username: 'me' }, created_at: at, updated_at: at, web_url: 'http://' + server.address().address + ':' + server.address().port + '/o/r/-/issues/' + n, ...issues[n] });
+const shown = (p, n) => ({ iid: Number(n), project_id: p.id, state: 'opened', labels: [], author: { username: 'me' }, created_at: at, updated_at: at, web_url: 'http://' + server.address().address + ':' + server.address().port + '/' + p.repo + '/-/issues/' + n, ...p.issues[n] });
+const read = (p, path, n) => {
+  if (!path) return { path_with_namespace: p.repo, visibility: p.visibility };
+  if (path.startsWith('/members/')) return { username: 'me', state: 'active', access_level: p.access };
+  if (path.endsWith('/notes')) return p.notes[n] ?? [];
+  if (path.endsWith('/links')) return (p.links[n] ?? []).map(([id, iid]) => ({ ...shown(known[id - 1], iid), link_type: 'is_blocked_by' }));
+  if (path.endsWith('/resource_label_events')) return shown(p, n).labels.map((name) => ({ action: 'add', label: { name }, user: { username: 'me' }, created_at: at }));
+  if (path === '/issues') return Object.keys(p.issues).map((i) => shown(p, i));
+  return path === '/issues/' + n ? shown(p, n) : [];
+};
 const server = createServer(async (req, res) => {
   let text = '';
   for await (const chunk of req) text += chunk;
   const send = (value, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); };
   if (req.url === '/writes') return send(writes);
-  const path = req.url.split('?')[0].replace('/api/v4/projects/o%2Fr', ''), body = text ? JSON.parse(text) : {}, n = /^\\/issues\\/(\\d+)/.exec(path)?.[1];
-  if (path.endsWith('/graphql')) return send({ data: { project: { issue: { notes: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
-  if (req.method === 'GET') return send(path === '/api/v4/user' ? { username: 'me' } : path.endsWith('/notes') ? notes : path.endsWith('/links') ? (links[n] ?? []).map((iid) => ({ ...shown(iid), link_type: 'is_blocked_by' })) : n ? shown(n) : path === '/issues' ? Object.keys(issues).map(shown) : []);
+  const url = req.url.split('?')[0].replace('/api/v4', ''), body = text ? JSON.parse(text) : {};
+  if (url.endsWith('/graphql')) return send({ data: { project: { issue: { notes: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
+  if (url === '/user') return send({ username: 'me' });
+  if (url === '/users') return send([{ id: 1, username: 'me' }]);
+  const [, name = '', path = ''] = /^\\/projects\\/([^/]+)(.*)$/.exec(url) ?? [], p = known.find((k) => k.repo === decodeURIComponent(name)), n = /^\\/issues\\/(\\d+)/.exec(path)?.[1];
+  if (!p) return send({ message: '404 Project Not Found' }, 404);
+  if (req.method === 'GET') return send(read(p, path, n));
   if (refuse && path.includes(refuse)) { refuse = undefined; return send({ message: 'down' }, 502); }
-  writes.push({ method: req.method, path, body });
-  if (path.endsWith('/notes')) { notes.push({ id: notes.length + 1, system: false, author: { username: 'me' }, created_at: at, body: body.body }); return send(notes.at(-1), 201); }
-  if (path.endsWith('/links')) { (links[n] ??= []).push(Number(body.target_issue_iid)); return send({}, 201); }
-  const id = n ?? Object.keys(issues).length + 1;
+  if (ctl.noLinks && path.endsWith('/links')) return send({ message: '403 Forbidden' }, 403);
+  writes.push({ method: req.method, path: (p.repo === 'o/r' ? '' : p.repo) + path, body });
+  if (path === '/labels') return send({ name: body.name }, 201);
+  if (path.endsWith('/notes')) { const notes = (p.notes[n] ??= []); notes.push({ id: notes.length + 1, system: false, author: { username: 'me' }, created_at: at, body: body.body }); return send(notes.at(-1), 201); }
+  if (path.endsWith('/links')) { (p.links[n] ??= []).push([Number(body.target_project_id), Number(body.target_issue_iid)]); return send({}, 201); }
+  const id = n ?? Object.keys(p.issues).length + 1;
   const { labels, add_labels: add, remove_labels: gone, ...change } = body, names = (list) => (list ? list.split(',') : []);
-  issues[id] = { ...issues[id], ...change, labels: [...(issues[id]?.labels ?? []), ...names(labels), ...names(add)].filter((l) => !names(gone).includes(l)) };
-  send(shown(id), n ? 200 : 201);
+  p.issues[id] = { ...p.issues[id], ...change, labels: [...(p.issues[id]?.labels ?? []), ...names(labels), ...names(add)].filter((l) => !names(gone).includes(l)) };
+  send(shown(p, id), n ? 200 : 201);
 });
 process.stdin.resume().on('end', () => process.exit());
 server.listen(0, '127.0.0.1', () => console.log(server.address().port));`;

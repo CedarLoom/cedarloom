@@ -23,11 +23,21 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { type Api, api, nothingWhile, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
 import { Carrying } from './carried-change.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
-import { FrameSlots, InNote, LostContext, PageNote, StatusLine, unansweredLeft, useLostSince } from './frame.tsx';
+import {
+  FrameSlots,
+  InCalm,
+  InNote,
+  LostContext,
+  PageNote,
+  StatusLine,
+  unansweredLeft,
+  useLostSince,
+} from './frame.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { CommandPalette } from './command-palette.tsx';
 import { usePaletteActions } from './palette-actions.tsx';
@@ -55,6 +65,7 @@ import { TOPICS } from './settings-topics.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { useTheme, useThemeToggle } from './theme-switch.tsx';
+import { Trying } from './try-change.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
@@ -210,16 +221,18 @@ const useSession = (session: Session) => {
   return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
 };
 
-// The top bar, empty until the session opens. Its problem cards stop agents, which the context's default, read-only, would hide.
+// The top bar, only its menu button until the session opens. Its problem cards stop agents, which the context's default, read-only, would hide.
 const SessionTopBar = ({
   session: { opened, client, watched },
   palette,
+  menu,
 }: {
   session: ReturnType<typeof useSession>;
   palette: { opened: boolean; open: () => void };
+  menu: (node: HTMLElement | null) => void;
 }): ReactNode => (
   <ReadOnlyContext value={dataOf(opened.answered)?.readOnly ?? true}>
-    <TopBar client={client} watched={watched} paletteOpen={palette.opened} onOpenPalette={palette.open} />
+    <TopBar client={client} watched={watched} menu={menu} paletteOpen={palette.opened} onOpenPalette={palette.open} />
   </ReadOnlyContext>
 );
 
@@ -236,15 +249,19 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
               </InNote>
             )}
             {readOnly && (
-              <InNote>
+              <InCalm>
                 <Text size="sm" c="dimmed">
                   {text('ui.read-only')}
                 </Text>
-              </InNote>
+              </InCalm>
             )}
-            <PageTabs>
-              <Outlet />
-            </PageTabs>
+            {client !== null && (
+              <Trying client={client}>
+                <PageTabs>
+                  <Outlet />
+                </PageTabs>
+              </Trying>
+            )}
           </WatchedContext>
         </ReadOnlyContext>
       </ClientContext>
@@ -266,12 +283,14 @@ const Skip = ({ main }: { main: RefObject<HTMLElement | null> }): ReactNode => (
   </a>
 );
 
-// On a phone, the button that opens `side` in a drawer, inside the shell so its styles hold. A pick moves the focus to
-// `main`, a close back to the button.
+// On a phone, the button in the top bar's `slot` that opens `side` in a drawer, inside the shell so its styles hold and
+// outside the bar, which would confine it. A pick moves the focus to `main`, a close back to the button.
 const PhoneMenu = ({
+  slot,
   side,
   main,
 }: {
+  slot: HTMLElement | null;
   side: (picked: () => void) => ReactNode;
   main: RefObject<HTMLElement | null>;
 }): ReactNode => {
@@ -279,14 +298,18 @@ const PhoneMenu = ({
   const menu = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <Burger
-        ref={menu}
-        className="menu"
-        opened={drawn}
-        onClick={() => setDrawn(true)}
-        aria-label={text('ui.nav.open')}
-        aria-expanded={drawn}
-      />
+      {slot !== null &&
+        createPortal(
+          <Burger
+            ref={menu}
+            className="menu"
+            opened={drawn}
+            onClick={() => setDrawn(true)}
+            aria-label={text('ui.nav.open')}
+            aria-expanded={drawn}
+          />,
+          slot,
+        )}
       <Drawer
         opened={drawn}
         onClose={() => {
@@ -512,6 +535,10 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
   };
 };
 
+// A project's page heads itself with the project's name, under its way back, so the shell gives it no heading.
+const headingOf = (page: Page | undefined, repo: string | undefined, title: string): string | null =>
+  page?.to === '/projects' && repo !== undefined ? null : title;
+
 const useShellRoute = () => {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { top, page, open, filtered } = usePage();
@@ -529,7 +556,7 @@ const useShellRoute = () => {
   useEffect(() => {
     document.title = tabTitle;
   }, [tabTitle]);
-  return { filtered, main, title, Toolbar: TOOLBARS[top] };
+  return { filtered, main, title: headingOf(page, repo, title), Toolbar: TOOLBARS[top] };
 };
 
 const usePaletteControl = (extensions: readonly ExtensionLink[], footer: { bugUrl: string; notesUrl: string }) => {
@@ -586,44 +613,45 @@ const ShellPalette = ({
     <SessionPalette client={client} {...session} />
   );
 
-// The sidebar: desktop renders a pinned brand and filter, scrollable nav and pinned footer; a phone uses a top bar and drawer.
+// The sidebar: desktop renders a pinned brand and filter, scrollable nav and pinned footer; a phone has a drawer alone,
+// which the top bar's button opens.
 const Sidebar = ({
   narrow,
+  slot,
   nav,
   filter,
   footer,
   main,
 }: {
   narrow: boolean;
+  slot: HTMLElement | null;
   nav: (picked?: () => void) => ReactNode;
   filter: ReactNode;
   footer: { version: string | null; notesUrl: string; bugUrl: string };
   main: RefObject<HTMLElement | null>;
 }): ReactNode => {
   const links = <SideLinks {...footer} />;
+  if (narrow) {
+    return (
+      <PhoneMenu
+        slot={slot}
+        side={(picked) => (
+          <>
+            {filter}
+            {nav(picked)}
+            <div className="drawer-footer">{links}</div>
+          </>
+        )}
+        main={main}
+      />
+    );
+  }
   return (
     <header className="side">
       <Brand />
-      {narrow ? (
-        <>
-          <PhoneMenu
-            side={(picked) => (
-              <>
-                {filter}
-                {nav(picked)}
-                <div className="drawer-footer">{links}</div>
-              </>
-            )}
-            main={main}
-          />
-        </>
-      ) : (
-        <>
-          <div className="side-filter">{filter}</div>
-          <div className="side-scroll">{nav()}</div>
-          <div className="side-footer">{links}</div>
-        </>
-      )}
+      <div className="side-filter">{filter}</div>
+      <div className="side-scroll">{nav()}</div>
+      <div className="side-footer">{links}</div>
     </header>
   );
 };
@@ -638,7 +666,7 @@ const Content = ({
   lost,
 }: {
   main: RefObject<HTMLElement | null>;
-  title: string;
+  title: string | null;
   toolbar: ReactNode;
   offer: (next: Offer | null) => void;
   opened: ReturnType<typeof useSession>;
@@ -648,10 +676,12 @@ const Content = ({
   const [note, setNote] = useState<HTMLElement | null>(null);
   const [undo, setUndo] = useState<HTMLElement | null>(null);
   const slots = useMemo(() => ({ note, undo }), [note, undo]);
+  // A flow's drawing keeps the window's width.
+  const drawing = useLocation({ select: ({ pathname }) => pathname === '/flows' });
   return (
     <FrameSlots value={slots}>
-      <main id="main" tabIndex={-1} ref={main}>
-        <PageHeader title={title} toolbar={toolbar} />
+      <main id="main" tabIndex={-1} ref={main} data-drawing={drawing || undefined}>
+        {title !== null && <PageHeader title={title} toolbar={toolbar} />}
         <PageNote since={lost} ref={setNote} />
         <OfferContext value={offer}>
           <Carrying>
@@ -671,6 +701,7 @@ const Shell = (): ReactNode => {
   const { filtered, main, title, Toolbar } = useShellRoute();
   const [offer, setOffer] = useState<Offer | null>(null);
   const narrow = useMediaQuery(NARROW);
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const lost = useLostSince();
   const extensions = useExtensionLinks(opened.client);
   const footer = useFooterLinks(opened.watched);
@@ -694,11 +725,11 @@ const Shell = (): ReactNode => {
       <LinksContext value={links}>
         <div className="shell">
           <Skip main={main} />
-          <Sidebar narrow={narrow} nav={sideNav} filter={filter} footer={footer} main={main} />
+          <Sidebar narrow={narrow} slot={menuSlot} nav={sideNav} filter={filter} footer={footer} main={main} />
           <LostContext value={lost !== null}>
             <div className="column">
               {opened.client !== null && <WatcherEvents />}
-              <SessionTopBar session={opened} palette={palette} />
+              <SessionTopBar session={opened} palette={palette} menu={setMenuSlot} />
               {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
               <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} lost={lost} />
             </div>

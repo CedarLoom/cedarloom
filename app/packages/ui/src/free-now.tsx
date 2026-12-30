@@ -1,8 +1,8 @@
 import './free-now.css';
 import { stoppedWord } from './use-watcher.ts';
 import type { AccountUsage, Resources, WatcherRuns } from '@cedarloom/core';
-import { Anchor, Button, Text, Title, VisuallyHidden } from '@mantine/core';
-import { Link, useLocation } from '@tanstack/react-router';
+import { Anchor, Text, Title, VisuallyHidden } from '@mantine/core';
+import { Link, type LinkProps, useLocation } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { accountText, noWindows } from './account-text.ts';
 import type { Api } from './api.ts';
@@ -25,7 +25,7 @@ import { useNow } from './when.tsx';
 
 const REFRESH_MS = 60_000;
 // From this width the column stands beside the page; below it "Free now" opens it.
-const BESIDE = '(min-width: 85.375em)';
+const BESIDE = '(min-width: 100em)';
 const NEXT = 5;
 
 type Gate = NonNullable<Resources['gates']>[number];
@@ -38,6 +38,13 @@ const limitKey = ({ state, by }: Gate): string => {
   if (by === 'compressor') return 'compressed';
   return by === 'alone' ? 'alone' : 'ok';
 };
+
+// The link at a part's head to all of it.
+const MoreLink = ({ of, link }: { of: 'computer' | 'usage' | 'queue'; link: LinkProps }): ReactNode => (
+  <Anchor className="lone-link" renderRoot={(props) => <Link {...link} {...props} />} size="sm">
+    {text('ui.free.more', { of })}
+  </Anchor>
+);
 
 // A part, with why a read it rests on failed and from when its data is. With `box`, that and the content keep one height
 // and scroll, so nothing that comes later moves a part below.
@@ -134,11 +141,7 @@ const Computer = ({ client }: { client: Api }): ReactNode => {
       title={text('ui.free.computer')}
       asked={[asked]}
       box="computer"
-      more={
-        <Anchor renderRoot={(props) => <Link to="/health" search={{ tab: 'resources' }} {...props} />} size="sm">
-          {text('ui.free.more', { of: 'computer' })}
-        </Anchor>
-      }
+      more={<MoreLink of="computer" link={{ to: '/health', search: { tab: 'resources' } }} />}
     >
       {asked.answered === null && text('ui.loading')}
       {ORDER.flatMap((id) => gates.filter((gate) => gate.id === id)).map((gate) => (
@@ -199,11 +202,7 @@ const Usage = ({ client }: { client: Api }): ReactNode => {
     <Part
       title={text('ui.free.usage', { shows })}
       asked={[usageRead, thresholdsRead]}
-      more={
-        <Anchor renderRoot={(props) => <Link to="/cost" search={{ tab: 'usage' }} {...props} />} size="sm">
-          {text('ui.free.more', { of: 'usage' })}
-        </Anchor>
-      }
+      more={<MoreLink of="usage" link={{ to: '/cost', search: { tab: 'usage' } }} />}
     >
       {(usageRead.answered === null || thresholdsRead.answered === null) && (
         <Text size="sm" c="dimmed">
@@ -249,11 +248,7 @@ const Next = ({ client, watched }: { client: Api; watched: WatchedRepos }): Reac
       title={text('ui.free.next')}
       asked={[queueRead]}
       box="next"
-      more={
-        <Anchor renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />} size="sm">
-          {text('ui.free.more', { of: 'queue' })}
-        </Anchor>
-      }
+      more={<MoreLink of="queue" link={{ to: '/board', search: { tab: 'queue' } }} />}
     >
       {queueRead.answered === null && (
         <Text size="sm" c="dimmed">
@@ -333,15 +328,9 @@ export const FreeButton = ({ client, watched }: FreeProps): ReactNode => {
   if (beside) return null;
   return (
     <>
-      <Button
-        size="compact-sm"
-        variant="default"
-        className="top-free"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
+      <button type="button" className="top-free" aria-expanded={open} onClick={() => setOpen(!open)}>
         {text('ui.free')}
-      </Button>
+      </button>
       {open && (
         <SidePane title={text('ui.free')} onClose={() => setOpen(false)}>
           {/* The focus goes there, so Escape closes it. */}

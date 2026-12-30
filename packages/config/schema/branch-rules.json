@@ -11,13 +11,13 @@
           "enum": [
             true
           ],
-          "description": "Each commit of a pull request needs a verified signature. true checks it also where the host has no such rule. A project config may not turn a check off."
+          "description": "Each commit of a pull request needs a verified signature. On checks it also where the host has no such rule. A project config may not turn a check off."
         },
         "linearHistory": {
           "enum": [
             true
           ],
-          "description": "No merge commit lands on the branch. true checks it also where the host has no such rule. A project config may not turn a check off."
+          "description": "No merge commit lands on the branch. On checks it also where the host has no such rule. A project config may not turn a check off."
         },
         "mergeMethods": {
           "type": "array",
@@ -44,7 +44,7 @@
           "enum": [
             true
           ],
-          "description": "The head must hold the tip of the branch it merges into. true checks it also where the host has no such rule. A project config may not turn a check off."
+          "description": "The head must hold the tip of the branch it merges into. On checks it also where the host has no such rule. A project config may not turn a check off."
         },
         "approvals": {
           "type": "integer",
@@ -56,7 +56,7 @@
           "enum": [
             true
           ],
-          "description": "Every review thread must be resolved. true checks it also where the host has no such rule. A project config may not turn a check off."
+          "description": "Every review thread must be resolved. On checks it also where the host has no such rule. A project config may not turn a check off."
         },
         "commitPattern": {
           "type": "array",
@@ -86,7 +86,7 @@
               "negate": {
                 "type": "boolean",
                 "default": false,
-                "description": "true: no name or message may match."
+                "description": "On: no name or message may match."
               }
             }
           },
@@ -120,7 +120,7 @@
               "negate": {
                 "type": "boolean",
                 "default": false,
-                "description": "true: no name or message may match."
+                "description": "On: no name or message may match."
               }
             }
           },

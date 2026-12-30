@@ -16,6 +16,18 @@
   overflow-wrap: anywhere;
 }
 
+/* Below the page's last row nothing else lets it scroll clear of the status line. */
+.setting-question:not([data-above])::after,
+.setting-line-said > .page-said:has([role="alert"], h2)::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 1px;
+  height: calc(var(--status-line) + 0.25rem);
+  visibility: hidden;
+}
+
 .setting-question[data-above] {
   top: auto;
   bottom: calc(100% + var(--cl-space-2xs));
