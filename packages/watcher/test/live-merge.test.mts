@@ -58,7 +58,8 @@ for (const name of ['gitea', 'forgejo', 'gitlab']) {
             return mergeStateStatus === 'CLEAN' && (on.compareStatus(repo, main, headRefOid, true) !== 'ahead' || on.comparedFiles(repo, main, headRefOid) !== null) ? headRefOid : null;
           };
           let head = settled();
-          for (let left = 60; head === null; left--) { assert.ok(left > 0, `${repo}#${n} did not settle`); await sleep(500); head = settled(); }
+          // GitLab checks in a background job whether it merges, which the other suites on the same host hold up.
+          for (let left = name === 'gitlab' ? 360 : 60; head === null; left--) { assert.ok(left > 0, `${repo}#${n} did not settle: ${on.pullRequest(repo, n).mergeStateStatus}`); await sleep(500); head = settled(); }
           if (!judged.has(head)) record(runId, `head-judged-${head}`, 'head-judged', head);
           judged.add(head);
           const m = memory(), from = lines.length, log = console.log;

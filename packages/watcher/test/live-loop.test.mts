@@ -133,7 +133,10 @@ for (const name of NAMES) {
       closed: () => tickets.every((n) => issues.view(repo, n).state === 'CLOSED'),
       // The colleague asks for changes on the first head and approves the one the follow-up leaves.
       review: async (number, head) => {
-        if (!on.closingIssues(repo, number).some((i) => i.number === changed)) return;
+        // Each pull request here closes a ticket, which GitLab lists only once a background job read its text.
+        let closes = on.closingIssues(repo, number);
+        for (let left = 120; !closes.length; left--) { assert.ok(left > 0, `${repo}#${number} names no ticket it closes`); await sleep(500); closes = on.closingIssues(repo, number); }
+        if (!closes.some((i) => i.number === changed)) return;
         if (!asked) {
           asked = true;
           await forge!.review(number, head, 'changes', ASKED);
