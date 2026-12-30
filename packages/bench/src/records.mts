@@ -22,9 +22,9 @@ import { type Changed, changedSince, configOf, regressionPercent, type Today } f
 // unseen before its first try. setups: each configuration by the name the report gives it, also a planned one without a try. tokens: null where those of a try that counts were not read. usd: null where a try has no price.
 export type Summary = { run: string; suite: string; repo: string | null; started: string; ended: string | null; state: 'running' | 'done' | 'stopped'; stopped: string | null; setups: { setup: string; configuration: Configuration }[]; tasks: number; planned: number | null; tries: number; solved: number; ms: number | null; tokens: number | null; usd: number | null };
 type Cells = Run['cells'];
-type Latest = { suite: string; started: string; pid?: number; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells; basis?: unknown; at?: { setup: string; since: string }; cut?: string[] };
+type Latest = { suite: string; started: string; pid?: number; ended?: string; stopped?: string | null; repo?: string | null; k?: number; cells?: Cells; planned?: number; best?: number; ranking?: boolean; added?: string; basis?: unknown; at?: { setup: string; since: string }; cut?: string[] };
 // live: the state of a run that still runs.
-type Recorded = { summary: Summary; lines: Run[]; k: number | null; cells: Cells; live: Latest | null };
+type Recorded = { summary: Summary; lines: Run[]; best: number | undefined; k: number | null; cells: Cells; live: Latest | null };
 
 export const idOf = (started: string) => started.replace(/\D/g, '');
 
@@ -52,16 +52,22 @@ function recorded(env: Env, now: number): Recorded[] {
   if (last !== null && !byStart.has(last.latest.started)) byStart.set(last.latest.started, []);
   return [...byStart].toSorted(([a], [b]) => b.localeCompare(a)).map(([started, lines]) => {
     const own = last?.latest.started === started ? last : null, first = lines[0];
-    const running = own !== null && own.running !== null, k = first?.k ?? own?.latest.k ?? null, cells = first?.cells ?? own?.latest.cells ?? [];
-    const planned = first?.planned ?? (k === null ? null : cells.length * k);
+    // The plan changes while a run ranks its setups and gets more tries, so the newest one holds: the state file's, else the last line's.
+    const running = own !== null && own.running !== null, plan = own?.latest.planned !== undefined ? own.latest : lines.at(-1);
+    const k = plan?.k ?? null, cells = plan?.cells ?? [], planned = plan?.planned ?? null;
     const ended = running ? null : own?.latest.ended ?? lines.at(-1)?.at ?? null;
     const stopped = own?.latest.stopped ?? null, row = rowsOf(lines);
     const costs = lines.map(usdOf);
-    return { lines, k, cells, live: running ? own.latest : null, summary: {
+    // The time of the run and of each time it got more tries, from its start to its end, leaving out what lies between.
+    const ends = new Map(lines.map((r) => [r.added ?? started, Date.parse(r.at)]));
+    if (own !== null && ended !== null) ends.set(own.latest.added ?? started, Date.parse(ended));
+    if (running) ends.set(own.latest.added ?? started, now);
+    const ms = [...ends].reduce((n, [from, to]) => n + Math.max(0, to - Date.parse(from)), 0);
+    return { lines, k, cells, best: plan?.best, live: running ? own.latest : null, summary: {
       run: idOf(started), suite: first?.suite ?? own!.latest.suite, repo: first?.repo ?? own?.latest.repo ?? null, started, ended,
       state: running ? 'running' : stopped !== null || planned === null || lines.length < planned ? 'stopped' : 'done', stopped,
       setups: setupsOf(lines, cells, row), tasks: new Set([...cells, ...lines].map((c) => c.task)).size, planned, tries: lines.length, solved: lines.filter((r) => counts(r) && r.solved).length,
-      ms: running || ended !== null ? Math.max(0, (ended === null ? now : Date.parse(ended)) - Date.parse(started)) : null, tokens: lines.some((r) => counts(r) && tokensOf(r) === null) ? null : lines.reduce((n, r) => n + (tokensOf(r) ?? 0), 0),
+      ms: running || ended !== null ? ms : null, tokens: lines.some((r) => counts(r) && tokensOf(r) === null) ? null : lines.reduce((n, r) => n + (tokensOf(r) ?? 0), 0),
       usd: !costs.length || costs.includes(null) ? null : costs.reduce<number>((n, c) => n + c!, 0),
     } };
   });
@@ -107,7 +113,8 @@ function gridOf({ summary, lines, k, cells }: Recorded, owner: Owner): TaskRow[]
       const label = labelOf(configuration), here = own.filter(({ r }) => row(r) === setup), runs = here.map(({ r }) => r), counted = runs.filter(counts);
       // Under two names, as after a new model, the tries still to come are those of neither.
       const alone = summary.setups.filter((s) => labelOf(s.configuration) === label).length === 1;
-      return { setup, planned: alone && cells.some((c) => c.task === task && labelOf(c.configuration) === label) ? k ?? here.length : here.length, tries: here.map(({ n }) => n), counted: counted.length, solved: counted.filter((r) => r.solved).length, score: cellScore(runs, owner) };
+      const cell = cells.find((c) => c.task === task && labelOf(c.configuration) === label);
+      return { setup, planned: alone && cell !== undefined ? cell.tries ?? k ?? here.length : here.length, tries: here.map(({ n }) => n), counted: counted.length, solved: counted.filter((r) => r.solved).length, score: cellScore(runs, owner) };
     }) };
   });
 }
@@ -120,10 +127,12 @@ function progressOf({ summary, lines, k, cells, live }: Recorded, all: Run[], no
   const row = rowsOf(lines);
   return ({ setup, configuration }) => {
     const label = labelOf(configuration), here = lines.filter((r) => labelOf(r.configuration) === label), tries = here.filter((r) => row(r) === setup).length;
-    const left = cells.filter((c) => labelOf(c.configuration) === label).length * (k ?? 0) - here.length;
+    const left = cells.filter((c) => labelOf(c.configuration) === label).reduce((n, c) => n + (c.tries ?? k ?? 0), 0) - here.length;
     // Under two names, as after a new model, the tries still to come are those of the newest.
     const newest = here.length === 0 || row(here.at(-1)!) === setup;
-    if (live === null || !newest || left <= 0 || live.cut?.includes(label)) return { setup, state: 'ended', tries, msLeft: 0 };
+    if (live === null || !newest || live.cut?.includes(label)) return { setup, state: 'ended', tries, msLeft: 0 };
+    // Until the setups are ranked, one with its planned tries may get more.
+    if (left <= 0) return live.ranking ? { setup, state: 'waiting', tries, msLeft: null } : { setup, state: 'ended', tries, msLeft: 0 };
     const at = live.at?.setup === label ? live.at : undefined;
     const times = all.filter((r) => r.error === null && r.suite === summary.suite && sameRepo(r.repo, summary.repo) && labelOf(r.configuration) === label).map((r) => r.wallMs);
     const each = times.length ? median(times) : null;
@@ -164,13 +173,14 @@ export function showRun(env: Env, id: string, owner: Owner, today: Today, now = 
   };
 }
 
-// The suite, tasks, configurations and tries per task of a recorded run, for a run of the same plan and to grade it again. Refused in
+// The suite, tasks, configurations, tries per task and best of a recorded run, for a run of the same plan, to add tries to it and to
+// grade it again. Refused in
 // another repository than its own (repo, the current one's origin), whose suite of that name holds other tasks.
-export function planned(env: Env, id: string, repo: string | undefined, now = Date.now()): { suite: string; started: string; cells: Cells; k: number } {
-  const { summary, cells, k } = recordedRun(env, id, now);
+export function planned(env: Env, id: string, repo: string | undefined, now = Date.now()): { suite: string; started: string; cells: Cells; k: number; best: number | undefined } {
+  const { summary, cells, k, best } = recordedRun(env, id, now);
   if (summary.repo !== null && !sameRepo(summary.repo, repo)) throw new Error(`the bench run ${id} is one of ${escaped(summary.repo)}: run this in its clone`);
   if (k === null || !cells.length) throw new Error(`the bench run ${id} records no plan`);
-  return { suite: summary.suite, started: summary.started, cells, k };
+  return { suite: summary.suite, started: summary.started, cells, k, best };
 }
 
 export function showTry(env: Env, id: string, n: number, owner: Owner, now = Date.now()): ShownTry {

@@ -6,6 +6,7 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { inventory, keep } from '@cedarloom/monitor/inventory';
 import { type Judge, runChild } from '@cedarloom/watcher/judges';
@@ -21,7 +22,7 @@ import { advanceFlowRun, type FlowHooks, flowWorktree, localSteps, startFlowRun 
 import { readResult } from '@cedarloom/providers/session/worker-files';
 import type { Status } from '@cedarloom/contracts/session';
 import { stateFolder } from '@cedarloom/shared/state';
-import { type Configuration, type Defect, isObject, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend } from '@cedarloom/watcher/bench-lines';
+import { benchLines, type Configuration, counts, type Defect, isObject, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { reap } from '@cedarloom/shared/leftovers';
 import { requireProgram, withLock, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -31,11 +32,13 @@ import { atCommit, check, checkEnvOf, cloneAt, contentOf, findingsLeft, gapLines
 import { factsOf, scopeOf } from './facts.mts';
 import { appliedSettings, BENCH_REPO, changedSettings, configFolder, flowLabels, flowSteps, harness, type Launch, launches, ownFolders, usageRoom, withConfig } from './harness.mts';
 import { BENCH_HOSTS } from './hosts.mts';
+import { scoreOf, usdOf } from './measures.mts';
 import { type Doc, type Env, said, type Session, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
 import { refuseUnread, riskOf, tagged } from './suite.mts';
 import { type Basis, basisOf } from './today.mts';
 
 const RUN_MS = 60 * 60_000;
+const range = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
 // The variables that carry a forge credential, or name your state folder: a worker of the bench gets none.
 const OWNERS_VARS = /^(?:(?:GH|GITHUB|GITLAB|GLAB|GITEA|TEA|FORGEJO|CODEBERG|BITBUCKET|AZURE_DEVOPS)_|CEDARLOOM_STATE_DIR$)/;
 // A run's git reads no global or system config, so no credential helper of yours (a keychain's, gh's) answers a worker; the clone
@@ -142,7 +145,7 @@ function loaderRefusal(plugin: string, c: Configuration, user: Doc, env: Env, di
 
 // source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository. maxTokens: the tokens the
 // suite run may spend, none without it. ccusage: the script that prices the runs, none installed without it.
-type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string; ccusage?: string };
+type Options = { repo: string; k: number; best?: number; more?: { started: string; cells: Run['cells']; add: number }; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string; ccusage?: string };
 
 // The models the runs of each configuration of suite start sessions of, by its label, with its user config over the project config in repo.
 // Throws what the config or the bench refuses of one: its settings, its flow, an agent whose tokens are unread, a rules file
@@ -178,6 +181,18 @@ function textsOf(c: Configuration, planHash: string | null): string | undefined 
 const runRisk = (task: Task, suite: Suite): Risk => { const risk = riskOf(task, suite); return risk === 'unknown' ? 'high' : risk; };
 // The document of the user config file, {} without one.
 export const userDoc = (config: ReturnType<typeof resolveConfig>): Doc => (config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc);
+
+// The best n of configurations by their tries of runs that count, which alone rank one: by the mean score, a solved try without one
+// being 1, then by the mean cost of a try, in dollars where each try has a price, else in tokens. No owner has scored a try this new.
+function bestOf(configurations: Configuration[], runs: Run[], n: number): Configuration[] {
+  const counted = runs.filter(counts), priced = counted.every((r) => usdOf(r) !== null);
+  const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+  return configurations.flatMap((c) => {
+    const own = counted.filter((r) => labelOf(r.configuration) === labelOf(c));
+    if (!own.length) return [];
+    return [{ c, score: mean(own.map((r) => scoreOf(r, () => null)?.value ?? 1)), cost: mean(own.map((r) => (priced ? usdOf(r)! : tokensOf(r) ?? Infinity))) }];
+  }).toSorted((a, b) => (Math.abs(a.score - b.score) > 1e-9 ? b.score - a.score : a.cost - b.cost)).slice(0, n).map(({ c }) => c);
+}
 
 // The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
 // agent a configuration launches as a worker of the user config's workerPermissionMode, as the plain provider refuses a
@@ -238,24 +253,31 @@ export const BENCH_LOCK = 'bench-run.lock';
 // suite stops once no agent is left; SIGINT and SIGTERM stop it, which kill the running worker or check and record nothing of that run; any other failed run fails alone. stopped
 // names why. Once its runs have spent maxTokens, it starts no more. One suite runs at a time on the machine: a second one is refused
 // while the first holds bench-run.lock.
+// With best, each task runs once in each configuration, then only the best n (bestOf) until they have k tries. With more, the lines
+// join the run started at more.started: each configuration of suite gets more.add tries of each task, numbered after those recorded,
+// unless a task, its checks, its token cap or a setup changed since.
 export async function runSuite(suite: Suite, options: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const now = options.now ?? (() => new Date());
-  const started = now().toISOString();
+  const at = now().toISOString(), started = options.more?.started ?? at;
+  const added = options.more === undefined ? undefined : at;
   const folder = stateFolder(workerEnv());
   const file = join(folder, BENCH_RUN);
   let plan: Partial<Plan> = {};
   const state = (more: Record<string, unknown>) => {
-    writeFileAtomic(file, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...plan, ...more }));
+    writeFileAtomic(file, JSON.stringify({ suite: suite.name, started, pid: process.pid, added, ...plan, ...more }));
   };
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   return withLockAsync(join(folder, BENCH_LOCK), async () => {
+    // A run that gets more tries keeps its state as it was where they end before they are planned: a refusal is none of its own.
+    const was = options.more !== undefined && existsSync(file) ? readFileSync(file, 'utf8') : null;
+    const end = (stopped: string | null) => (was !== null && plan.cells === undefined ? writeFileAtomic(file, was) : state({ ended: now().toISOString(), stopped }));
     state({});
     try {
-      const ran = await suiteRuns(suite, { ...options, now }, started, (made) => { plan = { ...plan, ...made }; state({}); });
-      state({ ended: now().toISOString(), stopped: ran.stopped });
+      const ran = await suiteRuns(suite, { ...options, now }, started, added, (made) => { plan = { ...plan, ...made }; state({}); });
+      end(ran.stopped);
       return ran;
     } catch (e) {
-      state({ ended: now().toISOString(), stopped: (e as Error).message });
+      end((e as Error).message);
       throw e;
     }
   });
@@ -333,10 +355,11 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
 }
 
 // basis: what of the config decides how tasks are built, by which bench runs says what changed since.
-type Plan = Pick<Run, 'repo' | 'k' | 'cells'> & { basis: Basis; at?: { setup: string; since: string }; cut?: string[] };
+type Plan = Pick<Run, 'repo' | 'k' | 'cells' | 'planned' | 'best'> & { ranking?: boolean; basis: Basis; at?: { setup: string; since: string }; cut?: string[] };
 // The suite run of runSuite, started at started; onState gets what it runs before the first run, then each try as it starts.
-async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string, onState: (more: Partial<Plan>) => void): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+async function suiteRuns(suite: Suite, { repo, k: asked, best, more, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string, added: string | undefined, onState: (more: Partial<Plan>) => void): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
+  const prior = more === undefined ? [] : benchLines(env).filter((r) => r.started === started);
   const config = resolveConfig({ project: repo, env });
   const user = userDoc(config);
   const origin = originRepo(repo) ?? null;
@@ -385,12 +408,47 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
       const why = refused.has(labelOf(c)) ? undefined : room(models.get(labelOf(c))!);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
+    const installed = new Map([...new Set(suite.configurations.map((c) => c.agent))].map((a) => [a, BENCH_HOSTS[a].installedVersion?.(env, repo) ?? null]));
+    const loadedOf = (c: Configuration) => {
+      const pinned = c.version === undefined ? undefined : plugins.get(c.version);
+      return pinned === undefined ? { version: installed.get(c.agent) ?? null } : { version: versionAt(pinned.folder), commit: pinned.commit };
+    };
+    const linesOf = (task: string, c: Configuration) => prior.filter((r) => r.task === task && labelOf(r.configuration) === labelOf(c));
+    // More tries count with those of their run only as tries of the same tasks by the same setups.
+    for (const c of more === undefined ? [] : suite.configurations.filter((c) => !refused.has(labelOf(c)))) {
+      const own = prior.filter((r) => labelOf(r.configuration) === labelOf(c));
+      const changed = (what: string) => new Error(`no more tries: ${what} changed since the run, so run it again`);
+      const userConfig = appliedSettings(harness(c, user, extPlugins, '').user), loaded = loadedOf(c), agentVersion = agentVersionOf(c.agent, env), cap = c.tokenCap ?? suite.tokenCap;
+      if (own.some((r) => !isDeepStrictEqual(r.userConfig, userConfig))) throw changed(`${labelOf(c)}: your config`);
+      if (own.some((r) => !isDeepStrictEqual(r.plugin, loaded))) throw changed(`${labelOf(c)}: its CedarLoom version`);
+      if (own.some((r) => r.agentVersion !== agentVersion)) throw changed(`${labelOf(c)}: its agent's version`);
+      if (own.some((r) => r.cap !== cap)) throw changed(`${labelOf(c)}: its token cap`);
+      for (const [t, task] of suite.tasks.entries()) {
+        const content = contentOf(task, refs[t]!);
+        if (prior.some((r) => r.task === task.title && r.content !== content)) throw changed(`${task.title}: its prompt, commits or checks`);
+        const texts = c.flow === undefined ? textsOf(c, null) : await atCommit(repo, refs[t]!.start, async (clone) => withConfig(c, clone, env, user, (own, config) => textsOf(c, flowSteps(c, clone, own, config, [runRisk(task, suite)]).planHash)));
+        // A try the bench could not set up may hold none.
+        if (linesOf(task.title, c).some((r) => r.failure !== 'bench' && r.texts !== texts)) throw changed(`${labelOf(c)}: its flow or rules file`);
+      }
+    }
     // A task whose prompt leaves out what its tests check measures the prompt, so the run names it and goes on.
     if (refused.size < suite.configurations.length) for (const line of gapLines(suite, env, repo, counted)) log(line);
-    const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
-    const planned = cells.length * k;
-    onState({ repo: origin, k, cells, basis: basisOf(config, origin) });
-    const installed = new Map([...new Set(suite.configurations.map((c) => c.agent))].map((a) => [a, BENCH_HOSTS[a].installedVersion?.(env, repo) ?? null]));
+    const on = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
+    const adds = (task: string, c: Configuration) => on.some((o) => o.task === task && labelOf(o.configuration) === labelOf(c));
+    // The plan: every cell's tries, k without one. It changes once, after the first stage of a run with best.
+    let k = asked;
+    let cells: Run['cells'] = more === undefined ? on.map((o) => (best === undefined ? o : { ...o, tries: 1 }))
+      : more.cells.map((o) => ({ ...o, tries: linesOf(o.task, o.configuration).length + (adds(o.task, o.configuration) ? more.add : 0) }));
+    if (more !== undefined) k = Math.max(...cells.map((c) => c.tries!));
+    const stages = best === undefined || more !== undefined ? 1 : 2;
+    const rest = stages === 1 ? 0 : Math.min(best!, on.length / suite.tasks.length) * suite.tasks.length * (k - 1);
+    let planned = cells.reduce((n, c) => n + (c.tries ?? k), rest);
+    // The numbers of the tries the stage under way runs of task in c.
+    let numbers = (task: string, c: Configuration): number[] => {
+      if (more === undefined) return range(1, stages === 1 ? k : 1);
+      const last = Math.max(0, ...linesOf(task, c).map((r) => r.run));
+      return range(last + 1, last + more.add);
+    };
     // The agents whose run ended at their usage limit or signed out: their later runs are skipped, the others' go on.
     const out = new Map<string, string>();
     // The configurations whose accounts had no room left for a run, with why.
@@ -399,115 +457,125 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
     const cut = (c: Configuration) => full.has(labelOf(c)) || models.get(labelOf(c))!.some((m) => out.has(m.agent));
     const stops = () => [...out.values(), ...full.values()].join('; ');
     const done = () => suite.configurations.every((o) => refused.has(labelOf(o)) || cut(o));
-    for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
-      if (refused.has(labelOf(c)) || cut(c)) continue;
-      const pinned = c.version === undefined ? undefined : plugins.get(c.version);
-      const plugin = pinned?.folder;
-      const loaded = pinned === undefined ? { version: installed.get(c.agent) ?? null } : { version: versionAt(pinned.folder), commit: pinned.commit };
-      const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
-      const h = harness(c, user, extPlugins, task.prompt);
-      const tokenCap = c.tokenCap ?? suite.tokenCap, settings = changedSettings(user, h.user), userConfig = appliedSettings(h.user);
-      const { reviewer, judge } = diffReviewers(config.models, c.agent);
-      for (let i = 1; i <= k; i++) {
-        if (interrupted) return { runs, stopped: 'interrupted', refused };
-        const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
-        if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
-        const none = room(models.get(labelOf(c))!);
-        if (none !== undefined) {
-          full.set(labelOf(c), `${labelOf(c)}: ${none}`);
-          log(`${labelOf(c)}: no further run: ${none}`);
-          if (done()) return { runs, stopped: stops(), refused };
-          break;
-        }
-        onState({ at: { setup: labelOf(c), since: now().toISOString() }, cut: suite.configurations.filter(cut).map(labelOf) });
-        const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
-        // The tokens of the run's sessions so far, which a run that fails after them still counts toward maxTokens.
-        let workerTokens = usageOf({}), begun: number | null = null;
-        // Read per run: an agent that updated itself during the suite shows in the report.
-        const agentVersion = agentVersionOf(c.agent, env);
-        let setup: string | undefined, texts: string | undefined;
-        const risk = riskOf(task, suite), size = tagged(task, 'size'), language = tagged(task, 'language');
-        // What each line of the run holds, however it ended, and how it is appended.
-        const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, content: contentOf(task, refs[t]!), ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, userConfig, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
-        const record = (run: Run) => {
-          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
-          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own. Under the lock, as a rescore replaces the file.
-          withLock(`${file}.lock`, () => appendFileSync(file, `\n${JSON.stringify(run)}`), 10_000);
-          runs.push(run);
-        };
-        try {
-          const clone = cloneAt(repo, refs[t]!.start, dir);
-          const temp = join(dir, 'tmp');
-          mkdirSync(temp);
-          const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !OWNERS_VARS.test(k))), ...NO_GIT_CREDENTIALS, ...ownFolders(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
-          try {
-            setup = keep(inventory(c.agent, clone, { env: runEnv, model: c.model, effort: c.effort, version: agentVersion, loaded: [...(plugin === undefined ? [] : [plugin]), ...h.plugins] }), env);
-          } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its inventory was not kept: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`); }
-          await install(task, clone, runEnv, (k) => { stop = k; });
-          const own = c.flow === undefined ? undefined : resolveConfig({ project: clone, repo: BENCH_REPO, env: runEnv });
-          texts = textsOf(c, own === undefined ? null : flowSteps(c, clone, runEnv, own, [runRisk(task, suite)]).planHash);
-          begun = Date.now();
-          // One session of worker sw on prompt in cwd: a replay's one, or a flow run's step's.
-          const session = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
-            const s = await BENCH_HOSTS[sw.agent].session(sw, prompt, { cwd, dir, env: runEnv, cap, timeoutMs: ms, plugin, plugins: h.plugins, keep: config.bench.retainTrials > 0, onStop: (end) => { stop = end; }, log });
-            workerTokens = sumOf(workerTokens, s.tokens);
-            return s;
-          };
-          const ran: Session & Partial<Omit<FlowSession, keyof Session>> = own === undefined ? await session(w, h.prompt, clone, tokenCap, timeoutMs) : await flowWork(c, runRisk(task, suite), task.prompt, clone, runEnv, own, tokenCap, timeoutMs, session, () => interrupted);
-          stop = null;
+    for (let stage = 1; stage <= stages; stage++) {
+      if (stage === 2) {
+        const going = bestOf(suite.configurations.filter((c) => !refused.has(labelOf(c)) && !cut(c)), runs, best!).map(labelOf);
+        cells = cells.map((c) => ({ ...c, tries: going.includes(labelOf(c.configuration)) ? k : 1 }));
+        planned = cells.reduce((n, c) => n + c.tries!, 0);
+        numbers = (_, c) => (going.includes(labelOf(c)) ? range(2, k) : []);
+        log(going.length ? `the best go on, to ${k} runs each: ${going.join(', ')}` : 'no configuration goes on: none has a run that counts');
+      }
+      onState({ repo: origin, k, cells, planned, ...(best === undefined ? {} : { best }), ranking: stage < stages, basis: basisOf(config, origin) });
+      for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
+        if (refused.has(labelOf(c)) || cut(c)) continue;
+        const pinned = c.version === undefined ? undefined : plugins.get(c.version);
+        const plugin = pinned?.folder;
+        const loaded = loadedOf(c);
+        const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
+        const h = harness(c, user, extPlugins, task.prompt);
+        const tokenCap = c.tokenCap ?? suite.tokenCap, settings = changedSettings(user, h.user), userConfig = appliedSettings(h.user);
+        const { reviewer, judge } = diffReviewers(config.models, c.agent);
+        for (const i of numbers(task.title, c)) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const wallMs = Date.now() - begun;
-          const checkEnv = checkEnvOf(runEnv);
-          // The diff is read before the reference tests replace the worker's own.
-          let findings: Defect[] | null = null, trial: string | undefined, diff: string | undefined, scope: Run['scope'], final: string | undefined;
-          try {
-            git(clone, 'add', '-A');
-            // Untrimmed: git apply needs the patch's last line, blank context or binary data's end included.
-            if (config.bench.retainTrials > 0) diff = hookFreeGit(clone)('diff', '--cached', '--binary', refs[t]!.start);
-            scope = scopeOf(clone, refs[t]!.start);
-            final = git(clone, 'diff', '--cached', refs[t]!.start);
-            if (ran.error === null) findings = findingsLeft(task.prompt, final, reviewer, judge, counted);
-          } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its diff was not read or reviewed: ${said(e)}`); }
-          const checks: (number | null)[] = [], outputs: string[] = [];
-          if (!ran.capped && !ran.timedOut && ran.error === null) {
-            writeReference(clone, references[t]!);
-            for (const command of task.successCriteria) {
-              const done = await check(command, clone, checkEnv, (s) => { stop = s; });
-              checks.push(done.code);
-              outputs.push(done.tail);
-            }
-          }
-          stop = null;
-          if (interrupted) return { runs, stopped: 'interrupted', refused };
-          if (diff !== undefined) {
-            try { trial = retainTrial(env, suite.name, `${now().toISOString().replace(/\D/g, '')}-${createHash('sha256').update(`${task.title}\0${labelOf(c)}\0${i}`).digest('hex').slice(0, 8)}`, { diff, transcript: ran.transcript, checks: task.successCriteria.slice(0, outputs.length).map((command, n) => `$ ${command}\nexit ${checks[n] ?? 'killed'}\n${outputs[n]}`).join('\n\n') }, config.bench.retainTrials); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its trial was not kept: ${said(e)}`); }
-          }
-          const solved = checks.length > 0 && checks.every((s) => s === 0);
-          let score: Run['judge'] | null = null;
-          if (solved && final !== undefined) try { score = judged(task.prompt, final, judge, counted); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: the judge gave no score: ${said(e)}`); }
-          let facts: Awaited<ReturnType<typeof factsOf>> = {};
-          try { facts = await factsOf(dir, new Date(begun).toISOString(), wallMs, runEnv, ccusage, (line) => log(`${task.title} ${labelOf(c)} run ${i}: ${line}`)); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its cost, waiting time and repeated calls were not read: ${said(e)}`); }
-          const questions = ran.questions === undefined ? ran.asked : ran.questions + (ran.asked ?? 0);
-          const run: Run = { ...about(), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), solved, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, ...(ran.error === null ? {} : { failure: ran.halt ? 'halt' : ran.unmeasured ? 'bench' : 'crash' }), checks, ...(checks.length ? { before: before[t]! } : {}), account: ran.account, tokens: ran.tokens, wallMs, findings: findings?.length ?? null, ...(findings === null ? {} : { defects: findings }), ...(score === null ? {} : { judge: score }), ...facts, ...(questions === null ? {} : { questions }), ...(ran.refused === null ? {} : { refused: ran.refused }), ...(scope === undefined ? {} : { scope }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), ...(ran.escalated === undefined ? {} : { escalated: ran.escalated }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(findings === null ? {} : { findings: scoreKey('findings', task, reviewer, judge) }), ...(score === null ? {} : { judge: scoreKey('judge', task, reviewer, judge) }) } };
-          record(run);
-          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}${run.escalated === undefined ? '' : `, its flow escalated at ${escaped(run.escalated)}`}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
-          if (ran.halt) {
-            const limited = ran.halted ?? c.agent;
-            out.set(limited, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
+          const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
+          if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
+          const none = room(models.get(labelOf(c))!);
+          if (none !== undefined) {
+            full.set(labelOf(c), `${labelOf(c)}: ${none}`);
+            log(`${labelOf(c)}: no further run: ${none}`);
             if (done()) return { runs, stopped: stops(), refused };
-            log(`${limited}: no further run: ${run.error}`);
             break;
           }
-        } catch (e) {
-          if (interrupted) return { runs, stopped: 'interrupted', refused };
-          // A run that could not run fails alone, as a worker's error does.
-          const run: Run = { ...about(), solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), failure: 'bench', checks: [], account: null, tokens: workerTokens, wallMs: begun === null ? 0 : Date.now() - begun, findings: null };
-          record(run);
-          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
-        } finally {
-          reap(dir);
-          // A folder that cannot be removed, as one a process of the run still writes, stays; the suite goes on.
-          try { rmSync(dir, { recursive: true, force: true }); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: ${dir} was not removed: ${said(e)}`); }
+          onState({ at: { setup: labelOf(c), since: now().toISOString() }, cut: suite.configurations.filter(cut).map(labelOf) });
+          const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+          // The tokens of the run's sessions so far, which a run that fails after them still counts toward maxTokens.
+          let workerTokens = usageOf({}), begun: number | null = null;
+          // Read per run: an agent that updated itself during the suite shows in the report.
+          const agentVersion = agentVersionOf(c.agent, env);
+          let setup: string | undefined, texts: string | undefined;
+          const risk = riskOf(task, suite), size = tagged(task, 'size'), language = tagged(task, 'language');
+          // What each line of the run holds, however it ended, and how it is appended.
+          const about = () => ({ at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, content: contentOf(task, refs[t]!), ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, settings, userConfig, plugin: loaded, agentVersion, ...(setup === undefined ? {} : { inventory: setup }), ...(texts === undefined ? {} : { texts }), run: i, cap: tokenCap, ...(best === undefined ? {} : { best }), ...(added === undefined ? {} : { added }), ...(risk === 'unknown' ? {} : { risk }), ...(size === undefined ? {} : { size }), ...(language === undefined ? {} : { language }) });
+          const record = (run: Run) => {
+            mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
+            // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own. Under the lock, as a rescore replaces the file.
+            withLock(`${file}.lock`, () => appendFileSync(file, `\n${JSON.stringify(run)}`), 10_000);
+            runs.push(run);
+          };
+          try {
+            const clone = cloneAt(repo, refs[t]!.start, dir);
+            const temp = join(dir, 'tmp');
+            mkdirSync(temp);
+            const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !OWNERS_VARS.test(k))), ...NO_GIT_CREDENTIALS, ...ownFolders(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
+            try {
+              setup = keep(inventory(c.agent, clone, { env: runEnv, model: c.model, effort: c.effort, version: agentVersion, loaded: [...(plugin === undefined ? [] : [plugin]), ...h.plugins] }), env);
+            } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its inventory was not kept: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`); }
+            await install(task, clone, runEnv, (k) => { stop = k; });
+            const own = c.flow === undefined ? undefined : resolveConfig({ project: clone, repo: BENCH_REPO, env: runEnv });
+            texts = textsOf(c, own === undefined ? null : flowSteps(c, clone, runEnv, own, [runRisk(task, suite)]).planHash);
+            begun = Date.now();
+            // One session of worker sw on prompt in cwd: a replay's one, or a flow run's step's.
+            const session = async (sw: Worker, prompt: string, cwd: string, cap: number, ms: number): Promise<Session> => {
+              const s = await BENCH_HOSTS[sw.agent].session(sw, prompt, { cwd, dir, env: runEnv, cap, timeoutMs: ms, plugin, plugins: h.plugins, keep: config.bench.retainTrials > 0, onStop: (end) => { stop = end; }, log });
+              workerTokens = sumOf(workerTokens, s.tokens);
+              return s;
+            };
+            const ran: Session & Partial<Omit<FlowSession, keyof Session>> = own === undefined ? await session(w, h.prompt, clone, tokenCap, timeoutMs) : await flowWork(c, runRisk(task, suite), task.prompt, clone, runEnv, own, tokenCap, timeoutMs, session, () => interrupted);
+            stop = null;
+            if (interrupted) return { runs, stopped: 'interrupted', refused };
+            const wallMs = Date.now() - begun;
+            const checkEnv = checkEnvOf(runEnv);
+            // The diff is read before the reference tests replace the worker's own.
+            let findings: Defect[] | null = null, trial: string | undefined, diff: string | undefined, scope: Run['scope'], final: string | undefined;
+            try {
+              git(clone, 'add', '-A');
+              // Untrimmed: git apply needs the patch's last line, blank context or binary data's end included.
+              if (config.bench.retainTrials > 0) diff = hookFreeGit(clone)('diff', '--cached', '--binary', refs[t]!.start);
+              scope = scopeOf(clone, refs[t]!.start);
+              final = git(clone, 'diff', '--cached', refs[t]!.start);
+              if (ran.error === null) findings = findingsLeft(task.prompt, final, reviewer, judge, counted);
+            } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its diff was not read or reviewed: ${said(e)}`); }
+            const checks: (number | null)[] = [], outputs: string[] = [];
+            if (!ran.capped && !ran.timedOut && ran.error === null) {
+              writeReference(clone, references[t]!);
+              for (const command of task.successCriteria) {
+                const done = await check(command, clone, checkEnv, (s) => { stop = s; });
+                checks.push(done.code);
+                outputs.push(done.tail);
+              }
+            }
+            stop = null;
+            if (interrupted) return { runs, stopped: 'interrupted', refused };
+            if (diff !== undefined) {
+              try { trial = retainTrial(env, suite.name, `${now().toISOString().replace(/\D/g, '')}-${createHash('sha256').update(`${task.title}\0${labelOf(c)}\0${i}`).digest('hex').slice(0, 8)}`, { diff, transcript: ran.transcript, checks: task.successCriteria.slice(0, outputs.length).map((command, n) => `$ ${command}\nexit ${checks[n] ?? 'killed'}\n${outputs[n]}`).join('\n\n') }, config.bench.retainTrials); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its trial was not kept: ${said(e)}`); }
+            }
+            const solved = checks.length > 0 && checks.every((s) => s === 0);
+            let score: Run['judge'] | null = null;
+            if (solved && final !== undefined) try { score = judged(task.prompt, final, judge, counted); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: the judge gave no score: ${said(e)}`); }
+            let facts: Awaited<ReturnType<typeof factsOf>> = {};
+            try { facts = await factsOf(dir, new Date(begun).toISOString(), wallMs, runEnv, ccusage, (line) => log(`${task.title} ${labelOf(c)} run ${i}: ${line}`)); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its cost, waiting time and repeated calls were not read: ${said(e)}`); }
+            const questions = ran.questions === undefined ? ran.asked : ran.questions + (ran.asked ?? 0);
+            const run: Run = { ...about(), ...(ran.models.length ? { models: ran.models.toSorted() } : {}), ...(ran.reviewModels?.length ? { reviewModels: ran.reviewModels.toSorted() } : {}), solved, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, ...(ran.error === null ? {} : { failure: ran.halt ? 'halt' : ran.unmeasured ? 'bench' : 'crash' }), checks, ...(checks.length ? { before: before[t]! } : {}), account: ran.account, tokens: ran.tokens, wallMs, findings: findings?.length ?? null, ...(findings === null ? {} : { defects: findings }), ...(score === null ? {} : { judge: score }), ...facts, ...(questions === null ? {} : { questions }), ...(ran.refused === null ? {} : { refused: ran.refused }), ...(scope === undefined ? {} : { scope }), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), ...(ran.rounds === undefined ? {} : { rounds: ran.rounds }), ...(ran.steps?.length ? { steps: ran.steps } : {}), ...(ran.escalated === undefined ? {} : { escalated: ran.escalated }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(findings === null ? {} : { findings: scoreKey('findings', task, reviewer, judge) }), ...(score === null ? {} : { judge: scoreKey('judge', task, reviewer, judge) }) } };
+            record(run);
+            log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}${run.escalated === undefined ? '' : `, its flow escalated at ${escaped(run.escalated)}`}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
+            if (ran.halt) {
+              const limited = ran.halted ?? c.agent;
+              out.set(limited, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
+              if (done()) return { runs, stopped: stops(), refused };
+              log(`${limited}: no further run: ${run.error}`);
+              break;
+            }
+          } catch (e) {
+            if (interrupted) return { runs, stopped: 'interrupted', refused };
+            // A run that could not run fails alone, as a worker's error does.
+            const run: Run = { ...about(), solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), failure: 'bench', checks: [], account: null, tokens: workerTokens, wallMs: begun === null ? 0 : Date.now() - begun, findings: null };
+            record(run);
+            log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
+          } finally {
+            reap(dir);
+            // A folder that cannot be removed, as one a process of the run still writes, stays; the suite goes on.
+            try { rmSync(dir, { recursive: true, force: true }); } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: ${dir} was not removed: ${said(e)}`); }
+          }
         }
       }
     }

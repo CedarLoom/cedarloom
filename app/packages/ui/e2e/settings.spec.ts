@@ -161,11 +161,13 @@ test('a topic of Settings switches a feature in the user config by keyboard', as
   };
   const sent = await featuresTab(page, initial, [afterJudge]);
   await expect(page).toHaveURL(/\/settings\/improve/);
-  const judge = page.getByRole('group', { name: / features\.judge$/ });
+  const judge = page.getByRole('group', { name: / features\.judge$/ }).getByRole('switch', { name: 'judge' });
   await accessibleInBoth(page);
+  // The key press would scroll to a switch below the window, which is not the page moving.
+  await judge.scrollIntoViewIfNeeded();
   await unmoved(page, async () => {
-    await judge.getByRole('switch', { name: 'judge' }).press('Space');
-    await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
+    await judge.press('Space');
+    await expect(judge).not.toBeChecked();
     await expect(page.getByRole('button', { name: 'Undo: judge' })).toBeVisible();
   });
   // Off is the default, so switching to it takes the user's value out.
@@ -249,6 +251,15 @@ test('the review topic of Settings shows each automatic run under its feature an
     { feature: 'alerts', part: 'flow.triggers.alerts.enabled', scope: 'user', on: true },
     { feature: 'schedules', part: 'flow.triggers.maintain.enabled', scope: 'user', on: true },
   ]);
+});
+
+test('settings: the review choice is in sight as its topic opens, and a saved secret says so', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await featuresTab(page, featuresOf(false, 'default'), [], '/settings/review');
+  await expect(page.getByRole('group', { name: 'Second agent reviews from', exact: true })).toBeInViewport();
+  await page.goto(new URL('/settings/computer', target.url).href);
+  const secret = page.getByRole('group', { name: 'notify.ntfy', exact: true });
+  await expect(secret).toContainText('Saved, not shown');
 });
 
 test('a topic of Settings asks at the row before it turns a protection off', async ({ page }) => {

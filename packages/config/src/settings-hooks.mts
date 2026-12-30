@@ -40,7 +40,7 @@ export const hookForms = (d: HookSettings): Record<string, Schema> => ({
       ...fields({
         repo: named('Repository of its tickets', ruled('must be a repository as owner/repo', pattern(REPOSITORY, 'The repository whose tickets its alerts become, as owner/repo.'))),
         // One of these three, as fields beside the others, so the app's Settings page edits a sender as a row.
-        standard: named('Standard Webhooks', ruled('must be true', { enum: [true], description: 'true: a delivery is signed as Standard Webhooks says.' })),
+        standard: named('Standard Webhooks', ruled('must be true', { enum: [true], description: 'On: a delivery is signed as Standard Webhooks says.' })),
         hmac: header('Header of the signature', 'The header that holds the HMAC-SHA256 of the raw body in hex.'),
         token: header('Header of the token', 'The header that holds the secret itself.'),
         secret: named('Shared secret', ruled(SECRET_RULE, { type: 'object', additionalProperties: false, minProperties: 1, maxProperties: 1, properties: {

@@ -275,6 +275,12 @@ const unsetValue = ({ resolved: decided, sources, inEffect }: SettingsRead, key:
 const isRowEntry = ({ type, required, anyOf }: SchemaNode): boolean =>
   required !== undefined || anyOf !== undefined || type === 'string' || type === 'integer' || type === 'number';
 
+// An owners or repos entry takes the effects of every key it can hold; its setting affects what its own key does.
+const effectsAt = (schema: SchemaNode, [top, , key]: readonly string[], effects: SettingEffect[]): SettingEffect[] =>
+  (top === 'owners' || top === 'repos') && key !== undefined
+    ? (own(schema.properties, key)?.['x-effect'] ?? [])
+    : effects;
+
 /**
  * Each setting a scope may set, in schema order. A map is one field, and an entry the scope holds with settings of its own,
  * such as a watched repository, is listed by them after it.
@@ -292,7 +298,7 @@ export const settingFields = (read: SettingsRead, scope: SettingScope): SettingF
         node: node.items === undefined ? node : { ...node, items: resolved(schema, node.items) },
         value,
         hidden: hidden.includes(key),
-        effects,
+        effects: effectsAt(schema, path, effects),
         // The user config has keys of the same name.
         resolved: scope === 'host' ? undefined : unsetValue(read, key),
       });

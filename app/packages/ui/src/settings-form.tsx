@@ -1,5 +1,4 @@
 import {
-  AGENT_NAMES,
   isSecretSetting,
   type JsonValue,
   type SettingField,
@@ -30,9 +29,9 @@ import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } 
 import { settingActions, simpleDraft, simpleValue } from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { appliesWithout, valueAt } from './setting-rows.ts';
-import { OriginText, TurnedOff } from './setting-origin.tsx';
-import { isLooser } from './setting-rank.ts';
+import { appliesWithout, titleOf, valueAt } from './setting-rows.ts';
+import { OriginText, SavedSecret, TurnedOff } from './setting-origin.tsx';
+import { isLooser, warningsOf } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { settingAt } from './settings-topics.ts';
 import { UsageNow, usageLineOf } from './usage-now.tsx';
@@ -111,8 +110,8 @@ export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonV
 };
 
 /** What a change of a setting affects, as badges. */
-export const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =>
-  effects.map((effect) => (
+export const Effects = (field: Pick<SettingField, 'path' | 'effects'>): ReactNode =>
+  warningsOf(field).map((effect) => (
     <StatusBadge key={effect} kind="feature" status={effect}>
       {text('ui.settings.effect', { effect })}
     </StatusBadge>
@@ -144,6 +143,7 @@ const State = ({ read, field, scope }: Pick<SettingProps, 'read' | 'field' | 'sc
           valueAt(read.values.user, ['autonomy', 'levels']),
         )}
       />
+      {field.hidden && <SavedSecret />}
       <TurnedOff settingKey={key} read={read} />
       {scope === 'user' && <Overridden settingKey={key} />}
     </>
@@ -424,16 +424,9 @@ const saveOf =
 const shownValue = ({ field, draft }: { field: SettingField; draft: FieldDraft }): JsonValue | undefined =>
   currentDraftValue(field, draft) ?? field.value;
 
-// A setting's name; a usage line's with its agent, as each agent has a line of the same name.
-const titleOf = (field: SettingField): string | undefined => {
-  const { title } = field.node;
-  const agent = Object.entries(AGENT_NAMES).find(([key]) => key === usageLineOf(field)?.agent)?.[1];
-  return agent === undefined || title === undefined ? title : `${agent}: ${title}`;
-};
-
 const Name = ({ id, field }: { id: string; field: SettingField }): ReactNode => (
   <SettingName id={id} title={titleOf(field)} settingKey={field.path.join('.')}>
-    <Effects effects={field.effects} />
+    <Effects path={field.path} effects={field.effects} />
   </SettingName>
 );
 
@@ -444,7 +437,7 @@ const useSetting = (client: Api, { read, field, scope }: Omit<SettingProps, 'cli
     ...field,
     inherited: holdsEntries(field) || field.hidden ? undefined : defaultOf(field),
     applies: appliesWithout(read, field),
-    title: field.node.title,
+    title: titleOf(field),
     levels: valueAt(read.values.user, ['autonomy', 'levels']),
   };
   return { changing, ...useSettingEdit(changing, shownOf(field), saveOf(client, queries, { read, field, scope })) };

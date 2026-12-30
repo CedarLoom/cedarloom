@@ -2312,6 +2312,16 @@
     "ui.extension.toolbar": ["Erweiterungen"],
     "ui.extension.unapproved": [["builtIn", "select", { "true": ["Aus"], "other": ["Nicht freigegeben"] }]],
     "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
+    "ui.factory.empty": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Keine Aufgabe der gefilterten Projekte ist in der Fabrik."],
+          "other": ["Keine Aufgabe ist in der Fabrik: Nichts läuft, wartet oder endete kürzlich."]
+        }
+      ]
+    ],
     "ui.factory.filter": [
       [
         "filter",
@@ -2841,6 +2851,17 @@
       ]
     ],
     "ui.flows.running": [["count"], " laufen"],
+    "ui.flows.runs-empty": [
+      [
+        "list",
+        "select",
+        {
+          "filtered": ["Kein Lauf der gefilterten Projekte in diesem Zeitraum."],
+          "ended": ["In diesem Zeitraum ist kein Flow-Lauf beendet."],
+          "other": ["In diesem Zeitraum lief kein Flow."]
+        }
+      ]
+    ],
     "ui.flows.saved.all": ["Gespeichert. Laufende Aufgaben behalten ihren Flow."],
     "ui.flows.saved.done": [["name"], " gespeichert"],
     "ui.flows.saved.not": [
@@ -3252,11 +3273,16 @@
       " fehlgeschlagen, ",
       ["warned", "plural", { "one": ["#", " Warnung"], "other": ["#", " Warnungen"] }]
     ],
-    "ui.health.folded": [
+    "ui.health.empty": [
       [
-        "count",
-        "plural",
-        { "one": ["#", " Prüfung bestanden oder mit Hinweis"], "other": ["#", " Prüfungen bestanden oder mit Hinweis"] }
+        "list",
+        "select",
+        {
+          "limits": ["Der Watcher hat keine Grenze gemeldet."],
+          "held": ["In den letzten 7 Tagen wurde kein Start zurückgehalten."],
+          "actions": ["Der Guard hat in den letzten 14 Tagen keine Aktion protokolliert."],
+          "other": ["Keine Prüfung ist bestanden."]
+        }
       ]
     ],
     "ui.health.meter": [
@@ -3264,7 +3290,6 @@
       ": ",
       ["cap", "select", { "workers": ["Worker"], "other": ["offene Pull Requests"] }]
     ],
-    "ui.health.none": ["Keine Prüfung schlug fehl."],
     "ui.health.reading": [
       ["value", "select", { "null": ["Nicht gelesen."], "other": ["Gemessen: ", ["value"], "."] }],
       ["threshold", "select", { "null": [], "other": [" Grenze: ", ["threshold"], "."] }],
@@ -3372,7 +3397,16 @@
         }
       ]
     ],
-    "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."],
+    "ui.history.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Nichts in diesem Zeitraum passt zu den Filtern für Akteur, Art, Aufgabe und Projekt."],
+          "other": ["In diesem Zeitraum wurde nichts erfasst."]
+        }
+      ]
+    ],
     "ui.history.open-task": [
       ["named", "select", { "yes": ["Aufgabe öffnen: ", ["task"]], "other": ["Aufgabe öffnen"] }]
     ],
@@ -3425,6 +3459,13 @@
         }
       ]
     ],
+    "ui.home.finished-empty": [
+      [
+        "filtered",
+        "select",
+        { "yes": ["Keine Aufgabe der gefilterten Projekte ist beendet."], "other": ["Noch ist keine Aufgabe beendet."] }
+      ]
+    ],
     "ui.home.last-output": ["Letzte Ausgabe"],
     "ui.home.logs": ["Letzte Warnungen und Fehler"],
     "ui.home.logs.all": ["Alle Logzeilen"],
@@ -3442,7 +3483,17 @@
       ]
     ],
     "ui.home.most": ["am meisten: ", ["repo"]],
-    "ui.home.none": [["filter", "select", { "all": ["Kein Agent läuft"], "other": ["Kein Agent in diesem Zustand"] }]],
+    "ui.home.none": [
+      [
+        "filter",
+        "select",
+        {
+          "all": ["Kein Agent läuft"],
+          "scope": ["Kein Agent der gefilterten Projekte läuft"],
+          "other": ["Kein Agent in diesem Zustand"]
+        }
+      ]
+    ],
     "ui.home.open-task": ["Aufgabe öffnen"],
     "ui.home.running": ["Läuft jetzt"],
     "ui.home.show-changed": ["Zeigen"],
@@ -4080,7 +4131,16 @@
       ]
     ],
     "ui.logs.lines": ["Zeilen, Wiederholungen zusammengefasst"],
-    "ui.logs.none": ["Keine Logzeile passt zu Stufen, Zeitraum, Suche und Filter."],
+    "ui.logs.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Keine Logzeile passt zu Suche und Projektfilter."],
+          "other": ["Der Watcher hat in diesem Zeitraum keine Zeile dieser Stufen geschrieben."]
+        }
+      ]
+    ],
     "ui.logs.since": [
       [
         "since",
@@ -4622,6 +4682,17 @@
       ". Das gilt, sobald es auf dem Hauptbranch ist, und nur, wo es den Wert senkt oder Sie öfter fragt."
     ],
     "ui.project.elsewhere": ["Nur im Repository: Ihre eigene Konfiguration kann das nicht setzen."],
+    "ui.project.empty": [
+      [
+        "list",
+        "select",
+        {
+          "running": ["Gerade arbeitet kein Agent an diesem Projekt."],
+          "queued": ["Keine Arbeit dieses Projekts wartet auf den Start."],
+          "other": ["Kein offener Pull Request dieses Projekts wird beobachtet."]
+        }
+      ]
+    ],
     "ui.project.fact": [
       [
         "fact",
@@ -5858,6 +5929,7 @@
     ],
     "ui.settings.search": ["Einstellungen suchen"],
     "ui.settings.search-placeholder": ["Name, Schlüssel oder ein übliches Wort"],
+    "ui.settings.secret-saved": ["Gespeichert, wird nicht angezeigt"],
     "ui.settings.section-count": [
       [
         "set",
@@ -6274,6 +6346,13 @@
     ],
     "ui.tasks.counted": [["merged"], " gemergt, ", ["failed"], " fehlgeschlagen"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
+    "ui.tasks.empty": [
+      [
+        "filtered",
+        "select",
+        { "yes": ["Keine Aufgabe passt zu den Filtern."], "other": ["Der Watcher hat noch keine Aufgabe ausgeführt."] }
+      ]
+    ],
     "ui.tasks.filter": [
       [
         "filter",
@@ -7034,6 +7113,7 @@
     ],
     "ui.uptime.column": [["column", "select", { "from": ["Seit"], "state": ["Zustand"], "other": ["Dauer"] }]],
     "ui.uptime.edge": [["edge", "select", { "start": ["vor 7 Tagen"], "other": ["jetzt"] }]],
+    "ui.uptime.never": ["Der Watcher lief noch nie. Starte ihn mit cedarloom start."],
     "ui.uptime.planned.heading": ["Geplante Stopps"],
     "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],
     "ui.uptime.reason": [

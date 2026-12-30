@@ -6,6 +6,8 @@ The settings are built to [settings-design.html](settings-design.html), in Engli
 
 The page Projects is built to [projects-design.html](projects-design.html), in English with invented data. It replaces the pages `projects` and `board` of `app-design.html`. See [Projects](#projects).
 
+Starting a bench run and reading its result is built to [bench-design.html](bench-design.html), in English with invented data. It replaces the pages `bench-start` and `bench-run` of `app-design.html`; the list of runs stays. See [Bench](#bench).
+
 ## Open it
 
 Open the file in a browser. It needs no server and loads nothing. "Design preview" at the bottom left changes the state, the number of agents, the colors and the language, and the address keeps them:
@@ -19,7 +21,7 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 
 ## What holds
 
-1. The app is built to this file, the settings to `settings-design.html`, Projects to `projects-design.html`.
+1. The app is built to this file, the settings to `settings-design.html`, Projects to `projects-design.html`, a bench run to `bench-design.html`.
 2. "Your steps" are in the Inbox, not on Projects.
 3. An answer waits 10 seconds and can be taken back. A critical approval asks first and then goes out at once.
 4. A task is stuck after 30 minutes without output. A setting changes the number.
@@ -63,6 +65,29 @@ Open `projects-design.html` in a browser. "Example data" switches between two or
 
 Not in the file: loading, failed reads, the filter and German texts. They keep what they do today.
 
+## Bench
+
+Open `bench-design.html` in a browser. "Example data" switches between the start page, a run at work and its results, and the address keeps it, such as `bench-design.html#endedMany`.
+
+The start page:
+
+- **One page, no tabs:** pick one finished task, add setups, start. The switch "All options" adds the rest: several tasks, a flow and a reviewer for each setup, the tries.
+- **"As it ran" is always in the run,** with the agent, model, effort and flow of the task's record. A task the bench cannot run says why and cannot be picked.
+- **A card per risk level** adds the setup your settings give a ticket of that risk.
+- **One table per agent** has a row for each model and a column for each effort. A cell is one setup with its price a try. The name of a model, an effort or the agent adds all its setups, and a second click takes them out. A line above the tables says before the click what it adds and costs.
+- **"This run" stays in sight** with every setup, the tries, the time, the tokens and the cost. A run holds 20 setups. Start asks once, with the cost.
+- **From six setups on** it offers one try each first, then only the best three again.
+
+The result:
+
+- **The answer comes first:** which setup to use for which risk, with the best, the cheapest and the fastest that are as good. When every score range overlaps and the best is not the cheapest, it says that nothing can be concluded yet, and which tries would settle it at what cost.
+- **From seven setups on** a chart shows score against cost. A setup no other beats has a filled dot and a letter, the advised one a double ring. Below stand "Did more effort pay off?", one row for each model, and the ranked table. Setups clearly worse than the best and beaten at their cost are folded into one line.
+- **A try that reached the usage limit** is shown and paid for, but not counted.
+- **While a run is at work** the rows keep the order of the run and the answer keeps its size, so nothing moves when it ends.
+- **"Use for builds" and "Learn more first"** stand beside the result. A next step only fills the start page.
+
+Not in the file: suites, comparing two runs, sharing a run, one try in full, loading, failed reads and German texts. They keep what they do today.
+
 ## What is in the file and not in the app
 
 - **The list of steps** on the page Flows. The drawing stays, with its marks for running, trying again and stuck. The frame, the side column, the states and the marks of that page are built.
@@ -103,7 +128,8 @@ The changed screenshots are committed in both themes, and the way of each task i
 | `project`, and Projects from `projects-design.html`       | `projects.tsx`, `projects-rows.tsx`, `projects-question.tsx`, `cell-pane.tsx`, `project.tsx`, `project-overview.tsx`                                                                         |
 | `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                                                             |
 | `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                                                                    |
-| `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                                                            |
+| `bench`                                                   | `bench.tsx`, `bench-runs.tsx`, `bench-try.tsx`                                                                                                                                               |
+| `bench-start`, `bench-run`, in `bench-design.html`        | `bench-start.tsx`, `bench-setups.tsx`, `bench-model-list.tsx`, `bench-show.tsx`, `bench-advice.tsx`, `bench-chart.tsx`, `bench-table.tsx`, `bench-tries.tsx`, `bench-use.tsx`                |
 | `metrics`, `cost`, `usage`, `groups`                      | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                                                       |
 | `health`, `resources`, `logs`                             | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                                                                    |
 | `settings`, in `settings-design.html`                     | `settings.tsx`, `settings-form.tsx`, `usage-now.tsx`, `account-limits.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
