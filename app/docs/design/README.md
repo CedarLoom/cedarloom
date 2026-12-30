@@ -37,9 +37,9 @@ Open `settings-design.html` in a browser. `#/t/<topic>` opens a topic, `#/t/<top
 - **A question** comes only when a change lets CedarLoom do more alone or weakens a protection. It floats at the row and moves nothing, and it is red when critical is included. Raising a usage line or the number of workers does not ask: Undo is enough.
 - **On a project** a change holds only for the user, until "Share with the team" writes it into the repository's `cedarloom.json`.
 
-In the file and not in the app: the two rows "Use the reviewed flow from" and "Review from". The app has one main review slider in their place, "Second agent reviews from". The gate `review` alone stands under "Rarely needed".
+In the file and not in the app: the two rows "Use the reviewed flow from" and "Review from". The app has one main review slider in their place, "Second agent reviews from". The gate `review` alone stands under "Rarely needed". The branch rules keep one order, so reading them from the host moves no row.
 
-Not in the file: German texts, the editors for triggers, flows and own levels, the rule form of the guards, sign-in and plugin approval. They keep what they do today, in the new frame.
+Not in the file: the factory map on top of Home, German texts, the editors for triggers, flows and own levels, the rule form of the guards, sign-in and plugin approval. They keep what they do today, in the new frame.
 
 ## What is in the file and not in the app
 
@@ -73,7 +73,7 @@ The changed screenshots are committed in both themes, and the way of each task i
 | In the file                                               | View in `packages/ui/src`                                                                                                                                                                    |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Frame, top bar, side column, status line                  | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                                                               |
-| `home`                                                    | `home.tsx`, `running.tsx`, `open-work.tsx`                                                                                                                                                   |
+| `home`                                                    | `home.tsx`, `factory-map.tsx`, `running.tsx`, `open-work.tsx`                                                                                                                                |
 | `inbox`, and the cards behind the four buttons at the top | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                                                           |
 | `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                                                               |
 | `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                                                                    |

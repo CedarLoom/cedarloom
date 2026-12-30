@@ -109,6 +109,7 @@
     "packages/watcher": {
       "entry": [
         "src/history.mts",
+        "src/hooks-cli.mts",
         "src/replay.mts",
         "src/run-show.mts",
         "src/try.mts",

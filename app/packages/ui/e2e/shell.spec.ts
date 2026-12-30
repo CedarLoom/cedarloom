@@ -23,9 +23,9 @@ import {
   type Reply,
   resources,
   postsOf,
-  unmoved,
   recordedRead,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { ANSWERS, KAIZEN } from './showcase-data.ts';
 import { NOW } from './showcase-tasks.ts';
 import { settingsRead } from './view-fixtures.ts';

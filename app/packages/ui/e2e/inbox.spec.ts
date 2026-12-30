@@ -18,12 +18,12 @@ import {
   paneFits,
   marksStore,
   recordedRead,
-  unmoved,
   withLogLines,
   boxOf,
   placesOf,
   polled,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
 
 const served = appServer();

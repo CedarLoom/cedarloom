@@ -8,8 +8,8 @@
 // the caller keeps it as it is. Each operation throws the runner's error, with gh's stderr, on a failed call.
 //
 // The issue providers: issues, their labels and comments, their events and timelines,
-// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, plus experimental linear, jira,
-// gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
+// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, gitea and
+// forgejo, plus experimental linear, jira, gitlab and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
 // org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.mts';
@@ -151,7 +151,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     ...NO_PAGE_READS,
   } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+  gitea: { experimental: false, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
     comparedFiles: { level: 'emulated', note: 'read from the raw diff of the comparison', source: GITEA_API },
     pullRequestComments: COMMENT_SECOND,
@@ -165,7 +165,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', GITEA_RETARGET),
   } },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+  forgejo: { experimental: false, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
     comparedFiles: { level: 'emulated', note: 'read from the raw diff of its one commit, or of the open pull request from base to head; any other comparison gives no files, as no API serves its diff', source: FORGEJO_API },
     pullRequestComments: COMMENT_SECOND,
@@ -641,8 +641,8 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
     authorBot: { level: 'emulated', note: 'by the login GitLab gives the bot user of an access token' },
   } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: { level: 'emulated', note: 'no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues' } } },
+  gitea: { experimental: false, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
+  forgejo: { experimental: false, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: { level: 'emulated', note: 'no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues' } } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
     authorBot: { level: 'emulated', note: 'by a login that ends in [bot]; a service account reads as a person' },

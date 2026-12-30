@@ -89,10 +89,13 @@ const blankOf = (node: SchemaNode): Record<string, JsonValue> =>
     ),
   );
 
+const isBlank = (node: SchemaNode): boolean => Object.values(node).every((keyword) => keyword === undefined);
+
 // The field that names each variant of a shape such as run or ext: [] for one without variants, null for variants of another form.
+// A variant may forbid the fields of the others: the read schema has no `not`, so each is a blank node there.
 const variantsOf = ({ oneOf, anyOf }: SchemaNode): string[] | null => {
-  const names = (oneOf ?? anyOf ?? []).map(({ required = [], ...other }) =>
-    required.length === 1 && Object.values(other).every((keyword) => keyword === undefined) ? required[0] : undefined,
+  const names = (oneOf ?? anyOf ?? []).map(({ required = [], properties = {}, ...other }) =>
+    required.length === 1 && isBlank(other) && Object.values(properties).every(isBlank) ? required[0] : undefined,
   );
   return names.every((name) => name !== undefined) ? names : null;
 };

@@ -7,7 +7,7 @@ A worker in the `srt`, `podman` or `docker` sandbox ([The plain provider](sessio
 | Your computer | Simplest | For Codex or Antigravity workers too | Stronger |
 |---|---|---|---|
 | macOS | `srt`, for Claude Code workers | `podman` or `docker` | [a Podman machine of its own](#a-podman-machine-of-its-own-on-a-mac) |
-| Linux | `srt`, for Claude Code workers | `podman` or `docker`, each rootless | another container runtime, such as gVisor ([`sandboxRuntime`](#its-runtime), experimental) |
+| Linux | `srt`, for Claude Code workers | `podman` or `docker`, each rootless | another container runtime, such as gVisor ([`sandboxRuntime`](#its-runtime), experimental but for `runsc` on Docker) |
 | Windows | in WSL2, as on Linux (untested) | the same | the same |
 
 The sandbox is optional. In a container, Codex and Antigravity (experimental) need an API key. OpenCode and Copilot CLI workers run with `none` only.
@@ -357,7 +357,7 @@ The container joins the engine's own network, which is open: no CedarLoom proxy 
 
 ### Its runtime
 
-`sandboxRuntime` in your user config (experimental) names the OCI runtime the worker's container runs under, such as gVisor's `runsc`, whose own kernel stands between the worker and the engine's. Unset, it is the engine's default. The name is one the engine's config knows, never a path, and it replaces a `--runtime` or `--runtime-flag` in the config's `runArgs`. The loader refuses the key with a sandbox that runs no container. While it is set, `cedarloom config show` and `cedarloom doctor` mark it `(experimental)`.
+`sandboxRuntime` in your user config names the OCI runtime the worker's container runs under, such as gVisor's `runsc`, whose own kernel stands between the worker and the engine's. Unset, it is the engine's default. The name is one the engine's config knows, never a path, and it replaces a `--runtime` or `--runtime-flag` in the config's `runArgs`. The loader refuses the key with a sandbox that runs no container. It is supported as `runsc`, gVisor, on Docker, and [experimental](https://cedarloom.github.io/cedarloom/experimental) otherwise: `cedarloom config show` and `cedarloom doctor` then mark it `(experimental)`.
 
 ```json
 {

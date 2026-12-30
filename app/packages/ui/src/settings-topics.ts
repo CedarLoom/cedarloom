@@ -1,4 +1,5 @@
 import { type SettingsRead, settingFields } from '@cedarloom/core';
+import { namedStep } from './review-text.ts';
 
 /** The topics of Settings, in the order they show; each is a page of its own, `/settings/<topic>`. */
 export const TOPICS = [
@@ -24,7 +25,7 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
   },
   review: {
     main: 'flow reviewBots stacks alerts branchRules features.alerts features.schedules',
-    rare: 'flow.select flow.points flow.batch flow.growth flow.recheckShare flow.reviewCommand gate generated reviewFindings reviewSpecs decisions',
+    rare: 'flow.gates.review flow.select flow.points flow.batch flow.growth flow.recheckShare flow.reviewCommand gate generated reviewFindings reviewSpecs decisions',
   },
   models: {
     main: 'models agents grades grades.claude grades.codex',
@@ -39,7 +40,7 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
     main: 'mode features.away session terminalCommand worktreesBesideClone sessionHours daysKept workerPermissionMode sandbox sandboxDomains sandboxNetwork sandboxRuntime containerEngine',
     rare: 'workers',
   },
-  connect: { main: 'providers owners repos workMode whoseWork areas path try extensions', rare: 'labels' },
+  connect: { main: 'providers owners repos workMode whoseWork areas path try extensions', rare: 'labels hooks' },
   improve: {
     main: 'features.scores features.judge scoring features.kaizen kaizen features.bench bench',
     rare: 'monitor features.monitor features.ponytail',
@@ -105,6 +106,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/theme/i, 'dark light appearance dunkel hell aussehen'],
   [/^models|^grades/, 'claude opus sonnet haiku fable codex modelle'],
   [/^notify/, 'alert message benachrichtigung'],
+  [/^hooks/, 'webhook sentry pagerduty alert'],
 ];
 
 /** A setting as the search finds it. */
@@ -117,11 +119,13 @@ export interface Found {
 /** Every setting of the config schema: of the user config, of host.json, the feature switches, and those only Projects sets. */
 export const schemaSettings = (read: SettingsRead): Found[] => {
   const fields = (scope: 'user' | 'host'): Found[] =>
-    settingFields(read, scope).map(({ path, node: { title, description } }) => ({
-      key: path.join('.'),
-      title,
-      description,
-    }));
+    settingFields(read, scope)
+      .map(namedStep)
+      .map(({ path, node: { title, description } }) => ({
+        key: path.join('.'),
+        title,
+        description,
+      }));
   const { features, ...top } = read.schema.properties ?? {};
   const named = [
     ...Object.entries(features?.properties ?? {}).map(([name, node]) => [`features.${name}`, node] as const),

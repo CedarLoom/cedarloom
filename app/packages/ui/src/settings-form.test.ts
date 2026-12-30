@@ -62,7 +62,11 @@ const render = (shown: SettingsRead, search: TopicSearch = {}, page: SettingsPag
     () =>
       createElement(Settings, {
         client,
-        watched: { answered: null, refresh: () => undefined, again: () => undefined },
+        watched: {
+          answered: okAnswer({ repos: [], pages: {}, findings: [] }),
+          refresh: () => undefined,
+          again: () => undefined,
+        },
         page,
         search,
       }),
@@ -102,21 +106,21 @@ const withGates = (flow: NonNullable<SettingsRead['values']['user'][string]>): S
 });
 const review = 'builtin/implement-review';
 const risky = (...risk: string[]) => ({ select: [{ when: { risk }, template: review }] });
-const all = ['review', 'fixRounds', 'criticalFixRounds'];
 
 it.each([
-  ['none', {}, []],
-  ['high', risky('high', 'critical'), all],
-  ['all', { default: review }, all],
-  ['custom', { select: [{ when: { labels: ['docs'] }, template: 'docs' }] }, all],
+  ['never', {}, true],
+  ['high', risky('high', 'critical'), false],
+  ['low', { default: review }, false],
+  [undefined, { select: [{ when: { labels: ['docs'] }, template: 'docs' }] }, false],
 ])(
-  'the flow settings show the review choice %s, and only the gates that count for a risk it can review',
-  async (choice, flow, gates) => {
+  'the flow settings show the review from %s, and the steps say so while no ticket is reviewed',
+  async (from, flow, isIdle) => {
     const html = await render(withGates(flow), { key: 'flow.gates' });
-    expect(/<option value="(\w+)" selected/.exec(html)?.[1]).toBe(choice);
-    expect([...html.matchAll(/role="group" aria-label="flow\.gates\.(\w+)"/g)].map(([, key]) => key)).toEqual(gates);
-    expect(html.includes('No flow with a review can run')).toBe(['none', 'high'].includes(choice));
-    expect(/<select[^>]*disabled/.test(html.slice(0, html.indexOf('<option')))).toBe(choice === 'custom');
+    const slider = html.slice(0, html.indexOf('aria-label="flow.gates.fixRounds"'));
+    expect(/<input[^>]*checked=""[^>]*value="(\w+)"/.exec(slider)?.[1]).toBe(from);
+    expect(/<input[^>]*disabled=""/.test(slider)).toBe(from === undefined);
+    expect(html.includes('data-idle="true"')).toBe(isIdle);
+    expect(html.includes('aria-label="flow.gates.review"')).toBe(from === undefined);
   },
 );
 
@@ -136,8 +140,10 @@ it('what the search finds leads to a page that shows its row, also a folded one 
     const html = await render(full, link.search, link.params.topic);
     if (!html.includes(`>${key}</code>`)) lost.push(key);
   }
-  // The topic of the guard is the editor of its rules.
-  expect(lost).toEqual(['guard.rules']);
+  // The topic of the guard is the editor of its rules, and one row holds both settings of the check after fixes.
+  expect(lost.toSorted()).toEqual(['flow.gates.recheck.below', 'flow.gates.recheck.from', 'guard.rules']);
+  const recheck = await render(full, { key: 'flow.gates.recheck.below' });
+  expect(recheck).toMatch(/aria-label="flow\.gates\.recheck" aria-current="true"/);
   expect(links.filter(({ link }) => link.to === '/triggers').map(({ key }) => key)).toEqual(['flow.triggers']);
   expect(links.filter(({ link }) => link.to === '/projects').map(({ key }) => key)).toEqual([
     'path',

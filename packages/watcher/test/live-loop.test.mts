@@ -1,6 +1,7 @@
 // The watcher's whole loop on a running Gitea and Forgejo: the real watcher process with the plain session provider and a scripted agent
 // in place of Claude Code, so no model runs. Three ready tickets go from pick to merged and closed: a plain one, one with cl:refine and
-// one whose pull request gets a change request from a colleague. Runs with the live contract suite (.github/scripts/live-hosts.mjs), where
+// one whose pull request gets a change request from a colleague. So does a queued ticket of an outside tracker (providers.issueMap), a
+// repository on each of the two hosts. Runs with the live contract suite (.github/scripts/live-hosts.mjs), where
 // CEDARLOOM_LIVE_<NAME>_HOST and CEDARLOOM_LIVE_<NAME>_TOKEN name a host; it skips the others.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -13,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { ISSUE_PROVIDERS } from '@cedarloom/contracts/tracker';
 import { gitProgram } from '@cedarloom/shared/git';
 import { hosted } from '../../providers/src/registry.mts';
-import { HOSTS } from '../../providers/test/live-hosts.mts';
+import { HOSTS, type Project } from '../../providers/test/live-hosts.mts';
 import { testFolder } from '../../shared/test/temp.mts';
 
 const POLL_MS = 3_000, LIMIT_MS = 5 * 60_000;
@@ -24,7 +25,8 @@ const ASKED = 'Please add a second line.';
 const numberOf = (url: string) => Number(/\/(\d+)$/.exec(url)?.[1]);
 
 // The agent: does what the brief of its step asks for and logs which one it got. A build writes a file named after its issue, a
-// follow-up adds a line to it only where the brief quotes the change request, and pushes as its brief says.
+// follow-up adds a line to it only where the brief quotes the change request, and pushes as its brief says. An outside tracker's issue
+// has no closing line: the watcher closes it.
 const agent = (log: string) => `#!${process.execPath}
 const { execFileSync } = require('node:child_process');
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
@@ -39,7 +41,7 @@ let result = { summary: 'Did ' + step, reason: null };
 if (step === 'refine') writeFileSync('.cedarloom/draft.json', JSON.stringify({ ticket: { title: 'Refined ticket', body: 'Goal: add the refined file.', risk: 'low' } }));
 else if (step === 'build') {
   commit('ticket-' + issue + '.txt', 'one\\n');
-  writeFileSync('.cedarloom/pull-request.json', JSON.stringify({ title: 'feat: write ticket ' + issue, fields: { summary: 'Adds the file.', closes: [/Closes (\\S+#\\d+)/.exec(brief)[1]], done: [{ status: 'met', item: 'The file is there', evidence: 'its commit' }], risk: 'Low: one file, a revert undoes it.', merge: ${JSON.stringify(RISK)} } }));
+  writeFileSync('.cedarloom/pull-request.json', JSON.stringify({ title: 'feat: write ticket ' + issue, fields: { summary: 'Adds the file.', closes: [/Closes (\\S+#\\d+)/.exec(brief)?.[1] ?? 'none'], done: [{ status: 'met', item: 'The file is there', evidence: 'its commit' }], risk: 'Low: one file, a revert undoes it.', merge: ${JSON.stringify(RISK)} } }));
 }
 else if (step === 'follow-up' && brief.includes('> ${ASKED}')) {
   const branch = /, branch .([^\\x60]+)/.exec(brief)[1];
@@ -50,65 +52,123 @@ writeFileSync('.cedarloom/result.json', JSON.stringify(result));
 console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'done' }));
 `;
 
-for (const name of ['gitea', 'forgejo']) {
-  const vars = `CEDARLOOM_LIVE_${name.toUpperCase()}`;
-  const url = process.env[`${vars}_HOST`]?.replace(/\/+$/, '') ?? '', token = process.env[`${vars}_TOKEN`] ?? '';
-  test(`${name}: the watcher takes a plain ticket, one to refine and one with a colleague's change request from pick to merged and closed`, { skip: url && token ? false : `no instance given: set ${vars}_HOST and ${vars}_TOKEN (docs/providers/index.md)` }, async () => {
-    const root = testFolder(`live-loop-${name}-`), bin = join(root, 'bin'), config = join(root, 'config', 'cedarloom'), clone = join(root, 'clone'), agentLog = join(root, 'agent.log');
-    for (const dir of [bin, config, join(root, 'state', 'cedarloom', 'watcher')]) mkdirSync(dir, { recursive: true });
-    writeFileSync(join(bin, 'claude'), agent(agentLog), { mode: 0o755 });
-    writeFileSync(agentLog, '');
-    const { env } = ISSUE_PROVIDERS[name]!;
-    Object.assign(process.env, { [env.host]: url, [env.token(url)]: token, GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
-    const project = await HOSTS[name]!({ url, token }), { repo, other } = project, forge = project.forge!;
-    const { repository: on, issues } = hosted({ repository: name, issues: name });
-    let output = '';
-    let watcher: ReturnType<typeof spawn> | undefined;
-    try {
-      writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.invalid\n[http "${url}/"]\n\textraHeader = Authorization: Basic ${Buffer.from(`${on.login()}:${token}`).toString('base64')}\n`);
-      execFileSync(gitProgram()!, ['clone', '-q', on.cloneUrl(repo), clone], { stdio: 'pipe' });
-      writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: 'none', agents: ['claude'], providers: { repository: name, issues: name }, repos: { [repo]: { workMode: 'build', path: clone, autonomy: { level: 'full' } } } }));
-      // Without a required check the watcher may merge a new head before the colleague's review is there.
-      const rule = await fetch(`${url}/api/v1/repos/${repo}/branch_protections`, { method: 'POST', headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ rule_name: 'main', branch_name: 'main', enable_status_check: true, status_check_contexts: ['build'] }) });
-      assert.equal(rule.status, 201);
-      const ticket = (title: string, labels: string[]) => numberOf(issues.create(repo, title, ['cl:ready-for-agent', ...labels], 'Goal: add one file.'));
-      const plain = ticket('Plain', ['cl:risk:low']), refined = ticket('Thin', ['cl:refine']), changed = ticket('Changed', ['cl:risk:low']);
-      // A home that does not exist: the host check cannot read the machine and allows 2 workers, whatever its load.
-      watcher = spawn(process.execPath, ['--input-type=module', '--eval', `await (await import(${JSON.stringify(LOOP)})).run('info', ${POLL_MS})`], {
-        env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, HOME: join(root, 'no-home'), XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), CEDARLOOM_SKILLS_DIR: SKILLS },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      for (const stream of [watcher.stdout!, watcher.stderr!]) stream.on('data', (chunk: Buffer) => { output += chunk.toString(); });
-      const tickets = [plain, refined, changed], judged = new Set<string>();
-      let asked = false;
-      for (const end = Date.now() + LIMIT_MS; !tickets.every((n) => issues.view(repo, n).state === 'CLOSED');) {
-        assert.ok(Date.now() < end, 'the tickets did not end in time');
-        assert.equal(watcher.exitCode ?? watcher.signalCode, null, 'the watcher ended');
-        assert.ok(!/flow run \S+ ended failed/.test(output), 'a flow run failed');
-        // The host's CI: each new head gets its check, which the merge waits for, so the colleague's review comes first. They ask for
-        // changes on the first head and approve the one the follow-up leaves.
-        for (const { number, headRefOid: head } of on.pullRequests(repo, { state: 'open' })) {
-          if (judged.has(head)) continue;
-          judged.add(head);
-          const reviewed = on.closingIssues(repo, number).some((i) => i.number === changed);
-          if (reviewed && !asked) {
-            asked = true;
-            const review = await fetch(`${url}/api/v1/repos/${repo}/pulls/${number}/reviews`, { method: 'POST', headers: { Authorization: `token ${token}`, Sudo: other, 'Content-Type': 'application/json' }, body: JSON.stringify({ commit_id: head, event: 'REQUEST_CHANGES', body: ASKED }) });
-            assert.equal(review.status, 200);
-          } else if (reviewed && readFileSync(agentLog, 'utf8').includes('follow-up')) await forge.review(number, head, 'approved', 'Thanks');
-          await forge.check(head, 'build', 'success');
-        }
-        await sleep(500);
+const NAMES = ['gitea', 'forgejo'];
+const variables = (name: string) => `CEDARLOOM_LIVE_${name.toUpperCase()}`;
+const hostOf = (name: string) => ({ url: process.env[`${variables(name)}_HOST`]?.replace(/\/+$/, '') ?? '', token: process.env[`${variables(name)}_TOKEN`] ?? '' });
+// Why a test that needs the named hosts is skipped, false where each is given.
+const missing = (...names: string[]) => {
+  const vars = names.filter((name) => !hostOf(name).url || !hostOf(name).token).map(variables);
+  return vars.length ? `no instance given: set ${vars.map((v) => `${v}_HOST and ${v}_TOKEN`).join(', ')} (docs/providers/index.md)` : false;
+};
+// A test project on the named host, with its login in the variables the providers read.
+const projectOn = (name: string) => {
+  const { env } = ISSUE_PROVIDERS[name]!, { url, token } = hostOf(name);
+  Object.assign(process.env, { [env.host]: url, [env.token(url)]: token });
+  return HOSTS[name]!({ url, token });
+};
+
+type Place = { project: Project; on: ReturnType<typeof hosted>['repository']; issues: ReturnType<typeof hosted>['issues']; asked: () => string };
+// What a test adds to the loop: its providers and config keys, its queue, whether its tickets are closed, what a colleague does with a
+// new head before its check, and what must hold at the end.
+type Work = { providers?: object; config?: object; queue?: string[]; closed: () => boolean; review?: (pull: number, head: string) => Promise<void>; check: () => void };
+// Runs the watcher on a test project of the named host until the tickets begin made are closed. Each new head gets its check from here,
+// the host's CI, which the merge waits for.
+async function loop(name: string, begin: (place: Place) => Work | Promise<Work>) {
+  const root = testFolder(`live-loop-${name}-`), bin = join(root, 'bin'), config = join(root, 'config', 'cedarloom'), state = join(root, 'state', 'cedarloom', 'watcher'), clone = join(root, 'clone'), agentLog = join(root, 'agent.log');
+  for (const dir of [bin, config, state]) mkdirSync(dir, { recursive: true });
+  writeFileSync(join(bin, 'claude'), agent(agentLog), { mode: 0o755 });
+  writeFileSync(agentLog, '');
+  process.env['GIT_CONFIG_GLOBAL'] = join(root, '.gitconfig');
+  const { url, token } = hostOf(name), project = await projectOn(name), { repo } = project;
+  const { repository: on, issues } = hosted({ repository: name, issues: name });
+  let output = '';
+  let watcher: ReturnType<typeof spawn> | undefined;
+  try {
+    writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.invalid\n[http "${url}/"]\n\textraHeader = Authorization: Basic ${Buffer.from(`${on.login()}:${token}`).toString('base64')}\n`);
+    execFileSync(gitProgram()!, ['clone', '-q', on.cloneUrl(repo), clone], { stdio: 'pipe' });
+    // Without a required check the watcher may merge a new head before the colleague's review is there.
+    const rule = await fetch(`${url}/api/v1/repos/${repo}/branch_protections`, { method: 'POST', headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ rule_name: 'main', branch_name: 'main', enable_status_check: true, status_check_contexts: ['build'] }) });
+    assert.equal(rule.status, 201);
+    const work = await begin({ project, on, issues, asked: () => readFileSync(agentLog, 'utf8') });
+    writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: 'none', agents: ['claude'], providers: { repository: name, issues: name, ...work.providers }, repos: { [repo]: { workMode: 'build', path: clone, autonomy: { level: 'full' } } }, ...work.config }));
+    writeFileSync(join(state, 'queue.json'), JSON.stringify(work.queue ?? []));
+    // A home that does not exist: the host check cannot read the machine and allows 2 workers, whatever its load.
+    watcher = spawn(process.execPath, ['--input-type=module', '--eval', `await (await import(${JSON.stringify(LOOP)})).run('info', ${POLL_MS})`], {
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, HOME: join(root, 'no-home'), XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), CEDARLOOM_SKILLS_DIR: SKILLS },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    for (const stream of [watcher.stdout!, watcher.stderr!]) stream.on('data', (chunk: Buffer) => { output += chunk.toString(); });
+    const judged = new Set<string>();
+    for (const end = Date.now() + LIMIT_MS; !work.closed();) {
+      assert.ok(Date.now() < end, 'the tickets did not end in time');
+      assert.equal(watcher.exitCode ?? watcher.signalCode, null, 'the watcher ended');
+      assert.ok(!/flow run \S+ ended failed/.test(output), 'a flow run failed');
+      for (const { number, headRefOid: head } of on.pullRequests(repo, { state: 'open' })) {
+        if (judged.has(head)) continue;
+        judged.add(head);
+        await work.review?.(number, head);
+        await project.forge!.check(head, 'build', 'success');
       }
-      for (const n of tickets) assert.deepEqual(issues.closing(repo, n)?.closedBy.map((p) => p.state), ['MERGED'], `#${n}`);
-      assert.equal(issues.view(repo, refined).title, 'Refined ticket');
-      assert.equal(on.rawFile(repo, `ticket-${plain}.txt`), 'one\n');
-      assert.equal(on.rawFile(repo, `ticket-${changed}.txt`), 'one\ntwo\n');
-    } catch (e) {
-      throw new Error(`${(e as Error).message}\nagent:\n${readFileSync(agentLog, 'utf8')}\nwatcher:\n${output}`, { cause: e });
-    } finally {
-      if (watcher?.exitCode === null && watcher.signalCode === null) { watcher.kill(); await once(watcher, 'exit'); }
-      await project.remove();
+      await sleep(500);
     }
-  });
+    work.check();
+  } catch (e) {
+    throw new Error(`${(e as Error).message}\nagent:\n${readFileSync(agentLog, 'utf8')}\nwatcher:\n${output}`, { cause: e });
+  } finally {
+    if (watcher?.exitCode === null && watcher.signalCode === null) { watcher.kill(); await once(watcher, 'exit'); }
+    await project.remove();
+  }
+}
+
+for (const name of NAMES) {
+  test(`${name}: the watcher takes a plain ticket, one to refine and one with a colleague's change request from pick to merged and closed`, { skip: missing(name) }, () => loop(name, ({ project: { repo, other, forge }, on, issues, asked: steps }) => {
+    const { url, token } = hostOf(name);
+    const ticket = (title: string, labels: string[]) => numberOf(issues.create(repo, title, ['cl:ready-for-agent', ...labels], 'Goal: add one file.'));
+    const plain = ticket('Plain', ['cl:risk:low']), refined = ticket('Thin', ['cl:refine']), changed = ticket('Changed', ['cl:risk:low']);
+    const tickets = [plain, refined, changed];
+    let asked = false;
+    return {
+      closed: () => tickets.every((n) => issues.view(repo, n).state === 'CLOSED'),
+      // The colleague asks for changes on the first head and approves the one the follow-up leaves.
+      review: async (number, head) => {
+        if (!on.closingIssues(repo, number).some((i) => i.number === changed)) return;
+        if (!asked) {
+          asked = true;
+          const review = await fetch(`${url}/api/v1/repos/${repo}/pulls/${number}/reviews`, { method: 'POST', headers: { Authorization: `token ${token}`, Sudo: other, 'Content-Type': 'application/json' }, body: JSON.stringify({ commit_id: head, event: 'REQUEST_CHANGES', body: ASKED }) });
+          assert.equal(review.status, 200);
+        } else if (steps().includes('follow-up')) await forge!.review(number, head, 'approved', 'Thanks');
+      },
+      check: () => {
+        for (const n of tickets) assert.deepEqual(issues.closing(repo, n)?.closedBy.map((p) => p.state), ['MERGED'], `#${n}`);
+        assert.equal(issues.view(repo, refined).title, 'Refined ticket');
+        assert.equal(on.rawFile(repo, `ticket-${plain}.txt`), 'one\n');
+        assert.equal(on.rawFile(repo, `ticket-${changed}.txt`), 'one\ntwo\n');
+      },
+    };
+  }));
+  for (const tracker of NAMES) {
+    test(`${name}: a queued ticket of another repository on ${tracker} builds here, merges and closes there`, { skip: missing(...new Set([name, tracker])) }, async () => {
+      const outside = await projectOn(tracker);
+      try {
+        await loop(name, ({ project: { repo }, on }) => {
+          const { issues } = hosted({ repository: tracker, issues: tracker }), from = outside.repo;
+          const n = numberOf(issues.create(from, 'Outside', ['cl:risk:low'], 'Goal: add one file.'));
+          return {
+            providers: { issueMap: { [from]: { issues: tracker, repo } } },
+            config: { trustedAuthors: [issues.login()] },
+            queue: [`${from}#${n}`],
+            // The claim label goes last.
+            closed: () => { const { state, labels } = issues.view(from, n); return state === 'CLOSED' && !labels.some((l) => l.name === 'cl:session'); },
+            check: () => {
+              const merged = on.pullRequests(repo, { state: 'merged' });
+              assert.equal(merged.length, 1);
+              const url = on.webUrl(repo, { kind: 'pullRequest', number: merged[0]!.number }), said = issues.comments(from, n, false).map((c) => c.body);
+              assert.ok(said.some((body) => body.includes(url)), `no comment names ${url}: ${JSON.stringify(said)}`);
+              assert.equal(on.rawFile(repo, `ticket-${n}.txt`), 'one\n');
+            },
+          };
+        });
+      } finally { await outside.remove(); }
+    });
+  }
 }

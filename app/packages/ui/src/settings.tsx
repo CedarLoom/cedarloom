@@ -1,7 +1,9 @@
 import {
   autonomyLevel,
+  type ChoiceRisk,
   type FeatureStates,
   type JsonValue,
+  reviewChoice,
   type SchemaNode,
   type SettingField,
   settingFields,
@@ -30,12 +32,14 @@ import { Answers, dataOf, FailedAnswer, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { OverridesContext } from './overridden.tsx';
 import { Plugins } from './plugins.tsx';
-import { ReviewSetting } from './review-setting.tsx';
+import { stepOf, stepPath } from './review-cells.ts';
+import { isOfStep, ReviewGroup, StepRows } from './review-group.tsx';
+import { reviewsFrom } from './review-setting.tsx';
 import { OneUndo, useIsLast } from './said.tsx';
 import { JumpContext } from './setting-jump.ts';
 import { SettingLines } from './setting-line.tsx';
-import { covers, isIdleGate, onTriggersPage, unreviewedRisks, valueAt } from './setting-rows.ts';
-import { GuardCount, IdleGates, isOfGuardRules, Setting, SettingRows, TriggersLink } from './settings-form.tsx';
+import { covers, onTriggersPage, reviewedNow, valueAt } from './setting-rows.ts';
+import { GuardCount, isOfGuardRules, Setting, SettingRows, TriggersLink } from './settings-form.tsx';
 import {
   type Found,
   isOfProjects,
@@ -57,8 +61,8 @@ interface Reads {
   client: Api;
   read: SettingsRead;
   states: FeatureStates;
-  /** The risk levels whose gates change no ticket. */
-  idle: readonly string[];
+  /** The risks whose tickets can run a flow with a review. */
+  reviewed: readonly ChoiceRisk[];
 }
 
 const topicName = (topic: Topic): string => text('ui.settings.topic', { topic });
@@ -70,7 +74,7 @@ const isModel = ({ path }: SettingField): boolean => path[0] === 'models';
 
 // The settings of the user config that have a row of their own: not those of a feature's switch, which shows as one, of the
 // models, the autonomy or the guard's rules, which have their own editors, or of a trigger.
-const rowFields = ({ read, states, idle }: Omit<Reads, 'client'>): SettingField[] => {
+const rowFields = ({ read, states }: Pick<Reads, 'read' | 'states'>): SettingField[] => {
   const switches = new Set(Object.values(states.features).map(({ key }) => key));
   return settingFields(read, 'user').filter(
     (field) =>
@@ -79,8 +83,7 @@ const rowFields = ({ read, states, idle }: Omit<Reads, 'client'>): SettingField[
       !isModel(field) &&
       !isAutonomy(field) &&
       !isOfGuardRules(field) &&
-      !onTriggersPage(field) &&
-      !isIdleGate(idle, keyOf(field)),
+      !onTriggersPage(field),
   );
 };
 
@@ -96,7 +99,7 @@ const FeatureRows = ({
   states,
   keeps,
   keepsPart = () => true,
-}: Omit<Reads, 'idle'> & {
+}: Omit<Reads, 'reviewed'> & {
   keeps: (feature: string, state: FeatureStates['features'][string]) => boolean;
   keepsPart?: (key: string) => boolean;
 }): ReactNode => {
@@ -138,6 +141,14 @@ const Roles = ({
   );
 };
 
+// The rows of `fields`, those of the steps of a review each as its step shows.
+const Rows = ({ reviewed, ...rows }: Pick<Reads, 'reviewed'> & Parameters<typeof SettingRows>[0]): ReactNode => (
+  <>
+    <StepRows {...rows} reviewed={reviewed} />
+    <SettingRows {...rows} fields={rows.fields.filter((field) => !isOfStep(field))} />
+  </>
+);
+
 // The limits of this computer that `fields` names, also where their file is refused, which says so.
 const HostLimits = ({
   client,
@@ -174,7 +185,7 @@ interface TopicProps extends Reads {
 
 // What a topic shows after its rows: what is no setting of the config schema, and the guard's rules, a list of its own that
 // loads after the page.
-const After = ({ client, watched, topic, search }: TopicProps): ReactNode => {
+const After = ({ client, topic, search }: TopicProps): ReactNode => {
   if (topic === 'limits')
     return (
       <>
@@ -184,7 +195,7 @@ const After = ({ client, watched, topic, search }: TopicProps): ReactNode => {
         <AccountLimits client={client} />
       </>
     );
-  if (topic === 'guards') return <GuardRules client={client} watched={watched} search={search} />;
+  if (topic === 'guards') return <GuardRules client={client} search={search} />;
   if (topic === 'sessions') return <Config client={client} />;
   if (topic === 'computer') return <Display />;
   return (
@@ -198,15 +209,17 @@ const After = ({ client, watched, topic, search }: TopicProps): ReactNode => {
   );
 };
 
-// The rarely needed rows of a topic, folded; open for the setting of the address, and where `keptOpen`.
+// The rarely needed rows of a topic, folded; open for the setting of the address, at first where `startOpen`, and always where `keptOpen`.
 const RareRows = ({
   keys,
   current,
+  startOpen,
   keptOpen,
   children,
 }: {
   keys: readonly (string | null)[];
   current: string | undefined;
+  startOpen: boolean;
   keptOpen: boolean;
   children: ReactNode;
 }): ReactNode => {
@@ -223,7 +236,7 @@ const RareRows = ({
           </Title>
         }
         note=""
-        startOpen={current !== undefined && keys.includes(current)}
+        startOpen={startOpen || (current !== undefined && keys.includes(current))}
         forceOpen={keptOpen}
       >
         {children}
@@ -235,12 +248,11 @@ const RareRows = ({
 const isRare = (key: string): boolean => topicOf(key)?.rare === true;
 
 // What a topic holds, split into what shows and what is folded. This computer's limits are one section, folded where all
-// of them are rarely needed. A gate no flow can use now shows where the address names it.
+// of them are rarely needed.
 const rowsOf = (props: TopicProps) => {
-  const { read, states, idle, topic, search } = props;
-  const fields = rowFields({ ...props, idle: [] })
+  const { read, states, topic } = props;
+  const fields = rowFields(props)
     .filter(inTopic(topic))
-    .filter((field) => !isIdleGate(idle, keyOf(field)) || keyOf(field) === search.key)
     // The usage lines first.
     .toSorted((a, b) => Number(usageLineOf(b) !== null) - Number(usageLineOf(a) !== null));
   const host = settingFields(read, 'host').filter(inTopic(topic));
@@ -287,7 +299,7 @@ const TopicRows = ({
   jump,
   ...props
 }: TopicProps & { held: ReturnType<typeof rowsOf>; jump: string | undefined }): ReactNode => {
-  const { client, read, states, idle, topic } = props;
+  const { client, read, states, reviewed, watched, topic } = props;
   const actionsOf = (field: SettingField): ReactNode => <EntryActions client={client} read={read} field={field} />;
   const rows = { client, read, actionsOf, current: jump };
   const switches = (features: readonly string[]): ReactNode => (
@@ -300,25 +312,29 @@ const TopicRows = ({
     <JumpContext value={jump}>
       {topic === 'auto' && <AutonomyBlock client={client} read={read} />}
       {switches(held.features)}
-      <SettingRows
-        {...rows}
-        fields={held.main}
-        choice={topic === 'review' ? <ReviewSetting client={client} read={read} /> : undefined}
-      />
-      {topic === 'review' && (
-        <>
-          <IdleGates idle={idle} />
-          <TriggersLink />
-        </>
+      {topic === 'review' ? (
+        <ReviewGroup
+          client={client}
+          read={read}
+          reviewed={reviewed}
+          repos={dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? []}
+          fields={held.main}
+          current={rows.current}
+          rowsOf={(fields) => <SettingRows {...rows} fields={fields} />}
+        />
+      ) : (
+        <SettingRows {...rows} fields={held.main} />
       )}
       <RareRows
         keys={held.rareKeys}
         current={jump}
+        // The rules explain a review that is set by hand.
+        startOpen={topic === 'review' && reviewsFrom(reviewChoice(read.values.user['flow'])) === null}
         // A refused file of this computer says so without being opened.
         keptOpen={held.foldedHost.length > 0 && read.host.error !== null}
       >
         {switches(held.rareFeatures)}
-        <SettingRows {...rows} fields={held.rare} />
+        <Rows {...rows} reviewed={reviewed} fields={held.rare} />
         {limits(held.foldedHost)}
       </RareRows>
       {limits(held.host)}
@@ -359,15 +375,20 @@ const setsTriggers = ({ values: { user } }: SettingsRead, shown: readonly string
   );
 
 // Every setting set in the user config, on this computer or in this browser, as its real row.
-const useChanged = (reads: Omit<Reads, 'client'>) => {
+const useChanged = (reads: Pick<Reads, 'read' | 'states'>) => {
   const { read, states } = reads;
   const isLast = useIsLast();
   const display = useChangedDisplay();
   // The setting changed last stays with its Undo, also once it is no longer set.
-  const isSet = (field: SettingField): boolean => field.value !== undefined || field.hidden || isLast(field);
+  const isSet = (field: SettingField): boolean => {
+    const step = stepOf(keyOf(field));
+    // The settings of a step are changed as the one their row is.
+    return (
+      field.value !== undefined || field.hidden || isLast(step === null ? field : { ...field, path: stepPath(step) })
+    );
+  };
   const user = settingFields(read, 'user');
-  // No gate is left out: what is set shows.
-  const rows = rowFields({ ...reads, idle: [] }).filter(isSet);
+  const rows = rowFields(reads).filter(isSet);
   const host = settingFields(read, 'host').filter(isSet);
   const autonomy = user.filter((field) => isAutonomy(field) && isSet(field));
   const models = user.filter((field) => isModel(field) && isSet(field)).map(keyOf);
@@ -422,9 +443,10 @@ const ChangedTopic = ({
   client,
   read,
   states,
+  reviewed,
   changed,
   topic,
-}: Omit<Reads, 'idle'> & { changed: ReturnType<typeof useChanged>; topic: Topic }): ReactNode => {
+}: Reads & { changed: ReturnType<typeof useChanged>; topic: Topic }): ReactNode => {
   const rows = changed.rows.filter(inTopic(topic));
   const host = changed.host.filter(inTopic(topic));
   const switched = changed.switched.filter(({ feature }) => topicOf(`features.${feature}`)?.topic === topic);
@@ -444,7 +466,7 @@ const ChangedTopic = ({
         keeps={(feature) => switched.some((one) => one.feature === feature)}
         keepsPart={(key) => switched.some((one) => one.key === key)}
       />
-      <SettingRows client={client} read={read} fields={rows} actionsOf={actionsOf} current={undefined} />
+      <Rows client={client} read={read} reviewed={reviewed} fields={rows} actionsOf={actionsOf} current={undefined} />
       <HostLimits client={client} read={read} fields={host} current={undefined} />
     </Stack>
   );
@@ -470,7 +492,7 @@ const HEADLINES: Record<Topic, readonly string[]> = {
 };
 
 // What holds for the key `key`, named as the schema titles it; nothing where no value is known.
-const holdsOf = ({ read, states }: Omit<Reads, 'client' | 'idle'>, key: string): string[] => {
+const holdsOf = ({ read, states }: Pick<Reads, 'read' | 'states'>, key: string): string[] => {
   const node = key.split('.').reduce<SchemaNode | undefined>((under, part) => under?.properties?.[part], read.schema);
   const named = (value: string): string[] => [`${node?.title ?? key}: ${value}`];
   // The level holds also where no config names one.
@@ -481,7 +503,7 @@ const holdsOf = ({ read, states }: Omit<Reads, 'client' | 'idle'>, key: string):
   return value === undefined ? [] : named(settingText(key, value));
 };
 
-const headlineOf = (reads: Omit<Reads, 'client' | 'idle'>, topic: Topic): string =>
+const headlineOf = (reads: Pick<Reads, 'read' | 'states'>, topic: Topic): string =>
   HEADLINES[topic].flatMap((key) => holdsOf(reads, key)).join(' · ');
 
 // A list of links, each with a line about where it leads.
@@ -505,11 +527,10 @@ const pageLink = (page: SettingsPage, name: string): ReactNode => (
 );
 
 // What the owner may not know they set, or left open.
-const adviceOf = ({ read, idle }: Pick<Reads, 'read' | 'idle'>) => {
+const adviceOf = ({ read, reviewed }: Pick<Reads, 'read' | 'reviewed'>) => {
   const approvals = settingFields(read, 'user').find((field) => keyOf(field) === 'branchRules.approvals');
   return [
-    // All four risks idle: no flow with a review can run at all.
-    { id: 'review', key: 'flow.default', holds: idle.length === 4 },
+    { id: 'review', key: 'flow.default', holds: reviewed.length === 0 },
     { id: 'approvals', key: 'branchRules.approvals', holds: approvals?.value === 'off' },
   ].filter(({ holds }) => holds);
 };
@@ -615,6 +636,8 @@ interface PageProps {
 const Body = ({ watched, page, search, ...reads }: Reads & Omit<PageProps, 'client'>): ReactNode => {
   if (page === undefined) return <Home {...reads} />;
   if (page === 'changed') return <Changed {...reads} />;
+  // The branch rules start with the projects, so nothing moves once those are read.
+  if (page === 'review' && watched.answered === null) return null;
   return <TopicPage key={page} {...reads} watched={watched} topic={page} search={search} />;
 };
 
@@ -667,7 +690,7 @@ const Read = ({ client, ...shown }: PageProps): ReactNode => {
               client={client}
               read={read}
               states={states}
-              idle={unreviewedRisks(read, set?.overrides ?? [])}
+              reviewed={reviewedNow(read, set?.overrides ?? [])}
             />
           )}
         </WithFindings>
