@@ -485,12 +485,12 @@ export const startIn =
     });
   };
 
-// The most of a spawned command's stderr kept, for the refusal of a run that failed.
+// The most of a spawned command's stderr kept, its end, for the refusal of a run that failed; `startIn` keeps the start.
 const STDERR_KEPT = 64 * 1024;
 
 /**
  * Starts a command from PATH in cwd, as `run` finds it, in a process group of its own, so a stop ends
- * `cedarloom` and the `ext run` it starts, which then stops the extension's group. On Windows, a stop ends the whole
+ * `cedarloom` and the `ext run` or `try` it starts, which then stops the groups it started. On Windows, a stop ends the whole
  * process tree at once, with no chance to clean up.
  */
 export const spawnIn =
@@ -516,7 +516,7 @@ export const spawnIn =
     });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-      if (stderr.length < STDERR_KEPT) stderr += chunk.slice(0, STDERR_KEPT - stderr.length);
+      stderr = (stderr + chunk).slice(-STDERR_KEPT);
     });
     child.stdin.on('error', () => {
       // A command that exited before reading its stdin fails by its exit code.

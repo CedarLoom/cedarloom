@@ -217,6 +217,8 @@ Open at the foot of the column leads to the pull request's own page, from `cedar
 - Workers before: each with how it ended, its time, tokens and cost.
 - Its task, which links back.
 
+Try this change, on the page of an open pull request and of a task that has one, runs [`cedarloom try`](../../../docs/cli/try.md) in the side column. It shows the author, the commit and the commands of the project's [`try` setting](../../../docs/watcher/config.md#owners-and-repos), and runs none of them before you press Start: they run as you, outside any sandbox. Then the page opens in your browser once it answers, and the column shows its address and Stop. A started try goes on when you change the page or close the column, and the button opens the column again. It ends when you press Stop, leave or reload the app, or end the app. One runs at a time. Where GitHub or GitLab lists a preview of the pull request, the column links it and nothing runs. Without the setting, the column shows the command that sets it. An app that only reads has no such button.
+
 CedarLoom records CI rounds, reviews, review bot threads and the first push once the pull request is merged or closed; until then the page says so. The code changes stay on GitHub, which the page links. A repository on Azure DevOps has no such page: its pull requests link to their own site.
 
 ### Tasks

@@ -55,6 +55,7 @@ import { TOPICS } from './settings-topics.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { useTheme, useThemeToggle } from './theme-switch.tsx';
+import { Trying } from './try-change.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
@@ -242,9 +243,13 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
                 </Text>
               </InNote>
             )}
-            <PageTabs>
-              <Outlet />
-            </PageTabs>
+            {client !== null && (
+              <Trying client={client}>
+                <PageTabs>
+                  <Outlet />
+                </PageTabs>
+              </Trying>
+            )}
           </WatchedContext>
         </ReadOnlyContext>
       </ClientContext>

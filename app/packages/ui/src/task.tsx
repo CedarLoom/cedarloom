@@ -49,6 +49,7 @@ import { type OpenedRead, useRecentTasks } from './task-reads.ts';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { TellAgent } from './tell-agent.tsx';
+import { TryChange } from './try-change.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 import { Answer, LastOutput } from './task-verdict.tsx';
 import { TASK_TABS, type TaskTab } from './view-search.ts';
@@ -374,6 +375,10 @@ const HeaderActions = ({
       {card !== undefined && <TaskAction task={card} />}
       {card !== undefined && <HoldTask client={client} task={card} />}
       <TaskActions task={task} client={client} />
+      {/* No merge or close ended its pull request. */}
+      {task.pr !== null && task.outcome !== 'merged' && task.outcome !== 'closed' && (
+        <TryChange pull={itemOf({ repo: task.repo, number: task.pr })} />
+      )}
       <RetryTask
         key={`${task.repo}#${task.issue ?? task.pr}`}
         task={task}
