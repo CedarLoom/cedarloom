@@ -9,6 +9,7 @@ import { ALERT_SOURCES, type AlertSettings, resolveAlerts } from './settings-ale
 import { BRANCH_RULE_SOURCES, type BranchRuleSettings, resolveBranchRules } from './settings-branch-rules.mts';
 import { FLOW_SOURCES, type FlowSettings, resolveFlow } from './settings-flow.mts';
 import { FEATURE_SOURCES, type GuardSettings, LABEL_SOURCES, resolveGuard } from './settings-guard.mts';
+import { type ChatSettings, resolveChat } from './settings-chat.mts';
 import { type HookSettings, resolveHooks } from './settings-hooks.mts';
 import { DECISION_SOURCES, type MergeSettings, resolveMerge, REVIEW_BOT_SOURCES } from './settings-merge.mts';
 import { type ModelSettings, resolveModels } from './settings-models.mts';
@@ -28,7 +29,7 @@ export type Resolved = {
   // The errors that leave one value out and keep the rest of its file, each named by its file and path: a flat models.build
   // below the critical class's model, which critical work keeps.
   errors: string[];
-} & RoleSettings & GuardSettings & MonitorSettings & MergeSettings & BranchRuleSettings & FlowSettings & ProviderSettings & AlertSettings & HookSettings & AccountSettings & WatchSettings & SessionSettings & ModelSettings & ActionSettings;
+} & RoleSettings & GuardSettings & MonitorSettings & MergeSettings & BranchRuleSettings & FlowSettings & ProviderSettings & AlertSettings & HookSettings & ChatSettings & AccountSettings & WatchSettings & SessionSettings & ModelSettings & ActionSettings;
 
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
@@ -109,6 +110,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
       ...resolveProviderSettings(all),
       ...resolveAlerts(all),
       ...resolveHooks(all),
+      ...resolveChat(all),
       ...resolveAccounts(all),
       ...watch.settings,
       ...session.settings,

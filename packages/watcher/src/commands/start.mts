@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hooksText } from '@cedarloom/config/config';
+import { intakeText } from '@cedarloom/config/config';
 import { userFile } from '@cedarloom/config/files';
 import { notice } from '@cedarloom/contracts/notify';
 import { startTime } from '@cedarloom/shared/lock';
@@ -23,21 +23,21 @@ const NODE = lasting(process.execPath);
 // A notice to the owner from the supervisor, whose watcher does not stay up to send one.
 async function tell(line: string) {
   try {
-    const [{ notify }, { extensionNotify }] = await Promise.all([import('@cedarloom/providers/notify/registry'), import('@cedarloom/extensions/notify')]);
-    await notify(notice('watcher ends', `CedarLoom: ${line}.`), userFile(process.env), log, extensionNotify);
+    const [{ notify }, { extensionNotify }, { chatNotify }] = await Promise.all([import('@cedarloom/providers/notify/registry'), import('@cedarloom/extensions/notify'), import('../chat.mts')]);
+    await notify(notice('watcher ends', `CedarLoom: ${line}.`), userFile(process.env), log, extensionNotify, chatNotify);
   } catch (e) { log(`the owner not told of it: ${message(e)}`, 'error'); }
 }
 
-// How often the supervisor looks whether the user config's hooks changed.
+// How often the supervisor looks whether the user config's hooks or chat changed.
 const HOOKS_GAP = 5_000;
-// The intake (intake.mts) beside the watcher, while the user config names a sender of alerts (hooks), started anew once they change. A user
-// config that cannot be read changes nothing.
+// The intake (intake.mts) beside the watcher, while the user config names a sender of alerts (hooks) or a chat service (chat), started anew
+// once they change. A user config that cannot be read changes nothing.
 function superviseIntake(level: LogLevel) {
   let was = '', intake: ReturnType<typeof supervise> | null = null, turn = Promise.resolve();
   const end = async () => { intake?.stop(); await intake?.done; intake = null; };
   const follow = async () => {
     let now: string;
-    try { now = hooksText(JSON.parse(readFileSync(userFile(process.env), 'utf8'))); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return; now = ''; }
+    try { now = intakeText(JSON.parse(readFileSync(userFile(process.env), 'utf8'))); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return; now = ''; }
     if (now === was) return;
     was = now;
     // The port is free again once the one before ended.

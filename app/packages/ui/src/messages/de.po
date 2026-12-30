@@ -4781,7 +4781,7 @@ msgstr "{filter, select, since {Zeitraum} actor {Akteur} task {Aufgabe} other {A
 
 #. js-lingui-explicit-id
 msgid "ui.history.actor"
-msgstr "{actor, select, all {Alle Akteure} cli {Terminal} app {App} agent {Agent} watcher {Watcher} owner {Besitzer} other {{actor}}}"
+msgstr "{actor, select, all {Alle Akteure} cli {Terminal} app {App} telegram {Telegram} agent {Agent} watcher {Watcher} owner {Besitzer} other {{actor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.kind"

@@ -50,6 +50,7 @@ export { SUITE_NAME } from './settings-monitor.mts';
 export { CHAT_RULE, isNotifyCommand, isNotifyProviders } from './settings-alerts.mts';
 export { containerLine, programLine } from './settings-flow.mts';
 export { organizationRules } from './settings-rules.mts';
-export { FIELD, HEADER, HOOK_NAME, hooksText, type HookCheck, type HookSource } from './settings-hooks.mts';
+export { chatOf, type ChatLink } from './settings-chat.mts';
+export { FIELD, HEADER, HOOK_NAME, intakeText, type HookCheck, type HookSource } from './settings-hooks.mts';
 export { LOGIN, MAX_WORKERS } from './settings-watch.mts';
 if (import.meta.main) runCommand();

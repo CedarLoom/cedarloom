@@ -6,7 +6,7 @@ import type { Log, Notice, NotifyProvider, Sent } from '@cedarloom/contracts/not
 import { desktop } from './desktop.mts';
 import { ntfy } from './ntfy.mts';
 
-export { notifyUrl, send } from './url.mts';
+export { notifyUrl, send, userDoc } from './url.mts';
 
 const NOTIFIERS: NotifyProvider[] = [desktop, ntfy, chat, command];
 

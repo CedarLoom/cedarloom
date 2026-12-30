@@ -16,6 +16,7 @@ import type { Status } from '@cedarloom/contracts/session';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
+import { chatNotify } from '../chat.mts';
 import { cleanupDue, retain } from '../cleanup.mts';
 import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, UNCUT, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
 import { holdOwn, hostPause } from '../host-pause.mts';
@@ -48,8 +49,8 @@ const ENDS_GAP = 5_000;
 const BEAT_GAP = 30_000;
 // Sends the queued notices through the notify providers, each owner step marked once it is sent.
 export async function sendNotices(userFile: string | undefined) {
-  for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify); stepSent(id); }
-  for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
+  for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify, chatNotify); stepSent(id); }
+  for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify, chatNotify);
 }
 
 // The polls in a row that failed after which the owner gets one notice: a shorter failure, as a network that drops, passes by itself.

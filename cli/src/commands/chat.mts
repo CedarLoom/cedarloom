@@ -1,0 +1,52 @@
+// cedarloom chat: the messaging services in which the owner answers questions and files ideas.
+import { statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import { chatOf, isSecret } from '@cedarloom/config/config';
+import { CHAT_SERVICES } from '@cedarloom/providers/chat/registry';
+import { scan, Usage } from '../arguments.mts';
+import { command } from '../command.mts';
+import { write } from '../config-write.mts';
+import { documentOf } from '../forward.mts';
+import { pluginScript, userFile } from '../plugin.mts';
+import { readJson } from '../values.mts';
+
+const NAMES = Object.keys(CHAT_SERVICES).join('|');
+const USAGE = `chat connect ${NAMES} (--token-file <path> | --token-command <JSON list>) or chat disconnect ${NAMES}`;
+type Chat = { name: 'chat connect'; service: string; token: { file: string } | { command: string[] } } | { name: 'chat disconnect'; service: string };
+
+function chatArgs([sub = '', ...rest]: string[]): Chat {
+  const s = scan(rest, sub === 'connect' ? { 'token-file': { value: 'plain' }, 'token-command': { value: 'plain' } } : {}, USAGE, { max: 1 });
+  const [service = ''] = s.positionals, file = s.one('token-file'), program = s.one('token-command');
+  if (!Object.hasOwn(CHAT_SERVICES, service)) throw new Usage(USAGE);
+  if (sub === 'disconnect') return { name: 'chat disconnect', service };
+  if (sub !== 'connect' || (file === undefined) === (program === undefined)) throw new Usage(USAGE);
+  if (file !== undefined) return { name: 'chat connect', service, token: { file } };
+  // The error does not name the value, which may be the token, put there by mistake.
+  let token: unknown;
+  try { token = { command: JSON.parse(program!) }; } catch { /* refused below */ }
+  if (!isSecret(token) || !('command' in token)) throw new Usage(`--token-command takes a JSON list, the absolute path of a program and its arguments, as ["/usr/bin/security", "find-generic-password", "-w"]; ${USAGE}`);
+  return { name: 'chat connect', service, token };
+}
+
+export default command({
+  help: { order: 547, text: `  chat connect telegram (--token-file <path> | --token-command <JSON list>)
+                                   answer questions and file ideas from Telegram: reads your bot's token from a file or a program and prints a
+                                   one-time code, which you send to the bot; from then on your account alone counts (experimental)
+  chat disconnect telegram         read and send no more messages there` },
+  parse: chatArgs,
+  async run(c) {
+    const { title } = CHAT_SERVICES[c.service]!, key = ['chat', c.service], set = Object.hasOwn(chatOf(readJson(userFile())), c.service);
+    if (c.name === 'chat disconnect') {
+      if (!set) throw new Error(`${title} is not connected`);
+      write({ name: 'config set', scope: 'user', key, value: null, present: true });
+      return console.log(`${title}: disconnected`);
+    }
+    if (set) throw new Error(`${title} is connected already: cedarloom chat disconnect ${c.service} ends that first`);
+    // Its value may be the token itself, put there by mistake.
+    if ('file' in c.token && (!isAbsolute(c.token.file) || !statSync(c.token.file, { throwIfNoEntry: false })?.isFile())) throw new Error('--token-file takes the absolute path of a file that holds the token, not the token');
+    const { account } = await documentOf(pluginScript('packages/watcher/src/chat-cli.mts'), ['connect', c.service, JSON.stringify(c.token)]) as { account: string };
+    write({ name: 'config set', scope: 'user', key, value: { token: c.token, account } });
+    console.log(`${title}: connected, your account alone counts; cedarloom notify test sends it a message`);
+  },
+  action: (c) => ({ command: c.name, target: c.service }),
+});

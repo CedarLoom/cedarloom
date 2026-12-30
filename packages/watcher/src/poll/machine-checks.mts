@@ -9,6 +9,7 @@ import { notice } from '@cedarloom/contracts/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { requireProgram } from '@cedarloom/shared/lock';
+import { chatNotify } from '../chat.mts';
 import { endContainers, followUpThrottle, idleJobs, type Machine, measureMachine } from '../capacity.mts';
 import { isTaken, DIR, HOUR, type Job, live, loader, log, message, readJson, removals, writeJobs, writeJson } from '../common.mts';
 import { wait, waitsOn } from '../ends.mts';
@@ -91,7 +92,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
     try { execFile(requireProgram('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
-  if (notification) await notify(notice(incident ? 'machine incident' : 'machine recovery', notification), cfg.files.user, log, extensionNotify);
+  if (notification) await notify(notice(incident ? 'machine incident' : 'machine recovery', notification), cfg.files.user, log, extensionNotify, chatNotify);
 }
 
 // The guard's newest failure to run on this host, which hooks/guard/guard.mts keeps in guard-failure.json, and, at the watcher's start
