@@ -225,7 +225,7 @@ function opencode(env: Env, id: string): string | undefined {
 }
 
 // The event log of a Copilot CLI session, in the events its SDK documents
-// (https://github.com/github/copilot-sdk/blob/main/docs/features/streaming-events.md); untested live.
+// (https://github.com/github/copilot-sdk/blob/main/docs/features/streaming-events.md).
 function copilot(text: string): string | undefined {
   const out = writer();
   for (const event of records(text)) {

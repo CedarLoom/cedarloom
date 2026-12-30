@@ -2,8 +2,8 @@
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
 // (rules.extra of the user config) and the repository's local rules file (rules.extra of its repos section), unless the feature rules is off.
 // After a compaction it first sends a watcher's worker back to its brief, whose text the summary drops.
-// At SubagentStart (Claude Code, Codex and Copilot CLI, whose built-in general-purpose agent sends none) it adds the heading and
-// the SUBAGENT_RULES to each subagent; its brief carries the rest.
+// At SubagentStart (Claude Code, Codex and Copilot CLI) it adds the heading and the SUBAGENT_RULES to each subagent; its brief carries the
+// rest.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { text as read } from 'node:stream/consumers';

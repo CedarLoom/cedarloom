@@ -1,5 +1,5 @@
 // The agent provider of GitHub Copilot CLI (contract.mts): its worker's command line, its usage-limit end and what keeps a worker from
-// starting. Experimental: built from GitHub's docs (https://docs.github.com/en/copilot/reference/copilot-cli-reference), untested live.
+// starting. Experimental: run on a real Copilot CLI against fixed answers (.github/scripts/live-agents.mjs), never on a real model.
 // Its --assisted-approval runs with -p alone, so a session worker runs one prompt too: a person watches it, and answers nothing.
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
@@ -106,6 +106,9 @@ export const copilot = {
   // The session of its session.start event.
   session: { id: (output) => firstSession(output, (v) => (v['type'] === 'session.start' && isObject(v['data']) ? v['data']['sessionId'] : undefined), SESSION_ID), open: (id) => [`--resume=${id}`], container: false },
   refuseBranchHooks,
+  // Either would take the place of the stored sign-in; COPILOT_GITHUB_TOKEN, which is Copilot's alone, stays
+  // (https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli).
+  unset: ['GH_TOKEN', 'GITHUB_TOKEN'],
   refuseHooksOff: () => {
     const fix = hooksOff(process.env);
     if (fix) throw new Error(`a Copilot worker would run without the CedarLoom hooks, the guard among them: ${fix}`);

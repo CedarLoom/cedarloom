@@ -58,7 +58,7 @@ All hosts run the same hook scripts and skills, with host-specific limits ([full
 | [Codex](/guides/use-another-agent#codex) | `$cedarloom:<name>` or `$cedarloom-skills:<name>` (required by Codex 0.174 for plugin skills) | Working rules and guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only: no hook refuses questions | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
 | [Antigravity](/reference/install#antigravity) | bare `/<name>` (without `/cedarloom-skills:`) | Working rules, guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
 | [OpenCode](/guides/use-another-agent#opencode) | `@cedarloom-<name>` or `@cedarloom-skills-<name>` | Working rules per request, guard; install review agents with `opencode/install.mjs` of the plugin folder in the `stable` clone | Refuses `question`, not the `plan` agent | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
-| [Copilot CLI](/guides/use-another-agent#github-copilot-cli) (experimental) | `/<name>` or `/cedarloom-skills/<name>` | Working rules (sessions, and subagents but the built-in `general-purpose`), guard and plugin review agents | Refuses `ask_user`, not plan mode | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
+| [Copilot CLI](/guides/use-another-agent#github-copilot-cli) (experimental) | `/<name>` or `/cedarloom-skills/<name>` | Working rules (sessions and subagents), guard and plugin review agents | Refuses `ask_user`, not plan mode | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
 
 ## Reference
 
@@ -72,6 +72,7 @@ All hosts run the same hook scripts and skills, with host-specific limits ([full
 | [The watcher](/reference/watcher) | Polling, [start order](/reference/watcher/start-order), [follow-ups and merges](/reference/watcher/follow-ups) and [scheduled runs](/reference/watcher/scheduled) |
 | [CLI (`cedarloom`)](/cli) | `start`, `stop`, `status`, `list`, `overview`, `setup`, `config` and `update` |
 | [Settings reference](/settings) | Project `cedarloom.json`, user config layers and watcher `host.json` |
+| [File formats](/file-formats) | Each file you write, with its folder, version, schema and an example |
 | [The plugin](/reference/plugins) | [Host differences](/reference/plugins#agents), [feature switches](/reference/plugins#features) and [model map](/reference/plugins#model-map) |
 | [Session providers](/reference/providers/session) | `plain`, `terminal` and `orca`; the [`srt`, `podman` and `docker` sandboxes](../../docs/providers/sandbox.md) |
 | [Principles](/principles) | Code-enforced controls, instruction-only rules and untrusted input |
