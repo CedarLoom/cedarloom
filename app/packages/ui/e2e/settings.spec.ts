@@ -1292,10 +1292,11 @@ for (const [way, change] of Object.entries({
   test(`autonomy: ${way} on a slider writes the whole row of its stop`, async ({ page }) => {
     const { sent } = await autonomyWith(page, { level: 'medium' });
     const row = actionRow(page, 'questions');
+    // A scroll sticks the topics to the top, which is no move of the slider's.
+    await stopOf(row, 'Medium').scrollIntoViewIfNeeded();
     await unmoved(
       page,
       async () => {
-        await stopOf(row, 'Medium').scrollIntoViewIfNeeded();
         await change(page, stopOf(row, 'Medium'), stopOf(row, 'Low'));
         await expect(row).toContainText('Saved. Decide worker questions: Low risk.');
       },

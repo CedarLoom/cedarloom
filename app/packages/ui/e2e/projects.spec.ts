@@ -412,8 +412,9 @@ test('project: the settings offer every setting the project may hold, each with 
 
   await main.getByRole('radio', { name: /^In the repository/ }).check();
   const project = await offered(page);
-  expect(allowed('project').filter((key) => !project.has(key))).toEqual([]);
+  expect(allowed('project').filter((key) => key !== 'alerts.enabled' && !project.has(key))).toEqual([]);
   await openTopic(page, /^Review and merging/);
+  await expect(main.getByRole('switch', { name: / alerts\.enabled$/ })).toBeVisible();
   const stacks = main.getByRole('group', { name: 'stacks', exact: true });
   const back = stacks.getByRole('button', { name: 'Back to Off: stacks' });
   await back.hover();
