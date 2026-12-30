@@ -194,10 +194,10 @@ test('ci.yml: a job that a condition leaves out by mistake turns `check` red in 
   }
 });
 
-test('live-providers.yml: the weekly run and one by hand run the real OpenCode without secrets, and any failed job of the weekly run opens the issue', () => {
+test('live-providers.yml: the weekly run and one by hand run the real OpenCode and Copilot CLI without secrets, and any failed job of the weekly run opens the issue', () => {
   const text = readFileSync(new URL('../workflows/live-providers.yml', import.meta.url), 'utf8'), live = parse(text);
   assert.deepEqual([Object.keys(live.on).sort(), live.on.schedule.length], [['schedule', 'workflow_dispatch'], 1]);
-  assert.ok(live.jobs.opencode.steps.some((step) => step.run === 'node .github/scripts/live-agents.mjs opencode'));
+  for (const agent of ['opencode', 'copilot']) assert.ok(live.jobs[agent].steps.some((step) => step.run === `node .github/scripts/live-agents.mjs ${agent}`), agent);
   assert.doesNotMatch(text, /\bsecrets\b|github\.token/);
   const { 'failure-issue': issue, ...checks } = live.jobs;
   assert.deepEqual(new Set(issue.needs), new Set(Object.keys(checks)));

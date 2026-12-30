@@ -142,6 +142,7 @@ const RUNS = {
     check() {
       const session = JSON.stringify(asked.session);
       for (const [start, plugin] of [['# Working rules', 'cedarloom'], ['Mishap log: ', 'cedarloom-skills']]) assert.ok(session.includes(start), `the start hook of ${plugin}`);
+      assert.ok(JSON.stringify(asked.subagent).includes('# Working rules'), 'the start hook of a subagent');
       assert.ok(session.includes('tokens: []'), 'no GitHub token of another tool');
     },
   },
