@@ -199,6 +199,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['branchRules', ['acme/app', 'release/v1'], { ...NO_RULES, noDeletion: true, noForcePush: true }],
     ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], upToDate: true, noDeletion: true, noForcePush: true, bypassed: ['the merge rules of main, as an administrator'], bypassable: ['requiredChecks', 'upToDate', 'approvals'] }],
     ['latestRelease', ['acme/app'], 'v1.2.0'],
+    ['previewUrl', ['acme/app', BASE_SHA], null],
     ['branchTip', ['acme/app', 'main'], BASE_SHA],
     ['branchHead', ['acme/app', 'main'], BASE_SHA],
     ['commit', ['acme/app', SHA], { message: 'feat: add cache', date: '2026-12-15T10:00:00Z' }],

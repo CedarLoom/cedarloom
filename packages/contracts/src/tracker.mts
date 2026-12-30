@@ -106,6 +106,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request; a merge is judged by the comparison of the base with a head that holds its tip' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; after a 429 each call to the host fails at once until its `Retry-After` has passed, a minute without one' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
+  previewUrl: { level: 'host', note: 'no deployment API', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   alertTool: { level: 'host', note: 'no security alert API', source: api },
   alertUpdates: { level: 'host', note: 'no security alert API', source: api },
@@ -195,6 +196,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     ...NO_APPROVAL,
     identity: NO_IDENTITY,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
+    previewUrl: { level: 'host', note: 'a deployment record of an environment names no address (unverified)' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
@@ -334,6 +336,8 @@ export type Check = { name: string; workflow: string | null; state: 'pending' | 
 // annotations, as `<path>:<line>: <message>`; a commit status has its description as title alone. Text from outside: never trusted.
 export type CheckDetail = Check & { title: string; summary: string; text: string; annotations: string[] };
 export const statusDetail = (check: Check, description: string | null | undefined): CheckDetail => ({ ...check, title: description ?? '', summary: '', text: '', annotations: [] });
+// The first https address of a commit's deployments, newest first, as previewUrl gives it; null without one.
+export const firstHttps = (urls: (string | null | undefined)[]): string | null => urls.map((url) => URL.parse(url ?? '')).find((url) => url?.protocol === 'https:')?.href ?? null;
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
@@ -449,6 +453,8 @@ export type RepositoryProvider = RepositoryLinks & {
   identity(repo: string, keys: boolean): Identity | null;
   // The tag of repo's newest release, null where it has none.
   latestRelease(repo: string): string | null;
+  // The address of the newest successful deployment of commit that has an https one, null where the host lists none.
+  previewUrl(repo: string, commit: string): string | null;
   // The tip of branch, which must exist, and its head, null where the branch does not exist.
   branchTip(repo: string, branch: string): string;
   branchHead(repo: string, branch: string): string | null;
