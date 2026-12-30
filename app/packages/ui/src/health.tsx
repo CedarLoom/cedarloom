@@ -194,7 +194,8 @@ const Verdict = ({
   const failed = count('fail');
   const unread = pending ? '\u00a0' : text('ui.health.unread');
   return (
-    <Text fw={600} size="lg">
+    // The basis keeps Check again in one place on a phone while the sentence is still being read.
+    <Text fw={600} size="lg" flex="1 1 20rem">
       {failed === 0 && !read ? unread : text('ui.health.verdict', { failed, warned: count('warn') })}
     </Text>
   );
