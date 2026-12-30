@@ -2085,7 +2085,7 @@ msgstr "{key, select, blocked {Durch ein Ticket blockiert} starts_after {Startet
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
+msgstr "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Wählen Sie oben eine Organisation oder ein Projekt, um zu sehen und zu setzen, was dort anders ist."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -2286,6 +2286,46 @@ msgstr "Themen"
 #. js-lingui-explicit-id
 msgid "ui.settings.overview"
 msgstr "Alle Themen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.place"
+msgstr "Einstellungen für"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.all-projects"
+msgstr "Alle Projekte"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.places"
+msgstr "{kind, select, organization {Organisationen} other {Projekte}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.no-place"
+msgstr "Keine Organisation und kein Projekt gefunden."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.different"
+msgstr "Hier anders"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.different-count"
+msgstr "{count, plural, =0 {In {place} weicht nichts ab.} one {# Wert ist für {place} gesetzt.} other {# Werte sind für {place} gesetzt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.nothing-different"
+msgstr "In {place} weicht nichts ab."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.only-all"
+msgstr "{count, plural, one {# weitere Einstellung dieses Themas lässt sich nur für alle Projekte setzen.} other {# weitere Einstellungen dieses Themas lassen sich nur für alle Projekte setzen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.show-all"
+msgstr "Für alle Projekte zeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.owner-limit"
+msgstr "{owner} erlaubt {value} über alle seine Projekte zusammen, und das gilt hier."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.changed"
@@ -3356,10 +3396,6 @@ msgid "ui.project.back"
 msgstr "Alle Projekte"
 
 #. js-lingui-explicit-id
-msgid "ui.project.tab"
-msgstr "{tab, select, settings {Einstellungen} guards {Guards} other {Übersicht}}"
-
-#. js-lingui-explicit-id
 msgid "ui.project.unwatched"
 msgstr "Der Watcher beobachtet {repo} nicht. cedarloom watch add nimmt es auf."
 
@@ -3406,10 +3442,6 @@ msgstr "{place, select, project {Im Repository, für alle, die daran arbeiten} o
 #. js-lingui-explicit-id
 msgid "ui.project.no-clone"
 msgstr "{kind, select, organization {Kein Projekt dieser Organisation hat eine lokale Kopie, darum steht hier nur, was der Watcher für sie führt. Die übrigen Einstellungen brauchen eine lokale Kopie.} other {Dieses Projekt hat keine lokale Kopie, darum steht hier nur, was der Watcher für es führt. Die übrigen Einstellungen brauchen eine lokale Kopie.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.group"
-msgstr "{group, select, work {Arbeit} merging {Mergen und Autonomie} flows {Flows und Auslöser} models {Modelle} features {Funktionen} other {Alles andere}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.switch"
@@ -5930,10 +5962,6 @@ msgstr "Lauf starten"
 #. js-lingui-explicit-id
 msgid "ui.bench.use.undone"
 msgstr "Zurückgenommen. Builds nutzen wieder, was vorher galt."
-
-#. js-lingui-explicit-id
-msgid "ui.organization.note"
-msgstr "Diese Einstellungen gelten für alle Projekte. Was ein Projekt selbst setzt, geht vor."
 
 #. js-lingui-explicit-id
 msgid "ui.pull.files"

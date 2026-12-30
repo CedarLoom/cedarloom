@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type Answers, dashboards, ownerSteps, type Reply } from './fixtures.ts';
+import { type Answers, dashboards, ownerSteps, recordedRead, type Reply } from './fixtures.ts';
 
 // The features the views show as the app answers them, with bench on or off in a layer, in the repository acme/app.
 const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
@@ -278,4 +278,13 @@ export const lateSettings = (ends: () => Promise<void>) => {
     user = { ...held, daysKept };
   };
   return { answers, sent, hold };
+};
+
+// What the topics of Settings read beside the settings themselves.
+export const topicReads: Answers = {
+  'GET /api/features': () => [200, featuresOf(false, 'default')],
+  'GET /api/agents': () => [200, agentsRead],
+  'GET /api/guard': () => [200, recordedRead('guard-list.json')],
+  'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
+  'GET /api/branch-rules': () => [200, { read: null }],
 };

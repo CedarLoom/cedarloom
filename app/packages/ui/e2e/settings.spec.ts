@@ -18,7 +18,7 @@ import {
 import { unmoved } from './unmoved.ts';
 import { accessibleWhole, question, questionFits } from './setting-question.ts';
 import { linked } from './page-fixtures.ts';
-import { agentsRead, featuresOf, settingsRead, lateSettings } from './view-fixtures.ts';
+import { agentsRead, featuresOf, settingsRead, lateSettings, topicReads } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -319,11 +319,7 @@ test('settings: the entry page, what is changed and every topic fit, pass axe an
     page,
     {
       'GET /api/settings': () => [200, settingsRead],
-      'GET /api/features': () => [200, featuresOf(false, 'default')],
-      'GET /api/agents': () => [200, agentsRead],
-      'GET /api/guard': () => [200, recordedRead('guard-list.json')],
-      'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
-      'GET /api/branch-rules': () => [200, { read: null }],
+      ...topicReads,
     },
     '/settings',
   );
@@ -378,18 +374,19 @@ test('settings: a setting that a project or organization sets itself links to it
   const stacks = page.getByRole('group', { name: 'stacks', exact: true }).last();
   await expect(stacks.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
     'href',
-    '/projects/acme?key=stacks',
+    // The router may name the parameters in either order.
+    /^\/settings\/review\?(?=.*key=stacks)(?=.*place=acme(&|$))/,
   );
   await expect(stacks.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
     'href',
-    '/projects/acme/app?tab=settings&key=stacks',
+    /^\/settings\/review\?(?=.*key=stacks)(?=.*place=acme(%2F|\/)app)/,
   );
   await accessible(page);
   await page.goto(new URL('/settings/improve', target.url).href);
   const judge = page.getByRole('group', { name: / features\.judge$/ });
   await expect(judge.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
     'href',
-    '/projects/acme/app?tab=settings&key=features.judge',
+    /^\/settings\/improve\?(?=.*key=features\.judge)(?=.*place=acme(%2F|\/)app)/,
   );
   await expect(page.getByRole('group', { name: / features\.kaizen$/ }).getByRole('link')).toHaveCount(0);
 });
@@ -888,6 +885,8 @@ for (const language of ['en', 'de'])
       const main = page.locator('.setting-line:not([aria-label])');
       const saved = page.locator('.setting-line-said').getByRole('status');
       const set = page.locator('.review-head button');
+      // The row the address names scrolls into view as it is drawn, which would put a later scan's top under the bar.
+      await expect(set).toBeVisible();
       await accessibleWhole(page);
       await set.evaluate((element) => element.scrollIntoView({ block: 'center' }));
       await unmoved(page, async () => {
@@ -1277,10 +1276,11 @@ for (const [way, change] of Object.entries({
   test(`autonomy: ${way} on a slider writes the whole row of its stop`, async ({ page }) => {
     const { sent } = await autonomyWith(page, { level: 'medium' });
     const row = actionRow(page, 'questions');
+    // A scroll sticks the topics to the top, which is no move of the slider's.
+    await stopOf(row, 'Medium').scrollIntoViewIfNeeded();
     await unmoved(
       page,
       async () => {
-        await stopOf(row, 'Medium').scrollIntoViewIfNeeded();
         await change(page, stopOf(row, 'Medium'), stopOf(row, 'Low'));
         await expect(row).toContainText('Saved. Decide worker questions: Low risk.');
       },

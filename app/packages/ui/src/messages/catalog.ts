@@ -997,7 +997,6 @@ export const MESSAGE_IDS = [
   'ui.offline',
   'ui.offline.again',
   'ui.organization.link',
-  'ui.organization.note',
   'ui.outbox',
   'ui.outbox.about',
   'ui.outbox.all',
@@ -1076,7 +1075,6 @@ export const MESSAGE_IDS = [
   'ui.project.elsewhere',
   'ui.project.fact',
   'ui.project.for-every',
-  'ui.project.group',
   'ui.project.needs',
   'ui.project.no-clone',
   'ui.project.nothing',
@@ -1087,7 +1085,6 @@ export const MESSAGE_IDS = [
   'ui.project.settings',
   'ui.project.state',
   'ui.project.switch',
-  'ui.project.tab',
   'ui.project.unwatched',
   'ui.project.waiting',
   'ui.project.working',
@@ -1240,6 +1237,7 @@ export const MESSAGE_IDS = [
   'ui.settings.accounts-link',
   'ui.settings.advice',
   'ui.settings.all',
+  'ui.settings.all-projects',
   'ui.settings.area',
   'ui.settings.ask.about',
   'ui.settings.ask.confirm',
@@ -1255,6 +1253,8 @@ export const MESSAGE_IDS = [
   'ui.settings.close',
   'ui.settings.confirm',
   'ui.settings.description',
+  'ui.settings.different',
+  'ui.settings.different-count',
   'ui.settings.effect',
   'ui.settings.first-match',
   'ui.settings.guard-rules',
@@ -1270,15 +1270,21 @@ export const MESSAGE_IDS = [
   'ui.settings.model',
   'ui.settings.no-control',
   'ui.settings.no-matches',
+  'ui.settings.no-place',
   'ui.settings.none',
   'ui.settings.not-number',
   'ui.settings.nothing-changed',
+  'ui.settings.nothing-different',
   'ui.settings.number',
+  'ui.settings.only-all',
   'ui.settings.opened',
   'ui.settings.overridden',
   'ui.settings.overview',
+  'ui.settings.owner-limit',
   'ui.settings.part-description',
   'ui.settings.part-title',
+  'ui.settings.place',
+  'ui.settings.places',
   'ui.settings.rare',
   'ui.settings.remove',
   'ui.settings.results',
@@ -1298,6 +1304,7 @@ export const MESSAGE_IDS = [
   'ui.settings.search',
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
+  'ui.settings.show-all',
   'ui.settings.steps',
   'ui.settings.steps.about',
   'ui.settings.steps.below',
@@ -2633,7 +2640,6 @@ export interface MessagePlaceholders {
   'ui.offline': 'since';
   'ui.offline.again': never;
   'ui.organization.link': 'owner';
-  'ui.organization.note': never;
   'ui.outbox': never;
   'ui.outbox.about': 'lost';
   'ui.outbox.all': 'act';
@@ -2712,7 +2718,6 @@ export interface MessagePlaceholders {
   'ui.project.elsewhere': 'place';
   'ui.project.fact': 'fact';
   'ui.project.for-every': never;
-  'ui.project.group': 'group';
   'ui.project.needs': 'count' | 'questions';
   'ui.project.no-clone': 'kind';
   'ui.project.nothing': never;
@@ -2723,7 +2728,6 @@ export interface MessagePlaceholders {
   'ui.project.settings': 'kind';
   'ui.project.state': 'state';
   'ui.project.switch': 'on';
-  'ui.project.tab': 'tab';
   'ui.project.unwatched': 'repo';
   'ui.project.waiting': 'count' | 'reason';
   'ui.project.working': 'count';
@@ -2876,6 +2880,7 @@ export interface MessagePlaceholders {
   'ui.settings.accounts-link': never;
   'ui.settings.advice': 'advice';
   'ui.settings.all': never;
+  'ui.settings.all-projects': never;
   'ui.settings.area': 'area';
   'ui.settings.ask.about': 'critical' | 'why';
   'ui.settings.ask.confirm': 'does' | 'value';
@@ -2891,6 +2896,8 @@ export interface MessagePlaceholders {
   'ui.settings.close': never;
   'ui.settings.confirm': never;
   'ui.settings.description': 'feature';
+  'ui.settings.different': never;
+  'ui.settings.different-count': 'count' | 'place';
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
   'ui.settings.guard-rules': 'changed' | 'own';
@@ -2906,15 +2913,21 @@ export interface MessagePlaceholders {
   'ui.settings.model': never;
   'ui.settings.no-control': never;
   'ui.settings.no-matches': never;
+  'ui.settings.no-place': never;
   'ui.settings.none': never;
   'ui.settings.not-number': 'key' | 'kind';
   'ui.settings.nothing-changed': never;
+  'ui.settings.nothing-different': 'place';
   'ui.settings.number': 'kind' | 'on';
+  'ui.settings.only-all': 'count';
   'ui.settings.opened': never;
   'ui.settings.overridden': never;
   'ui.settings.overview': never;
+  'ui.settings.owner-limit': 'owner' | 'value';
   'ui.settings.part-description': 'part';
   'ui.settings.part-title': 'part';
+  'ui.settings.place': never;
+  'ui.settings.places': 'kind';
   'ui.settings.rare': never;
   'ui.settings.remove': never;
   'ui.settings.results': 'count';
@@ -2934,6 +2947,7 @@ export interface MessagePlaceholders {
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';
+  'ui.settings.show-all': never;
   'ui.settings.steps': never;
   'ui.settings.steps.about': 'step' | 'whom';
   'ui.settings.steps.below': 'below';
