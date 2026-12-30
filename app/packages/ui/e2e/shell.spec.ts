@@ -166,13 +166,13 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
   });
   const column = page.getByRole('complementary', { name: 'Free now' });
   await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals –/);
-  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems \d/);
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems\s*$/);
   await expect(page.locator('.way[data-way="steps"]')).toHaveText(/^Your steps –/);
   await unmoved(page, async () => {
     resolve();
     await expect(column.getByRole('meter', { name: /^codex/ })).toBeVisible();
     await expect(column.getByRole('listitem').filter({ hasText: 'A long title' })).toHaveCount(1);
-    await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals$/);
+    await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals\s*$/);
   });
   // The check itself: a control drawn anew in another place is named.
   const redraw = () =>
@@ -238,10 +238,10 @@ test.describe('in UTC', () => {
     await freeView(page);
     const ways = page.getByRole('group', { name: 'Waiting for you' });
     await expect(ways.getByRole('button')).toHaveText([
-      /^Questions$/,
-      /^Approvals$/,
+      /^Questions\s*$/,
+      /^Approvals\s*$/,
       /^Your steps [1-9]/,
-      /^Problems \d/,
+      /^Problems\s*$/,
     ]);
     await page.keyboard.press('s');
     const pane = page.getByRole('complementary', { name: /^Your steps: 1 of/ });
