@@ -238,7 +238,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
   const project = (repo: string) => get<Project>(at(repo));
   const mergeRequest = (repo: string | null, n: number | string) => get<MergeRequest>(mrAt(repo, n));
   const commit = (repo: string, ref: string) => get<Commit>(commitAt(repo, ref));
-  const userId = (login: string) => (validLogin(login) ? get<User[]>(`users?username=${encodeURIComponent(login)}`)[0]?.id : undefined);
+  const userOf = (login: string) => (validLogin(login) ? get<User[]>(`users?username=${encodeURIComponent(login)}`)[0] : undefined);
+  const userId = (login: string) => userOf(login)?.id;
   // Every entry of a commit's tree.
   const treeOf = (repo: string, sha: string) => all<{ id: string; path: string; type: string; mode: string }>(`${at(repo)}/repository/tree?recursive=true&pagination=keyset&ref=${encodeURIComponent(sha)}`);
   const fileText = (repo: string, name: string, ref: string) => glab(`${at(repo)}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(ref)}`);
@@ -319,6 +320,11 @@ export const gitlab = (run: Run): RepositoryProvider => {
   const provider: RepositoryProvider = {
     ...gitlabLinks,
     login: () => get<User>('user').username,
+    account: (of) => {
+      const user = of ? userOf(of.login) : get<User>('user');
+      if (!user) throw new Error('GitLab names no such account');
+      return { host: host(), id: String(user.id), login: user.username };
+    },
     viewerPermission: (repo) => permissionOf(level(project(repo))) ?? '',
     permission: (repo, login) => {
       const id = userId(login);

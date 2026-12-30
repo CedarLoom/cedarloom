@@ -7,6 +7,7 @@ import { basename, dirname, relative, sep } from 'node:path';
 import { MessageChannel, type MessagePort, receiveMessageOnPort, Worker } from 'node:worker_threads';
 import { keep } from '@cedarloom/config/policy';
 import type { Run } from '@cedarloom/contracts/tracker';
+import { hostPauses, type Pause, type Pauses } from './pauses.mts';
 import { type Answer, type HttpRequest, serve, type WorkerData } from './http-worker.mts';
 
 type HttpResponse = { status: number; headers: Record<string, string>; body: string };
@@ -97,11 +98,11 @@ function sent(request: HttpRequest): string {
 }
 
 // The default Run: one HTTP request, args its method and URL, input its Payload. One for the process, so its clients share their pauses.
-const defaultRun: Run = (args, input) => {
+const defaultRun: Run = (args, input, ms) => {
   const [method = 'GET', url = ''] = args;
   assertSafeUrl(url);
   const { headers = {}, base64, body = base64 === undefined ? undefined : Buffer.from(base64, 'base64') } = input ? (JSON.parse(input) as Payload) : {};
-  return sent({ method, url, headers, ...(body === undefined ? {} : { body }) });
+  return sent({ method, url, headers, ...(body === undefined ? {} : { body }), ...(ms === undefined ? {} : { ms }) });
 };
 export const httpRunner = (): Run => defaultRun;
 
@@ -209,9 +210,8 @@ function conditionalGet(
   return res;
 }
 
-// When each host takes requests again after a 429 (epoch ms), by the runner that asks it.
-// shortcut: a process knows its own 429s alone, keep the pauses in a state file once several processes run into one host's limit.
-const pauses = new WeakMap<Run, Map<string, number>>();
+// The pauses after a 429, by the runner that asks: the default one shares them with the other processes.
+const pauses = new WeakMap<Run, Pauses>([[defaultRun, hostPauses]]);
 
 // The wait a Retry-After header names, in seconds or as an HTTP date; a minute without one that can be read.
 function retryAfterMs(header: string | undefined, now: number): number {
@@ -232,7 +232,7 @@ type Reply<T> = { status: number; headers: Record<string, string>; data: T };
 // answered gets the headers of each answer and, after a 429, when its host takes requests again. around runs each request, named by its
 // method and URL, for a forge with an error text of its own.
 export function httpClient(run: Run, access: () => Access, { etags = new Map(), now = Date.now, answered, around = (call) => call() }: { etags?: EtagCache; now?: () => number; answered?: (headers: Record<string, string>, pausedUntil?: number) => void; around?: <R>(call: () => R, request: string) => R } = {}) {
-  const paused = pauses.get(run) ?? new Map<string, number>();
+  const paused = pauses.get(run) ?? new Map<string, Pause>();
   pauses.set(run, paused);
   const at = (path: string) => {
     const { api, headers } = access();
@@ -241,8 +241,8 @@ export function httpClient(run: Run, access: () => Access, { etags = new Map(), 
   const ask = <R extends { headers: Record<string, string> }>(path: string, call: (url: string, headers: Record<string, string>) => R, method = 'GET'): R => {
     const { url, headers } = at(path), { host } = new URL(url);
     const limited = (why: string, until: number, given?: Record<string, string>) => httpError(429, `${host} ${why} (Retry-After: ${Math.ceil((until - now()) / 1000)}s)`, given);
-    const held = paused.get(host) ?? 0;
-    if (now() < held) throw limited('rate limit active', held);
+    const held = paused.get(host);
+    if (held && now() < held.until) throw limited(held.why === undefined ? 'rate limit active' : `calls paused ${held.why}`, held.until);
     try {
       const res = around(() => call(url, headers), `${method} ${url}`);
       answered?.(res.headers);
@@ -251,7 +251,7 @@ export function httpClient(run: Run, access: () => Access, { etags = new Map(), 
       const { status, headers: given = {} } = e as { status?: unknown; headers?: Record<string, string> };
       if (status !== 429) throw e;
       const until = now() + retryAfterMs(given['retry-after'], now());
-      paused.set(host, until);
+      paused.set(host, { until });
       answered?.(given, until);
       throw limited('rate limited', until, given);
     }

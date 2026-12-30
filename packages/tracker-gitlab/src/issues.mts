@@ -8,6 +8,7 @@ import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { isBot, level, noteEditors, permissionOf } from './repository.mts';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
+import { type HistoryPage, textHistory } from '@cedarloom/providers/tracker/text-history';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
 type GitLabIssue = {
@@ -50,6 +51,7 @@ type GitLabDiff = { old_path: string; new_path: string; deleted_file?: boolean }
 type GitLabNote = { id: number; body: string; author?: GitLabUser; created_at: string; updated_at?: string; system?: boolean };
 // The fields of GitLab's issue list an issue.matched filter takes, which narrow the open issues of the project.
 const MATCH_FILTERS = ['labels', 'not[labels]', 'assignee_username', 'author_username', 'milestone', 'search', 'in'];
+type GitLabActivity = { author: { username: string } | null; systemNoteMetadata: { action: string | null } | null };
 type GitLabLabelEvent = { created_at: string; user?: GitLabUser; action: string; label?: { name: string } | null };
 type GitLabStateEvent = { created_at: string; user?: GitLabUser; state: string };
 type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: number; state: string; link_type: string; web_url?: string } & Pick<GitLabIssue, '_links'>;
@@ -87,15 +89,22 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
   const project = (repo: string) => `/projects/${encodeURIComponent(repo)}`;
 
   // The accounts that changed an issue's title or description, from its system notes, whose action only GraphQL names (a ticked checklist
-  // item is a task); unknown where the answer lacks the issue, is cut short or holds a note without its action. A failed call throws.
+  // item is a task); unknown where the answer lacks the issue, not all notes are read or one lacks its action. A failed first call throws.
   const textEditors = (repo: string, n: number): Editor[] => {
     const { base } = config();
-    const res = http.send<{ data?: { project?: { issue?: { notes: { pageInfo: { hasNextPage: boolean }; nodes: { author: { username: string } | null; systemNoteMetadata: { action: string | null } | null }[] } } | null } | null }; errors?: unknown }>('POST', `${base}/api/graphql`, {
-      body: { query: 'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { notes(filter: ONLY_ACTIVITY, first: 100) { pageInfo { hasNextPage } nodes { author { username } systemNoteMetadata { action } } } } } }', variables: { path: repo, iid: String(n) } },
-    }).data;
-    const notes = res.errors ? undefined : res.data?.project?.issue?.notes;
-    if (!notes || notes.pageInfo.hasNextPage || notes.nodes.some((note) => !note.systemNoteMetadata?.action)) return [UNKNOWN_EDITOR];
-    return notes.nodes.filter((note) => ['title', 'description', 'task'].includes(note.systemNoteMetadata!.action!)).map((note) => ({ author: note.author?.username ?? null, association: 'NONE' }));
+    let after: string | null = null;
+    const page = (): HistoryPage<GitLabActivity> => {
+      const res = http.send<{ data?: { project?: { issue?: { notes: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: GitLabActivity[] } } | null } | null }; errors?: unknown }>('POST', `${base}/api/graphql`, {
+        body: { query: 'query($path: ID!, $iid: String!, $after: String) { project(fullPath: $path) { issue(iid: $iid) { notes(filter: ONLY_ACTIVITY, first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { author { username } systemNoteMetadata { action } } } } } }', variables: { path: repo, iid: String(n), after } },
+      }).data;
+      const notes = res.errors ? undefined : res.data?.project?.issue?.notes;
+      if (!notes || (notes.pageInfo.hasNextPage && !notes.pageInfo.endCursor)) return null;
+      after = notes.pageInfo.endCursor;
+      return { entries: notes.nodes, last: !notes.pageInfo.hasNextPage };
+    };
+    const notes = textHistory(`${repo}#${n}`, page, page());
+    if (!notes || notes.some((note) => !note.systemNoteMetadata?.action)) return [UNKNOWN_EDITOR];
+    return notes.filter((note) => ['title', 'description', 'task'].includes(note.systemNoteMetadata!.action!)).map((note) => ({ author: note.author?.username ?? null, association: 'NONE' }));
   };
 
   const getJson = <T,>(path: string, cached = false): T => http.get<T>(path, { cached });

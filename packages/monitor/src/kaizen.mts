@@ -23,6 +23,7 @@ import { continued, endedInQueue, total, type Task } from '@cedarloom/shared/tas
 import { help } from '@cedarloom/shared/help';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { unreadReferences } from './reference-prune.mts';
+import { outdated } from './scorers/scripts.mts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -169,7 +170,8 @@ function periods(from: string, until: string, by: 'day' | 'week'): [string, stri
   return out;
 }
 
-// The rubric scores of scores.jsonl in the CedarLoom state folder per repository and job, by scorer; a later row of a scorer wins.
+// The rubric scores of scores.jsonl in the CedarLoom state folder per repository and job, by scorer; a later row of a scorer wins, and
+// no row by an earlier version of a script scorer counts.
 function rubric(): Map<string, Record<string, number>> {
   let text = '';
   try { text = readFileSync(join(dirname(dirname(tasksFile())), 'scores.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
@@ -177,7 +179,7 @@ function rubric(): Map<string, Record<string, number>> {
   for (const line of text.split('\n')) {
     let row: { repo?: unknown; job?: unknown; scorer?: unknown; score?: unknown } | null;
     try { row = JSON.parse(line) as typeof row; } catch { continue; }
-    if (!row || typeof row.repo !== 'string' || typeof row.job !== 'string' || typeof row.scorer !== 'string' || typeof row.score !== 'number') continue;
+    if (!row || typeof row.repo !== 'string' || typeof row.job !== 'string' || typeof row.scorer !== 'string' || typeof row.score !== 'number' || outdated(row)) continue;
     const k = `${row.repo.toLowerCase()} ${row.job}`;
     found.set(k, { ...found.get(k), [row.scorer]: row.score });
   }

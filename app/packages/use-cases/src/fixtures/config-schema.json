@@ -2614,11 +2614,47 @@
           "title": "Extensions this repository wants",
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 1
+            "anyOf": [
+              {
+                "title": "Built-in extension",
+                "type": "string",
+                "enum": ["cswap", "ponytail"]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^//": {}
+                },
+                "required": ["source", "commit"],
+                "properties": {
+                  "source": {
+                    "title": "Git URL",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "The git URL of the extension's repository, each repository once."
+                  },
+                  "commit": {
+                    "title": "Commit",
+                    "type": "string",
+                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                    "description": "The full id of the commit this repository asks for, in lowercase. A branch or tag of the source must hold it."
+                  }
+                }
+              }
+            ]
           },
-          "description": "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL. CedarLoom never turns on, installs or approves them; doctor and setup report those that are off, missing or not approved, the outside ones with their Directory ratings.",
-          "examples": [["cswap", "https://github.com/example/ext.git"]]
+          "description": "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL and full commit id. CedarLoom never turns on, installs, updates or approves them; doctor and setup report those that are off, missing, not approved or installed at another commit, the outside ones with their Directory ratings.",
+          "examples": [
+            [
+              "cswap",
+              {
+                "source": "https://github.com/example/ext.git",
+                "commit": "016bb23e71c23113950850971523e6d92212cd0f"
+              }
+            ]
+          ]
         }
       }
     }
@@ -13926,6 +13962,21 @@
                 }
               },
               "description": "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }."
+            },
+            "try": {
+              "title": "Commands to try a pull request",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "A program and its arguments, run without a shell."
+              },
+              "description": "The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers."
             }
           },
           "description": "A repository's settings."
@@ -19829,6 +19880,23 @@
       },
       "description": "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.",
       "x-scopes": ["local"]
+    },
+    "try": {
+      "title": "Commands to try a pull request",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "A program and its arguments, run without a shell."
+      },
+      "description": "The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers.",
+      "x-scopes": ["local"],
+      "x-effect": ["security"]
     },
     "extensions": {
       "title": "Extensions this repository wants",

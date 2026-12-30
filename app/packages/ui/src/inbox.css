@@ -53,20 +53,65 @@
   }
 }
 
+/* On a phone the filters are one line that scrolls in itself. */
+@media (max-width: 56.25em) {
+  .inbox-groups ul {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Room for the focus rings the scrolling box would clip. */
+    margin: -4px;
+    padding: 4px;
+    scroll-padding-inline: 4px;
+  }
+
+  .inbox-groups li {
+    flex: none;
+  }
+}
+
+/* No grid: its rows would hold what sticks in place. */
 .inbox-rows {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--cl-space-lg);
   min-width: 0;
 }
 
 /* The proposals link keeps its line while hidden, so the rows below never move. */
 .inbox-proposals {
-  justify-self: start;
+  align-self: flex-start;
 }
 
 .inbox-proposals[data-none] {
   visibility: hidden;
+}
+
+@media (pointer: coarse) {
+  .inbox-keys {
+    display: none;
+  }
+}
+
+/* On a phone the buttons follow the list, and stay in reach above the status line while an entry is ticked. */
+@media (max-width: 56.25em) {
+  .inbox-bulk {
+    padding: var(--cl-space-xs) 0;
+    border-top: 1px solid transparent;
+  }
+
+  .inbox-bulk[data-ticked] {
+    position: sticky;
+    bottom: var(--status-line);
+    z-index: 2;
+    border-color: var(--cl-line);
+    background: var(--cl-surface);
+  }
+
+  /* A focused row scrolls clear of them. */
+  html:has(.inbox-bulk[data-ticked]) {
+    scroll-padding-bottom: calc(var(--status-line) + 8rem);
+  }
 }
 
 .inbox-count {
@@ -88,8 +133,28 @@
   overflow-wrap: anywhere;
 }
 
+/* Boxes in place of text that breaks: the owner and the name take a line each at most. */
 .inbox-ref {
+  display: flex;
+  flex-wrap: wrap;
   font-size: 0.8125rem;
+}
+
+.inbox-ref-name {
+  display: flex;
+  max-width: 100%;
+}
+
+.inbox-ref-number {
+  flex: none;
+}
+
+.inbox-ref-part {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A fixed column keeps its width, whatever the least width of a name that opens. */
@@ -103,7 +168,7 @@
   }
 
   .inbox-list thead th:nth-child(3) {
-    width: 8rem;
+    width: 9.5rem;
   }
 
   .inbox-list thead th:nth-child(4) {
@@ -116,6 +181,14 @@
 
   .inbox-notices thead th:nth-child(5) {
     width: 14.5rem;
+  }
+
+  .inbox-ask-list thead th:nth-child(5) {
+    width: 8rem;
+  }
+
+  .inbox-ask-list tr[data-row] > td:last-child {
+    padding-inline-end: 2rem;
   }
 
   /* The last row has the height of the others, so it keeps it when another follows. */
@@ -151,7 +224,12 @@
 
   .inbox-list tbody tr td:not(.listing-pick) {
     display: block;
+    min-width: 0;
     padding: var(--cl-space-2xs) 0;
+  }
+
+  .inbox-ask-list tbody tr[data-row] {
+    padding-inline-end: 2rem;
   }
 
   /* The inbox keeps the order of its columns. */
@@ -227,6 +305,18 @@
   }
 }
 
+/* At the end of the row, which a press opens as a whole. */
+.inbox-ask-list tr[data-row] {
+  position: relative;
+}
+
+.inbox-ask-arrow {
+  position: absolute;
+  inset-inline-end: var(--cl-space-xs);
+  top: calc(50% - 8px);
+  color: var(--cl-ink-2);
+}
+
 .inbox-ask-open:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
@@ -262,6 +352,7 @@
 }
 
 .inbox-card-body {
+  container: card-body / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--cl-space-sm);
@@ -314,6 +405,21 @@
   gap: 0 var(--cl-space-xs);
   align-items: center;
   margin: 0;
+}
+
+/* Large text on a phone leaves no room for two columns: each fact runs on after its name. */
+@container card-body (max-width: 14rem) {
+  .inbox-facts > div {
+    display: block;
+  }
+
+  .inbox-facts :is(dt, dd) {
+    display: inline;
+  }
+
+  .inbox-facts dt {
+    margin-inline-end: var(--cl-space-xs);
+  }
 }
 
 /* An option holds a whole sentence, so it wraps instead of being cut. */
@@ -376,5 +482,46 @@
 @media (max-width: 56.25em) {
   .inbox-card-parts .mantine-Button-root {
     min-height: 2.5rem;
+  }
+
+  /* While a critical merge asks again, the card scrolls as one and its buttons stay in sight. */
+  .inbox-card-parts:has(.question-box) {
+    grid-template-rows: minmax(max-content, 1fr);
+    padding-bottom: 0;
+  }
+
+  /* There the side column scrolls, so its end is where they stick. */
+  .side-pane .inbox-card-parts:has(.question-box) {
+    height: auto;
+    overflow: visible;
+  }
+
+  /* The side column's own space is enough beside it. */
+  .side-pane .inbox-card-parts > .question-box {
+    margin-inline: 0;
+  }
+
+  .inbox-card-parts .question-box {
+    container: question / inline-size;
+    margin-bottom: var(--cl-space-sm);
+  }
+
+  .inbox-card-parts .question-box .mantine-Group-root {
+    position: sticky;
+    bottom: 0;
+    width: 100%;
+    padding-block: var(--cl-space-xs);
+    background: var(--cl-warn-fill);
+  }
+}
+
+/* With large text the two buttons share a line, so more of the question shows above them. */
+@container question (max-width: 14rem) {
+  .inbox-card-parts .question-box .mantine-Button-root {
+    padding-inline: var(--cl-space-2xs);
+  }
+
+  .inbox-card-parts .question-box .mantine-Group-root {
+    gap: var(--cl-space-2xs);
   }
 }

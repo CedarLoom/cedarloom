@@ -17,7 +17,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 124 | 105 | 89 | 84 | 90 |
+| native | 125 | 106 | 90 | 85 | 91 |
 | emulated | 4 | 10 | 10 | 12 | 10 |
 | host lacks | 0 | 4 | 18 | 24 | 19 |
 | not built | 0 | 5 | 7 | 4 | 5 |
@@ -27,6 +27,7 @@ Each cell says how the provider supports the row:
 
 | Operation | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
+| `account` | native | native | native | native | native |
 | `activeWorkflows` | native | emulated | native | emulated | native |
 | `addPullRequestLabel` | native | native | native | native | native |
 | `admins` | native | native | native | native | native |
@@ -152,7 +153,7 @@ Each cell says how the provider supports the row:
 - `pullRequestDraftedAt` on Azure DevOps: emulated, the text of the pull request's system thread (unverified).
 - `pullRequestLabelEvents` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/list?view=azure-devops-rest-7.1)): host lacks, a pull request label keeps no history, as far as the labels API shows (names alone; unverified), so a cap stop is not lifted by its label and a reply resumes no question.
 - `rateLimits` on GitLab: host lacks, limits come in response headers alone; a 429 answer holds the calls.
-- `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; after a 429 each call of that process to the host fails at once until its `Retry-After` has passed, a minute without one.
+- `rateLimits` on Gitea, Forgejo: host lacks, no rate limit endpoint; after a 429 each call to the host fails at once until its `Retry-After` has passed, a minute without one.
 - `rateLimits` on Azure DevOps: emulated, from the rate limit headers of earlier answers.
 - `replyInThread` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, a comment of the same review on the same line.
 - `repositorySettings` on GitLab: emulated, Pipelines must succeed alone.

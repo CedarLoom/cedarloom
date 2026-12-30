@@ -8,11 +8,16 @@
       ["end"],
       ". Hover over or focus a bar for its line."
     ],
+    "ui.accounts.limit-from": [
+      ["from", "select", { "account": ["Set for this account"], "other": ["As the lines above say"] }]
+    ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
       ": new work stops at ",
       ["line"]
     ],
+    "ui.accounts.limits": ["Limits of single accounts"],
+    "ui.accounts.limits-link": ["Change the limits in Settings"],
     "ui.accounts.lines": [
       [
         "from",
@@ -69,6 +74,7 @@
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
+    "ui.agents.as-review": ["Same as Review"],
     "ui.agents.effort": ["Effort"],
     "ui.agents.effort-up-to": ["(effort up to ", ["effort"], ")"],
     "ui.agents.form": [
@@ -97,6 +103,7 @@
     "ui.agents.move-down": ["Move down"],
     "ui.agents.move-up": ["Move up"],
     "ui.agents.order-hint": ["First agent runs first."],
+    "ui.agents.per-risk": ["Different per risk"],
     "ui.agents.read-only": ["The editor cannot show all of this value, so it stays as it is. Change it with:"],
     "ui.agents.remove-agent": ["Remove"],
     "ui.agents.reset": ["Reset"],
@@ -2701,6 +2708,7 @@
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
     ],
     "ui.guards.add": ["Add a rule"],
+    "ui.guards.count": [["count", "plural", { "one": ["#", " rule"], "other": ["#", " rules"] }]],
     "ui.guards.delete": ["Delete"],
     "ui.guards.do": ["What the guard does"],
     "ui.guards.do.how": [
@@ -2846,6 +2854,7 @@
     "ui.guards.parts.name": [
       ["part", "select", { "rules": ["Rules"], "texts": ["Rule texts"], "other": ["Branch rules"] }]
     ],
+    "ui.guards.protects": ["Protects the guard itself"],
     "ui.guards.providers": ["Provider"],
     "ui.guards.reason": ["What a session is told, in your words"],
     "ui.guards.reason.example": ["I do this myself: tell me what is ready."],
@@ -2961,6 +2970,7 @@
       ]
     ],
     "ui.guards.test.result": ["Test result"],
+    "ui.guards.turned-off": ["Turned off"],
     "ui.guards.uncounted": ["How often a rule refused something is not known: ", ["problem"], "."],
     "ui.guards.unknown": ["The guard has no rule ", ["id"], "."],
     "ui.guards.unsaved": ["Nothing is saved: the fields marked in red say why."],
@@ -3009,7 +3019,7 @@
           "starts_after": ["Starts after another ticket"],
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
-          "rate_limit": ["GitHub rate limit"],
+          "rate_limit": ["Rate limit"],
           "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
@@ -3176,7 +3186,19 @@
         { "working": ["Working"], "review": ["In review"], "finished": ["Finished"], "other": [["state"]] }
       ]
     ],
-    "ui.home.step": [["step", "select", { "build": ["Set the project to Build"], "other": ["Mark a ticket ready"] }]],
+    "ui.home.step": [
+      [
+        "step",
+        "select",
+        {
+          "login": ["Log in to the repository host"],
+          "add": ["Add a project"],
+          "start": ["Start the watcher"],
+          "build": ["Set the project to Build"],
+          "other": ["Mark a ticket ready"]
+        }
+      ]
+    ],
     "ui.home.task": ["Task"],
     "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
@@ -3979,7 +4001,16 @@
       ]
     ],
     "ui.overview.watcher": [
-      ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
+      [
+        "running",
+        "select",
+        {
+          "pid": ["Running, process ", ["pid"]],
+          "yes": ["Running"],
+          "never": ["Not started yet"],
+          "other": ["Stopped"]
+        }
+      ]
     ],
     "ui.owner-score.kept": ["Saved"],
     "ui.owner-score.note": ["Note (optional)"],
@@ -4323,6 +4354,8 @@
       "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
+    "ui.projects.first-steps": ["Show the first steps"],
+    "ui.projects.none": ["The watcher watches no project yet."],
     "ui.projects.sync": [
       [
         "sync",
@@ -5126,6 +5159,17 @@
       "."
     ],
     "ui.settings.nothing-changed": ["Nothing is set here."],
+    "ui.settings.number": [
+      [
+        "on",
+        "select",
+        {
+          "true": [["kind", "select", { "check": ["At least"], "other": ["At most"] }]],
+          "other": [["kind", "select", { "auto": ["Automatic"], "check": ["Not checked"], "other": ["No limit"] }]]
+        }
+      ]
+    ],
+    "ui.settings.opened": ["Not saved yet: it needs a value."],
     "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.overview": ["All topics"],
     "ui.settings.part-description": [
@@ -5221,7 +5265,19 @@
     "ui.settings.row-add": ["Add a row to ", ["key"]],
     "ui.settings.row-down": ["Move down row ", ["n"], " of ", ["key"]],
     "ui.settings.row-kind": ["Kind"],
-    "ui.settings.row-kinds": [["kind", "select", { "run": ["Command"], "ext": ["Extension"], "other": [["kind"]] }]],
+    "ui.settings.row-kinds": [
+      [
+        "kind",
+        "select",
+        {
+          "run": ["Command"],
+          "ext": ["Extension"],
+          "id": ["Ships with CedarLoom"],
+          "source": ["Git repository"],
+          "other": [["kind"]]
+        }
+      ]
+    ],
     "ui.settings.row-remove": ["Remove row ", ["n"], " from ", ["key"]],
     "ui.settings.row-up": ["Move up row ", ["n"], " of ", ["key"]],
     "ui.settings.save": ["Save"],
@@ -5789,6 +5845,7 @@
           "waiting": ["Waiting"],
           "paused": ["Paused"],
           "look": ["Needs a look"],
+          "unstarted": ["Not started yet"],
           "other": ["Stopped"]
         }
       ]
@@ -5799,6 +5856,7 @@
         "select",
         {
           "watching": ["CedarLoom only watches your projects, so no new task starts"],
+          "unstarted": ["CedarLoom has not started yet, so no task starts"],
           "stopped": ["CedarLoom is stopped, so no task starts"],
           "crashed": ["CedarLoom stopped unexpectedly"],
           "missing": ["CedarLoom is not installed on this computer"],
@@ -6263,6 +6321,8 @@
     ],
     "ui.usage.none": ["No agent of your user config has an account to read."],
     "ui.usage.not-started": ["not started"],
+    "ui.usage.now-own": ["this account has its own line"],
+    "ui.usage.now-reading": ["Reading the use now…"],
     "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
     "ui.usage.section": [
       [

@@ -201,7 +201,7 @@ const providerNames = new Map<string, Record<Hosted, string>>();
 let user: Pick<Config, 'providers' | 'issueMap'> | undefined;
 export const setUserConfig = (cfg: Pick<Config, 'providers' | 'issueMap'>) => { user = { providers: cfg.providers, issueMap: cfg.issueMap }; };
 const userConfig = () => (user ??= loader());
-const userNames = () => userConfig().providers;
+export const userNames = () => userConfig().providers;
 // The providers.issueMap entry of an outside tracker by its key, case aside; undefined for any other name.
 export function mappedOf(name: string): TrackerEntry | undefined {
   const map = userConfig().issueMap;
@@ -246,6 +246,8 @@ export function labelsOf(repo: string): Labels {
 export const repositoryOf = (repo: string) => hosted(namesOf(repo)).repository;
 export const trackerOf = (repo: string) => posting(namesOf(repo)).issues;
 export const ownRepository = () => hosted(userNames()).repository;
+// The provider names of repo, or without one those of the user config.
+export const namesFor = (repo: string | null) => (repo === null ? userNames() : namesOf(repo));
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();
 export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
@@ -560,10 +562,10 @@ export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, C
 // first entry starts it; tracker: the outside tracker (providers.issueMap) that holds it, absent for an issue of the repository itself,
 // and key: its entry is KEY-number.
 export type Queued = { number: number; title: string; labels: { name: string }[]; assignees?: string[]; createdAt: string; updatedAt: string; body: string; queued: number; head?: true; tracker?: string; key?: boolean };
-// A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
+// A start for startAll: tier, age and queued as order.mts reads them; home, where the issue of a ready one lives; at, its log key; number and title, of its issue or pull request
 // (an alert; a red fix has none), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
 // start without being held, or tells idle it had nothing to start, which leaves it out of order.json.
-export type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void | Promise<void> };
+export type Queuing = Start & { repo: string; home?: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void, idle: () => void) => void | Promise<void> };
 // A line is logged when it changes, so a wait does not fill the log every poll.
 export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level: Level = 'info', hold: Hold | null = null) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`, level, hold); poll.seen.set(at, line); };
 // Whether job's task is taken now, as the poll marked it (markTaken).

@@ -2,9 +2,9 @@
 // with its one fix, which goes to the front of the queue, and the pull requests it holds until that fix takes effect.
 import { mergesItself } from '@cedarloom/config/config';
 import { inMode, NOT_MINE } from '@cedarloom/config/triggers';
-import { budget } from '@cedarloom/providers/registry';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { COMMIT, HOUR, isTaken, key, message, namesOf, note, noteHeld, notes, noTried, own, owned, ownerLift, repositoryOf, sameLabel } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import { STARTED } from '../merge/comments.mts';
 import { type Away, mayQueue, queueState, type QueueState } from '../merge/merge-queue.mts';
 import { type Failure, failuresOf, keepFaults, type QueueFault, settledSince } from '../merge/queue-fault.mts';
@@ -147,7 +147,7 @@ function repair(r: RepoPoll, f: QueueFault) {
 }
 function tryRepair(r: RepoPoll, f: QueueFault) {
   try { repair(r, f); } catch (e) {
-    if (budget.paused()) throw e;
+    if (hostPause(r.repo)) throw e;
     noteHeld(r.poll, `${r.repo} ${r.base} merge queue ${f.key.slice(0, 7)}`, `${f.name} fails alike for pull requests, not all of its fix handled, tried again next poll: ${message(e)}`, 'merges', 'error');
   }
 }
@@ -186,7 +186,7 @@ export function faultFor(r: RepoPoll, pr: Pr, left: Away): QueueFault | null {
       return away === null || away.at === null ? [] : [{ pr: o, left: away, at: away.at, own: failuresOf(away.runs), all: failuresOf(away.failed) }];
     } catch (e) {
       // One whose merge group still runs, or cannot be read, tells nothing yet.
-      if (budget.paused()) throw e;
+      if (hostPause(r.repo)) throw e;
       return [];
     }
   });

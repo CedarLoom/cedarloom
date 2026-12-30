@@ -1,5 +1,6 @@
 // The Linear issue provider (packages/contracts/src/tracker.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
+import { linearHost } from '@cedarloom/contracts/origins';
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '@cedarloom/contracts/tracker';
 import { createdWith, issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
@@ -86,9 +87,8 @@ const isMissing = (errors?: { message?: string }[]) => (errors ?? []).some((e) =
 
 // The GraphQL endpoint and its login: an OAuth token goes as a bearer, an API key as it is.
 const access = (): Access => {
-  const host = (process.env['LINEAR_HOST'] || 'api.linear.app').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   const key = process.env['LINEAR_API_KEY'];
-  return { api: `https://${host}/graphql`, headers: key ? { Authorization: key.startsWith('lin_oauth_') ? `Bearer ${key}` : key } : {} };
+  return { api: `https://${linearHost()}/graphql`, headers: key ? { Authorization: key.startsWith('lin_oauth_') ? `Bearer ${key}` : key } : {} };
 };
 
 // The repository and number of the pull request a link leads to, null for another link: GitHub's /pull/<n>, GitLab's /-/merge_requests/<n>

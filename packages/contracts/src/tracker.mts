@@ -16,6 +16,7 @@ import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV } from './env.mts';
 import type { HostedProvider, Support, Visibility } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
+import type { Account, Identity } from './tracker-accounts.mts';
 import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
@@ -103,7 +104,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   queue: { level: 'host', note: 'no merge queue or train; auto-merge when checks pass is chosen per pull request, and the watcher never requests it', source: api },
   bypass: { level: 'emulated', note: "the push allowlist of a branch protection and an administrator's merge past it; an allowlist of teams counts where the login may read their members", source: api },
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request; a merge is judged by the comparison of the base with a head that holds its tip' },
-  rateLimits: { level: 'host', note: 'no rate limit endpoint; after a 429 each call of that process to the host fails at once until its `Retry-After` has passed, a minute without one' },
+  rateLimits: { level: 'host', note: 'no rate limit endpoint; after a 429 each call to the host fails at once until its `Retry-After` has passed, a minute without one' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   alertTool: { level: 'host', note: 'no security alert API', source: api },
@@ -246,10 +247,6 @@ export type RuleTarget = { branch: string; tag: string | null; check?: { name: s
 // pick from, by its name, where the host lists them itself; or why CedarLoom does not offer it.
 export type RuleChange = { method: 'POST' | 'PUT' | 'PATCH'; path: string; body: Record<string, unknown> };
 export type RuleOffer = { change: RuleChange } | { pick: { check: string; change: RuleChange }[] } | { why: string };
-// Who the provider's token acts as. login: null for an app's installation token, which has no user. push: whether it may push to the
-// repository, null where the host does not tell for this kind of token. keys: the account's public keys that verify its commits, SSH ones
-// as `<type> <key>`, GPG ones by key id; null where they were not read.
-export type Identity = { login: string | null; push: boolean | null; keys: { ssh: string[]; gpg: string[] } | null };
 
 // A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number | string };
@@ -423,6 +420,8 @@ export type RepositoryProvider = RepositoryLinks & {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
   login(): string;
   viewerPermission(repo: string): string;
+  // The authenticated user's account, or that of the login of, who wrote on repo. Throws where the host names none.
+  account(of?: { repo: string; login: string }): Account;
   // A login's permission on repo, as the REST API's legacy one: admin, write (maintain reads as write), read or none.
   permission(repo: string, login: string): string;
   // The logins of repo's admins, of a team's members, and a team's slug by its id in the organization of that id.

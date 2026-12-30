@@ -157,9 +157,10 @@ export const giteaApi = (run: Run, flavor: GiteaFlavor) => {
   const get = <T,>(path: string): { data: T } => http.read<T>(path);
   const send = <T,>(method: string, path: string, body?: unknown, ok: number[] = []): { data: T } => http.send<T>(method, path, { ok, ...(body === undefined ? {} : { body }) });
 
-  const all = <T,>(path: string, limit = Infinity): T[] => {
+  // The first limit entries of a list that wanted takes. It reads no page past the one that fills them.
+  const all = <T,>(path: string, limit = Infinity, wanted?: (item: T) => boolean): T[] => {
     const { api } = access();
-    const perPage = Math.min(50, limit);
+    const perPage = wanted ? 50 : Math.min(50, limit);
     let url: string | null = `${api}${path}${path.includes('?') ? '&' : '?'}limit=${perPage}&page=1`;
     const out: T[] = [];
     const seen = new Set<string>();
@@ -167,7 +168,7 @@ export const giteaApi = (run: Run, flavor: GiteaFlavor) => {
       seen.add(url);
       const res = http.send<T[]>('GET', url);
       const items = Array.isArray(res.data) ? res.data : [];
-      out.push(...items);
+      out.push(...(wanted ? items.filter(wanted) : items));
       if (out.length >= limit) break;
       const next = nextLink(res.headers['link'], url, api);
       if (next) { url = next; continue; }

@@ -1,6 +1,7 @@
 import { CostedTasks, RunShow, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
+import { nothingSetUp } from './nothing-set-up.ts';
 import {
   target,
   accessible,
@@ -1073,4 +1074,14 @@ test('history shows the refusals and decisions of runs, and a task and its histo
   await expect(page.getByLabel('Task', { exact: true })).toHaveValue('acme/site#7');
   await expect(rows).toHaveCount(2);
   await accessibleInBoth(page);
+});
+
+test('with no project watched, the tasks, without filters, lead to the first steps', async ({ page }) => {
+  await viewWith(page, nothingSetUp, '/tasks');
+  const main = page.getByRole('main');
+  await expect(main.getByText('The watcher watches no project yet.')).toBeVisible();
+  await expect(main.getByRole('textbox').or(main.getByRole('combobox'))).toHaveCount(0);
+  await accessibleInBoth(page);
+  await main.getByRole('link', { name: 'Show the first steps' }).click();
+  await expect(main.getByRole('listitem').first()).toContainText('Log in to the repository host');
 });

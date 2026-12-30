@@ -364,6 +364,14 @@ msgid "ui.agents.risk"
 msgstr "{risk, select, low {Niedrig} medium {Mittel} high {Hoch} critical {Kritisch} other {{risk}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.agents.per-risk"
+msgstr "Je Risiko verschieden"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.as-review"
+msgstr "Wie Review"
+
+#. js-lingui-explicit-id
 msgid "ui.agents.form"
 msgstr "{form, select, unset {Nicht gesetzt} models {Modelle} reviewers {Reviewer} grade {Stufe} classes {Je Risikoklasse} wait {Warten} one {Ein Modell} other {{form}}}"
 
@@ -713,7 +721,7 @@ msgstr "keine"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.watcher"
-msgstr "{running, select, pid {Läuft, Prozess {pid}} yes {Läuft} other {Gestoppt}}"
+msgstr "{running, select, pid {Läuft, Prozess {pid}} yes {Läuft} never {Nie gestartet} other {Gestoppt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.never"
@@ -814,6 +822,18 @@ msgstr "Konto {id} an"
 #. js-lingui-explicit-id
 msgid "ui.accounts.limit-line"
 msgstr "{window, select, fiveHour {5 Stunden} other {7 Tage}}: neue Arbeit stoppt bei {line}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limit-from"
+msgstr "{from, select, account {Für dieses Konto festgelegt} other {Wie die Grenzen oben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits"
+msgstr "Grenzen einzelner Konten"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits-link"
+msgstr "Grenzen in den Einstellungen ändern"
 
 #. js-lingui-explicit-id
 msgid "ui.sign-in.state"
@@ -1988,6 +2008,14 @@ msgid "ui.usage.series"
 msgstr "{agent}-Konto {account}"
 
 #. js-lingui-explicit-id
+msgid "ui.usage.now-reading"
+msgstr "Die Nutzung wird gelesen …"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.now-own"
+msgstr "dieses Konto hat eine eigene Grenze"
+
+#. js-lingui-explicit-id
 msgid "ui.usage.line"
 msgstr "Linie bei {line}"
 
@@ -2037,7 +2065,7 @@ msgstr "{edge, select, start {vor 7 Tagen} other {jetzt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.reason"
-msgstr "{key, select, blocked {Durch ein Ticket blockiert} starts_after {Startet nach einem anderen Ticket} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {GitHub-Ratenlimit} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Prozessor, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
+msgstr "{key, select, blocked {Durch ein Ticket blockiert} starts_after {Startet nach einem anderen Ticket} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {Ratenlimit} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Prozessor, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
@@ -2337,11 +2365,19 @@ msgstr "Art"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.row-kinds"
-msgstr "{kind, select, run {Befehl} ext {Erweiterung} other {{kind}}}"
+msgstr "{kind, select, run {Befehl} ext {Erweiterung} id {In CedarLoom enthalten} source {Git-Repository} other {{kind}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unfinished"
 msgstr "Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.opened"
+msgstr "Noch nicht gespeichert: Es fehlt ein Wert."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.number"
+msgstr "{on, select, true {{kind, select, check {Mindestens} other {Höchstens}}} other {{kind, select, auto {Automatisch} check {Nicht geprüft} other {Keine Grenze}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.no-control"
@@ -2945,7 +2981,7 @@ msgstr "Statusleiste"
 
 #. js-lingui-explicit-id
 msgid "ui.top.watcher"
-msgstr "{state, select, working {Arbeitet} waiting {Wartet} paused {Pausiert} look {Bitte ansehen} other {Gestoppt}}"
+msgstr "{state, select, working {Arbeitet} waiting {Wartet} paused {Pausiert} look {Bitte ansehen} unstarted {Nie gestartet} other {Gestoppt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.start"
@@ -3394,6 +3430,14 @@ msgstr "Einstellungen für alle Projekte von {owner}"
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
 msgstr "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.none"
+msgstr "Der Watcher beobachtet noch kein Projekt."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.first-steps"
+msgstr "Die ersten Schritte zeigen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"
@@ -5100,6 +5144,18 @@ msgid "ui.guards.none"
 msgstr "Keine Regel passt zur Suche und zu den Filtern."
 
 #. js-lingui-explicit-id
+msgid "ui.guards.turned-off"
+msgstr "Ausgeschaltet"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.protects"
+msgstr "Schützt den Guard selbst"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.count"
+msgstr "{count, plural, one {# Regel} other {# Regeln}}"
+
+#. js-lingui-explicit-id
 msgid "ui.guards.uncounted"
 msgstr "Wie oft eine Regel etwas abgelehnt hat, ist nicht bekannt: {problem}."
 
@@ -5497,7 +5553,7 @@ msgstr "Die Suche nach Arbeit ist überfällig"
 
 #. js-lingui-explicit-id
 msgid "ui.top.what"
-msgstr "{light, select, watching {CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe} stopped {CedarLoom ist gestoppt, daher startet keine Aufgabe} crashed {CedarLoom wurde unerwartet beendet} missing {CedarLoom ist auf diesem Computer nicht installiert} offline {Diese Seite hat die Verbindung zur App verloren} other {CedarLoom sagt nicht, was es gerade tut}}"
+msgstr "{light, select, watching {CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe} unstarted {CedarLoom wurde noch nicht gestartet, daher startet keine Aufgabe} stopped {CedarLoom ist gestoppt, daher startet keine Aufgabe} crashed {CedarLoom wurde unerwartet beendet} missing {CedarLoom ist auf diesem Computer nicht installiert} offline {Diese Seite hat die Verbindung zur App verloren} other {CedarLoom sagt nicht, was es gerade tut}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.fix"
@@ -5925,7 +5981,7 @@ msgstr "Aufgabe"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, build {Stellen Sie das Projekt auf Build} other {Markieren Sie ein Ticket als bereit}}"
+msgstr "{step, select, login {Melden Sie sich beim Repository-Host an} add {Fügen Sie ein Projekt hinzu} start {Starten Sie den Watcher} build {Stellen Sie das Projekt auf Build} other {Markieren Sie ein Ticket als bereit}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"

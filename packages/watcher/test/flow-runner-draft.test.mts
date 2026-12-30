@@ -215,6 +215,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
     const mockTracker = () => ({
       name: 'github',
       session: 'cl:session',
+      claims: null,
       issues: {
         ...noCalls,
         id: (repo: string, num: number) => `id-${repo}-${num}`,
@@ -310,6 +311,7 @@ test('flow draft builtin/shape refine: refine Done when items reach file without
     const editTracker = () => ({
       name: 'github',
       session: 'cl:session',
+      claims: null,
       issues: {
         ...noCalls,
         view: () => ({ state: 'OPEN', stateReason: null, title: 'Old', body: 'Rough unready note.', labels: [], milestone: null, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }),

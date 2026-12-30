@@ -297,6 +297,29 @@ test('gitlab outside edit: a title, description or checklist edit lists its edit
   assert.deepEqual(gitlabIssues(replay([note('2026-01-01T00:00:00Z')]).run).comments('example/project', 1, false)[0]!.editors, []);
 });
 
+test('gitlab outside edit: every page of 250 system notes is read for its editors, and a missing, failed or 21st page lists an unknown one', () => {
+  // Bob ticked a checklist item in note 1, Mallory changed the title in note 150 and Jane the description in note 250.
+  const edits: Record<number, [string, string]> = { 1: ['task', 'bob'], 150: ['title', 'mallory'], 250: ['description', 'jane'] };
+  const read = (total: number, broken?: string) => {
+    let pages = 0;
+    const run = (args: string[], input?: string) => {
+      if (!args[1]!.endsWith('/graphql')) return load('issue');
+      pages++;
+      const from = Number(sentBy(args, input).body.variables.after ?? 0);
+      if (from === 100 && broken !== undefined) return broken;
+      const nodes = Array.from({ length: Math.min(100, total - from) }, (_, i) => edits[from + i + 1] ?? ['label', 'ada']).map(([action, username]) => ({ author: { username }, systemNoteMetadata: { action } }));
+      return graphqlReply({ notes: { pageInfo: { hasNextPage: from + 100 < total, endCursor: String(from + nodes.length) }, nodes } });
+    };
+    return { editors: gitlabIssues(run).read('example/project', 1).editors.map((e) => e.author), pages };
+  };
+  assert.deepEqual(read(250), { editors: ['bob', 'mallory', 'jane'], pages: 3 });
+  assert.deepEqual(read(250, graphqlReply(null)).editors, [null]);
+  assert.deepEqual(read(250, graphqlReply({ notes: { pageInfo: { hasNextPage: true, endCursor: null }, nodes: [] } })).editors, [null]);
+  assert.deepEqual(read(250, JSON.stringify({ status: 500, headers: {}, body: '' })).editors, [null]);
+  assert.deepEqual(read(2000).editors, ['bob', 'mallory', 'jane']);
+  assert.deepEqual(read(2001), { editors: [null], pages: 20 });
+});
+
 test('gitlab origins: one read of the numbers, a token\'s bot user marked', () => withEnv({ GITLAB_HOST: undefined, GITLAB_TOKEN: 'gl-tok' }, () => {
   const issues = [{ iid: 1, title: 'A', description: 'B', author: { username: 'ada' }, labels: ['cl:p1'] }, { iid: 2, title: 'C', description: null, author: { username: 'project_7_bot_ab' }, labels: [] }];
   const { run, calls } = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(issues) })]);

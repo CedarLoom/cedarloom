@@ -1,8 +1,9 @@
 // The checks of a journal event, on every write and every read.
 import { TEMPLATE_ID, TRANSITION_OUTCOMES } from '@cedarloom/config/flow';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS } from '@cedarloom/config/model-override';
-import { FINDING_ID, isFindingList, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
+import { FINDING_ID, isFindingList, isSurface, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
 import { REPO_NAME, TRACKER_KEY } from '@cedarloom/contracts/names';
+import type { Account } from '@cedarloom/contracts/tracker-accounts';
 import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { checkFiled, isPosInt, TRIGGER_NAME } from '@cedarloom/shared/run-files';
@@ -272,6 +273,16 @@ function checkOptionalString(obj: Record<string, unknown>, key: string, nonEmpty
   }
 }
 
+// Whether v is an account at a code host: short texts without a control character, as the history prints them.
+export const isAccount = (v: unknown): v is Account => isObject(v) && ['host', 'id', 'login'].every((k) => typeof v[k] === 'string' && TEXT.test(v[k]));
+// Whether v is a computer's id.
+export const isComputer = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
+// An event's Byline.
+function checkByline(raw: Record<string, unknown>, name: string): void {
+  if (raw['account'] !== undefined && !isAccount(raw['account'])) throw new Error(`${name}.account must hold host, id and login`);
+  if (raw['computer'] !== undefined && !isComputer(raw['computer'])) throw new Error(`${name}.computer must be a computer's id`);
+}
+
 // Validates a complete stored JournalEvent (envelope + variant payload) on both append and read.
 export function validateJournalEvent(raw: unknown): JournalEvent {
   if (!isObject(raw)) throw new Error('journal event must be a JSON object');
@@ -347,6 +358,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isPosInt(raw['generation'])) throw new Error('claim.acquired.generation must be a positive safe integer');
       const taskKeys = raw['taskKeys'] !== undefined ? normalizeTaskKeys(raw['taskKeys'], 'claim.acquired.taskKeys') : undefined;
       checkOptionalString(raw, 'reason');
+      checkByline(raw, event);
       return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
     case 'claim.taken': {
@@ -358,6 +370,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       checkOptionalString(raw, 'holder', true);
       checkOptionalString(raw, 'reason');
       if (raw['summary'] !== undefined) checkSummary(raw['summary']);
+      checkByline(raw, event);
       if (raw['stage'] !== undefined && !isStage(raw['stage'])) throw new Error(`claim.released.stage must be one of ${STAGES.join(', ')}`);
       return raw as JournalEvent;
     }
@@ -393,6 +406,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       }
       if (raw['items'] !== undefined && !isFindingList(raw['items'])) throw new Error('verdict.recorded.items is no list of findings');
       if (raw['cut'] !== undefined && !isNonNegInt(raw['cut'])) throw new Error('verdict.recorded.cut must be a non-negative integer');
+      if (raw['surface'] !== undefined && !isSurface(raw['surface'])) throw new Error('verdict.recorded.surface is no list of files');
       return raw as JournalEvent;
     }
     case 'gate.opened': {
@@ -410,6 +424,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['authenticated'] !== true) throw new Error('gate.resolved.authenticated must be true');
       if (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha'])) throw new Error('gate.resolved.headSha must be 40 or 64 hex');
       checkOptionalString(raw, 'reason');
+      checkByline(raw, event);
       return raw as JournalEvent;
     }
     case 'question.asked': {
@@ -426,6 +441,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isNonEmptyString(raw['answer'])) throw new Error('question.answered.answer must be non-empty');
       checkOptionalString(raw, 'actor', true);
       checkOptionalString(raw, 'text');
+      checkByline(raw, event);
       return raw as JournalEvent;
     }
     case 'proposal.created': {

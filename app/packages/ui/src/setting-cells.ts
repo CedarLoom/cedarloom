@@ -108,16 +108,38 @@ const shortOf = ({ anyOf = [] }: SchemaNode): { node: SchemaNode; short: string 
   return kind !== 'none' && fieldKind(node, short) === kind ? { node, short } : null;
 };
 
+// The kind and inputs of an object as one of the forms of a row, named by the first field it needs.
+const objectKind = (node: SchemaNode): [string, readonly Cell[]] | null => {
+  const kind = node.required?.[0];
+  const cells = rowShape(node)?.kinds.get('');
+  return kind === undefined || cells === undefined ? null : [kind, cells];
+};
+
+// The shape of a row that is one of a few names or an object, as an extension's id or its source and commit: a kind for each, that of the
+// names under `id`.
+const nameOrObject = ({ anyOf = [] }: SchemaNode): RowShape | null => {
+  const [names, node] = anyOf;
+  if (anyOf.length !== 2 || names?.type !== 'string' || names.enum === undefined || node === undefined) return null;
+  const object = objectKind(node);
+  const id: Cell = { path: ['id'], node: names, required: true };
+  return object && { kinds: new Map([['id', [id]], object]), blank: {}, short: 'id' };
+};
+
+// The shape of a row that takes one of two forms, null for any other.
+const eitherShape = (node: SchemaNode): RowShape | null => {
+  const either = shortOf(node);
+  if (either === null) return nameOrObject(node);
+  const shape = rowShape(either.node);
+  return shape && { ...shape, blank: null, short: either.short };
+};
+
 // Whether each input has a name of its own: a field "a.b" beside a field b of an object a shares one.
 const areNamed = (cells: readonly Cell[]): boolean => new Set(cells.map(cellKey)).size === cells.length;
 
 /** The inputs of a row of the object `node` describes; null where a field takes none or two share a name. */
 export const rowShape = (node: SchemaNode): RowShape | null => {
-  const either = shortOf(node);
-  if (either !== null) {
-    const shape = rowShape(either.node);
-    return shape && { ...shape, blank: null, short: either.short };
-  }
+  const either = eitherShape(node);
+  if (either !== null) return either;
   const all = node.type === 'object' ? cellsOf(node) : null;
   const cells = all !== null && areNamed(all) ? all : null;
   const variants = variantsOf(node);
@@ -178,9 +200,11 @@ const given = (cell: Cell, { cells, from }: RowDraft): JsonValue | undefined => 
   return value === undefined && cell.required ? null : value;
 };
 
-// A row that was no object stays none while it holds no more than its one field.
-const shortened = ({ short }: RowShape, { from }: RowDraft, value: JsonValue): JsonValue | undefined =>
-  short !== undefined && !isObject(from) && isObject(value) && Object.keys(value).length === 1 ? value[short] : value;
+// A row that was no object stays none while it holds no more than its one field, and one of the kind that field names is its value alone.
+const shortened = ({ short }: RowShape, { kind, from }: RowDraft, value: JsonValue): JsonValue | undefined => {
+  if (short === undefined || !isObject(value)) return value;
+  return kind === short || (!isObject(from) && Object.keys(value).length === 1) ? value[short] : value;
+};
 
 /** The value a row holds; undefined while its kind is not picked, an input it needs is empty or one holds no value of its kind. */
 export const rowValue = (shape: RowShape, row: RowDraft): JsonValue | undefined => {
@@ -192,14 +216,21 @@ export const rowValue = (shape: RowShape, row: RowDraft): JsonValue | undefined 
   for (const cell of own) {
     const held = given(cell, row);
     if (held === null) return undefined;
-    value = withAt(value, cell.path, held);
+    // A cell without a path is the whole row, as a row of a list of lists is.
+    value = cell.path.length === 0 && held !== undefined ? held : withAt(value, cell.path, held);
   }
   return shortened(shape, row, value);
 };
 
-/** The table a list setting with several fields per item is edited as, holding `value`; null for any other schema. */
+// The row of a list of lists of strings: one list input, which the row needs, and no value until it holds an item.
+const listRowShape = (items: SchemaNode): RowShape | null =>
+  draftKind(items) === 'list'
+    ? { kinds: new Map([['', [{ path: [], node: items, required: true }]]]), blank: null }
+    : null;
+
+/** The table a list setting with several fields per item, or of lists of strings, is edited as, holding `value`; null for any other schema. */
 export const tableDraftOf = ({ type, items }: SchemaNode, value: JsonValue | undefined): TableDraft | null => {
-  const shape = type === 'array' && items !== undefined ? rowShape(items) : null;
+  const shape = type === 'array' && items !== undefined ? (rowShape(items) ?? listRowShape(items)) : null;
   return shape === null
     ? null
     : {

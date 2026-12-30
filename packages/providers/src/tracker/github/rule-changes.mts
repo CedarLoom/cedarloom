@@ -2,7 +2,8 @@
 // acts as. A branch or tag rule becomes a ruleset of its own (https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset),
 // so no ruleset the owner made changes and the owner can delete one rule alone.
 import { RATE_LIMIT } from '@cedarloom/config/policy';
-import type { HostRule, Identity, RepositoryProvider, RuleChange, RuleOffer, RuleTarget, Run } from '@cedarloom/contracts/tracker';
+import type { HostRule, RepositoryProvider, RuleChange, RuleOffer, RuleTarget, Run } from '@cedarloom/contracts/tracker';
+import type { Identity } from '@cedarloom/contracts/tracker-accounts';
 import { ownPath, tagPattern } from '@cedarloom/contracts/tracker-rules';
 
 type Rule = { type: string; parameters?: Record<string, unknown> };

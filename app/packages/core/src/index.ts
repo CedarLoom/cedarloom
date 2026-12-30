@@ -26,6 +26,10 @@ export {
   type RoleCandidate,
   switchedChoice,
   valueOf,
+  isPerRisk,
+  modelAt,
+  modelOffers,
+  withModelAt,
 } from './model-choice.ts';
 export {
   TriggerDisabled,
@@ -319,7 +323,7 @@ export {
 } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
-export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
+export { neverRan, restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
 export { loginCommand } from './github-login.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';

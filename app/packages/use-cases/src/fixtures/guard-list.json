@@ -734,6 +734,34 @@
       }
     },
     {
+      "id": "cedarloom-try",
+      "provider": "cedarloom",
+      "description": "cedarloom try, which runs a pull request's code as the user, outside any sandbox",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "cedarloom try"
+        }
+      ],
+      "action": "refuse",
+      "ships": "refuse",
+      "row": null,
+      "reason": "The user runs `cedarloom try <owner/repo#n>` in a terminal: tell them which pull request to try and what to look at.",
+      "logs": null,
+      "origin": null,
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom try o/r#5"],
+        "passes": ["cedarloom try --help"],
+        "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    {
       "id": "cedarloom-ext-approve",
       "provider": "cedarloom",
       "description": "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running an extension's action without asking",

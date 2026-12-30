@@ -45,6 +45,7 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
     maxOpenPullRequests: at(limits?.maxOpenPullRequests, sources['limits.maxOpenPullRequests'], 'maxOpenPullRequests'),
     maxTokensPerWeek: at(week, week === false ? 'default' : 'local', 'maxTokensPerWeek'),
     areas: at(Object.fromEntries(areas.map((a) => [a.name, { paths: a.paths, ...a.limits }])), areas.length ? 'local' : 'default', 'areas'),
+    try: at(own?.try ?? [], own?.try ? 'local' : 'default', 'try'),
     'flow.default': at(cfg.flow.default, sources['flow.default'], 'flow', 'default'),
     'flow.select': at(cfg.flow.select, cfg.flow.select[0]?.layer, 'flow', 'select'),
   };
