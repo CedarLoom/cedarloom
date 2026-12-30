@@ -1,9 +1,10 @@
 import './uptime.css';
-import { type Uptime as Week, uptimeOf } from '@cedarloom/core';
+import { neverRan, type Uptime as Week, uptimeOf } from '@cedarloom/core';
 import { Group, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ChartNumbers } from './chart-numbers.tsx';
+import { Empty } from './listing.tsx';
 import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
@@ -143,7 +144,8 @@ const Band = ({ week, now }: { week: Week; now: number }): ReactNode => {
 
 /**
  * The watcher's last 7 days from `cedarloom status`: its unplanned time down and unplanned restarts as tiles, then a
- * band of its running, planned stop and down stretches with a mark at each unplanned restart.
+ * band of its running, planned stop and down stretches with a mark at each unplanned restart. A watcher that never ran
+ * has neither.
  */
 export const Uptime = ({ client }: { client: Api }): ReactNode => {
   const runs = useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS);
@@ -152,6 +154,12 @@ export const Uptime = ({ client }: { client: Api }): ReactNode => {
     <Section title={text('ui.uptime.title')}>
       <Shown {...runs}>
         {(status) => {
+          if (!status.running && neverRan(status.polled, status.runs))
+            return (
+              <WithFindings findings={status.findings}>
+                <Empty>{text('ui.uptime.never')}</Empty>
+              </WithFindings>
+            );
           const week = uptimeOf(status, now);
           return (
             <WithFindings findings={status.findings}>

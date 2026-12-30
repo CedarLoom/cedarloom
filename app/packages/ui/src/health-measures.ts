@@ -4,28 +4,28 @@ type Watched = components['schemas']['WatcherOverview'];
 
 // The statuses of a check that ran, worst first, then skipped; any other status the app does not know shows after them.
 const RANKED = ['fail', 'warn', 'skipped'];
-// Passed checks and advice fold away under All checks.
-const FOLDED = new Set(['pass', 'advice']);
+// Passed checks and advice stand after the others.
+const QUIET = new Set(['pass', 'advice']);
 
 /** The checks as the Health view lists them, and how many of those that ran (failed, warned or passed) passed. */
 export interface CheckList<C> {
   /** The failed, then the warning checks. */
   problems: C[];
-  /** Every check that does not fold, worst first. */
+  /** Every check but the passed ones and the advice, worst first. */
   shown: C[];
   /** The passed checks and the advice, in their order. */
-  folded: C[];
+  quiet: C[];
   passed: number;
   ran: number;
 }
 
 export const checkList = <C extends { status: string }>(checks: readonly C[]): CheckList<C> => {
   const rank = ({ status }: C): number => (RANKED.includes(status) ? RANKED.indexOf(status) : RANKED.length);
-  const shown = checks.filter(({ status }) => !FOLDED.has(status)).toSorted((a, b) => rank(a) - rank(b));
+  const shown = checks.filter(({ status }) => !QUIET.has(status)).toSorted((a, b) => rank(a) - rank(b));
   return {
     problems: shown.filter(({ status }) => status === 'fail' || status === 'warn'),
     shown,
-    folded: checks.filter(({ status }) => FOLDED.has(status)),
+    quiet: checks.filter(({ status }) => QUIET.has(status)),
     passed: checks.filter(({ status }) => status === 'pass').length,
     ran: checks.filter(({ status }) => ['fail', 'warn', 'pass'].includes(status)).length,
   };
