@@ -46,6 +46,12 @@ export function licenseFiles(folder) {
   return found;
 }
 
+// The names the CommonJS file takes over from others by TypeScript's __exportStar.
+const starNames = (file) => [...readFileSync(file, 'utf8').matchAll(/^__exportStar\(require\("([^"]+)"\), exports\);/gm)].flatMap(([, path]) => {
+  const from = createRequire(file).resolve(path);
+  return [...[...readFileSync(from, 'utf8').matchAll(/\bexports\.(\w+) = /g)].map(([, name]) => name), ...starNames(from)];
+});
+
 /** Bundles the dependencies of the repository at root into out; returns the manifest it wrote. */
 export async function bundle({ root, out }) {
   if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`);
@@ -80,12 +86,15 @@ export async function bundle({ root, out }) {
       if (path !== '.' && (!ENTRY_FILE.test(path) || !existsSync(file))) throw new Error(`${name}: bundledEntries names ${path}, which is no .js or .cjs file of the package`);
       if (!/\.c?js$/.test(file)) throw new Error(`${name}: its entry ${file} is no CommonJS file, which the bundle needs`);
       const target = path === '.' ? 'index.cjs' : `${path.replace(/\.c?js$/, '')}.cjs`;
+      const stars = [...new Set(starNames(file))].filter((star) => !['default', '__esModule'].includes(star));
       const built = await build({
         entryPoints: [file], outfile: join(folder, target), absWorkingDir: root, bundle: true, platform: 'node', format: 'cjs', target: 'node22',
         // A package that imports another dependency of the root keeps loading it from its own folder.
         external: names.flatMap((n) => (n === name ? [] : [n, `${n}/*`])),
         legalComments: 'none', metafile: true, logLevel: 'silent',
         banner: { js: `// ${name}@${bare(pinned.version)}, bundled by .github/scripts/plugin-bundle.mjs at release; its license texts are in licenses/.` },
+        // Node reads the names of a CommonJS file from its text, where esbuild leaves none of an __exportStar. This never runs.
+        footer: stars.length ? { js: `0 && (module.exports = { ${stars.join(', ')} });` } : {},
       });
       exported[path === '.' ? '.' : `./${path}`] = `./${target}`;
       for (const input of Object.keys(built.metafile.inputs)) {

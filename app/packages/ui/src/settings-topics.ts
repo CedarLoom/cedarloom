@@ -107,7 +107,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/^models|^grades/, 'claude opus sonnet haiku fable codex modelle'],
   [/^notify/, 'alert message benachrichtigung'],
   [/^hooks/, 'webhook sentry pagerduty alert'],
-  [/^chat/, 'telegram bot message nachricht'],
+  [/^chat/, 'telegram slack bot message nachricht'],
 ];
 
 /** A setting as the search finds it. */

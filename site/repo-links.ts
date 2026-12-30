@@ -28,7 +28,7 @@ export const referencePages: Record<string, {slug: string; title?: string; sideb
   'docs/watcher/follow-ups.md': {slug: '/reference/watcher/follow-ups', sidebar_label: 'Follow-ups and merges'},
   'docs/watcher/scheduled.md': {slug: '/reference/watcher/scheduled', sidebar_label: 'Scheduled work'},
   'docs/watcher/intake.md': {slug: '/reference/watcher/intake', sidebar_label: 'Tickets from alerts'},
-  'docs/watcher/chat.md': {slug: '/reference/watcher/chat', sidebar_label: 'Answers from Telegram'},
+  'docs/watcher/chat.md': {slug: '/reference/watcher/chat', sidebar_label: 'Answers from a chat'},
   'docs/watcher/batch.md': {slug: '/reference/watcher/batch', sidebar_label: 'Batches'},
   'docs/watcher/stacks.md': {slug: '/reference/watcher/stacks', sidebar_label: 'Stacks'},
   'docs/watcher/config.md': {slug: '/reference/watcher/config', sidebar_label: 'Config'},

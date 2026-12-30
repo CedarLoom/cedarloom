@@ -1,8 +1,8 @@
-# Answers from Telegram (experimental)
+# Answers from a chat (experimental)
 
-A question of a worker reaches you in Telegram with its options as buttons, and a tap answers it. The steps to set it up: [Answer from Telegram](https://cedarloom.github.io/cedarloom/guides/answer-from-telegram). Why a chat may do this and nothing more: [0026](../decisions/0026-answers-from-a-chat.md).
+A question of a worker reaches you in Telegram or Slack with its options as buttons, and a tap answers it. The steps to set it up: [Answer from Telegram](https://cedarloom.github.io/cedarloom/guides/answer-from-telegram), [Answer from Slack](https://cedarloom.github.io/cedarloom/guides/answer-from-slack). Why a chat may do this and nothing more: [0026](../decisions/0026-answers-from-a-chat.md).
 
-[`cedarloom chat connect telegram`](../cli/chat.md) connects your own bot and your account. In the user config:
+[`cedarloom chat connect`](../cli/chat.md) connects your own bot and your account, in one service or in both. In the user config:
 
 ```json
 {
@@ -10,13 +10,17 @@ A question of a worker reaches you in Telegram with its options as buttons, and 
     "telegram": {
       "token": { "file": "/Users/me/.local/share/cedarloom-secrets/telegram" },
       "account": "123456789"
+    },
+    "slack": {
+      "token": { "file": "/Users/me/.local/share/cedarloom-secrets/slack" },
+      "account": "T0123456789:U0123456789"
     }
   }
 }
 ```
 
-- `token`: a file that holds the bot's token or a command that prints it, never the token. The [rules for files and commands](../providers/sandbox.md#the-keys) are those of a sandboxed worker's credentials.
-- `account`: the number of the one Telegram account that counts.
+- `token`: a file that holds the bot's token or a command that prints it, never the token. For Slack it gives two tokens, the app-level one (`xapp-`) and the bot's (`xoxb-`), in any order, with a space or a line break between them. The [rules for files and commands](../providers/sandbox.md#the-keys) are those of a sandboxed worker's credentials.
+- `account`: the one account that counts: the number of a Telegram account, or the IDs of a Slack workspace and of a user in it.
 
 ## What it does
 
@@ -28,11 +32,12 @@ A question of a worker reaches you in Telegram with its options as buttons, and 
 
 Nothing else can be done from the chat. A merge, a release, a removal and a setting stay on the ticket, in the app or in the terminal, and their notices come as links. So does a question whose text or options name one of them, by English words such as `merge`, `release`, `delete`, `setting` or `token`.
 
-The chat gets every [notice](scheduled.md#the-notice) the other places get. Only a notice of kind `needs-human` with an open question has buttons, and it adds the question's text, up to 1,500 characters. **Telegram's servers see that text, the notices and your ideas.** A token, key or password of a known shape in a question or an idea reads `[redacted]` on its way out.
+The chat gets every [notice](scheduled.md#the-notice) the other places get. Only a notice of kind `needs-human` with an open question has buttons, and it adds the question's text, up to 1,500 characters. **The service's servers see that text, the notices and your ideas.** In Slack, the owners of the workspace may be able to read them too. A token, key or password of a known shape in a question or an idea reads `[redacted]` on its way out.
 
 ## Who counts
 
 - Only the connected account, and only in its private chat with the bot. Another account, a group and a message forwarded from someone else get no answer and leave no trace.
+- In Slack, the account is one user in one workspace. The same user elsewhere, a guest from another workspace and everybody else in a channel count as another account. Slack shows `/idea` to nobody else, so it also works in your other direct messages, but not in a channel.
 - A one-time code connects the account: 10 characters, valid for 10 minutes, shown in your terminal alone. Nothing the bot got before the code counts.
 - The guard refuses `chat connect` and `chat disconnect` to an agent's session, and only the user config holds `chat`.
 
@@ -42,7 +47,7 @@ The chat gets every [notice](scheduled.md#the-notice) the other places get. Only
 - The ticket is read again before the answer is posted. Where the question was answered, closed or asked anew meanwhile, or the option reads otherwise, nothing is posted and the bot says why.
 - Where the host does not answer, the bot says so and the buttons stay for another try.
 - Buttons count for 30 days.
-- [`cedarloom history`](../cli/history.md) lists each answer and idea with the actor `telegram`, also a refused one.
+- [`cedarloom history`](../cli/history.md) lists each answer and idea with the service as the actor, `telegram` or `slack`, also a refused one.
 
 ## An idea
 
@@ -52,8 +57,9 @@ The ticket has no label and ends with the [outside line](../plugins/github.md#ou
 
 ## The connection
 
-The [intake](intake.md) asks Telegram for messages, so your computer needs no public address, and no port is opened for it. It runs beside the watcher while `chat` or `hooks` names something. While the watcher is down, Telegram keeps messages for up to 24 hours. A call that fails is made again after 5 seconds, then after a wait that doubles up to 10 minutes; the watcher's log says why, without the token or a message.
+The [intake](intake.md) reads the messages, so your computer needs no public address, and no port is opened for it. It runs beside the watcher while `chat` or `hooks` names something. A call that fails is made again after 5 seconds, then after a wait that doubles up to 10 minutes; the watcher's log says why, without a token or a message.
 
-A bot has one reader. Use a bot of its own for each computer, and no bot that has a webhook.
+- **Telegram:** the intake asks for messages. While the watcher is down, Telegram keeps them for up to 24 hours. A bot has one reader: use a bot of its own for each computer, and no bot that has a webhook.
+- **Slack:** the intake opens a connection to Slack ([Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode)) and confirms each tap as it comes. Slack ends a connection after some hours, and the intake opens the next one at once. A tap that Slack delivers twice counts once. While the watcher is down, Slack shows a tap as failed: tap again later. Slack gives each event to one of an app's connections, so use an app of its own for each computer.
 
 Which messages were read and the buttons that count stand in `$XDG_STATE_HOME/cedarloom/watcher/chat`.
