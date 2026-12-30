@@ -316,6 +316,12 @@ test('gitea merge: pins head_commit_id with squash and never sends merge_when_ch
   assert.equal(calls[1]!.method, 'DELETE');
 });
 
+test('gitea merge: a merge the host still tests fails as a server error, which the watcher tries again, and any other refusal stays one', () => {
+  const merge = (message: string) => makeProvider({ 'POST /repos/acme/app/pulls/12/merge': { status: 405, headers: {}, body: JSON.stringify({ message }) } }).on.mergePullRequest('acme/app', 12, SHA);
+  assert.throws(() => merge('Please try again later'), { message: 'HTTP 503: the host still tests the merge, try again later' });
+  assert.throws(() => merge('Does not have enough approvals'), { status: 405 });
+});
+
 test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-failed-jobs to rerun, replies by a comment on the line of the thread, and reports unsupported on 404 resolve', () => {
   const { on, calls } = makeProvider({
     'POST /repos/acme/app/pulls/comments/201/resolve': 'not-found',

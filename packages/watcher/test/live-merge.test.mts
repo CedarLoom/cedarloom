@@ -1,5 +1,5 @@
 // The watcher's merge on a running Gitea and Forgejo, by whole polls of a test project: a pull request, one behind its base and one that
-// needs an approval merge at each autonomy level, and the issue they close closes. Runs with the live contract suite
+// needs an approval merge at each autonomy level that merges, and the issue they close closes; at none nothing merges. Runs with the live contract suite
 // (.github/scripts/live-hosts.mjs), where CEDARLOOM_LIVE_<NAME>_HOST and CEDARLOOM_LIVE_<NAME>_TOKEN name a host; it skips the others.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -35,9 +35,9 @@ const record = (runId: string, name: string, kind: 'head-judged' | 'run-start', 
 for (const name of ['gitea', 'forgejo']) {
   const vars = `CEDARLOOM_LIVE_${name.toUpperCase()}`;
   const url = process.env[`${vars}_HOST`]?.replace(/\/+$/, '') ?? '', token = process.env[`${vars}_TOKEN`] ?? '';
-  // Medium work: the first two levels ask before its merge.
-  for (const [level, asks] of [['none', true], ['low', true], ['medium', false], ['high', false], ['full', false]] as const) {
-    test(`${name}: at autonomy ${level} the watcher merges a pull request, one behind its base and one that needs an approval`, { skip: url && token ? false : `no instance given: set ${vars}_HOST and ${vars}_TOKEN (docs/providers/index.md)` }, async () => {
+  // Medium work: low asks before its merge, and none merges nothing.
+  for (const [level, asks] of [['none', false], ['low', true], ['medium', false], ['high', false], ['full', false]] as const) {
+    test(`${name}: at autonomy ${level} the watcher ${level === 'none' ? 'leaves the merge of a green pull request to its owner' : 'merges a pull request, one behind its base and one that needs an approval'}`, { skip: url && token ? false : `no instance given: set ${vars}_HOST and ${vars}_TOKEN (docs/providers/index.md)` }, async () => {
       const { env } = ISSUE_PROVIDERS[name]!;
       process.env[env.host] = url;
       process.env[env.token(url)] = token;
@@ -45,7 +45,8 @@ for (const name of ['gitea', 'forgejo']) {
       try {
         const { repository: on, issues } = hosted({ repository: name, issues: name });
         writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.invalid\n[commit]\n\tgpgsign = false\n[http "${url}/"]\n\textraHeader = Authorization: Basic ${Buffer.from(`${on.login()}:${token}`).toString('base64')}\n`);
-        writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ providers: { repository: name, issues: name }, repos: { [repo]: { autonomy: { level } } } }));
+        // Reviews start at high, so this medium work needs no verdict.
+        writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ flow: { gates: { review: 'high' } }, providers: { repository: name, issues: name }, repos: { [repo]: { workMode: 'build', autonomy: { level } } } }));
         const lines: string[] = [];
         const judged = new Set<string>();
         // One poll once the host settled pull request n, which the watcher's wait of 3 minutes for a green head gives it time for: whether
@@ -88,6 +89,12 @@ for (const name of ['gitea', 'forgejo']) {
         const plainIssue = issueOf('Plain'), behindIssue = issueOf('Behind'), approvedIssue = issueOf('Approved');
         for (const branch of ['plain', 'behind']) await forge.commit(branch, { [`${branch}.txt`]: 'one\n' });
         const [plain, plainRun] = open('plain', plainIssue);
+        if (level === 'none') {
+          await poll(plain, plainRun);
+          assert.ok(lines.some((l) => l.includes(`${repo}#${plain}: wait: nothing merges by itself here`)), lines.join('\n'));
+          assert.equal(on.pullRequest(repo, plain).state, 'OPEN');
+          return;
+        }
         await merged(plain, plainRun);
         await closed(plainIssue);
 
