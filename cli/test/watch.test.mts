@@ -96,6 +96,10 @@ test('cli: mode follow and --follow take out the own mode of the named repositor
   assert.equal(mode('acme', 'active', '--follow', 'Acme/A', '--follow', 'acme/b').status, 0);
   assert.deepEqual(read(), { owners: { acme: { workMode: 'active', priority: 'low' } }, repos: { 'acme/a': { stacks: false }, 'acme/c': { workMode: 'off' }, 'o/r': { workMode: 'active' } } });
   assert.equal(mode('acme/c', 'follow').status, 0);
+  // A fork has no other way to be watched than its own mode.
+  writeFileSync(file, JSON.stringify({ owners: { acme: { workMode: 'maintain' } }, repos: { 'acme/fork': { workMode: 'off' } } }));
+  for (const args of [['acme/fork', 'follow'], ['acme', 'active', '--follow', 'acme/fork']]) assert.match(mode(...args).stderr, /cannot follow/, args.join(' '));
+  writeFileSync(file, JSON.stringify({ owners: { acme: { workMode: 'active', priority: 'low' } }, repos: { 'acme/a': { stacks: false }, 'o/r': { workMode: 'active' } } }));
   assert.deepEqual(read()['repos'], { 'acme/a': { stacks: false }, 'o/r': { workMode: 'active' } });
 });
 
@@ -105,7 +109,7 @@ test('cli: watch list names where each mode comes from and the ready tickets tha
   const host = fakeHost<HostData>(home, hostAnswer, { owned: { acme: [owned('acme/own'), owned('acme/site')] } });
   const issue = (number: number, labels: string[], blockers: string[] | null) => ({ number, title: 't', priority: null, size: null, labels, assignees: [], risk: null, goal: null, done: [], blockers });
   mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
-  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'ready.json'), JSON.stringify({ 'acme/own': { repo: 'acme/own', read: '2026-01-01T00:00:00Z', issues: [issue(1, [], []), issue(2, [], null), issue(3, [], ['#1']), issue(4, ['cl:needs-human'], null)] } }));
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'ready.json'), JSON.stringify({ 'acme/own': { repo: 'acme/own', read: '2026-01-01T00:00:00Z', issues: [issue(1, [], []), issue(2, [], []), issue(3, [], ['#1']), issue(4, ['cl:needs-human'], null)] }, 'acme/site': { repo: 'acme/site', read: '2026-01-01T00:00:00Z', issues: [issue(1, [], []), issue(2, [], null)] } }));
   const out = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
   const { repos, owners } = JSON.parse(out.stdout);
