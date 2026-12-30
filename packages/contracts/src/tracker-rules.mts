@@ -1,6 +1,15 @@
 // The branch rules an owner's config sets beside a host's (docs/watcher/config.md#branchrules): their names, how two sets of them join,
-// and a rule's pattern as the checks run it. And which rulesets of a host cover a branch or tag.
-import { type BranchRules, noRules, type RuleChange, type Ruleset } from './tracker.mts';
+// and a rule's pattern as the checks run it. Which rulesets of a host cover a branch or tag. And the rules cedarloom setup offers to set.
+import { type BranchRules, noRules, type RepositorySetting, type Ruleset } from './tracker.mts';
+
+// A rule or setting a repository lacks, which cedarloom setup offers to set: of its default branch, of its release tags, or a setting.
+export type HostRule = 'pull' | 'approval' | 'checks' | 'reviewers' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
+// Where the rule is to hold: the default branch, the newest release's tag, and for checks the check to require, with the app that reports it.
+export type RuleTarget = { branch: string; tag: string | null; check?: { name: string; app: number | null } };
+// The one request to the host that sets a rule, shown to the owner as it is and sent as it is; or a request for each check the owner may
+// pick from, by its name, where the host lists them itself; or why CedarLoom does not offer it.
+export type RuleChange = { method: 'POST' | 'PUT' | 'PATCH'; path: string; body: Record<string, unknown> };
+export type RuleOffer = { change: RuleChange } | { pick: { check: string; change: RuleChange }[] } | { why: string };
 
 // The rules a check reads, by their field of BranchRules.
 export const BRANCH_RULE_NAMES = ['signedCommits', 'linearHistory', 'mergeMethods', 'requiredChecks', 'upToDate', 'approvals', 'codeOwners', 'lastPushApproval', 'resolvedThreads', 'requiredReviewers', 'commitPattern', 'branchPattern', 'pathLimits'] as const;

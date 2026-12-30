@@ -3017,7 +3017,7 @@ msgstr "Der Watcher mergt dann {task} mit diesem Commit. Das lässt sich nicht r
 
 #. js-lingui-explicit-id
 msgid "ui.gates.refused"
-msgstr "CedarLoom nimmt hier keine Antwort an: {why}. Mergen Sie den Pull Request selbst. Für spätere Freigaben setzen Sie sandbox auf srt, podman oder docker."
+msgstr "CedarLoom nimmt hier keine Antwort an, weil ein Worker ohne Sandbox gelaufen sein kann."
 
 #. js-lingui-explicit-id
 msgid "ui.gates.decided"
@@ -6242,3 +6242,15 @@ msgstr "Ohne Wirkung: {key} schaltet es ab."
 #. js-lingui-explicit-id
 msgid "ui.setting.show"
 msgstr "{key} zeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.open"
+msgstr "Pull Request öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.answer.refused"
+msgstr "CedarLoom hat Ihre Antwort nicht angenommen."
+
+#. js-lingui-explicit-id
+msgid "ui.answer.output"
+msgstr "Ausgabe des Befehls"

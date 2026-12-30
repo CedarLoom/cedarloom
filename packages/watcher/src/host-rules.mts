@@ -10,9 +10,9 @@
 // the same of the rule that asks for the owner's approval, where the branch lacks it. Exit 0; 2 a usage error.
 import { isDeepStrictEqual } from 'node:util';
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import type { BranchRules, HostRule, RepositoryProvider, RepositorySetting, RepositorySettings, RuleOffer, Ruleset, RuleTarget } from '@cedarloom/contracts/tracker';
+import type { BranchRules, RepositoryProvider, RepositorySetting, RepositorySettings, Ruleset } from '@cedarloom/contracts/tracker';
 import type { Identity } from '@cedarloom/contracts/tracker-accounts';
-import { refWarnings, rulesCovering } from '@cedarloom/contracts/tracker-rules';
+import { type HostRule, refWarnings, type RuleOffer, rulesCovering, type RuleTarget } from '@cedarloom/contracts/tracker-rules';
 import { budget } from '@cedarloom/providers/registry';
 import { printableJson } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
