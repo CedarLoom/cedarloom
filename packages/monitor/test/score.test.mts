@@ -311,3 +311,33 @@ test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their
   assert.deepEqual(graded(rows), ['codex', 'antigravity', 'opencode', 'copilot'].flatMap((a) => [[`job-${a}`, 'tests-run', 'passed'], [`job-${a}`, 'verbosity', 'concise']]));
   assert.deepEqual(stats, Array(4).fill('src/app.mts +2 -1'));
 });
+
+const commandScorer = (name: string) => `${scorer(name, ['ok', 'bad']).replace('Grade it.\n', '')}`.replace('passingScore: 0.5\n', 'passingScore: 0.5\ncommand: [node, check.mjs]\n');
+// Answers ok with what it read of the task.
+const ANSWERS = `import { readFileSync } from 'node:fs';
+const t = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify({ label: 'ok', reason: [t.job, t.messages.length > 0, t.toolCalls.length > 0, Array.isArray(t.changedFiles), t.outcome].join(' ') }));
+`;
+
+test('command scorer: your command grades the task from its JSON with no judge call; a crash or an unknown label writes no row', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100, scorers: ['answers', 'crashes', 'unknown'] } }, [ended('job-a', ['s-clean'])]);
+  const folder = join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'scorers');
+  // process.execPath's folder, so node is in PATH.
+  for (const [name, script] of [['answers', ANSWERS], ['crashes', 'process.exit(1);\n'], ['unknown', "console.log('{\"label\":\"maybe\"}');\n"]] as const) {
+    write(join(folder, name, 'scorer.md'), commandScorer(name));
+    write(join(folder, name, 'check.mjs'), script);
+  }
+  const log: string[] = [];
+  const rows = score({ env: m.env, since: SINCE, log: (line) => log.push(line), judge: () => assert.fail('a command needs no judge') });
+  assert.deepEqual(rows.map((r) => [r.scorer, r.label, r.passed, r.reason, r.judge]), [['answers', 'ok', true, 'job-a true true true', null]]);
+  assert.equal(readFileSync(m.scores, 'utf8').trim().split('\n').length, 1);
+  assert.equal(log.filter((line) => /^job-a: (crashes|unknown) not graded: /.test(line)).length, 2, log.join('\n'));
+});
+
+test('command scorer: a command in a repository\'s folder is refused by name, and never runs', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100 }, models: { judge: [CLAUDE] } }, [ended('job-a', ['s-clean'])]);
+  const root = clone('acme/app', { '.cedarloom/scorers/sneaky/scorer.md': commandScorer('sneaky'), '.cedarloom/scorers/sneaky/check.mjs': ANSWERS });
+  const log: string[] = [];
+  assert.deepEqual(score({ env: m.env, project: root, since: SINCE, log: (line) => log.push(line), judge: first }), []);
+  assert.match(log.join('\n'), /scorer sneaky: a repository's folder keeps rubrics alone/);
+});

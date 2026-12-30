@@ -1,4 +1,5 @@
-// The scorer file (docs/plugins/scorers.md): reads one scorer's front matter and rubric, as the judge loads it.
+// The scorer file (docs/plugins/scorers.md): reads one scorer's front matter and rubric or command, as score.mts loads it.
+import { dirname } from 'node:path';
 import { FRONT_MATTER, readFrontMatter, type FrontMatter } from '@cedarloom/shared/front-matter';
 
 type Finding = { rule: string; file: string; line: number | null; message: string };
@@ -16,9 +17,9 @@ const frontMatterFindings = (file: string, fm: FrontMatter, keys: string[], rule
   Object.keys(fm.data).filter((key) => !keys.includes(key)).map((key) => error(rule, file, fm.lines[key] ?? null, `${key} is no ${kind} front matter key`));
 
 // A scorer file (docs/plugins/scorers.md): its front matter keys besides x- ones, and a label's.
-const SCORER_KEYS = ['schemaVersion', 'name', 'description', 'scopeMode', 'labels', 'passingScore', 'samplingRate'];
+const SCORER_KEYS = ['schemaVersion', 'name', 'description', 'scopeMode', 'labels', 'passingScore', 'samplingRate', 'command'];
 const LABEL_KEYS = ['value', 'score', 'description'];
-export type Scorer = { name: string; description: string; labels: { value: string; score: number; description: string }[]; passingScore: number; samplingRate: number; rubric: string };
+export type Scorer = { name: string; description: string; labels: { value: string; score: number; description: string }[]; passingScore: number; samplingRate: number; rubric: string; command?: { argv: string[]; dir: string } };
 
 // A number from 0 up as YAML reads it, else undefined.
 const decimal = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined);
@@ -54,9 +55,13 @@ export function scorerOf(file: string, text: string): { scorer?: Scorer; finding
   if (passingScore !== undefined && labels.length >= 2 && !(labels.some((l) => (l.score ?? -1) >= passingScore) && labels.some((l) => (l.score ?? 2) < passingScore)))
     out.push(bad('labels', 'labels need one score at or above passingScore and one below it'));
   const rubric = text.replace(/\r\n/g, '\n').replace(FRONT_MATTER, '').trim();
-  if (!rubric) out.push(error('scorer-value', file, null, 'the rubric, the text after the front matter, is empty'));
+  const argv = fm.data['command'];
+  const command = 'command' in fm.data;
+  if (command && !(Array.isArray(argv) && argv.every((a) => typeof a === 'string') && argv[0])) out.push(bad('command', 'command must be a list of the program and its arguments, each a string'));
+  if (!command && !rubric) out.push(error('scorer-value', file, null, 'the rubric, the text after the front matter, is empty'));
+  if (command && rubric) out.push(bad('command', 'a command takes the place of the rubric: leave out the text after the front matter'));
   if (out.length) return { findings: out };
   const description = fieldText(fm, 'description') ?? '';
-  const scorer = { name: name!, description, labels: labels.map(({ value, score, description: d }) => ({ value, score: score!, description: d })), passingScore: passingScore!, samplingRate: samplingRate!, rubric };
+  const scorer = { name: name!, description, labels: labels.map(({ value, score, description: d }) => ({ value, score: score!, description: d })), passingScore: passingScore!, samplingRate: samplingRate!, rubric, ...(command ? { command: { argv: argv as string[], dir: dirname(file) } } : {}) };
   return { scorer, findings: out };
 }
