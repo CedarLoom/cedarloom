@@ -34,14 +34,14 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 export type WatchSettings = Watched & {
   // The usage metrics whose caps stop a watcher's job (packages/shared/src/metrics.mts), each switched on or off, waits, the hours of waits
-  // after which the watcher sets a job aside (Off: never), and progress, whether a worker without progress stalls.
+  // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
   caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   maxNeedsOwner: number;
-  // The host's tokens in any 7 days, weighed by price, at which no new work starts; Off: no limit.
+  // The host's tokens in any 7 days, weighed by price, at which no new work starts; false: no limit.
   maxTokensPerWeek: number | false;
-  // The window a pull request of merge grade medium merges in; Off: at any hour.
+  // The window a pull request of merge grade medium merges in; false: at any hour.
   mergeHours: string | false;
   sessionHours: number;
   app: AppThresholds;
