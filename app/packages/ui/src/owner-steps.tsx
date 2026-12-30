@@ -9,7 +9,7 @@ import { Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { RowAction } from './row-action.tsx';
 import { ownerStepFix } from './row-actions.ts';
-import { ItemLink } from './starts.tsx';
+import { ItemLink, ShortRef } from './starts.tsx';
 import type { components } from './openapi.d.ts';
 
 /** A step only the owner can take, as `cedarloom todo` lists it. */
@@ -79,16 +79,38 @@ export const StepList = ({ client, repo, steps }: { client: Api; repo: string; s
   return (
     <Listing
       columns={['target', 'reason', 'action']}
-      rows={steps.map((step) => [
-        `${step.kind} ${step.target}`,
-        <ItemLink key="target" item={step.target} kind={step.kind === 'merge' ? 'pullRequest' : 'item'} />,
-        step.reason,
-        <Group key="action" gap="xs" wrap="wrap" align="flex-start">
-          {optionsOf(step.question).length > 0 && <AnswerLink repo={repo} />}
-          <RowAction client={client} fix={ownerStepFix(step, links)} />
-          {'page' in step ? <Anchor href={step.page}>{step.page}</Anchor> : <CopyLine line={shellLine(step.command)} />}
-        </Group>,
-      ])}
+      rows={steps.map((step) => {
+        const fix = ownerStepFix(step, links);
+        // A step links its page once: by its button, else by the address, else by its name.
+        const button = fix?.kind === 'owner' ? fix.url : null;
+        const page = 'page' in step ? step.page : null;
+        // GitHub leads an issue's address of a pull request to the same page.
+        const own = new Set(
+          (['item', 'issue', 'pullRequest'] as const).map((kind) => links.reference(step.target, kind)),
+        );
+        const elsewhere = [button, page].some((url) => url !== null && own.has(url.split('#')[0] ?? url));
+        const name = <ShortRef item={step.target} />;
+        return [
+          `${step.kind} ${step.target}`,
+          elsewhere ? (
+            <span key="target">{name}</span>
+          ) : (
+            <ItemLink key="target" item={step.target} kind={step.kind === 'merge' ? 'pullRequest' : 'item'}>
+              {name}
+            </ItemLink>
+          ),
+          step.reason,
+          <Group key="action" gap="xs" wrap="wrap" align="flex-start">
+            {optionsOf(step.question).length > 0 && <AnswerLink repo={repo} />}
+            <RowAction client={client} fix={fix} />
+            {'page' in step ? (
+              step.page !== button && <Anchor href={step.page}>{step.page}</Anchor>
+            ) : (
+              <CopyLine line={shellLine(step.command)} />
+            )}
+          </Group>,
+        ];
+      })}
       empty={text('ui.steps.empty')}
     />
   );

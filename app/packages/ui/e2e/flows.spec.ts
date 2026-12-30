@@ -1128,7 +1128,19 @@ test('the Runs tab of Flows gives the failure rate, mean run time and count of t
   await viewWith(
     page,
     {
-      'GET /api/runs': () => [200, { runs: [{ ...first, step: 'merge' }, ...rest], findings: [] }],
+      // Two runs of one project without a ticket, told apart by their numbers.
+      'GET /api/runs': () => [
+        200,
+        {
+          runs: [
+            { ...first, step: 'merge' },
+            ...rest,
+            { ...first, runId: 'flow-1-0a1b2c3d', issue: null, template: 'chore' },
+            { ...first, runId: 'flow-2-4e5f6a7b', issue: null, template: 'chore' },
+          ],
+          findings: [],
+        },
+      ],
       'GET /api/tasks': () => [200, { tasks: [{ ...task, issue: 1, jobs: [job] }], findings: [] }],
     },
     '/flows/runs',
@@ -1143,6 +1155,10 @@ test('the Runs tab of Flows gives the failure rate, mean run time and count of t
     'datetime',
     '2026-12-09T11:00:00.000Z',
   );
+  await expect(panel.getByRole('heading', { name: 'Latest runs' })).toBeVisible();
+  await expect(panel.getByRole('row', { name: /acme\/app#2/ }).locator('.badge')).toHaveAttribute('data-tone', 'bad');
+  await expect(panel.getByRole('row', { name: /0a1b2c3d/ })).toBeVisible();
+  await expect(panel.getByRole('row', { name: /4e5f6a7b/ })).toBeVisible();
   await panel.getByRole('button', { name: 'Failure rate' }).click();
   await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
   await accessibleInBoth(page);

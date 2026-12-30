@@ -4,7 +4,7 @@ import { LOGIN, repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { write } from '../config-write.mts';
 import { resolved } from '../plugin.mts';
-import { refuseUndiscovered } from '../repositories.mts';
+import { refuseDropped, refuseUndiscovered } from '../repositories.mts';
 import { same } from '../values.mts';
 
 const isChange = (value: string): value is Mode | 'follow' => [...MODES, 'follow'].includes(value);
@@ -32,6 +32,7 @@ export default command({
   async run(c) {
     // The entry it makes would have the watcher poll it, which is watch add's to start.
     for (const repo of [c.target, ...c.follow ?? []].filter((t) => t.includes('/'))) await refuseUndiscovered(resolved(), repo);
+    for (const repo of c.mode === 'follow' ? [c.target] : c.follow ?? []) await refuseDropped(resolved(), repo);
     write(c);
   },
   action: (c) => ({ command: `mode ${c.mode}`, target: c.target }),

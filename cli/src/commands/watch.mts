@@ -15,12 +15,16 @@ import { userDoc } from '../user-config.mts';
 import { isObject, same, warn } from '../values.mts';
 
 // How many ready issues of each repository, by name in lower case, would start in the mode active, by the watcher's last read of them:
-// those no label and no blocker holds. A repository it has not read has none.
+// those no label and no blocker holds; null for a repository it has not read, or one with unread blockers.
 function startable(): (repo: string, labels: Labels) => number | null {
   let board: ReturnType<typeof readyBoard> = [];
   try { board = readyBoard(); } catch (e) { warn((e as Error).message); }
-  return (repo, { session, needsHuman, deferred }) => board.find((b) => same(b.repo, repo))?.issues
-    .filter((i) => !i.blockers?.length && !i.labels.some((l) => [session, needsHuman, deferred].some((held) => same(l, held)))).length ?? null;
+  return (repo, { session, needsHuman, deferred }) => {
+    const open = board.find((b) => same(b.repo, repo))?.issues
+      .filter((i) => !i.labels.some((l) => [session, needsHuman, deferred].some((held) => same(l, held))));
+    // One whose blockers the watcher has not read may or may not start, so there is no count.
+    return !open || open.some((i) => i.blockers === null) ? null : open.filter((i) => !i.blockers?.length).length;
+  };
 }
 
 // watch list: each watched repository, by name, with its work mode and the highest risk the watcher merges there by itself:

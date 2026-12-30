@@ -33,17 +33,22 @@ const Needs = ({ client, repo, work }: { client: Api; repo: string; work: Projec
   </Section>
 );
 
-// Everything the project holds: what needs the owner, what runs, what waits and its open pull requests.
-const Work = ({ client, repo, work }: { client: Api; repo: string; work: ProjectWork }): ReactNode => (
+// What needs the owner stands first on the page while it has a row, else before the other work.
+const placedNeeds = (client: Api, repo: string, work: ProjectWork): { first: ReactNode; later: ReactNode } => {
+  const needs = <Needs client={client} repo={repo} work={work} />;
+  return work.steps.length + work.waiting.length > 0 ? { first: needs, later: null } : { first: null, later: needs };
+};
+
+// The project's other work: what runs, what waits and its open pull requests.
+const Work = ({ client, work }: { client: Api; work: ProjectWork }): ReactNode => (
   <>
-    <Needs client={client} repo={repo} work={work} />
     <InProgress jobs={work.running} />
     <Section title={text('ui.project.part', { part: 'queued' })}>
       <Listing
         columns={START_COLUMNS}
         numbers={['position']}
         empty={text('ui.empty')}
-        rows={work.queued.map((start, index) => [String(index), ...startCells(start, index)])}
+        rows={work.queued.map((start, index) => [String(index), ...startCells(start, index, true)])}
       />
     </Section>
     <PullRequests pulls={work.pulls} client={client} />
@@ -57,7 +62,7 @@ const costOf = (answered: Answered<Schemas['MergeCosts']>): number | null | unde
     ? undefined
     : (dataOf(answered)?.weeks.findLast(({ sizes }) => sizes.all.usd.median !== null)?.sizes.all.usd.median ?? null);
 
-/** What CedarLoom does alone in the watched repository `repo`, then what happens in it: its main branch, release, cost and local copy at `path`, its History and Cost, then its open work. */
+/** What CedarLoom does alone in the watched repository `repo`, then what happens in it: its main branch, release, cost and local copy at `path`, its History and Cost, then its open work, what needs the owner first of all. */
 export const ProjectOverview = ({
   client,
   repo,
@@ -80,13 +85,15 @@ export const ProjectOverview = ({
   const listed = dataOf(states.answered);
   const work = workOf(repo, { overview: shown, steps: dataOf(steps.answered), queue: dataOf(queue.answered) });
   const state = listed?.projects.find((one) => one.repo.toLowerCase() === repo.toLowerCase());
+  const needs = placedNeeds(client, repo, work);
   return (
     <WithFindings findings={[...(shown?.findings ?? []), ...(listed?.findings ?? [])]}>
       <Stack gap="lg">
-        {own !== null && <WhoActs repo={repo} cloned={path !== null} acts={own.acts} />}
         {read.map(({ answered, again }, index) => (
           <FailedAnswer key={String(index)} answered={answered} again={again} />
         ))}
+        {needs.first}
+        {own !== null && <WhoActs repo={repo} cloned={path !== null} acts={own.acts} />}
         {state !== undefined && <ProjectFacts state={state} path={path} cost={costOf(costs.answered)} />}
         <Group gap="md">
           <Anchor renderRoot={(props) => <Link to="/history" search={{ repo }} {...props} />}>
@@ -96,7 +103,8 @@ export const ProjectOverview = ({
             {text('ui.view', { view: 'cost' })}
           </Anchor>
         </Group>
-        <Work client={client} repo={repo} work={work} />
+        {needs.later}
+        <Work client={client} work={work} />
         <FailedAnswer {...costs} />
       </Stack>
     </WithFindings>

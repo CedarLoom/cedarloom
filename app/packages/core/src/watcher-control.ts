@@ -112,15 +112,18 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
  */
 export const ModeChange = z.union([
   z.strictObject({ repo: RepoName, workMode: z.enum([...MODES, 'follow']) }),
-  z.strictObject({
-    owner: Owner,
-    workMode: WorkMode,
-    follow: z.array(RepoName).max(500).optional(),
-    own: z
-      .array(z.strictObject({ repo: RepoName, workMode: WorkMode }))
-      .max(500)
-      .optional(),
-  }),
+  z
+    .strictObject({
+      owner: Owner,
+      workMode: WorkMode,
+      follow: z.array(RepoName).max(500).optional(),
+      own: z
+        .array(z.strictObject({ repo: RepoName, workMode: WorkMode }))
+        .max(500)
+        .optional(),
+    })
+    // Together, as the way back may put every one of them in one list.
+    .refine(({ follow, own }) => (follow?.length ?? 0) + (own?.length ?? 0) <= 500),
 ]);
 export type ModeChange = z.infer<typeof ModeChange>;
 

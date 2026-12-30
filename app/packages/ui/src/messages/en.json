@@ -5976,6 +5976,7 @@
           "artifacts": ["Files its runs recorded"],
           "templates": ["Runs per flow"],
           "step_costs": ["Cost per step"],
+          "runs": ["Latest runs"],
           "other": [["section"]]
         }
       ]

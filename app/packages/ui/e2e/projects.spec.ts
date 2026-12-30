@@ -208,7 +208,7 @@ test('project: a change of the mode on its own page says so with Undo, and the p
   await maintain.click();
   await page.getByRole('menuitemradio', { name: /^Off/ }).click();
   await expect(page.getByRole('button', { name: 'Off: work mode of acme/app' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'acme/app', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'acme/app', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Undo: Work mode of acme/app' }).click();
   await expect(maintain).toBeVisible();
   expect(repos[0]?.workMode).toBe('maintain');
@@ -272,6 +272,9 @@ const pageAnswers = (level?: string): { answers: Answers; sent: unknown[] } => {
   };
 };
 
+// A step of acme/app, so what needs the owner has a row.
+const appStep = { kind: 'needs-human', target: 'acme/app#9', reason: 'review threads', command: ['gh'] };
+
 test('project: the overview holds its mode, facts, cost and open work, and one not watched says so', async ({
   page,
 }) => {
@@ -283,6 +286,7 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
     page,
     {
       ...pageAnswers().answers,
+      'GET /api/todo': () => [200, { steps: [appStep], findings: [] }],
       'GET /api/cost': () => [
         200,
         { weeks: [{ ...week, sizes: { all: units, small: units, large: units } }], repos: ['acme/app'] },
@@ -293,10 +297,10 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
   await expect(page.getByRole('link', { name: 'All projects' })).toBeFocused();
   const main = page.getByRole('main');
   await expect(main.getByRole('button', { name: 'Active: work mode of acme/app' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('acme/app');
   await expect(main.getByRole('heading', { level: 2 })).toHaveText([
-    'acme/app',
-    'Who acts',
     'Needs you',
+    'Who acts',
     'In progress',
     'In the queue',
     'Open pull requests',
@@ -320,6 +324,34 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
   await page.goto(new URL('/projects/acme/other', target.url).href);
   await expect(page.getByRole('main')).toContainText('The watcher does not watch acme/other.');
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(0);
+});
+
+test('project: a row says the number alone, a step links its page once, and a wide page holds the facts in one line', async ({
+  page,
+}) => {
+  const step = { kind: 'needs-human', target: 'acme/app#7', reason: 'review threads' };
+  const url = 'https://github.com/acme/app/pull/7';
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await viewWith(
+    page,
+    { ...pageAnswers().answers, 'GET /api/todo': () => [200, { steps: [{ ...step, page: url }], findings: [] }] },
+    '/projects/acme/app',
+  );
+  const main = page.getByRole('main');
+  const row = main.getByRole('row', { name: /acme\/app#7/ });
+  await expect(row.getByRole('link')).toHaveCount(1);
+  await expect(row.getByRole('link')).toHaveAttribute('href', url);
+  await expect(row.getByText('#7', { exact: true })).toBeVisible();
+  for (const language of ['de', 'en']) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
+    await reloadIn(page, language);
+    const facts = main.locator('.project-facts > *');
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(facts).toHaveCount(4);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    const tops = await facts.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)));
+    expect(new Set(tops).size, language).toBe(1);
+  }
 });
 
 // The address of a page of Settings at a project or an organization.

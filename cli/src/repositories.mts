@@ -24,6 +24,14 @@ export async function refuseUndiscovered(cfg: Watch, repo: string, next = `; wat
   if (owner === undefined || watchesRepo(entryOf(cfg, repo)) || readPolledPulls()?.fresh.has(repo.toLowerCase())) return;
   if (!(await ownerRepositories(owner)).some((r) => same(r.nameWithOwner, repo) && discovered(r))) throw new Error(`${repo}: not watched, as the watcher finds no such repository of ${owner} it may push to that is no fork and not archived${next}`);
 }
+// Refuses to take out repo's own work mode where only that has the watcher poll it: discovery of its watched owner skips it.
+export async function refuseDropped(cfg: Watch, repo: string) {
+  const entry = entryOf(cfg, repo);
+  const owner = Object.keys(cfg.owners).find((o) => same(o, repo.split('/')[0] ?? ''));
+  const { workMode, ...rest } = entry ?? {};
+  if (owner === undefined || !workMode || watchesRepo(rest)) return;
+  if (!(await ownerRepositories(owner)).some((r) => same(r.nameWithOwner, repo) && discovered(r))) throw new Error(`${repo}: only its work mode has the watcher poll it, so it cannot follow; to stop watching it: cedarloom watch remove ${repo}`);
+}
 // The watched repositories: those their own entry watches, and each watched owner's own ones, not archived or forks, that
 // it can push to and that is not left alone. When polled holds a fresh discovery entry in pulls.json for such an owner, all of
 // that owner's entries in pulls.json stand for its listing without calling the host, so any stale repository among them still reads live.
