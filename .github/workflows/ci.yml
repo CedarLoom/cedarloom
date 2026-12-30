@@ -43,7 +43,7 @@ jobs:
   release-pr:
     if: github.event_name != 'push'
     permissions: { contents: read }
-    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
+    uses: LandinHaus/workflows/.github/workflows/release-pr.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
     with:
       # The release job writes the derived CLI contract version onto the release branch as a second commit; the job `contract` checks it.
       derived: cli/contract/contract.json
@@ -51,7 +51,7 @@ jobs:
   gates:
     if: github.event_name != 'push'
     permissions: { contents: read, pull-requests: read }
-    uses: LandinHaus/workflows/.github/workflows/gates.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
+    uses: LandinHaus/workflows/.github/workflows/gates.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
     with:
       pr-title-subject-pattern: ^[^\u2014\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\uD83C-\uD83E]+$
       # The license policy of .github/dependency-review-config.json, which the app's licenses check reads too: change both places together.
@@ -65,7 +65,7 @@ jobs:
     # The ruleset's code scanning rule does not gate a merge group, and the push to main scans the merged tree.
     if: ${{ github.event_name != 'merge_group' && !github.event.pull_request.draft }}
     permissions: { security-events: write, contents: read, actions: read }
-    uses: LandinHaus/workflows/.github/workflows/codeql.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
+    uses: LandinHaus/workflows/.github/workflows/codeql.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
     with:
       languages: '["actions", "javascript-typescript"]'
       single-job: true # another job takes longer than all languages one after the other
@@ -723,6 +723,6 @@ jobs:
     needs: [required, codeql]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     permissions: { issues: write }
-    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
     with:
       failed: ${{ contains(needs.*.result, 'failure') }}
