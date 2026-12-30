@@ -141,7 +141,8 @@ With `containerEngine` set in the user config, the watcher runs its machine chec
 A failed check opens a machine incident; the first poll on which no check fails ends it, also one that no longer reads the failed check, as once no Podman machine runs. The log notes each failed check on every poll.
 
 - **Notifications.** An incident sends one notification at its start and one at its recovery. Each names the check, the measured value and the command to look further, and no hostname or path. It goes to the log and to each [notify provider](../decisions/0009-providers-by-capability.md): a desktop notification, `osascript` on macOS, `notify-send` on Linux where it is installed. With `notify.ntfy` in the user config, the watcher also posts it to the ntfy topic [whose URL it names](#addresses-for-notices), one HTTP POST per notification that follows no redirect, with the notice's link, where it has one, as the `Click` header, so a tap opens the issue or pull request ([ntfy publish](https://docs.ntfy.sh/publish/)). ntfy.sh needs no account: the topic name is the secret, so pick a long random one and subscribe to it in the ntfy app. A self-hosted ntfy server works the same way.
-  - **Command.** With `notify.command` in the user config, the watcher also runs that program, by its absolute path and with no shell, and writes each notification on its stdin as one JSON line, the [notice](#the-notice). One command reaches many services through a [relay](#relay-to-chat-and-mail). A command that exits non-zero or runs past 30 seconds (then killed) is logged once per notification, by its exit or signal alone, and the poll goes on.
+  - **Chat.** With `notify.chat` in the user config, the watcher also posts it to each [Slack, Discord, Teams or Google Chat](#notices-in-a-chat) there; one that fails is logged and stops no other.
+  - **Command.** With `notify.command` in the user config, the watcher also runs that program, by its absolute path and with no shell, and writes each notification on its stdin as one JSON line, the [notice](#the-notice). One command reaches many services through a [relay](#relay-to-mail-and-more). A command that exits non-zero or runs past 30 seconds (then killed) is logged once per notification, by its exit or signal alone, and the poll goes on.
   - **Extensions.** With `notify.providers` in the user config, the watcher also sends each notification to those notify providers of approved extensions ([Config](config.md#keys)); one that fails is logged and the poll goes on.
 - **Restart.** When Podman does not answer, the watcher runs `podman machine start` once per incident, and the poll goes on without waiting for it. It never prunes and removes nothing.
 - **Held starts.** While an incident is open, the watcher starts no worker or weekly run, and the log says `held: machine incident`. Merges, labels, comments and reruns go on.
@@ -159,7 +160,7 @@ A machine incident is reported by the machine itself, so a crashed watcher, a sl
 
 ### Addresses for notices
 
-The URLs of `notify.ntfy` and `notify.heartbeat` are secrets: whoever knows one can post or read there. The user config names each by a file or a command and never holds it, and the loader refuses a URL in its place with an error that does not show it:
+The URLs of `notify.ntfy`, `notify.heartbeat` and each chat of `notify.chat` are secrets: whoever knows one can post or read there. The user config names each by a file or a command and never holds it, and the loader refuses a URL in its place with an error that does not show it:
 
 ```json
 {
@@ -170,7 +171,7 @@ The URLs of `notify.ntfy` and `notify.heartbeat` are secrets: whoever knows one 
 }
 ```
 
-The watcher reads them as a sandboxed worker's credentials, with the same [rules for files and commands](../providers/sandbox.md#the-keys) and 10 seconds for a command: a file only you can read (`chmod 600`), in no folder a worker reads or writes, so not in your CedarLoom config folder. It reads the URL again for each notice and ping. One it cannot read, or that is no `https` URL with a path, sends nothing, and the log says why. To see it at once, run `cedarloom notify test`.
+The watcher reads them as a sandboxed worker's credentials, with the same [rules for files and commands](../providers/sandbox.md#the-keys) and 10 seconds for a command: a file only you can read (`chmod 600`), in no folder a worker reads or writes, so not in your CedarLoom config folder. It reads the URL again for each notice and ping. One it cannot read, or that is no `https` URL with a path, sends nothing (only a chat's may have a query), and the log says why. To see it at once, run `cedarloom notify test`.
 
 ## The notice
 
@@ -184,11 +185,41 @@ A notice goes out only: answers are given on the ticket ([0024](../decisions/002
 | `repo`, `number` | the issue or pull request, for an owner step; no `number` for a failed run of neither |
 | `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers) |
 
-`cedarloom notify test` sends one notice of kind `test` to every place that is set up (the desktop notifier where installed, `notify.ntfy`, `notify.command` and each of `notify.providers`), prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed or none is set up.
+`cedarloom notify test` sends one notice of kind `test` to every place that is set up (the desktop notifier where installed, `notify.ntfy`, each chat of `notify.chat`, `notify.command` and each of `notify.providers`), prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed or none is set up.
 
-### Relay to chat and mail
+### Notices in a chat
 
-[Apprise](https://github.com/caronc/apprise) reaches Teams, Slack, Discord, Telegram, Matrix and email, and more, from one command. Install it in a folder of its own, say `~/relay` (`python3 -m venv ~/relay/venv && ~/relay/venv/bin/pip install apprise`), and save as `~/relay/relay.py`:
+Slack, Discord, Teams and Google Chat take a notice as a web request to an address they give you, an incoming webhook. CedarLoom sends there itself: no server, public address or other tool is needed.
+
+1. Create the webhook in the chat that shall get the notices, and copy its URL:
+
+   | `service` | Where |
+   |---|---|
+   | `slack` | an app of your workspace with [Incoming Webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks) on |
+   | `discord` | the channel's settings, Integrations, [Webhooks](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks) |
+   | `teams` | the channel's [Workflows](https://support.microsoft.com/en-us/office/create-incoming-webhooks-with-workflows-for-microsoft-teams-8ae491c7-0394-4861-ba59-055e33f75498), a template that posts when a webhook request is received |
+   | `google-chat` | the space's Apps and integrations, [Webhooks](https://developers.google.com/workspace/chat/quickstart/webhooks) |
+
+2. Save each URL where only you can read it ([Addresses for notices](#addresses-for-notices)), and name it in your user config, as many chats as you like:
+
+   ```json
+   {
+     "notify": {
+       "chat": [
+         { "service": "slack", "file": "/Users/me/.local/share/cedarloom-secrets/slack-webhook" },
+         { "service": "google-chat", "command": ["/usr/bin/security", "find-generic-password", "-s", "cedarloom-google-chat", "-w"] }
+       ]
+     }
+   }
+   ```
+
+3. Run `cedarloom notify test`. It lists each chat by its service and its place in the list, as `slack (notify.chat[0]): sent`. For Teams, `sent` means that the workflow took the request: look in the channel too.
+
+A chat gets the notice's `body`, in Teams with a button for its `url`, and nothing else of the ticket. No notice pings a channel or a person, whatever its text holds. A failed send is logged with the service and the reason, never the URL; one the service refuses as too many at once (HTTP 429) goes out once more after 2 seconds.
+
+### Relay to mail and more
+
+[Apprise](https://github.com/caronc/apprise) reaches email, Matrix, Telegram and many more services from one command. Install it in a folder of its own, say `~/relay` (`python3 -m venv ~/relay/venv && ~/relay/venv/bin/pip install apprise`), and save as `~/relay/relay.py`:
 
 ```python
 import json, sys, apprise
@@ -204,9 +235,6 @@ sys.exit(0 if relay.notify(title=notice['title'], body=notice['body'], body_form
 In `~/relay/apprise.txt`, one URL per place, with your own secrets ([URL formats](https://github.com/caronc/apprise#supported-notifications)); keep the file readable by you alone (`chmod 600`):
 
 ```text
-workflows://<host>:443/<workflow>/<signature>
-slack://<token A>/<token B>/<token C>/<channel>
-discord://<webhook id>/<webhook token>
 tgram://<bot token>/<chat id>
 matrixs://<user>:<password>@<homeserver>/<room>
 mailtos://<user>:<password>@<domain>?to=<address>
@@ -228,7 +256,7 @@ None of these needs a server of yours; each runs through the watcher's own reads
 
 ## Owner steps
 
-The watcher sends one notice, after the poll, through the same notifications as a machine incident (the log, the desktop, `notify.ntfy`, `notify.command` and `notify.providers`) when it takes an owner step:
+The watcher sends one notice, after the poll, through the same notifications as a machine incident (the log, the desktop, `notify.ntfy`, `notify.chat`, `notify.command` and `notify.providers`) when it takes an owner step:
 
 - **needs-human**: it labels a pull request or issue `cl:needs-human`, an owner issue of a failed workflow or a security alert too.
 - **owner merge**: it holds a green pull request for your merge, as its files are on the [sensitive paths](follow-ups.md#sensitive-paths), it weakens tests or [the merge itself waits for you](follow-ups.md#merges-that-wait).

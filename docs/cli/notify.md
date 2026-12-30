@@ -2,4 +2,4 @@
 
 ## `cedarloom notify test`
 
-Sends one [notice](../watcher/scheduled.md#the-notice) of kind `test` to every place that is set up: the desktop notifier where installed, the topic `notify.ntfy` [names](../watcher/scheduled.md#addresses-for-notices), `notify.command` and each of `notify.providers`. It prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed, none is set up or the user config is no JSON.
+Sends one [notice](../watcher/scheduled.md#the-notice) of kind `test` to every place that is set up: the desktop notifier where installed, the topic `notify.ntfy` [names](../watcher/scheduled.md#addresses-for-notices), each chat of [`notify.chat`](../watcher/scheduled.md#notices-in-a-chat), `notify.command` and each of `notify.providers`. It prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed, none is set up or the user config is no JSON.

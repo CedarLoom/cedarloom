@@ -47,7 +47,7 @@ export { FEATURES, LABELS, overrideLabel, ownerOnlyLabel, ownerPath, ownerSettin
 export { accountsMap } from './settings-accounts.mts';
 export { approvingApp, isSecret, sandboxSessionWhy, SECRET_RULE } from './settings-session.mts';
 export { SUITE_NAME } from './settings-monitor.mts';
-export { isNotifyCommand, isNotifyProviders } from './settings-alerts.mts';
+export { CHAT_RULE, isNotifyCommand, isNotifyProviders } from './settings-alerts.mts';
 export { containerLine, programLine } from './settings-flow.mts';
 export { organizationRules } from './settings-rules.mts';
 export { FIELD, HEADER, HOOK_NAME, hooksText, type HookCheck, type HookSource } from './settings-hooks.mts';
