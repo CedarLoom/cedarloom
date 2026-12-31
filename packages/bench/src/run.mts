@@ -311,7 +311,7 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
       if (state.status === 'ended') {
         // A run that ended with work to grade (merged past its gates, done, or escalated as a reviewer gave up) is graded; any other
         // ends with an error naming the step that failed it: no session or no finished work stands behind it.
-        const last = state.steps.findLast((s) => s.status === 'failed' || s.transition === 'fail' || s.transition === 'escalated');
+        const last = state.steps.findLast((s) => (s.status === 'failed' && !s.textRefused) || s.transition === 'fail' || s.transition === 'escalated');
         const why = state.reason ?? (last === undefined ? null : `${last.step}: ${last.reason ?? 'failed'}`);
         // Where no step failed, a review's findings had no fix round left.
         const open = state.steps.findLast((s) => s.transition === 'findings');

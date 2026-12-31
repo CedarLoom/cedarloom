@@ -111,6 +111,9 @@ export type JournalEventPayload =
       transition?: TransitionOutcome | undefined;
       // A pick merge's chosen fanOut target, which its replay takes again.
       selectedIndex?: number | undefined;
+      // The text of the run's pull request its worker wrote was refused, with why as reason: a failed step without a transition, which
+      // the run starts once more for the text alone.
+      textRefused?: true | undefined;
       // How a failed step's worker failed outside its work, which earns its run's issue one retry.
       failure?: WorkerFailure | undefined;
       reason?: string | undefined;
@@ -340,6 +343,7 @@ export type StepState = StepPlace & {
   transition?: TransitionOutcome | undefined;
   selectedIndex?: number | undefined;
   failure?: WorkerFailure | undefined;
+  textRefused?: true | undefined;
   summary?: string | undefined;
   filed?: number[] | undefined;
   agent?: string | undefined;
