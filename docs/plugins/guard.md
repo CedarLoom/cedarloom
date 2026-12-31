@@ -31,6 +31,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `git-credentials` | git | git credential fill, and the get of a credential helper | none | `git credential fill` |
 | `git-tag-push` | git | A git push that names a tag or sends all tags, by its words or by the settings of the repository | `autonomy.actions.release` | `git push origin --tags` |
 | `git-push-unread` | git | A git push that may hold a tag, where the guard cannot tell | `autonomy.actions.release` | `git fetch --tags && git push origin topic` |
+| `git-push-elsewhere` | git | A git push to an address or a remote that is not on this machine, not of the owner of origin, not the only remote of the repository and not a repository the watcher reads | none | `git push https://example.com/p/q.git HEAD` |
 | `cedarloom-merge` | cedarloom | cedarloom merge of a pull request, and cedarloom gate approve and reject | none | `cedarloom merge` |
 | `guard-settings` | cedarloom | cedarloom config set of guard, features.guard or a key above one outside the project scope, cedarloom config import, and a call whose key, scope or command the shell, xargs, find -exec or parallel fills in, which may name one | none, locked | `cedarloom config set features.guard false` |
 | `cedarloom-app` | cedarloom | A start of the app outside the session's environment, a write to the app's API and a read of its one-time link | none, locked | `curl -X POST http://127.0.0.1:4000/api/settings -H "x-cedarloom-csrf: x"` |

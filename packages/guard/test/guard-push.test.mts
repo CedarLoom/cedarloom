@@ -204,3 +204,22 @@ test('guard push: a push the guard cannot tell passes to a literal local path ou
   execFileSync('git', ['-C', start, 'config', 'url.https://github.com/.pushInsteadOf', `${top}/`]);
   assert.match(await decide(start, `git fetch --tags && git push ${bare} main`, env) ?? '', UNSURE);
 });
+
+test('guard push: a push goes to origin, its owner, a watched repository, the only remote or a path of this machine, and is refused elsewhere', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-push-config-')), start = repository();
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'w/r': { workMode: 'maintain' } } }));
+  const env = { XDG_CONFIG_HOME: home, XDG_STATE_HOME: home };
+  const git = (folder: string, ...args: string[]) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
+  git(start, 'checkout', '-q', '-b', 'main');
+  git(start, 'commit', '-q', '--allow-empty', '-m', 'init');
+  for (const [name, url] of [['origin', 'git@github.com:o/r.git'], ['advisory', 'https://github.com/O/r-private.git'], ['fork', 'https://github.com/p/r.git']] as const) git(start, 'remote', 'add', name, url);
+  for (const command of ['git push', 'git push -u origin HEAD', 'git push advisory HEAD', 'git push https://github.com/w/r.git HEAD', 'git push ../copy.git HEAD', 'git push /srv/copy.git HEAD']) assert.equal(await decide(start, command, env), null, command);
+  const elsewhere = ['git push fork HEAD', 'git push --repo=fork', 'git push https://github.com/p/r.git HEAD', 'git push https://gitlab.com/o/r.git HEAD', 'git push https://example.com/o/r.git HEAD', 'git push "$REMOTE" HEAD', 'git remote add new https://github.com/p/q.git && git push new HEAD'];
+  for (const command of elsewhere) assert.match(await decide(start, command, env) ?? '', /\[git-push-elsewhere\]$/, command);
+  git(start, 'config', 'branch.main.pushRemote', 'fork');
+  assert.match(await decide(start, 'git push', env) ?? '', /\[git-push-elsewhere\]$/);
+  const single = repository();
+  git(single, 'remote', 'add', 'upstream', 'https://github.com/p/q.git');
+  assert.equal(await decide(single, 'git push upstream HEAD', env), null);
+});
