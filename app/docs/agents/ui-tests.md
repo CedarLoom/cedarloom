@@ -38,3 +38,21 @@ The Playwright tests are one spec per screen or area in [packages/ui/e2e](../../
 On a pull request, `changes` runs `.github/scripts/e2e-affected.mjs affected` and `app-e2e` runs the specs it prints. A source file of the UI that only the declared screens of some specs import runs those specs and the `"all"` specs; the shell (what `main.tsx` loads at start), a file no declared screen imports, a fixture, the Playwright config, the map, `ci.yml`, a change outside `packages/ui` that is no test or Markdown and a spec the map does not name run every spec. The merge queue, the weekly run and the release pull request run every spec. A change that reaches no spec runs none, and `check` accepts the skip.
 
 A new spec, a new screen or a new route needs its entry: `node .github/scripts/e2e-affected.mjs check` (a step of the core checks) fails on a spec or screen without one, and on a spec whose text visits a route of a screen it does not declare. List every screen a spec shows, also by a link it clicks.
+
+## The two jobs
+
+`app-e2e` and `app-e2e-firefox` each run on two machines. `.github/scripts/e2e-affected.mjs shard` gives each spec file to one of them by the minutes it takes, `MINUTES` in that script, so both end at about the same time. A spec without a time counts as an average one, and a stale time costs only an even split.
+
+Renew the times when one job keeps ending minutes after the other. Take ten runs of the merge queue, which run every spec, from the last day: CI keeps the reports that long. Run this in `app/packages/ui` in bash, with the ids that `gh run list --workflow ci.yml --event merge_group --status success` shows as `runs`:
+
+```sh
+reports=$(mktemp -d)
+runs="<run id> <run id>"
+for run in $runs; do
+  for shard in 1 2; do gh run download "$run" --name "blob-report-chromium-$shard" --dir "$reports/$run"; done
+  pnpm exec playwright merge-reports --reporter json "$reports/$run" > "$reports/$run.json"
+done
+jq -rs 'length as $runs | [.[].suites[]] | group_by(.file)[] | "\(.[0].file) \([.. | .results? // empty | .[].duration] | add / 600 / $runs | round / 100)"' "$reports"/*.json
+```
+
+It prints the mean minutes of each spec file: write them into `MINUTES`. `node --test .github/scripts/e2e-affected.test.mjs` fails when the two sums differ by a tenth or more.

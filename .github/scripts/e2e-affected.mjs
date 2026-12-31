@@ -1,6 +1,8 @@
 // Which e2e specs a change reaches, from app/packages/ui/e2e/spec-map.json and the import graph of app/packages/ui/src.
 // Usage: node .github/scripts/e2e-affected.mjs check
 //        node .github/scripts/e2e-affected.mjs affected (--all | --base <ref>)  prints `all`, `none` or the spec files, which Playwright takes as arguments
+//        node .github/scripts/e2e-affected.mjs shard <i>/<n> <chromium|firefox> "<what affected printed>"  prints the spec files of the i-th of n
+//                                                   jobs, split by the time they take, or `none`
 // A spec runs when a changed file lies in the closure of a screen it declares, or when the change is shared code: the shell
 // (main.tsx and what it imports at load), a file no declared screen reaches, a fixture, the config, the map, CI, or anything outside
 // the UI's own sources and specs. Specs that declare "all" run for every change to the UI's sources.
@@ -84,6 +86,53 @@ export function affected(changed, map, graph, specFiles) {
   return reached.size ? names.filter((n) => reached.has(n)) : 'none';
 }
 
+// The minutes of each spec file's tests in Chromium, the mean of ten runs of CI (app/docs/agents/ui-tests.md#the-two-jobs says how to
+// renew them); one without a time counts as an average one. A stale number costs only an even split.
+const MINUTES = {
+  'accounts.spec.ts': 0.4,
+  'bench.spec.ts': 1.31,
+  'cost.spec.ts': 0.28,
+  'extensions.spec.ts': 0.66,
+  'filter.spec.ts': 0.09,
+  'flows.spec.ts': 1.35,
+  'guards.spec.ts': 0.78,
+  'health.spec.ts': 0.44,
+  'history.spec.ts': 0.21,
+  'home.spec.ts': 0.32,
+  'inbox.spec.ts': 1.14,
+  'kaizen.spec.ts': 0.86,
+  'metrics.spec.ts': 0.13,
+  'palette.spec.ts': 0.13,
+  'plugins.spec.ts': 0.36,
+  'projects.spec.ts': 1.16,
+  'pulls.spec.ts': 0.38,
+  'queue.spec.ts': 0.28,
+  'settings.spec.ts': 4.98,
+  'shell.spec.ts': 1.73,
+  'showcase.spec.ts': 1.07,
+  'tasks-measured.spec.ts': 0.7,
+  'tasks.spec.ts': 2.71,
+  'tickets.spec.ts': 0.21,
+  'triggers.spec.ts': 0.23,
+  'update.spec.ts': 0.2,
+};
+const AVERAGE = Object.values(MINUTES).reduce((a, b) => a + b) / Object.keys(MINUTES).length;
+// What the project `firefox` of playwright.config.ts ignores. It takes no time there, but stays in the split: Playwright alone decides what runs.
+const NOT_IN_FIREFOX = ['showcase.spec.ts', 'tasks-measured.spec.ts'];
+/** The minutes a spec file counts in the split of a browser's tests. */
+export const specMinutes = (spec, browser) => (browser === 'firefox' && NOT_IN_FIREFOX.includes(spec) ? 0 : (MINUTES[spec] ?? AVERAGE));
+
+/** The files of the i-th of n shards: the slowest first, each to the shard with the least time so far. The order of files does not matter. */
+export function shardOf(files, minutes, i, n) {
+  const shards = Array.from({ length: n }, () => ({ time: 0, files: [] }));
+  for (const f of files.toSorted((a, b) => minutes(b) - minutes(a) || (a < b ? -1 : 1))) {
+    const shard = shards.reduce((least, s) => (s.time < least.time ? s : least));
+    shard.files.push(f);
+    shard.time += minutes(f);
+  }
+  return shards[i - 1]?.files ?? [];
+}
+
 /** The problems of the map: a spec file or a screen without an entry, a spec that visits a screen it does not declare. */
 export function mapProblems(map, graph, specFiles, specText) {
   const problems = [];
@@ -127,8 +176,13 @@ if (isMain(import.meta.url)) {
     if (diff.status !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
     const result = affected(diff.stdout.split('\0').filter(Boolean), map, graph, specFiles);
     console.log(Array.isArray(result) ? result.map((n) => `e2e/${n}`).join(' ') : result);
+  } else if (command === 'shard' && more.length === 3 && /^[1-9]\d*\/[1-9]\d*$/.test(more[0]) && ['chromium', 'firefox'].includes(more[1]) && more[2] && !values.all && base === undefined) {
+    const [shard, browser, reached] = more;
+    const specs = reached === 'all' ? specFiles.map((n) => `e2e/${n}`) : reached.split(' ');
+    const minutes = (f) => specMinutes(f.slice('e2e/'.length), browser);
+    console.log(shardOf(specs, minutes, ...shard.split('/').map(Number)).join(' ') || 'none');
   } else {
-    console.error('Usage: e2e-affected.mjs check | affected (--all | --base <ref>)');
+    console.error('Usage: e2e-affected.mjs check | affected (--all | --base <ref>) | shard <i>/<n> <chromium|firefox> "<specs>"');
     process.exitCode = 2;
   }
 }

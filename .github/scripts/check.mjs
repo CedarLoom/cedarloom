@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 import { NAMES as AGENT_NAMES } from './agent-text.mjs';
 import { AREAS, jobReaches } from './changes.mjs';
+import { shardOf } from './e2e-affected.mjs';
 import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -70,17 +71,8 @@ const MINUTES = {
   'packages/session-orca/test/session-orca.test.mts': 0.5,
 };
 const REST = 0.06;
-/** The test files of the i-th of n shards: the slowest first, each to the shard with the least time so far. The order of files does not matter. */
-export function shardFiles(files, i, n) {
-  const minutes = f => MINUTES[f] ?? REST;
-  const shards = Array.from({ length: n }, () => ({ time: 0, files: [] }));
-  for (const f of files.toSorted((a, b) => minutes(b) - minutes(a) || (a < b ? -1 : 1))) {
-    const shard = shards.reduce((least, s) => (s.time < least.time ? s : least));
-    shard.files.push(f);
-    shard.time += minutes(f);
-  }
-  return shards[i - 1]?.files ?? [];
-}
+/** The test files of the i-th of n shards, split by the time they take. */
+export const shardFiles = (files, i, n) => shardOf(files, f => MINUTES[f] ?? REST, i, n);
 // A step with no test file fails rather than passing with no test run.
 function tests(dirs) {
   const files = values.shard ? shardFiles(testFiles(dirs), ...values.shard.split('/').map(Number)) : testFiles(dirs);

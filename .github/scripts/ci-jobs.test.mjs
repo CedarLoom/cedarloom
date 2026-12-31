@@ -2,7 +2,7 @@
 // jobs and runs the skip list of `check`, as GitHub does. And that live-providers.yml, which no pull request runs, runs each agent and any one job.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -167,6 +167,30 @@ test('ci.yml: the e2e report takes a machine on a pull request only for a failed
   assert.ok(!run({ reached: ['app'] }).ran.includes('app-e2e-report'));
   const queue = run({ event: 'merge_group', reached: ['app'], failed: ['app-e2e-report'] });
   assert.deepEqual([queue.ran.includes('app-e2e-report'), queue.check], [true, false]);
+});
+
+test('ci.yml: the two shards of each e2e job give Playwright every spec once, and a shard without one starts no Playwright', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-jobs-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
+  const root = new URL('../..', import.meta.url);
+  // The arguments each shard passes after `playwright test`; none where it does not start it.
+  const shards = (id, SPECS) => jobs[id].strategy.matrix.shard.map((shard) => {
+    const script = filled(jobs[id].steps.find((step) => step.run?.includes('playwright test "')).run, { matrix: { shard } });
+    const r = spawnSync('bash', ['-e', '-c', script], { cwd: root, env: { PATH: `${dir}:${process.env.PATH}`, SPECS }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim().split(' playwright test ')[1]?.split(' ') ?? [];
+  });
+  const specs = readdirSync(new URL('app/packages/ui/e2e', root)).filter((f) => f.endsWith('.spec.ts')).map((f) => `e2e/${f}`).sort();
+  // `--project` takes every argument after it, so the files stand before it.
+  const files = (args) => args.slice(0, args.indexOf('--project'));
+  for (const id of ['app-e2e', 'app-e2e-firefox']) {
+    const both = shards(id, 'all').map(files);
+    assert.equal(both.length, 2, id);
+    assert.ok(both.every((one) => one.length), id);
+    assert.deepEqual(both.flat().sort(), specs, id);
+  }
+  assert.deepEqual(shards('app-e2e', 'e2e/home.spec.ts'), [['e2e/home.spec.ts', '--project', 'chromium', '--project', 'showcase'], []]);
 });
 
 test('ci.yml: the plugin tests run on Node.js 22 on the release pull request and in the weekly run, on 26 everywhere else, and the queue waits for no other job', () => {

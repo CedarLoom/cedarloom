@@ -7,7 +7,7 @@ export default defineConfig({
   ignoreSnapshots: process.env['CI'] === undefined,
   // A changed or new picture is written in place and fails no test; one that never holds still does.
   updateSnapshots: 'changed',
-  // --shard splits tests, not files, so the one spec file spreads over the shards; each worker starts its own app server.
+  // The tests of one spec file spread over the workers; each worker starts its own app server.
   fullyParallel: true,
   // CI's shards write blobs that one job merges into the one report (`playwright merge-reports`), and list their own run.
   reporter: process.env['CI'] === undefined ? 'list' : [['blob'], ['list']],
