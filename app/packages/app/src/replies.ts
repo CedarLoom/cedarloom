@@ -10,6 +10,7 @@ import type { Kept } from './last-answer.ts';
 const STATUS: Partial<Record<Code, number>> = {
   'api.internal': 500,
   'command.missing': 503,
+  'plugin.missing': 503,
   'config.feature': 409,
   'config.refused': 409,
   'config.scope': 409,

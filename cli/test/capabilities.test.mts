@@ -29,7 +29,7 @@ test('cli: capabilities --json prints active plugin version, features, providers
   rmSync(join(home, 'claude', 'plugins', 'installed_plugins.json'));
   const missing = runCaps();
   assert.notEqual(missing.status, 0);
-  assert.equal(missing.stdout, '{"error":{"code":"failed","params":{}}}\n');
+  assert.equal(missing.stdout, '{"error":{"code":"plugin.missing","params":{}}}\n');
   // Stale install path (folder missing on disk) also exits non-zero.
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
     version: 2,

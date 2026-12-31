@@ -15,6 +15,7 @@ import { REPOSITORY } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
+import { Failure } from '@cedarloom/shared/failure';
 import { type Limits, type Mode, type Priority, type Watch, watchedEntries } from '@cedarloom/shared/order';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { stateFolder as cedarloomState, userFolder } from '@cedarloom/shared/state';
@@ -285,12 +286,14 @@ function versionFix(version: string): string {
 // update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
 let mismatchAllowed = false;
 export const allowMismatch = () => { mismatchAllowed = true; };
-// Why the plugin agent has no install and what helps: the command that names each other agent it is installed in, and its install command.
+const installedBeside = (agent: PluginAgent) => (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((other) => other !== agent && installOf(other));
+// Why the plugin agent has no install and what helps: cedarloom setup, or where another agent has the plugin, so setup installs
+// none, the command that uses that install; then the install command.
 export function notInstalled(agent: PluginAgent): string {
-  const others = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((other) => other !== agent && installOf(other));
+  const others = installedBeside(agent);
   const { name, install } = PLUGIN_AGENTS[agent];
   const elsewhere = others.map((other) => `; it is installed in ${PLUGIN_AGENTS[other].name}, to use that install: cedarloom config set pluginAgent ${other}`).join('');
-  return `the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent (pluginAgent in ${userFile()})${elsewhere}${others.length ? `; to install it in ${name}` : ''}: ${install}`;
+  return `the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent (pluginAgent in ${userFile()})${others.length ? `${elsewhere}; to install it in ${name}` : `; to install it, run cedarloom setup in your project's folder, or`}: ${install}`;
 }
 // The install folder of the plugin agent's plugin. Throws when it is not installed there (notInstalled), or
 // when its version differs from this command's: the command runs the plugin's scripts by path, and those paths move between versions.
@@ -298,7 +301,7 @@ export function pluginFolder(agent = pluginAgent()): string {
   const install = installOf(agent);
   // No update moves the plugin a running worker was started with.
   if (agent === 'claude' && process.env[NAMED] && !(install && (install.version === VERSION || mismatchAllowed))) throw new Error(`cedarloom ${VERSION} does not run ${install ? `${PLUGIN} ${install.version}, the plugin` : `the plugin folder`} this worker was started with; a new worker gets the installed version`);
-  if (!install) throw new Error(notInstalled(agent));
+  if (!install) throw new Failure(notInstalled(agent), { code: installedBeside(agent).length ? 'failed' : 'plugin.missing', params: {} });
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(install.version)}`);
   return install.folder;
 }

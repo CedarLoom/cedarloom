@@ -910,6 +910,15 @@ test('cli: update where no agent has the plugin installs none and names cedarloo
   assert.ok(!existsSync(calls));
 });
 
+test('cli: a command without the plugin names cedarloom setup before the manual install, with its own error code', () => {
+  const { home, cli } = setup('{}\n');
+  rmSync(join(home, 'claude', 'plugins'), { recursive: true, force: true });
+  const out = cli('watch', 'list', '--json');
+  assert.equal(out.status, 1, out.stdout);
+  assert.match(out.stderr, /run cedarloom setup in your project's folder, or: claude plugin /);
+  assert.deepEqual(JSON.parse(out.stdout), { error: { code: 'plugin.missing', params: {} } });
+});
+
 // Every agent with both plugins, each CLI a fake that removes what it is told to and logs its arguments, and an installed plugin whose
 // watcher runs until `end` and lists the jobs of jobs.json, after `end` those of jobs-later.json where there is one.
 function installedEverywhere() {

@@ -7,6 +7,8 @@ type Params = {
   usage: { reason: string };
   // Any failure without a code of its own: stderr says why.
   failed: Record<string, never>;
+  // The plugin agent has no plugin, and no other agent either, so cedarloom setup installs it.
+  'plugin.missing': Record<string, never>;
   'flow.unknown': { id: string };
   // The template is not the one --expect names: each a planHash, or none where there is no template.
   'flow.conflict': { id: string; expected: string; actual: string };

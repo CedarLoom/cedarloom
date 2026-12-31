@@ -3421,7 +3421,7 @@ msgstr "Einstellungen für alle Projekte von {owner}"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Pflegen, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+msgstr "Der Watcher beobachtet noch kein Projekt. Führen Sie diesen Befehl in einem Terminal im Ordner Ihres Projekts aus:"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.none"
@@ -6013,7 +6013,7 @@ msgstr "Aufgabe"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Melden Sie sich beim Repository-Host an} add {Fügen Sie ein Projekt hinzu} start {Starten Sie den Watcher} active {Stellen Sie das Projekt auf Aktiv} other {Markieren Sie ein Ticket als bereit}}"
+msgstr "{step, select, login {Melden Sie sich beim Repository-Host an} setup {Führen Sie im Ordner Ihres Projekts aus} start {Starten Sie den Watcher} other {Markieren Sie ein Ticket als bereit}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"
