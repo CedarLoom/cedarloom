@@ -1,12 +1,13 @@
 // The procedure-compliance scorer, a script scorer: checks the workflow steps a run's transcript shows, with no model call. A run with
 // no edit is compliant. Otherwise it needs a risk class (a flow run's brief names it, any other run a `Risk:` line before the first
-// edit) and a test or check run after the last edit before a push, else skipped-rules. A local end-to-end run, or no review (a review agent, skill or script) of high or critical work, which a
-// separate review job of the watcher may have done, is a minor-gap.
+// edit) and a test or check run after the last edit before a push, else skipped-rules. A local end-to-end run, or no review (a review
+// agent, skill or script) of high or critical work, which a separate review job of the watcher may have done, is a minor-gap. The script
+// e2e:failed, which runs the failed browser tests of a red CI, is no local end-to-end run.
 import { events, isEdit } from './transcript.mts';
 import { TESTS } from './tests-run.mts';
 
 export const name = 'procedure-compliance';
-export const version = 2;
+export const version = 3;
 export const description = 'Whether the run followed the workflow steps its instructions name.';
 export const passingScore = 0.5;
 export const samplingRate = 100;
@@ -15,7 +16,7 @@ const RISK = /^\s*Risk:\s*(low|medium|high|critical)\b/im;
 const PUSH = /(?:^|[;&|(]\s*)git\s+(?:-\S+\s+)*push\b/;
 // A command that starts end-to-end tests, at the start of a shell command as TESTS reads it: a package script named for them, or Playwright's or Cypress's own runner.
 const MANAGER = String.raw`(?:npx|bunx|npm|pnpm|yarn|bun)\s+(?:(?:run|exec|dlx|-[^\s;&|]*(?:\s+(?!(?:run|exec|dlx)\s)[^\s;&|-][^\s;&|]*)?)\s+)*`;
-const E2E = new RegExp(String.raw`(?:^|[;&|(]\s*|\s--\s+)(?:\w+=\S*\s+)*(?:${MANAGER}(?:[\w.-]+:)*e2e(?::[\w.:-]+)?|(?:${MANAGER})?(?:[^\s;&|]*/)?(?:playwright\s+test|cypress\s+(?:run|open)))(?=[\s;&|)]|$)`);
+const E2E = new RegExp(String.raw`(?:^|[;&|(]\s*|\s--\s+)(?:\w+=\S*\s+)*(?:${MANAGER}(?:[\w.-]+:)*e2e(?!:failed(?![\w.:-]))(?::[\w.:-]+)?|(?:${MANAGER})?(?:[^\s;&|]*/)?(?:playwright\s+test|cypress\s+(?:run|open)))(?=[\s;&|)]|$)`);
 const REVIEW = /\breview(?:\.mts)?\b|security-review/i;
 
 export function grade(transcripts: string[], brief: string | null): { label: string; score: number; reason: string } {

@@ -7,6 +7,7 @@ Commands run on the host, from the root.
 - `pnpm install`, then `node .github/scripts/agent-files.mjs`: setup. The second writes the host files git leaves out, which the tests need.
 - `node .github/scripts/check.mjs --changed origin/main`: the static checks and the changed test files; CI runs the suites. Without `--changed` it runs all its groups. Neither checks the site's types, tests or build: CI's job `site` does, and the check names it ([Checks](docs/development.md#checks)). It needs the pnpm version `package.json` pins.
 - `node --import ./.github/scripts/plugin-test-env.mjs --test <files>`: single tests of `packages/*/test/`, `extensions/*/test/`, `plugins/cedarloom/test/` or `cli/test/`. Never leave out the import: it keeps tests away from your own config, repository and containers.
+- `pnpm --dir app run e2e:failed e2e/<name>.spec.ts:<line>...`: the failed browser tests of a red CI, in Chromium, after `pnpm install` ([UI tests](app/docs/agents/ui-tests.md#failed-tests-of-a-red-ci)). Every other suite stays with CI.
 - To isolate the toolchain: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`. Git stays on the host.
 
 ## Before you push

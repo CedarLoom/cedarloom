@@ -4,6 +4,14 @@ How the UI's Playwright tests run and how the showcase screenshots are updated. 
 
 `pnpm --filter @cedarloom/ui run e2e` runs the UI's Playwright tests ([packages/ui/e2e](../../packages/ui/e2e)) in Chromium and Firefox, each view checked with axe in Chromium, against a `cedarloom-app` it starts with the fake `cedarloom` of [packages/app/scripts/fake-bin](../../packages/app/scripts/fake-bin) first on its PATH, so no test runs the installed CLI or reaches GitHub (a command the fake does not record fails the run; a new read gets its answer there, from the fixtures of `use-cases`): run `pnpm run build` before it and install the browsers once with `pnpm --filter @cedarloom/ui exec playwright install chromium firefox`. The only pictures are those of the `showcase` project, in [docs/screenshots](../screenshots): a test takes none of its own and asserts what the page holds. CI alone takes them, on the runner of the e2e job: a view that does not render, or never holds still, fails that job, a picture that changed does not. CI runs Chromium on every pull request and Firefox (`app-e2e-firefox`) on the release pull request alone.
 
+## Failed tests of a red CI
+
+`pnpm run e2e:failed e2e/<name>.spec.ts:<line>...` in `app/` builds the app and runs the tests at those lines, as CI's log names them, in Chromium alone and without pictures, so a repair is run once before its push. It takes no whole spec or suite, and no test of the `showcase` project. It needs `pnpm install` and the Chromium of Playwright. One runs at a time on the computer: a second one waits, at most 10 minutes, then says that it did not run.
+
+One repair in a fresh worktree, with pnpm's store and the browser already on an 18-core Mac, took about 10 seconds: install 1 s, build 1 s, one failed test 7 s. It failed with CI's error at the same line.
+
+## Changing a view
+
 When you build or change a page:
 
 - A number that changes in place starts at a fixed place: a narrower digit moves one aligned at its end. `unmoved` can fail on that in Chromium, but does not catch every case.

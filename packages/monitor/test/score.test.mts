@@ -136,6 +136,13 @@ test('procedure-compliance scorer: a flow run\'s job needs no Risk: line, as its
   assert.deepEqual(graded(rows), [['job-a', 'procedure-compliance', 'compliant'], ['job-b', 'procedure-compliance', 'skipped-rules']]);
 });
 
+test('procedure-compliance scorer: e2e:failed is no local end-to-end run, a full suite beside it still is', () => {
+  const run = (command: string) => procedureCompliance([calls(['Edit', { file_path: '/work/a.mts' }], ['Bash', { command }])], 'medium').label;
+  assert.equal(run('pnpm --dir app run e2e:failed e2e/a.spec.ts:1'), 'compliant');
+  assert.equal(run('cd app && pnpm run e2e:failed e2e/a.spec.ts:1 && pnpm --filter @cedarloom/ui run e2e'), 'minor-gap');
+  assert.equal(run('pnpm run e2e:failed-all'), 'minor-gap');
+});
+
 test('script scorers: a run an earlier version graded is graded again at any age, and only the newest version\'s row counts', () => {
   const m = machine({ features: { judge: true }, scoring: { sample: 0, scorers: ['tests-run'] } }, [ended('job-a', ['s-tested'])]);
   const old = (job: string, scoreId: string) => `\n${JSON.stringify({ at: SINCE, scorer: 'tests-run', label: 'failed', score: 0, passed: false, reason: 'x', repo: 'acme/app', issue: 7, pr: 8, job, sessions: ['s-tested'], judge: null, tokens: null, scoreId })}`;
