@@ -631,21 +631,29 @@ test('the task page takes a running task over and shows where its work lies, and
   expect(sent).toEqual([['/api/watcher/take', { task: 'acme/app#12' }]]);
 });
 
+// The page of a taken acme/app#12, whose handbacks answer `replies` in turn, then as handed back.
+const takenView = async (page: Page, replies: Reply[] = []) => {
+  const panel = await runningView(page, {
+    'GET /api/overview': () => [200, withJob('taken')],
+    'POST /api/watcher/handback': () => replies.shift() ?? [200, { output: 'acme/app#12: handed back' }],
+  });
+  const pane = page.getByRole('complementary', { name: 'Give back' });
+  return {
+    sent: postsOf(page),
+    pane,
+    send: pane.getByRole('button', { name: 'Give back', exact: true }),
+    open: () => panel.getByRole('button', { name: GIVE_BACK }).press('Enter'),
+  };
+};
+
 test('the task page gives a taken task back with each choice, keeps a refused one, and asks before a discard', async ({
   page,
 }) => {
   const refusal = 'acme/app#12: a push git refused: nothing handed back';
   const refused = failedCommand('cedarloom handback acme/app#12', refusal);
   const replies: Reply[] = [refused];
-  const panel = await runningView(page, {
-    'GET /api/overview': () => [200, withJob('taken')],
-    'POST /api/watcher/handback': () => replies.shift() ?? [200, { output: 'acme/app#12: handed back' }],
-  });
-  const sent = postsOf(page);
-  const pane = page.getByRole('complementary', { name: 'Give back' });
-  const send = pane.getByRole('button', { name: 'Give back', exact: true });
+  const { sent, pane, send, open } = await takenView(page, replies);
   const stage = pane.getByLabel('Goes on at');
-  const open = () => panel.getByRole('button', { name: GIVE_BACK }).press('Enter');
   const answered = async () => {
     await expect(pane.getByText('acme/app#12: handed back')).toBeFocused();
     await page.keyboard.press('Escape');
@@ -679,14 +687,8 @@ test('the task page gives a taken task back with each choice, keeps a refused on
 });
 
 test('giving a task back asks once more before a discard, and a no sends nothing', async ({ page }) => {
-  const panel = await runningView(page, {
-    'GET /api/overview': () => [200, withJob('taken')],
-    'POST /api/watcher/handback': () => [200, { output: 'acme/app#12: handed back' }],
-  });
-  const sent = postsOf(page);
-  const pane = page.getByRole('complementary', { name: 'Give back' });
-  const send = pane.getByRole('button', { name: 'Give back', exact: true });
-  await panel.getByRole('button', { name: GIVE_BACK }).press('Enter');
+  const { sent, pane, send, open } = await takenView(page);
+  await open();
   await pane.getByRole('radio', { name: 'Discard' }).check();
   await pane.getByLabel('Goes on at').selectOption({ label: 'Build' });
   await send.press('Enter');
