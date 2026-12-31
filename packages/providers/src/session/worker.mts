@@ -240,7 +240,7 @@ if (line) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "Pos
 export const METER_HOOK = { matcher: '*', hooks: [{ type: 'command', command: `f="$CLAUDE_PROJECT_DIR/${METER}"; [ -f "$f" ] || exit 0; node -e '${SHOW_METER}' "$f"; exit 0` }] };
 
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
-// its hooks on, whatever their disableAllHooks says, METER_HOOK, and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
+// its hooks on, whatever their disableAllHooks says, the user's claude.ai connectors off (tool servers of the user and the project stay), METER_HOOK, and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
 // On an account every plugin of its profile is off, because CedarLoom, its dependencies and extension agent plugins load via --plugin-dir
 // (pluginFolders). Claude Code's own plugins (@builtin) stay as they are.
 // reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
@@ -248,7 +248,7 @@ export function workerSettings(worktree: string, extraEnabled: string[] = [], ms
   const listed = pluginList(worktree, ms, account);
   const off = listed.map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(listed), ...extraEnabled];
-  return { disableAllHooks: false, hooks: { PostToolUse: [METER_HOOK] }, ...telemetrySettings(), permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+  return { disableAllHooks: false, disableClaudeAiConnectors: true, hooks: { PostToolUse: [METER_HOOK] }, ...telemetrySettings(), permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
 }
 
 // Claude Code's setting for short answers, for a worker's settings beside workerSettings: empty where the user or the project set their own.

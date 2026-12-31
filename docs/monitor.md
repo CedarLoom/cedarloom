@@ -185,9 +185,9 @@ It holds names, versions, scopes and counts only: never a URL, a command, an arg
 
 ### What a worker starts with
 
-A Claude Code worker starts with your user and project skills and MCP servers, CedarLoom and its dependencies (your other plugins are off), your claude.ai connectors and the skills Claude Code brings along. An inventory lists neither of the last two.
+A Claude Code worker starts with your user and project skills and MCP servers, CedarLoom and its dependencies (your other plugins are off) and the skills Claude Code brings along, which an inventory does not list. Your claude.ai connectors are off.
 
-CedarLoom leaves both on: switching them off together made a worker's start larger. Measured with Claude Code 2.1.354 in one setup, as the input tokens of a headless session's first request, on Sonnet and Opus:
+CedarLoom leaves the bundled skills on: switching them off made a worker's start larger, while switching the connectors off made it smaller. Measured with Claude Code 2.1.354 in one setup, as the input tokens of a headless session's first request, on Sonnet and Opus:
 
 | Worker settings | Change of the start |
 |---|---|
