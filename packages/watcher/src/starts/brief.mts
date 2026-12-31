@@ -25,10 +25,25 @@ const GATE_SCRIPT = script('skills/workflow/scripts/gate.mts');
 const RULES_SCRIPT = word(BRANCH_CHECK);
 
 // A review bot's text without its markup, which hides no finding: HTML comments and tags go, an image leaves its alt text. Code stays as
-// it is, and so do the file and line links a bot keeps in a comment.
-const MARKUP = /(^[ \t>]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\2[`~]*[ \t]*$|(?![\s\S]))|(`+)(?:(?!\n[ \t]*\n)[\s\S])*?\3|<(pre|code)\b[^>]*>[\s\S]*?<\/\4>)|<!--([\s\S]*?)-->|<img\b[^>]*?(?:\balt="([^"]*)"[^>]*)?>|!\[([^\]]*)\]\([^()\s]*(?:\s+"[^"]*")?\)|<\/?(?:a|b|i|em|strong|sub|sup|br|hr|p|div|span|details|summary|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6]|blockquote|picture|source|kbd|del|ins)(?=[\s/>])[^<>]*>/gim;
-const unmarked = (body: string) => body.replace(/\r\n?/g, '\n').replace(MARKUP, (tag, code?: string, _fence?: string, _tick?: string, _pre?: string, comment?: string, img?: string, image?: string) =>
-  code ?? comment?.split('\n').filter((l) => /\S#L\d/.test(l)).join('\n') ?? img ?? image ?? /\shref="([^"]*#L\d[^"]*)"/.exec(tag)?.[1]?.concat(' ') ?? (/^<(br|\/t[dh])/i.test(tag) ? ' ' : ''));
+// it is, and so do the file and line links a bot keeps in a comment or a tag. No part scans past the next start of its own
+// kind for its end, so a crafted text cannot hang the watcher.
+const MARKUP = new RegExp([
+  /(?<code>^[ \t>]*(?<fence>`{3,}(?=[^`\n]*\n)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^[ \t>]*\k<fence>[`~]*[ \t]*$|(?![\s\S]))|(?<!`)(?<tick>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<tick>(?!`)|<(?<pre>pre|code)\b[^<>]*>(?:(?!<\k<pre>\b)[\s\S])*?<\/\k<pre>>)/,
+  /<!--(?<comment>(?:(?!<!--)[\s\S])*?)-->/,
+  /!\[(?<image>[^[\]]*)\]\([^()\s]*(?:\s+"[^"]*")?\)/,
+  /<\/?(?:a|b|i|em|strong|sub|sup|img|br|hr|p|div|span|details|summary|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6]|blockquote|picture|source|kbd|del|ins)(?=\s*\/?>|\s+[\w:-]+\s*[=>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*>/,
+].map((part) => part.source).join('|'), 'gim');
+const LINK = /\/blob\/|\S#L\d/;
+function untagged(tag: string): string {
+  const [, , value = ''] = (/^<img/i.test(tag) ? /\salt=(["'])(.*?)\1/is : /\shref=(["'])(.*?)\1/is).exec(tag) ?? [];
+  if (/^<img/i.test(tag)) return value;
+  if (LINK.test(value)) return `${value} `;
+  return /^<(?:[bh]r|\/(?:t[dh]|p|div|li|summary|h[1-6]))\b/i.test(tag) ? ' ' : '';
+}
+const unmarked = (body: string) => body.replace(/\r\n?/g, '\n').replace(MARKUP, (tag: string, ...rest: unknown[]) => {
+  const { code, comment, image } = rest.at(-1) as Record<string, string | undefined>;
+  return code ?? comment?.split('\n').filter((l) => LINK.test(l)).join('\n') ?? image ?? untagged(tag);
+});
 
 // Whether a follow-up reviews its own commits: not where the watcher's review follow-up reviews them once green (reviewAfter; trusted text
 // or review threads other than its findings keep the worker's recheck, as it knows only its own), nor where no flow of the pull request

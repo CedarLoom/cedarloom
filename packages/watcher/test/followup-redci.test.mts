@@ -302,11 +302,15 @@ test('follow-up: a review bot text loses its markup and keeps each finding, file
     '<details><summary>![P1 Badge](https://img.shields.io/badge/P1-red) Handle null</summary>',
     'Promise<void> and `<b>` stay.',
     '<a href="https://example.com/a.ts#L3">here</a>',
+    '<li>src/b.ts</li><li>if a <b && c> d</li>',
     '```html',
     '<div><!-- kept --></div>',
     '```',
     '</details>',
   ].join('\n');
-  const text = brief({ repo: 'o/a', pr: { ...pr, labels: [] }, n: 1, of: 2, reasons: ['review'], failed: [], texts: [{ kind: 'review', author: 'bot', at: 'now', body }], facts: '', risk: 'medium', labels: { needsHuman: 'cl:needs-human' }, reviewBots: ['bot'], reviewAfter: null } as unknown as Parameters<typeof brief>[0]);
-  assert.ok(text.includes(['> ', '> src/a.ts#L10-L12', '> P1 Badge Handle null', '> Promise<void> and `<b>` stay.', '> https://example.com/a.ts#L3 here', '> ```html', '> <div><!-- kept --></div>', '> ```', '> '].join('\n')), text);
+  const of = (body: string) => brief({ repo: 'o/a', pr: { ...pr, labels: [] }, n: 1, of: 2, reasons: ['review'], failed: [], texts: [{ kind: 'review', author: 'bot', at: 'now', body }], facts: '', risk: 'medium', labels: { needsHuman: 'cl:needs-human' }, reviewBots: ['bot'], reviewAfter: null } as unknown as Parameters<typeof brief>[0]);
+  const text = of(body);
+  assert.ok(text.includes(['> ', '> src/a.ts#L10-L12', '> P1 Badge Handle null ', '> Promise<void> and `<b>` stay.', '> https://example.com/a.ts#L3 here', '> src/b.ts if a <b && c> d ', '> ```html', '> <div><!-- kept --></div>', '> ```', '> '].join('\n')), text);
+  // A crafted text ends too: backtracking over it would hang the watcher.
+  assert.ok(of('<img alt=""'.repeat(6000)).includes('> <img alt=""<img'));
 });
