@@ -7,7 +7,7 @@ import type { Api } from './api.ts';
 import { AttentionFailures } from './attention.tsx';
 import { useReadOnly } from './client-context.ts';
 import { CopyLine } from './copy-line.tsx';
-import { dataOf, refusalOf, type Renewed, useAnswer } from './load.tsx';
+import { dataOf, focusedInPlace, refusalOf, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { QuestionBox } from './question.tsx';
@@ -57,7 +57,7 @@ const AgentLine = ({ client, found, lacks }: { client: Api; found: Found; lacks:
   const [asked, setAsked] = useState(signedOut);
   if (signedOut && !asked) setAsked(true);
   const states = [
-    ...(lacks ? ['no_plugin'] : []),
+    ...(lacks ? [found.plugin === null ? 'no_plugin' : 'old_plugin'] : []),
     // OpenCode takes the plugin by its own steps, which nothing checks.
     ...(found.agent === 'opencode' ? ['unchecked'] : []),
     ...(signedOut ? ['signed_out'] : []),
@@ -78,6 +78,8 @@ const InstallPlugin = ({ client, hosts }: { client: Api; hosts: Setup['hosts'] }
   const readOnly = useReadOnly();
   const queries = useQueryClient();
   const [asking, setAsking] = useState(false);
+  // The button takes the focus back from Cancel.
+  const [cancelled, setCancelled] = useState(false);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const install = async (): Promise<void> => {
@@ -108,16 +110,27 @@ const InstallPlugin = ({ client, hosts }: { client: Api; hosts: Setup['hosts'] }
             sending={sending}
             confirmLabel={text('ui.machine.install')}
             onConfirm={() => void install()}
-            onCancel={() => setAsking(false)}
+            onCancel={() => {
+              setCancelled(true);
+              setAsking(false);
+            }}
           >
             {null}
           </QuestionBox>
         ) : (
-          <Button size="compact-sm" variant="default" onClick={() => setAsking(true)}>
+          <Button
+            size="compact-sm"
+            variant="default"
+            ref={cancelled ? focusedInPlace : undefined}
+            onClick={() => {
+              setCancelled(false);
+              setAsking(true);
+            }}
+          >
             {text('ui.machine.install')}
           </Button>
         ))}
-      <SentAnswer failed={failed} />
+      <SentAnswer failed={failed} focus />
     </>
   );
 };

@@ -4178,6 +4178,7 @@
         {
           "ready": ["ready"],
           "no_plugin": ["without the plugin"],
+          "old_plugin": ["plugin to update"],
           "signed_out": ["signed out"],
           "other": ["plugin not checked"]
         }

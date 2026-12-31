@@ -114,9 +114,9 @@ export const envFor = (
   // A read of a partial clone fetches no object it lacks.
   if (command === 'git') return { ...base, GIT_NO_LAZY_FETCH: '1' };
   const env: NodeJS.ProcessEnv = { ...base, CEDARLOOM_ACTOR: 'app' };
-  if (installs(args)) delete env['ORCA_PROVIDER_TREE'];
+  if (args[0] === 'update') delete env['ORCA_PROVIDER_TREE'];
   // The watcher started or updated from here runs workers, whose commands are not the app's.
-  if (installs(args) || args[0] === 'start') delete env['CEDARLOOM_ACTOR'];
+  if (args[0] === 'update' || args[0] === 'start') delete env['CEDARLOOM_ACTOR'];
   return env;
 };
 
@@ -223,7 +223,7 @@ const stopRun = (child: ChildProcess): void => {
 // Why `run` stopped a command, as the fields `stoppedEarly` reads.
 type Stopped = { signal: 'SIGTERM' } | { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' };
 
-// Stops the command at its time limit, on an abort of `signal` or, but for an update, on `stopCommands`, until `settle`.
+// Stops the command at its time limit, on an abort of `signal` or, but for an install, on `stopCommands`, until `settle`.
 const stoppable = (
   child: ChildProcess,
   command: Parameters<Exec>[0],

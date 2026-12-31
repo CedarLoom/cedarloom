@@ -9877,4 +9877,4 @@ msgstr "Auf diesem Rechner wurde kein Agent gefunden. Installieren Sie einen:"
 
 #. js-lingui-explicit-id
 msgid "ui.machine.state"
-msgstr "{state, select, ready {bereit} no_plugin {ohne das Plugin} signed_out {abgemeldet} other {Plugin nicht geprüft}}"
+msgstr "{state, select, ready {bereit} no_plugin {ohne das Plugin} old_plugin {Plugin zu aktualisieren} signed_out {abgemeldet} other {Plugin nicht geprüft}}"

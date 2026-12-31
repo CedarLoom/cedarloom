@@ -9877,4 +9877,4 @@ msgstr "No agent found on this computer. Install one:"
 
 #. js-lingui-explicit-id
 msgid "ui.machine.state"
-msgstr "{state, select, ready {ready} no_plugin {without the plugin} signed_out {signed out} other {plugin not checked}}"
+msgstr "{state, select, ready {ready} no_plugin {without the plugin} old_plugin {plugin to update} signed_out {signed out} other {plugin not checked}}"

@@ -178,7 +178,7 @@ const newVersion = (stored: Machine['stored']): ((compat: CliCompat) => boolean)
 };
 
 // GET /api/setup/machine: the computer's agents. POST installs the plugin in them, then drops every kept answer, as a failed
-// install may have done a part.
+// or stopped install may have done a part.
 const machineRoutes = (
   app: FastifyInstance,
   { exec, version }: Pick<Machine, 'exec' | 'version'>,
@@ -190,8 +190,7 @@ const machineRoutes = (
     answer(reply, await machineSetup(exec)),
   );
   routes.post('/api/setup/machine', read(BODIES.output), async (_req, reply) => {
-    const done = await machineInstall(exec);
-    forget();
+    const done = await machineInstall(exec).finally(forget);
     return output(reply, done);
   });
 };
