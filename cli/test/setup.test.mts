@@ -339,7 +339,7 @@ test('cli: setup --machine outside a clone names what is missing, installs the p
 
   // Before any agent has the plugin, and without a terminal: nothing applied.
   const plan = JSON.parse(run('--json').stdout);
-  assert.deepEqual([plan.agents, plan.repository.login, plan.hosts], [[{ agent: 'antigravity', plugin: null, signedIn: null }], false, ['antigravity']]);
+  assert.deepEqual([plan.agents, plan.repository.login, plan.hosts], [[{ agent: 'antigravity', plugin: null, signedIn: null, signIn: 'agy' }], false, ['antigravity']]);
   assert.ok(plan.steps.includes('log in to GitHub: gh auth login'), JSON.stringify(plan.steps));
   assert.match(run().stdout, /nothing applied: no terminal to ask/);
   assert.ok(!existsSync(installed));

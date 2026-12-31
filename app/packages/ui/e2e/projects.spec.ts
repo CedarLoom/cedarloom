@@ -197,6 +197,7 @@ test('with nothing set up, Home and Projects name the command that sets a projec
   // The first steps in order, and nothing else of Home.
   await expect(main.getByRole('listitem')).toHaveText([
     /^Install the cedarloom command.*Done/,
+    /^Set up your agents.*Done/,
     /^Log in to the repository host.*gh auth login/,
     /^Set up the first project.*cedarloom setup/,
     /^Let CedarLoom build there/,

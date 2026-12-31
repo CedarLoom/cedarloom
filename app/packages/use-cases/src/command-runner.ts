@@ -83,6 +83,10 @@ export const stoppedEarly = (error: unknown): boolean =>
 const isTrial = (command: string, args: readonly string[]): boolean =>
   command === 'cedarloom' && args[0] === 'scorer' && args[1] === 'try' && !args.includes('--dry-run');
 
+// Whether the command installs the plugin, as an update does.
+const installs = (args: readonly string[]): boolean =>
+  args[0] === 'update' || (args[0] === 'setup' && args.includes('--yes'));
+
 /** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
   if (
@@ -93,7 +97,7 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
     return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
   // A trial asks the judge once per job of ten tasks.
   if (isTrial(command, args)) return 1_800_000;
-  if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
+  if (command === 'cedarloom' && (args[0] === 'report' || installs(args))) return 300_000;
   return 120_000;
 };
 
@@ -110,9 +114,9 @@ export const envFor = (
   // A read of a partial clone fetches no object it lacks.
   if (command === 'git') return { ...base, GIT_NO_LAZY_FETCH: '1' };
   const env: NodeJS.ProcessEnv = { ...base, CEDARLOOM_ACTOR: 'app' };
-  if (args[0] === 'update') delete env['ORCA_PROVIDER_TREE'];
+  if (installs(args)) delete env['ORCA_PROVIDER_TREE'];
   // The watcher started or updated from here runs workers, whose commands are not the app's.
-  if (args[0] === 'update' || args[0] === 'start') delete env['CEDARLOOM_ACTOR'];
+  if (installs(args) || args[0] === 'start') delete env['CEDARLOOM_ACTOR'];
   return env;
 };
 
@@ -236,7 +240,7 @@ const stoppable = (
   const timer = setTimeout(abort, timeoutFor(command, args));
   signal?.addEventListener('abort', abort);
   const ended = Promise.withResolvers<void>();
-  if (command === 'cedarloom' && args[0] === 'update') updates.add(ended.promise);
+  if (command === 'cedarloom' && installs(args)) updates.add(ended.promise);
   else awaited.add(abort);
   const settle = () => {
     ended.resolve();
@@ -369,7 +373,11 @@ const READS = new Set([
   'triggers events',
   'triggers list',
 ]);
-const reads = (args: readonly string[]): boolean => READS.has(args[0] ?? '') || READS.has(args.slice(0, 2).join(' '));
+const reads = (args: readonly string[]): boolean =>
+  READS.has(args[0] ?? '') ||
+  READS.has(args.slice(0, 2).join(' ')) ||
+  // `setup --machine` with `--yes` installs.
+  args.join(' ') === 'setup --machine --json';
 
 /**
  * `execIn` whose equal cedarloom reads in one folder share the run that is under way. Any other cedarloom command may change what

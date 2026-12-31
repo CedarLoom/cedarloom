@@ -37,6 +37,8 @@ export {
   choicesReplayed,
   cliCompatibility,
   cliUpdate,
+  machineInstall,
+  machineSetup,
   lastTriage,
   mishapLog,
   logLines,

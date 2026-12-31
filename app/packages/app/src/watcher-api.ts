@@ -26,6 +26,8 @@ import {
   retryTask,
   cliCompatibility,
   cliUpdate,
+  machineInstall,
+  machineSetup,
   configCompare,
   entrySet,
   logLines,
@@ -175,6 +177,25 @@ const newVersion = (stored: Machine['stored']): ((compat: CliCompat) => boolean)
   };
 };
 
+// GET /api/setup/machine: the computer's agents. POST installs the plugin in them, then drops every kept answer, as a failed
+// install may have done a part.
+const machineRoutes = (
+  app: FastifyInstance,
+  { exec, version }: Pick<Machine, 'exec' | 'version'>,
+  forget: () => void,
+) => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { answer, output } = replies(version);
+  routes.get('/api/setup/machine', read(BODIES.machineSetup), async (_req, reply) =>
+    answer(reply, await machineSetup(exec)),
+  );
+  routes.post('/api/setup/machine', read(BODIES.output), async (_req, reply) => {
+    const done = await machineInstall(exec);
+    forget();
+    return output(reply, done);
+  });
+};
+
 // GET /api/cli/compat: the installed command's version against the app's, whose change calls `renewed`. POST /api/cli/update and /api/fix: the CLI's
 // update, the only route that runs it, and its allowlisted fix actions; a successful update drops the kept answers that name
 // what is installed (`installed`), a watcher start or stop every one and a config fix those `stale` drops, so the next read is fresh.
@@ -219,6 +240,7 @@ const cliRoutes = (
     if (planned?.handOver !== undefined) reply.raw.once('finish', planned.handOver);
     return { output: done.value, restart: planned?.answer ?? null };
   });
+  machineRoutes(app, { exec, version }, forgetAnswers);
   // Only allowlisted, schema-checked cedarloom CLI fix actions reach the command line.
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/fix', fix, async ({ body }, reply) => {

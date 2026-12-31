@@ -6013,7 +6013,7 @@ msgstr "Aufgabe"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, install {Installieren Sie den Befehl cedarloom} login {Melden Sie sich beim Repository-Host an} setup {Richten Sie das erste Projekt in seinem Ordner ein} build {Lassen Sie CedarLoom dort bauen} start {Starten Sie den Watcher} other {Markieren Sie das erste Ticket als bereit}}"
+msgstr "{step, select, install {Installieren Sie den Befehl cedarloom} agents {Richten Sie Ihre Agenten ein} login {Melden Sie sich beim Repository-Host an} setup {Richten Sie das erste Projekt in seinem Ordner ein} build {Lassen Sie CedarLoom dort bauen} start {Starten Sie den Watcher} other {Markieren Sie das erste Ticket als bereit}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"
@@ -9854,3 +9854,27 @@ msgstr "Tickets öffnen"
 #. js-lingui-explicit-id
 msgid "ui.home.hide-steps"
 msgstr "Erste Schritte ausblenden"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.ask"
+msgstr "Das CedarLoom-Plugin in {agents} installieren? Das setzt auch die Agenten und Modellrollen, die Ihrer Benutzerkonfiguration fehlen."
+
+#. js-lingui-explicit-id
+msgid "ui.machine.codex-hooks"
+msgstr "Codex-Hooks: {fix}"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.get"
+msgstr "{agent} installieren"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.install"
+msgstr "Plugin installieren"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.none"
+msgstr "Auf diesem Rechner wurde kein Agent gefunden. Installieren Sie einen:"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.state"
+msgstr "{state, select, ready {bereit} no_plugin {ohne das Plugin} signed_out {abgemeldet} other {Plugin nicht geprüft}}"

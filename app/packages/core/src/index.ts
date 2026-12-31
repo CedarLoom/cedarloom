@@ -1,5 +1,6 @@
 export {
   AGENT_NAMES,
+  INSTALL_PAGES,
   addCandidate,
   agentScopeRefusal,
   AgentSetup,
@@ -420,6 +421,7 @@ export {
   rounds as roundsOf,
   statusOf,
 } from '@cedarloom/shared/task-filters';
+export { MachineSetup } from './contract/setup-machine.ts';
 export { LastTriage, TriageQuery, TriageRead } from './triage.ts';
 export { IssueView } from './contract/issue-view.ts';
 export { Tickets } from './contract/tickets.ts';

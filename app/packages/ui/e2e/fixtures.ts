@@ -71,11 +71,23 @@ const answerOf = (all: Answers, method: string, address: URL): Answers[string] =
   };
 };
 
+// What `setup --machine --json` answers: each agent with the plugin and signed in, unless it says else.
+export const machineSetup = (
+  agents: { agent: string; plugin?: null; signedIn?: boolean }[],
+  codexHooks: string | null = null,
+) => ({
+  agents: agents.map((found) => ({ plugin: '1.0.0', signedIn: true, signIn: `${found.agent} login`, ...found })),
+  hosts: agents.filter((found) => found.plugin === null).map(({ agent }) => agent),
+  codexHooks,
+});
+
 // The view at `path`, by default History, with the API answered by `answers`, by method and path, or method, path and
 // query. An unlisted request fails as one the server never answered.
 export const viewWith = async (page: Page, answers: Answers, path = '/history'): Promise<void> => {
   const all: Answers = {
     'GET /api/session': () => [200, { csrf: 'csrf', readOnly: false }],
+    // Home's first steps read it: one agent, ready.
+    'GET /api/setup/machine': () => [200, machineSetup([{ agent: 'claude' }])],
     'GET /api/history': () => [200, { entries: [] }],
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],

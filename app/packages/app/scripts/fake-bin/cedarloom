@@ -24,6 +24,7 @@ const answers = {
   'config schema --json': () => recorded('config-schema.json'),
   'todo --json': () => recorded('todo.json'),
   'doctor --json': () => recorded('doctor.json'),
+  'setup --machine --json': () => recorded('setup-machine.json'),
   'health --json': () => recorded('health.json'),
   'export --json': () => recorded('export.json'),
   // The watch list CEDARLOOM_FAKE_WATCH_LIST holds, as Schemathesis sets it to name its clone, else the recorded one.

@@ -9,7 +9,7 @@ import type { Refusal } from './finding.ts';
 export const KnownAgent = z.enum(AGENTS);
 
 export { AGENT_NAMES } from '@cedarloom/config/agent-names';
-export { inSession, SESSION_MARKS } from '@cedarloom/hosts/agents';
+export { inSession, INSTALL_PAGES, SESSION_MARKS } from '@cedarloom/hosts/agents';
 
 /** The effort levels to pick beside empty (not set), the least first. */
 export const EFFORT_LEVELS = EFFORT_ORDER;

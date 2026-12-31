@@ -8,7 +8,8 @@ import { SentAnswer } from './action.tsx';
 import type { useAttentionAnswers } from './attention.tsx';
 import { browserChoice } from './browser-choice.ts';
 import { CopyLine } from './copy-line.tsx';
-import { dataOf, useAnswer } from './load.tsx';
+import { dataOf, type Renewed, useAnswer } from './load.tsx';
+import { MachineAgents, machineDone } from './machine-step.tsx';
 import { text } from './message.ts';
 import { InstallLine, SETUP_PROJECT } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
@@ -59,7 +60,7 @@ const Step = ({
   done,
   children,
 }: {
-  step: 'install' | 'login' | 'setup' | 'build' | 'start' | 'ready';
+  step: 'install' | 'agents' | 'login' | 'setup' | 'build' | 'start' | 'ready';
   done: boolean | null;
   children?: ReactNode;
 }): ReactNode => (
@@ -99,6 +100,21 @@ const StartStep = ({ client, running }: { client: Api; running: boolean | null }
     </Step>
   );
 };
+
+// The computer's agents, which only the command tells.
+const AgentsStep = ({
+  client,
+  machine,
+  missing,
+}: {
+  client: Api;
+  machine: Renewed<components['schemas']['MachineSetup']>;
+  missing: boolean;
+}): ReactNode => (
+  <Step step="agents" done={missing ? null : machineDone(dataOf(machine.answered))}>
+    {!missing && <MachineAgents client={client} machine={machine} />}
+  </Step>
+);
 
 // Whether the computer's owner is logged in, null until the steps are read, with the way to log in while not.
 const LoginStep = ({ steps }: { steps: OwnerSteps['steps'] | undefined }): ReactNode => {
@@ -161,11 +177,13 @@ const BuildStep = ({
 export const FirstSteps = ({
   client,
   watched,
+  machine,
   answers,
   hide,
 }: {
   client: Api;
   watched: WatchedRepos;
+  machine: Renewed<components['schemas']['MachineSetup']>;
   answers: Answers;
   hide?: () => void;
 }): ReactNode => {
@@ -178,6 +196,7 @@ export const FirstSteps = ({
         <Step step="install" done={!missing}>
           {missing && <InstallLine />}
         </Step>
+        <AgentsStep client={client} machine={machine} missing={missing} />
         <LoginStep steps={dataOf(answers.steps.answered)?.steps} />
         <SetupStep repos={repos} />
         <BuildStep client={client} repos={repos} />

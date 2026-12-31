@@ -1,5 +1,5 @@
-import { KnownAgent } from '@cedarloom/core';
-import { Button, Code, Stack, Text } from '@mantine/core';
+import { AGENT_NAMES, INSTALL_PAGES, KnownAgent } from '@cedarloom/core';
+import { Anchor, Button, Code, Stack, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
@@ -18,24 +18,41 @@ type AgentName = (typeof KnownAgent.options)[number];
 const CODE = { type: 'string', minLength: 1, maxLength: 512, pattern: '^\\S+$', writeOnly: true };
 const REFRESH = ['accounts'];
 
-/** Whether an agent is signed in to its own account, or why that is unread, and the command to run by hand where the app cannot. */
-export const SignInState = ({ signIn: { state, why, command, app } }: { signIn: SignIn }): ReactNode => (
-  <>
-    <Text size="sm">
-      {state === 'unread'
-        ? text('ui.accounts.unknown', { why: why ?? '' })
-        : text('ui.sign-in.state', { state: state.replace('-', '_') })}
-    </Text>
-    {!app && state !== 'not-installed' && (
-      <Stack gap={4}>
-        <Text size="sm" c="dimmed">
-          {text('ui.sign-in.by-hand')}
-        </Text>
-        <CopyLine line={command} />
-      </Stack>
-    )}
-  </>
+/** The page that says how to install an agent's program. */
+export const InstallAgent = ({ agent }: { agent: AgentName }): ReactNode => (
+  <Anchor size="sm" href={INSTALL_PAGES[agent]} target="_blank" rel="noreferrer">
+    {text('ui.machine.get', { agent: AGENT_NAMES[agent] })}
+  </Anchor>
 );
+
+/** Whether an agent is signed in to its own account, or why that is unread, and the command to run by hand where the app cannot. */
+export const SignInState = ({
+  agent,
+  signIn: { state, why, command, app },
+}: {
+  agent: string;
+  signIn: SignIn;
+}): ReactNode => {
+  const known = KnownAgent.safeParse(agent).data;
+  return (
+    <>
+      <Text size="sm">
+        {state === 'unread'
+          ? text('ui.accounts.unknown', { why: why ?? '' })
+          : text('ui.sign-in.state', { state: state.replace('-', '_') })}
+      </Text>
+      {state === 'not-installed' && known !== undefined && <InstallAgent agent={known} />}
+      {!app && state !== 'not-installed' && (
+        <Stack gap={4}>
+          <Text size="sm" c="dimmed">
+            {text('ui.sign-in.by-hand')}
+          </Text>
+          <CopyLine line={command} />
+        </Stack>
+      )}
+    </>
+  );
+};
 
 // The confirmation, which stays while the agent's command runs: its link, the field for a code while it asks, and Stop.
 const SignInAsk = ({
@@ -89,7 +106,10 @@ const SignInAsk = ({
 };
 
 /** The button that asks to sign in to an agent's own account, and its question in the side column. */
-export const useSignIn = (client: Api, { agent, signIn }: Agent): { button: ReactNode; question: ReactNode } => {
+export const useSignIn = (
+  client: Api,
+  { agent, signIn }: Pick<Agent, 'agent' | 'signIn'>,
+): { button: ReactNode; question: ReactNode } => {
   const { turn, ask, leave, onBusy } = useColumn();
   const known = KnownAgent.safeParse(agent).data;
   if (known === undefined || signIn?.app !== true || signIn.state === 'not-installed')

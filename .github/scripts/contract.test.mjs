@@ -238,6 +238,7 @@ const DOCUMENTS = [
   ['resources', () => ['resources', '--json']],
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
   ['watch-list', () => ['watch', 'list', '--json']],
+  ['setup-machine', () => ['setup', '--machine', '--json']],
   ['project', () => ['project', REPO, '--json']],
   // After doctor, which reads the host's rules itself.
   ['project-branch-rules', () => { fakeHostRules(home, { [REPO]: { branch: 'main', pages: { rules: 'https://github.com/acme/widget/settings/rules' }, changed: null, rules: noRules(), learned: { approvals: 1 } } }); return ['project', REPO, '--branch-rules', '--json']; }],

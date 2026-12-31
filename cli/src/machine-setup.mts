@@ -1,7 +1,7 @@
 // cedarloom setup --machine, which needs no repository, and the parts it shares with setup in a clone: what the machine lacks of the
 // plugin and the user config.
 import { readFileSync, realpathSync } from 'node:fs';
-import { inSession } from '@cedarloom/hosts/agents';
+import { inSession, INSTALL_PAGES } from '@cedarloom/hosts/agents';
 import { type Agent, AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { printableJson } from '@cedarloom/shared/child';
 import { codexAgentsCurrent, codexAgentsFolder } from './codex-agents.mts';
@@ -18,11 +18,7 @@ import { type Doc, isObject } from './values.mts';
 
 // Where to get each program the setup needs.
 const FROM: Record<Agent | 'git' | 'gh', string> = {
-  claude: 'https://code.claude.com/docs/en/setup',
-  codex: 'https://developers.openai.com/codex/cli',
-  antigravity: 'https://antigravity.google/docs/cli/overview',
-  opencode: 'https://opencode.ai/docs',
-  copilot: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli',
+  ...INSTALL_PAGES,
   git: 'https://git-scm.com/downloads',
   gh: 'https://cli.github.com/',
 };
@@ -83,9 +79,12 @@ export function skillsSteps(agents: readonly string[], hosts: PluginAgent[]): st
 
 // Codex runs no hook of the plugin until its user trusts the files as they are, which an install changes.
 export function codexHooksSteps(agents: readonly string[], hosts: PluginAgent[]): string[] {
-  if (!agents.includes('codex')) return [];
-  const fix = hosts.includes('codex') && installOf('codex')?.version !== VERSION ? 'after this install, trust the CedarLoom hooks in Codex: /hooks' : untrustedHooks();
+  const fix = codexHooksFix(agents, hosts);
   return fix === undefined ? [] : [`Codex hooks: ${fix}`];
+}
+function codexHooksFix(agents: readonly string[], hosts: PluginAgent[]): string | undefined {
+  if (!agents.includes('codex')) return;
+  return hosts.includes('codex') && installOf('codex')?.version !== VERSION ? 'after this install, trust the CedarLoom hooks in Codex: /hooks' : untrustedHooks();
 }
 
 export const userBytes = (): Buffer | null => { try { return readFileSync(userFile()); } catch { return null; } };
@@ -121,12 +120,13 @@ export type Machine = { agents?: string[]; yes: boolean; models: boolean; json: 
 export async function setupMachine(c: Machine) {
   const wanted = AGENTS.filter((a) => c.agents?.includes(a) ?? true);
   const found = wanted.filter((a) => onPath(HOSTS[a].program));
-  const agents = found.map((a) => ({ agent: a, plugin: takesPlugin(a) ? installOf(a)?.version ?? null : null, signedIn: signedIn(a) }));
+  const agents = found.map((a) => ({ agent: a, plugin: takesPlugin(a) ? installOf(a)?.version ?? null : null, signedIn: signedIn(a), signIn: [HOSTS[a].program, ...HOSTS[a].signIn.args].join(' ') }));
   const git = onPath('git') !== undefined;
   const repository = repositoryHost();
   const hosts = found.filter(takesPlugin).filter((h) => !current(h));
   // Where no agent is found, any one will do; a named one that is missing is named either way.
   const missing = wanted.filter((a) => !found.includes(a) && (c.agents !== undefined || !found.length));
+  const codexHooks = codexHooksFix(found, hosts) ?? null;
   const steps = [
     ...missing.map((a) => `install ${HOSTS[a].name} (${HOSTS[a].program}): ${FROM[a]}`),
     ...(git ? [] : [`install git: ${FROM.git}`]),
@@ -134,12 +134,11 @@ export async function setupMachine(c: Machine) {
     ...(repository.found && !repository.login ? ['log in to GitHub: gh auth login'] : []),
     ...(!repository.program && repository.login === false ? [`log in to ${repository.provider}: set ${TOKENS[repository.provider] ?? ''}`] : []),
     ...agents.filter((a) => a.signedIn !== true).map(({ agent, signedIn: state }) => {
-      const { name, program, signIn } = HOSTS[agent];
-      return `sign in to ${name}${state === false ? '' : ', where you have not'}: ${[program, ...signIn.args].join(' ')}`;
+      return `sign in to ${HOSTS[agent].name}${state === false ? '' : ', where you have not'}: ${[HOSTS[agent].program, ...HOSTS[agent].signIn.args].join(' ')}`;
     }),
     ...(found.includes('opencode') ? [`OpenCode takes the plugin by its own steps: ${HOSTS.opencode.install('stable').join(' && ')}`] : []),
     ...skillsSteps(found, hosts),
-    ...codexHooksSteps(found, hosts),
+    ...(codexHooks === null ? [] : [`Codex hooks: ${codexHooks}`]),
   ];
 
   // The models, once an agent has the plugin at this version; undefined before.
@@ -156,7 +155,7 @@ export async function setupMachine(c: Machine) {
   let plan = planModels();
   if (!plan && !hosts.length && found.length) steps.push('models: proposed once Claude Code, Codex, Antigravity or Copilot CLI has the plugin');
   if (c.json) {
-    console.log(printableJson({ agents, git, repository, hosts, items: plan?.items ?? [], steps: [...steps, ...plan?.steps ?? []] }));
+    console.log(printableJson({ agents, git, repository, hosts, codexHooks, items: plan?.items ?? [], steps: [...steps, ...plan?.steps ?? []] }));
     return;
   }
 
