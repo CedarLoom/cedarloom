@@ -8,7 +8,7 @@ import { useProjectReads } from './project-read.ts';
 import { TASK_STATES } from './factory-map.ts';
 import { WithFindings } from './findings.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
-import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
+import { type Answered, dataOf, FailedAnswer, Pending, refusalOf, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { NoProject } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
@@ -397,6 +397,8 @@ const useProjects = (client: Api, watched: WatchedRepos) => {
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { read, matrix, states, findings } = useProjects(client, watched);
   const { send, said } = useWorkModes(client);
+  // Without the command no read answers: its install stands in place of their errors.
+  if (refusalOf(watched.answered)?.code === 'command.missing') return <NoProject install />;
   // With no project watched, no other read matters: without a login, the pull requests' fails.
   if (watchesNone(watched)) return <NoProject />;
   // The table waits for every read, so no state changes and no project folds under the reader.

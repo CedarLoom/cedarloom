@@ -18,7 +18,7 @@ import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
 import { CopyLine } from './copy-line.tsx';
-import { SETUP_PROJECT } from './no-project.tsx';
+import { SETUP_PROJECT, InstallStep } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
 import { itemOf } from './starts.tsx';
@@ -218,8 +218,7 @@ const FirstSteps = ({
       )}
       {install && (
         <List.Item>
-          {text('ui.home.step', { step: 'install' })}
-          <CopyLine line="npm install --global @cedarloom/cli" />
+          <InstallStep />
         </List.Item>
       )}
       <List.Item>

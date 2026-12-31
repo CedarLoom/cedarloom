@@ -15,11 +15,23 @@ export const FirstStepsLink = (): ReactNode => (
   </Anchor>
 );
 
-/** That no project is watched and the command that sets one up; with `link`, the way to Home's first steps, for another page. */
-export const NoProject = ({ link = false }: { link?: boolean }): ReactNode => (
+/** The step that installs the command the other steps run. */
+export const InstallStep = (): ReactNode => (
+  <>
+    {text('ui.home.step', { step: 'install' })}
+    <CopyLine line="npm install --global @cedarloom/cli" />
+  </>
+);
+
+/**
+ * That no project is watched and the command that sets one up, after the command's install with `install`; with `link`,
+ * the way to Home's first steps, for another page.
+ */
+export const NoProject = ({ link = false, install = false }: { link?: boolean; install?: boolean }): ReactNode => (
   <Empty
     below={
       <>
+        {install && <InstallStep />}
         <CopyLine line={SETUP_PROJECT} />
         {link && <FirstStepsLink />}
       </>

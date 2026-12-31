@@ -1,4 +1,5 @@
 import type { WorkMode } from '@cedarloom/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import type { Api } from './api.ts';
 import { dataOf, refusalOf, type Renewed, useAnswer } from './load.tsx';
@@ -53,6 +54,17 @@ export const useWatchedRepos = (client: Api | null): WatchedRepos => {
     return () => removeEventListener('focus', focused);
   }, [refresh]);
   const missing = refusalOf(answered)?.code === 'command.missing';
+  const listed = dataOf(answered) !== null;
+  const queries = useQueryClient();
+  const wasMissing = useRef(false);
+  useEffect(() => {
+    if (missing) wasMissing.current = true;
+    else if (listed && wasMissing.current) {
+      wasMissing.current = false;
+      // What the pages read without the command was refused, and nothing else asks for it again.
+      void queries.invalidateQueries();
+    }
+  }, [missing, listed, queries]);
   useEffect(() => {
     if (!missing) return undefined;
     const timer = setInterval(() => {
