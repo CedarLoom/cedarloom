@@ -54,8 +54,10 @@ export const useWatchedRepos = (client: Api | null): WatchedRepos => {
   }, [refresh]);
   const missing = refusalOf(answered)?.code === 'command.missing';
   useEffect(() => {
-    if (!missing) return;
-    const timer = setInterval(() => void refresh(), MISSING_MS);
+    if (!missing) return undefined;
+    const timer = setInterval(() => {
+      refresh();
+    }, MISSING_MS);
     return () => clearInterval(timer);
   }, [missing, refresh]);
   return watched;

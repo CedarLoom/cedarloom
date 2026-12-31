@@ -32,6 +32,8 @@ type Watched = components['schemas']['WatcherOverview'];
 // The rows of the finished list before Show all.
 const FIRST = 10;
 const REFRESH_MS = 60_000;
+// The refusals under which no read answers.
+const UNREADABLE = new Set<string | undefined>(['command.missing', 'plugin.missing']);
 
 // A number on top of the page over what it counts, a dash until it is read, so a longer one moves no other.
 const Fact = ({ value, label }: { value: string | null; label: string }): ReactNode => (
@@ -308,7 +310,7 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   // Without the command or the plugin no read answers, the login's among them, so the steps stand without it and without
   // their errors.
   const refused = refusalOf(repos.answered)?.code;
-  if (refused === 'command.missing' || refused === 'plugin.missing') {
+  if (UNREADABLE.has(refused)) {
     return <FirstSteps login={undefined} install={refused === 'command.missing'} />;
   }
   if (watchesNone(repos)) {
