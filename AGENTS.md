@@ -13,7 +13,7 @@ Commands run on the host, from the root.
 ## Before you push
 
 - Run the changed-files check after your last edit, right before every push. Never use `--no-verify`.
-- Don't poll CI: wait with `gh run watch <run-id> --interval 30 --compact --exit-status` or `node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr>`.
+- Work without a watcher waits for CI and never polls it: use `gh run watch <run-id> --interval 30 --compact --exit-status` or `node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr>`.
 - Fix a red `main` before anything else merges.
 
 ## Handbook

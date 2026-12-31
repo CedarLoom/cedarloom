@@ -17,7 +17,7 @@ import { checkTexts, failedLogs, failedRuns, newestRuns, rerunAll, rerunLogs, wi
 import { admitted, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from '../starts.mts';
 import { heldThreads } from '../watch.mts';
 import { heldByHooks, REASON } from './branch-hooks.mts';
-import { reviewBrief } from './brief.mts';
+import { reviewBrief, reviewsItself } from './brief.mts';
 import { picturesOnly, reruns, type WorkflowRun } from './failed-runs.mts';
 import { cappedRun, counted, countJob, startFollowUp, startRedFix, startRegenerate } from './follow-up.mts';
 
@@ -158,7 +158,7 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
   // Before the start, so a conflict follow-up decided beside it sees it.
   if (merges) poll.merging.add(key(repo, pr.number));
   const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
-  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk), redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
+  if (!regenerating && resolvedRoom) try { const reviews = { reviewAfter: reviewAfter(), noReviews: noReviews() }; await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk, reviewsItself({ ...f, ...reviews }) ? undefined : 'repair'), risk: prRisk, redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, ...reviews, causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
     if (merges) poll.merging.delete(key(repo, pr.number));
     throw e;
   }
