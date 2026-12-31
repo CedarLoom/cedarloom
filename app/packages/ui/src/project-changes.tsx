@@ -69,7 +69,7 @@ export const RemoveProject = ({ repo }: { repo: string }): ReactNode => {
   if (readOnly || removal === null) return null;
   return (
     <Button
-      size="compact-xs"
+      size="compact-sm"
       variant="subtle"
       color="gray"
       disabled={lost}
@@ -354,7 +354,7 @@ export const ProjectTools = ({ repo, clone }: { repo: string; clone: string | nu
   const removal = use(Removal);
   if (removal === null) return null;
   return (
-    <Group gap={4} wrap="nowrap">
+    <Group gap={4}>
       {clone === null && <ChangeFolder client={removal.client} repo={repo} />}
       <RemoveProject repo={repo} />
     </Group>
