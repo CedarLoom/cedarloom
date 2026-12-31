@@ -68,7 +68,9 @@ it('shows only the first steps while no project is watched', async () => {
     },
   });
   expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeGreaterThan(-1);
-  expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeLessThan(commandless.indexOf('cedarloom setup'));
+  expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeLessThan(
+    commandless.indexOf('cedarloom setup'),
+  );
   expect(commandless).not.toContain('overview-facts');
 });
 
