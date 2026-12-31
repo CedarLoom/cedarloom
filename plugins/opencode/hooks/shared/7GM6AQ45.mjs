@@ -1,0 +1,977 @@
+import {
+  GATE_LOG,
+  GATE_RUN,
+  GITHUB_NAME,
+  ISSUE_PROVIDERS,
+  OWNER_KINDS,
+  OWNER_KIND_NAMES,
+  POINT_FILES,
+  REPOSITORY_PROVIDERS,
+  checkFiled,
+  githubHost,
+  githubOrigin,
+  onGithub,
+  originOf,
+  sameRepo,
+  status
+} from "./DPQY5JO5.mjs";
+import "./IW64JJB3.mjs";
+import {
+  writeFileAtomic
+} from "./MC5BHU3C.mjs";
+import {
+  withLock
+} from "./QW73MHQH.mjs";
+import {
+  executable,
+  watcherEnv
+} from "./I3IHVGOD.mjs";
+import "./NE2G66MV.mjs";
+import {
+  stateFolder
+} from "./T7VP4S2Y.mjs";
+import "./M6JZVRGM.mjs";
+
+// node_modules/@cedarloom/providers/src/session/worker-files.mjs
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync as mkdirSync2, openSync, readFileSync as readFileSync4, renameSync, rmSync, statSync as statSync2, writeFileSync } from "node:fs";
+import { basename as basename2, join as join2 } from "node:path";
+
+// node_modules/@cedarloom/shared/src/question.mjs
+import { readFileSync } from "node:fs";
+
+// node_modules/@cedarloom/shared/src/prose.mjs
+var EM_DASH = /\u2014/u;
+var EMOJI = /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]|\u{FE0F}/u;
+var EMOTICON = /(^|\s)(?:[:;=]-?[()DPp]|<3|\^_\^)(?=\s|[.,!?]?$)/;
+var ATTRIBUTION = [
+  /co-authored-by:.*\b(claude|anthropic|codex|openai|chatgpt|gpt|copilot|gemini|cursor|devin)\b/i,
+  /\bgenerated (with|by) \[?(claude|codex|chatgpt|copilot|gemini|ai)\b/i,
+  /\b(claude\.ai\/(code|chat|share)|chatgpt\.com\/(codex|c|share))\//i
+];
+var token = (kind, value) => `${kind}_${value.replace(/[^\p{L}\p{N}]+/gu, "_")}`;
+var uncommented = (value) => {
+  let out = "", at = 0;
+  for (; ; ) {
+    const open = value.indexOf("<!--", at);
+    const close = open < 0 ? -1 : value.indexOf("-->", open + 4);
+    if (close < 0) return out + value.slice(at);
+    out += `${value.slice(at, open)} `;
+    at = close + 3;
+  }
+};
+var prose = (value) => uncommented(value).replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, " ").replace(/`([^`\n]*)`/g, (_, code) => token("code", code)).replace(/https?:\/\/\S+?(?=[.,;:!?)\]]*(?:\s|$))/g, (url) => token("url", url));
+var words = (value) => prose(value).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+
+// node_modules/@cedarloom/shared/src/thread.mjs
+var AGENT_LINE = "<!-- cedarloom: agent -->";
+
+// node_modules/@cedarloom/shared/src/question.mjs
+var LETTERS = ["A", "B", "C", "D"];
+var OPTION_LIMITS = [2, 4];
+var LABEL_WORDS = 5;
+var ID = /#\d+|\b[0-9a-f]{7,40}\b|\b(?:task|ctx|msg)_[0-9a-z]+\b/;
+var isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function parseQuestion(raw) {
+  if (!isObject(raw)) throw new Error("question must be an object with text, options, recommended and why");
+  const rawText = raw["text"];
+  if (typeof rawText !== "string" || rawText.trim() === "") throw new Error("question.text must be a non-empty string");
+  const rawOptions = raw["options"];
+  if (!isObject(rawOptions)) throw new Error("question.options must be an object keyed A to D");
+  const keys = Object.keys(rawOptions);
+  const [least, most] = OPTION_LIMITS;
+  if (keys.length < least || keys.length > most) throw new Error(`question.options must have ${least} to ${most} options keyed A to D`);
+  const expected = LETTERS.slice(0, keys.length);
+  if (!expected.every((letter) => keys.includes(letter))) throw new Error(`question.options must be keyed ${expected.join(", ")}`);
+  const parsed2 = {};
+  for (const letter of expected) {
+    const entry = rawOptions[letter];
+    if (!isObject(entry)) throw new Error(`question.options.${letter} must be an object with label`);
+    const rawLabel = entry["label"];
+    if (typeof rawLabel !== "string" || rawLabel.trim() === "") throw new Error(`question.options.${letter}.label must be a non-empty string`);
+    if (/[\r\n]/.test(rawLabel)) throw new Error(`question.options.${letter}.label must be one line`);
+    const label = rawLabel.trim();
+    const count2 = words(label).length;
+    if (count2 < 1 || count2 > LABEL_WORDS) throw new Error(`question.options.${letter}.label has ${count2} words, must be 1 to ${LABEL_WORDS}`);
+    if (ID.test(label)) throw new Error(`question.options.${letter}.label holds an ID: name the option in words`);
+    if (ATTRIBUTION.some((pattern) => pattern.test(label))) throw new Error(`question.options.${letter}.label holds AI attribution`);
+    const plain2 = prose(label);
+    if (EM_DASH.test(plain2)) throw new Error(`question.options.${letter}.label holds an em dash`);
+    if (EMOJI.test(plain2) || EMOTICON.test(plain2)) throw new Error(`question.options.${letter}.label holds an emoji or emoticon`);
+    parsed2[letter] = { label };
+  }
+  const recommended = raw["recommended"];
+  if (typeof recommended !== "string" || !expected.includes(recommended)) throw new Error(`question.recommended must be one of ${expected.join(", ")}`);
+  const rawWhy = raw["why"];
+  if (typeof rawWhy !== "string" || rawWhy.trim() === "") throw new Error("question.why must be a non-empty string");
+  const options = {
+    A: parsed2.A,
+    B: parsed2.B,
+    ...parsed2.C === void 0 ? {} : { C: parsed2.C },
+    ...parsed2.D === void 0 ? {} : { D: parsed2.D }
+  };
+  return { text: rawText.trim(), options, recommended, why: rawWhy.trim() };
+}
+if (false) {
+  const [command2, ...rest] = process.argv.slice(2);
+  if (command2 !== "answer" && command2 !== "open" || rest.length > 0) {
+    console.error("usage: question.mjs answer|open");
+    process.exitCode = 2;
+  } else {
+    try {
+      const parsed2 = JSON.parse(readFileSync(0, "utf8"));
+      if (!isObject(parsed2) || parsed2["kind"] !== "Issue" && parsed2["kind"] !== "PullRequest" || !Array.isArray(parsed2["labels"]) || !Array.isArray(parsed2["comments"]) || !isObject(parsed2["issue"]) || !isObject(parsed2["needsHuman"]) || typeof parsed2["needsHuman"]["label"] !== "string" || !parsed2["needsHuman"]["label"]) {
+        throw new Error(`question.mjs ${command2}: invalid input`);
+      }
+      if (command2 === "open") {
+        console.log(JSON.stringify(openQuestion(parsed2)));
+      } else {
+        const result = checkAnswer(parsed2);
+        if (!result.ok) {
+          console.error(result.reason);
+          process.exitCode = 1;
+        } else {
+          console.log(JSON.stringify(result));
+        }
+      }
+    } catch (e) {
+      console.error(e.message);
+      process.exitCode = 2;
+    }
+  }
+}
+
+// node_modules/@cedarloom/providers/src/registry.mjs
+import { createRequire } from "node:module";
+
+// node_modules/@cedarloom/config/src/policy.mjs
+var OWNER_ONLY = OWNER_KIND_NAMES.flatMap((kind) => OWNER_KINDS[kind].paths);
+var OWNER_ONLY_NAMES = OWNER_KIND_NAMES.flatMap((kind) => OWNER_KINDS[kind].names);
+var RATE_LIMIT = /API rate limit (already )?exceeded|secondary rate limit|was submitted too quickly|HTTP 429/i;
+var PROVIDER_ENV = Object.fromEntries([...Object.entries(REPOSITORY_PROVIDERS), ...Object.entries(ISSUE_PROVIDERS)].map(([name, p]) => [name, p.env]));
+
+// node_modules/@cedarloom/providers/src/tracker/github/editors.mjs
+var EDITS = "userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editor { __typename login } } }";
+var ITEM_EDITS = `${EDITS} timelineItems(itemTypes: [RENAMED_TITLE_EVENT], first: 100) { pageInfo { hasNextPage } nodes { ... on RenamedTitleEvent { actor { __typename login } } } }`;
+
+// node_modules/@cedarloom/providers/src/tracker/github/repository.mjs
+import { isDeepStrictEqual } from "node:util";
+import { execFileSync } from "node:child_process";
+
+// node_modules/@cedarloom/providers/src/tracker/github/page-reads.mjs
+var BLOCKING = "blocking(first: 50) { nodes { number state repository { nameWithOwner } } }";
+var ISSUE = `number title state url createdAt updatedAt author { __typename login } assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } ${BLOCKING}`;
+var ITEM = `... on Issue { title state ${BLOCKING} } ... on PullRequest { title pull: state }`;
+var CLOSES = `closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } ${BLOCKING} } }`;
+
+// node_modules/@cedarloom/providers/src/tracker/github/read-ahead.mjs
+import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
+
+// node_modules/@cedarloom/shared/src/free-loop.mjs
+import { execFile } from "node:child_process";
+var TAKE_IN = 100;
+function freeTime() {
+  const since = performance.eventLoopUtilization();
+  return () => performance.eventLoopUtilization(since).idle;
+}
+function freeLimit(ms, out) {
+  const free2 = freeTime();
+  let timer;
+  const wait = (left) => {
+    const due = performance.now() + left;
+    timer = setTimeout(() => {
+      const more = Math.max(ms - free2(), performance.now() - due > TAKE_IN ? TAKE_IN : 0);
+      if (more >= 1) wait(more);
+      else out();
+    }, left);
+  };
+  wait(ms);
+  return () => clearTimeout(timer);
+}
+function execFree(file, args, { timeout, killSignal, ...options }, done) {
+  const child = execFile(file, args, { ...options, encoding: "utf8" }, (e, stdout, stderr) => {
+    off();
+    done(e, stdout, stderr);
+  });
+  const off = timeout ? freeLimit(timeout, () => {
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+    child.kill(killSignal);
+  }) : () => {
+  };
+  child.stdin?.end();
+}
+
+// node_modules/@cedarloom/providers/src/tracker/github/read-ahead.mjs
+var AT_ONCE = 4;
+var SLOW = 15e3;
+var FRESH = 6e4;
+var LATE = 5e3;
+var MOST_BESIDE = 12;
+var GIVE_UP = 13e4;
+function serve() {
+  const { port, done } = process.getBuiltinModule("node:worker_threads").workerData;
+  const { execFileSync: execFileSync2 } = process.getBuiltinModule("node:child_process");
+  port.on("message", ({ file, args, options }) => {
+    let answer;
+    try {
+      answer = { out: String(execFileSync2(file, args, options)) };
+    } catch (e) {
+      const { message, status: status2, signal, code, stdout, stderr } = e;
+      answer = { error: { message, status: status2, signal, code, stdout, stderr } };
+    }
+    port.postMessage(answer);
+    Atomics.add(done, 0, 1);
+    Atomics.notify(done, 0);
+  });
+}
+var FIELDS = /* @__PURE__ */ new Set(["-X", "--method", "-f", "--raw-field", "-F", "--field", "--input"]);
+var isRead = (args) => args[0] !== "api" ? ["pr", "issue", "repo", "run", "label"].includes(args[0]) && ["list", "view", "checks"].includes(args[1]) : args[1] === "graphql" ? args.some((a) => /^query=\s*query\b/.test(a)) : !args.some((a) => FIELDS.has(a));
+var isEtag = (arg) => arg?.startsWith("If-None-Match: ") === true;
+var keyOf = (args) => JSON.stringify(args.filter((a, i) => !isEtag(a) && !(a === "-H" && isEtag(args[i + 1]))));
+var unchanged = (e) => /^HTTP\/\S+ 304\b/.test(String(e?.stdout ?? ""));
+var errorOf = ({ message, ...rest }) => Object.assign(new Error(message), rest);
+var given = (answer) => {
+  if ("error" in answer) throw errorOf(answer.error);
+  return answer.out;
+};
+var asked = ({ file, args, options: { input: _input, stdio: _stdio, ...options } }) => new Promise((done) => {
+  execFree(file, args, options, (e, stdout, stderr) => {
+    if (!e) return done({ out: stdout });
+    const { code } = e;
+    done({ error: { message: e.message, status: typeof code === "number" ? code : null, signal: e.signal ?? null, ...typeof code === "string" ? { code } : e.killed ? { code: "ETIMEDOUT" } : {}, stdout, stderr } });
+  });
+});
+function readsAhead(pass, ended) {
+  const done = new Int32Array(new SharedArrayBuffer(4));
+  const threads = [];
+  const kept = /* @__PURE__ */ new Map();
+  const repos = /* @__PURE__ */ new Set();
+  let planned;
+  const started2 = () => {
+    const { port1: port, port2 } = new MessageChannel();
+    const worker = new Worker(`(${serve.toString()})()`, { eval: true, execArgv: [], workerData: { port: port2, done }, transferList: [port2] });
+    const thread2 = { worker, port };
+    worker.on("error", () => {
+      if (threads.includes(thread2)) threads.splice(threads.indexOf(thread2), 1);
+    });
+    worker.unref();
+    port.unref();
+    threads.push(thread2);
+    return thread2;
+  };
+  const takeIn = (until) => {
+    for (; ; ) {
+      const seen = Atomics.load(done, 0);
+      let came = false;
+      for (const thread2 of [...threads]) {
+        const { read: read2 } = thread2;
+        if (!read2) continue;
+        let answer2 = receiveMessageOnPort(thread2.port)?.message;
+        if (!answer2 && Date.now() - read2.at >= GIVE_UP) {
+          threads.splice(threads.indexOf(thread2), 1);
+          void thread2.worker.terminate();
+          answer2 = { error: { message: `gh: no answer for ${read2.repo}` } };
+        }
+        if (!answer2) continue;
+        thread2.read = void 0;
+        read2.answer = answer2;
+        ended("error" in answer2 ? errorOf(answer2.error) : void 0, read2.args);
+        came = true;
+      }
+      if (came) return true;
+      const left = until - Date.now();
+      if (left <= 0) return false;
+      Atomics.wait(done, 0, seen, left);
+    }
+  };
+  const own2 = /* @__PURE__ */ new Set();
+  const clear = (repo) => {
+    if (repo !== void 0) own2.delete(repo.toLowerCase());
+    for (const [k, r] of kept) if (repo === void 0 ? !own2.has(r.repo) : r.repo === repo.toLowerCase()) kept.delete(k);
+    for (const name of repos) if (!own2.has(name)) repos.delete(name);
+  };
+  let out = 0, prompt = 0;
+  const waiting = [];
+  const turnedAway = () => prompt >= AT_ONCE || out >= MOST_BESIDE;
+  const next = () => {
+    if (!turnedAway()) waiting.shift()?.();
+  };
+  const beside = async ({ repo, reads }, late = () => {
+  }) => {
+    const name = repo.toLowerCase();
+    clear(name);
+    own2.add(name);
+    repos.add(name);
+    while (turnedAway()) await new Promise((go) => waiting.push(go));
+    out++;
+    prompt++;
+    const took = freeTime();
+    let held = true;
+    const leave = () => {
+      if (held) {
+        held = false;
+        prompt--;
+        next();
+      }
+    };
+    const off = freeLimit(LATE, () => {
+      leave();
+      late();
+    });
+    try {
+      for (; ; ) {
+        const wanted = planned = [];
+        try {
+          reads();
+        } catch {
+        } finally {
+          planned = void 0;
+        }
+        if (!wanted.length) return took();
+        for (const args of wanted) {
+          let command2;
+          try {
+            command2 = pass(args);
+          } catch {
+            return took();
+          }
+          const read2 = { repo: name, at: Date.now(), beside: true };
+          kept.set(keyOf(args), read2);
+          read2.answer = await asked(command2);
+          ended("error" in read2.answer ? errorOf(read2.answer.error) : void 0, args);
+        }
+      }
+    } finally {
+      off();
+      out--;
+      leave();
+      next();
+    }
+  };
+  const read = (asks) => {
+    takeIn(0);
+    for (const { repo } of asks) repos.add(repo.toLowerCase());
+    const todo = asks.map((ask) => ({ ...ask, wanted: [], since: 0 }));
+    const slow = /* @__PURE__ */ new Set();
+    const running = /* @__PURE__ */ new Map();
+    for (; ; ) {
+      while (todo.length && threads.filter((t) => t.read).length < AT_ONCE) {
+        const next2 = todo.shift();
+        if (!next2.wanted.length) {
+          planned = next2.wanted;
+          try {
+            next2.reads();
+          } catch {
+          } finally {
+            planned = void 0;
+          }
+        }
+        const args = next2.wanted.shift();
+        if (!args) continue;
+        const known = kept.get(keyOf(args)), waiting2 = known && running.get(known);
+        if (known?.answer) {
+          todo.unshift(next2);
+          continue;
+        }
+        if (waiting2) {
+          next2.since ||= known.at;
+          waiting2.push(next2);
+          continue;
+        }
+        const thread2 = threads.find((t) => !t.read) ?? started2();
+        let command2;
+        try {
+          command2 = pass(args);
+        } catch {
+          todo.length = 0;
+          break;
+        }
+        const { port } = thread2;
+        port.postMessage(command2);
+        thread2.read = { repo: next2.repo.toLowerCase(), at: Date.now(), args };
+        kept.set(keyOf(args), thread2.read);
+        next2.since ||= thread2.read.at;
+        running.set(thread2.read, [next2]);
+      }
+      if (!running.size || !takeIn(Math.max(...[...running.values()].flat().map((ask) => ask.since)) + SLOW)) return /* @__PURE__ */ new Set([...slow, ...[...running.values()].flat().map((ask) => ask.repo)]);
+      for (const [r, asks2] of running) {
+        if (!r.answer) continue;
+        running.delete(r);
+        for (const ask of asks2) if (Date.now() - ask.since > SLOW) slow.add(ask.repo);
+        else todo.unshift(ask);
+      }
+    }
+  };
+  const answer = (args, input) => {
+    const reads = input === void 0 && isRead(args), key = keyOf(args);
+    if (planned) {
+      if (!reads) throw new Error("a read ahead writes nothing");
+      const known2 = kept.get(key);
+      if (known2?.answer) return given(known2.answer);
+      if (!planned.some((p) => keyOf(p) === key)) planned.push(args);
+      throw new Error("not read yet");
+    }
+    if (!reads) {
+      if (args[0] === "label" && args[1] === "create") return void 0;
+      const text = args.join(" ").toLowerCase(), named = [...repos].filter((repo) => text.includes(repo));
+      for (const [k, r] of kept) if (!named.length || named.includes(r.repo)) kept.delete(k);
+      return void 0;
+    }
+    const known = kept.get(key);
+    if (!known) return void 0;
+    kept.delete(key);
+    if (known.beside && !known.answer) return void 0;
+    if (!known.answer) takeIn(0);
+    if (known.answer && Date.now() - known.at > FRESH) return void 0;
+    while (!known.answer) takeIn(known.at + GIVE_UP);
+    if ("error" in known.answer && unchanged(known.answer.error) && !args.some(isEtag)) return void 0;
+    return given(known.answer);
+  };
+  return { read, beside, clear, answer, planning: () => planned !== void 0 };
+}
+
+// node_modules/@cedarloom/providers/src/tracker/github/rule-changes.mjs
+var PULL = { type: "pull_request", parameters: { dismiss_stale_reviews_on_push: false, require_code_owner_review: false, require_last_push_approval: false, required_approving_review_count: 0, required_review_thread_resolution: false } };
+var APPROVAL = { type: "pull_request", parameters: { ...PULL.parameters, dismiss_stale_reviews_on_push: true, require_code_owner_review: true, required_approving_review_count: 1 } };
+
+// node_modules/@cedarloom/providers/src/tracker/pauses.mjs
+import { mkdirSync, readFileSync as readFileSync2 } from "node:fs";
+import { dirname, join } from "node:path";
+var AFTER_LIMIT = "after a rate limit";
+var LONGEST = 24 * 60 * 6e4;
+var fileOf = () => join(stateFolder(), "watcher", "host-pauses.json");
+var valid = (p) => typeof p?.until === "number" && p.until <= Date.now() + LONGEST && (p.wait === void 0 || typeof p.wait === "number");
+function shared() {
+  try {
+    const kept = JSON.parse(readFileSync2(fileOf(), "utf8"));
+    return Object.fromEntries(Object.entries(kept ?? {}).filter((entry) => valid(entry[1])));
+  } catch {
+    return {};
+  }
+}
+function edit(change) {
+  const file = fileOf();
+  mkdirSync(dirname(file), { recursive: true });
+  withLock(`${file}.lock`, () => {
+    const all = shared();
+    change(all);
+    writeFileAtomic(file, `${JSON.stringify(all, null, 2)}
+`);
+  }, 1e3);
+}
+var own = /* @__PURE__ */ new Map();
+var hostPauses = {
+  get: (host) => {
+    const mine = own.get(host), theirs = shared()[host];
+    return mine && theirs ? mine.until > theirs.until ? mine : theirs : mine ?? theirs;
+  },
+  set: (host, { until, ...how }) => {
+    const pause = { ...how, until: Math.min(until, Date.now() + LONGEST) };
+    if (pause.why !== void 0) {
+      own.set(host, pause);
+      return;
+    }
+    try {
+      edit((all) => {
+        if (!((all[host]?.until ?? 0) > pause.until)) all[host] = pause;
+      });
+    } catch {
+      own.set(host, pause);
+    }
+  },
+  delete: (host) => {
+    own.delete(host);
+    if (shared()[host]) try {
+      edit((all) => {
+        if ((all[host]?.until ?? 0) <= Date.now()) delete all[host];
+      });
+    } catch {
+    }
+  }
+};
+
+// node_modules/@cedarloom/providers/src/tracker/github/repository.mjs
+var ghProgram = () => executable("gh");
+var plain = (env) => ({ ...env ? env() : process.env, GH_FORCE_TTY: void 0, CLICOLOR_FORCE: void 0 });
+var commandOf = (options, args, input) => {
+  const { program: file, env, stderr = "pipe", ...limits } = options;
+  const gh = file ?? ghProgram();
+  if (!gh) throw new Error("gh is in no absolute folder of PATH");
+  const stdio = stderr === "echo" ? { input: input ?? "" } : { input, stdio: [input === void 0 ? "ignore" : "pipe", "pipe", stderr] };
+  return { file: gh, args, options: { ...stdio, encoding: "utf8", env: plain(env), maxBuffer: 64 << 20, timeout: 12e4, killSignal: "SIGKILL", windowsHide: true, ...limits } };
+};
+var runner = (options = {}) => (args, input, ms) => {
+  const command2 = commandOf(ms === void 0 ? options : { ...options, timeout: Math.ceil(ms) }, args, input);
+  return execFileSync(command2.file, command2.args, command2.options);
+};
+var RATE_WAIT = 6e4;
+var RATE_WAIT_MAX = 60 * 6e4;
+function rateGate(run, log, now = Date.now, at = () => "GitHub", pauses2 = /* @__PURE__ */ new Map()) {
+  const until = () => pauses2.get(at())?.until ?? 0;
+  const paused = () => now() < until();
+  const enter = () => {
+    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until()).toISOString()} ${pauses2.get(at())?.why ?? AFTER_LIMIT}`);
+  };
+  const left = (e) => {
+    const last = pauses2.get(at());
+    if (last && now() < last.until) return;
+    if (e === void 0) {
+      if (last) pauses2.delete(at());
+      return;
+    }
+    const first = String(e.stderr || e.message).trim().split("\n")[0] ?? "";
+    if (!RATE_LIMIT.test(first)) return;
+    const wait = last?.wait === void 0 ? RATE_WAIT : Math.min(last.wait * 2, RATE_WAIT_MAX), end = now() + wait;
+    pauses2.set(at(), { until: end, wait });
+    log(`GitHub rate limit (${first}): no GitHub call until ${new Date(end).toISOString()}`);
+  };
+  const call = (...args) => {
+    enter();
+    let out;
+    try {
+      out = run(...args);
+    } catch (e) {
+      left(e);
+      throw e;
+    }
+    left();
+    return out;
+  };
+  return Object.assign(call, { paused, enter, left });
+}
+var OWN = { env: watcherEnv };
+var free = runner(OWN);
+var calls = { rest: 0, graphql: 0, unchanged: 0 };
+var warn = (line) => {
+  console.error(line);
+};
+var count = (args) => {
+  calls[args[0] === "pr" || args[0] === "issue" || args[1] === "graphql" ? "graphql" : "rest"]++;
+};
+var countUnchanged = (e) => {
+  if (unchanged(e)) calls.unchanged++;
+};
+var gate = rateGate((args, input, ms) => {
+  count(args);
+  try {
+    return free(args, input, ms);
+  } catch (e) {
+    countUnchanged(e);
+    throw e;
+  }
+}, (line) => warn(line), Date.now, githubHost, hostPauses);
+var isLimits = (args) => args[1] === "rate_limit";
+var ahead = readsAhead((args) => {
+  if (!isLimits(args)) gate.enter();
+  const command2 = commandOf(OWN, args);
+  if (!isLimits(args)) count(args);
+  return command2;
+}, (e, args) => {
+  if (!isLimits(args)) {
+    countUnchanged(e);
+    gate.left(e);
+  }
+});
+var budget = Object.assign((args, input, ms) => {
+  if (isLimits(args)) return ahead.answer(args, input) ?? free(args, input, ms);
+  return (ahead.planning() || !gate.paused() ? ahead.answer(args, input) : void 0) ?? gate(args, input, ms);
+}, { ahead: { read: ahead.read, beside: ahead.beside, clear: ahead.clear } });
+var MB = 1024 * 1024;
+var UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | .newest as $r | {id, comment: ($c.fullDatabaseId // null), path: (.path // ""), line} + (if .diffSide == "LEFT" then {left: true} else {} end) + {outdated: .isOutdated, author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), bot: ($c.author.__typename == "Bot"), url: ($c.url // ""), body: ($c.body // ""), answeredBy: (if $r.totalCount > 1 and (($r.nodes[0].body // "") | split("\\n") | any(.[]; gsub("^\\\\s+|\\\\s+$"; "") == ${JSON.stringify(AGENT_LINE)})) then (if $r.nodes[0].author.__typename == "Bot" then "\\($r.nodes[0].author.login)[bot]" else ($r.nodes[0].author.login // null) end) else null end)}`;
+var CONTEXT = "... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { app { slug databaseId } workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl creator { kind: __typename login } }";
+var DETAILED = `${CONTEXT} ... on CheckRun { title summary text annotations(first: 20) { nodes { path location { start { line } } title message } } } ... on StatusContext { description }`;
+var PR_CHECKS = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } } } } } }`;
+var PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt changedFiles files(first: 100) { nodes { path } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
+var path = (page) => {
+  switch (page.kind) {
+    case "issue":
+      return `issues/${page.number}`;
+    case "pullRequest":
+      return `pull/${page.number}`;
+    case "run":
+      return `actions/runs/${page.number}`;
+    case "commit":
+      return `commit/${page.sha}`;
+    case "checks":
+      return `commit/${page.sha}/checks`;
+    case "alert":
+      return `security/${page.alert}/${page.number}`;
+    case "rules":
+      return "settings/rules";
+    case "settings":
+      return "settings";
+  }
+};
+var githubLinks = {
+  webUrl: (repo, page) => `https://${githubHost()}/${repo}/${path(page)}`,
+  cloneUrl: (repo) => `https://${githubHost()}/${repo}.git`,
+  origin: () => `https://${githubHost()}`,
+  closingLine: (repo, n) => `Closes ${repo}#${n}`,
+  parseRepository: githubOrigin,
+  parseWebUrl: (url) => {
+    const [, at = "", repo = "", path2, n, run] = /^https:\/\/([^/?#\\@]+)\/([^/?#]+\/[^/?#]+)\/(?:(issues|pull)\/([1-9][0-9]{0,15})$|actions\/runs\/([1-9][0-9]{0,15})(?:[/?#]|$))/.exec(url) ?? [];
+    if (!onGithub(at) || !GITHUB_NAME.test(repo)) return void 0;
+    const found = Number(n ?? run);
+    if (!Number.isSafeInteger(found)) return void 0;
+    return { repo, kind: path2 === "pull" ? "pullRequest" : path2 === "issues" ? "issue" : "run", number: found };
+  }
+};
+
+// node_modules/@cedarloom/providers/src/tracker/github/issues.mjs
+var EDITS_QUERY = `query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $n) { ... on Issue { ${ITEM_EDITS} } ... on PullRequest { ${ITEM_EDITS} } } } }`;
+var INVENTORY_FIELDS = `number title body state stateReason url createdAt updatedAt closedAt author { __typename login } ${ITEM_EDITS}
+  labels(first: 100) { nodes { name } } milestone { title number } assignees(first: 20) { nodes { login } }
+  comments(first: 100) { totalCount nodes { id author { __typename login } body createdAt lastEditedAt url } }
+  closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number url state mergedAt } }`;
+var INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [IssueState!]) {
+  repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
+    pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`;
+var COMMENT_FIELDS = `id fullDatabaseId url createdAt body author { __typename login } authorAssociation ${EDITS}`;
+var TIMELINE_FIELDS = "kind: __typename ... on LabeledEvent { createdAt label { name } } ... on UnlabeledEvent { createdAt label { name } }";
+var QUESTION_READ = `query($owner: String!, $name: String!, $n: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    nameWithOwner viewerPermission
+    issueOrPullRequest(number: $n) {
+      kind: __typename
+      ... on Issue {
+        id fullDatabaseId url state createdAt body author { login }
+        labels(first: 100) { nodes { name } }
+        includesCreatedEdit
+        userContentEdits(last: 20) { pageInfo { hasPreviousPage } nodes { editedAt editor { login } diff } }
+        comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } }
+        timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } }
+      }
+      ... on PullRequest {
+        id fullDatabaseId url state createdAt body author { login }
+        labels(first: 100) { nodes { name } }
+        comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } }
+        reviews(last: 50) { nodes { author { login } authorAssociation body submittedAt state comments(last: 50) { nodes { author { login } authorAssociation body createdAt } } } }
+        timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } }
+      }
+    }
+  }
+}`;
+var QUESTION_COMMENTS_PAGE = `query($owner: String!, $name: String!, $n: Int!, $before: String!) {
+  repository(owner: $owner, name: $name) {
+    issueOrPullRequest(number: $n) {
+      ... on Issue { comments(last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } } }
+      ... on PullRequest { comments(last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } } }
+    }
+  }
+}`;
+var QUESTION_TIMELINE_PAGE = `query($owner: String!, $name: String!, $n: Int!, $before: String!) {
+  repository(owner: $owner, name: $name) {
+    issueOrPullRequest(number: $n) {
+      ... on Issue { timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } } }
+      ... on PullRequest { timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } } }
+    }
+  }
+}`;
+
+// node_modules/@cedarloom/providers/src/session/run.mjs
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+var ownUrl = import.meta.url.slice(0, import.meta.url.lastIndexOf("/hooks/") + 1) + "node_modules/@cedarloom/providers/src/session/run.mjs";
+var SELF = fileURLToPath(ownUrl);
+var BRIDGE = fileURLToPath(new URL("../../../extensions/src/session.mjs", ownUrl));
+if (false) {
+  const [provider, ...args] = process.argv.slice(2);
+  try {
+    if (!provider || !args.length) throw new Error("usage: node run.mjs <provider> <subcommand> [arguments]");
+    const [file, lead] = command(provider);
+    const run = spawnSync(file, [...PROVIDERS.includes(provider) ? lead : [BRIDGE, provider], ...args], { stdio: "inherit", windowsHide: true });
+    if (run.error) throw run.error;
+    process.exitCode = run.status ?? 2;
+  } catch (e) {
+    process.stderr.write(`${e.message}
+`);
+    process.exitCode = 2;
+  }
+}
+
+// node_modules/@cedarloom/providers/src/tracker/http.mjs
+import { randomUUID } from "node:crypto";
+import { readFileSync as readFileSync3 } from "node:fs";
+import { basename, dirname as dirname2, relative, sep } from "node:path";
+import { MessageChannel as MessageChannel2, receiveMessageOnPort as receiveMessageOnPort2, Worker as Worker2 } from "node:worker_threads";
+
+// node_modules/@cedarloom/providers/src/tracker/http-worker.mjs
+function serve2() {
+  const { port, done } = process.getBuiltinModule("node:worker_threads").workerData;
+  const MAX_LENGTH = 64 << 20;
+  const answer = async ({ method, url, headers, body, max, ms = 12e4 }) => {
+    let request;
+    try {
+      request = new Request(url, { method, headers, redirect: "manual", signal: AbortSignal.timeout(ms), ...body === void 0 ? {} : { body } });
+    } catch {
+      return { error: "the request is not valid: check the host and the token for a character HTTP does not allow" };
+    }
+    try {
+      const res = await fetch(request);
+      if (max !== void 0) {
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of res.body ?? []) {
+          size += chunk.length;
+          if (size > max) return { error: `it holds more than ${max >> 20} MB` };
+          chunks.push(chunk);
+        }
+        return { response: JSON.stringify({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.concat(chunks).toString("base64") }) };
+      }
+      const decoder = new TextDecoder();
+      let read = "";
+      for await (const chunk of res.body ?? []) {
+        read += decoder.decode(chunk, { stream: true });
+        if (read.length > MAX_LENGTH) return { error: `the response of ${new URL(url).host} is over ${MAX_LENGTH} characters` };
+      }
+      return { response: JSON.stringify({ status: res.status, headers: Object.fromEntries(res.headers), body: read + decoder.decode() }) };
+    } catch (e) {
+      return { error: String(e?.message ?? e) };
+    }
+  };
+  port.on("message", (request) => void answer(request).then((result) => {
+    port.postMessage(result);
+    Atomics.store(done, 0, 1);
+    Atomics.notify(done, 0);
+  }));
+}
+
+// node_modules/@cedarloom/providers/src/tracker/http.mjs
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
+function assertSafeUrl(url) {
+  const parsed2 = new URL(url);
+  if (parsed2.protocol === "https:") return;
+  if (parsed2.protocol === "http:" && LOOPBACK_HOSTS.has(parsed2.hostname)) return;
+  throw new Error(`Refusing to send requests over ${parsed2.protocol} to ${parsed2.host}; use https://`);
+}
+var thread;
+var started = () => {
+  const { port1: port, port2 } = new MessageChannel2();
+  const done = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker2(`(${serve2.toString()})()`, { eval: true, execArgv: [], workerData: { port: port2, done }, transferList: [port2] });
+  worker.on("error", () => {
+    if (thread?.worker === worker) thread = void 0;
+  });
+  worker.unref();
+  port.unref();
+  return { worker, port, done };
+};
+var GIVE_UP2 = 13e4;
+function sent(request2) {
+  thread ??= started();
+  const { worker, port, done } = thread;
+  Atomics.store(done, 0, 0);
+  port.postMessage(request2);
+  const waited = Atomics.wait(done, 0, 0, GIVE_UP2);
+  const answer = receiveMessageOnPort2(port)?.message;
+  if (!answer) {
+    thread = void 0;
+    void worker.terminate();
+    throw new Error(`${request2.method} ${new URL(request2.url).host}: no answer (${waited})`);
+  }
+  if ("error" in answer) throw new Error(answer.error);
+  return answer.response;
+}
+var defaultRun = (args, input, ms) => {
+  const [method = "GET", url = ""] = args;
+  assertSafeUrl(url);
+  const { headers = {}, base64, body = base64 === void 0 ? void 0 : Buffer.from(base64, "base64") } = input ? JSON.parse(input) : {};
+  return sent({ method, url, headers, ...body === void 0 ? {} : { body }, ...ms === void 0 ? {} : { ms } });
+};
+var pauses = new WeakMap([[defaultRun, hostPauses]]);
+
+// node_modules/@cedarloom/providers/src/registry.mjs
+var ownUrl2 = import.meta.url.slice(0, import.meta.url.lastIndexOf("/hooks/") + 1) + "node_modules/@cedarloom/providers/src/registry.mjs";
+var load = createRequire(ownUrl2);
+var azure = {
+  issues: () => load("@cedarloom/tracker-azure/issues"),
+  repository: () => load("@cedarloom/tracker-azure/repository")
+};
+var gitea = {
+  issues: () => load("@cedarloom/tracker-gitea/issues"),
+  repository: () => load("@cedarloom/tracker-gitea/repository")
+};
+var gitlab = {
+  issues: () => load("@cedarloom/tracker-gitlab/issues"),
+  repository: () => load("@cedarloom/tracker-gitlab/repository")
+};
+var LINKS = {
+  github: () => githubLinks,
+  gitlab: () => gitlab.repository().gitlabLinks,
+  gitea: () => gitea.repository().giteaLinks,
+  forgejo: () => gitea.repository().forgejoLinks,
+  azure: () => azure.repository().azureLinks
+};
+var links = (name) => {
+  status("repository", name);
+  const found = Object.hasOwn(LINKS, name) ? LINKS[name] : void 0;
+  if (!found) throw new Error(`repository: ${name} has no links`);
+  return found();
+};
+var originMatch = (url) => {
+  const found = originOf(url);
+  return found && { repo: found.repo, links: links(found.provider) };
+};
+
+// node_modules/@cedarloom/config/src/verdict.mjs
+import { createHash } from "node:crypto";
+import { existsSync, statSync } from "node:fs";
+import { devNull } from "node:os";
+var VERDICTS = ".cedarloom/verdicts.jsonl";
+var REVIEW_ANSWER = ".cedarloom/review-command.md";
+var DIFF = ["-c", "core.quotePath=true", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-relative", "--no-color", "--ignore-submodules=none", "--submodule=short", `-O${devNull}`];
+
+// node_modules/@cedarloom/providers/src/session/worker-files.mjs
+var RESULT = ".cedarloom/result.json";
+var PR_FIELDS = ".cedarloom/pull-request.json";
+var SCREENSHOTS = ".cedarloom/screenshots/";
+var METER = ".cedarloom/meter";
+var METER_PARTS = `${METER}.*`;
+var FLOW_DRAFT = ".cedarloom/draft.json";
+function prOf(pr2, origin) {
+  let matched;
+  try {
+    matched = originMatch(origin().trim());
+  } catch (e) {
+    throw new Error(`${RESULT}: pr not checked: ${e.message}`);
+  }
+  if (matched === void 0) throw new Error(`${RESULT}: pr not checked: origin's URL names no repository on a configured host`);
+  const { repo, links: links2 } = matched;
+  const link = typeof pr2 === "string" ? links2.parseWebUrl(pr2) : void 0;
+  const n = Number.isSafeInteger(pr2) && pr2 > 0 ? pr2 : link?.kind === "pullRequest" && sameRepo(link.repo, repo) ? link.number : void 0;
+  if (n === void 0) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
+  return links2.webUrl(repo, { kind: "pullRequest", number: n });
+}
+function readResult(worktree, origin) {
+  let fd;
+  try {
+    fd = openSync(join2(worktree, RESULT), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw new Error(`${RESULT} unreadable: ${e.message}`);
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${RESULT} is no regular file`);
+    const raw = JSON.parse(readFileSync4(fd, "utf8"));
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error(`${RESULT} is no JSON object`);
+    const r = raw;
+    const text = (key) => {
+      const v = r[key] ?? null;
+      if (v !== null && typeof v !== "string") throw new Error(`${RESULT}: ${key} is no string`);
+      return v;
+    };
+    const followUps = r["followUps"] ?? [];
+    if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== "string")) throw new Error(`${RESULT}: followUps is no list of strings`);
+    const drafts = r["drafts"];
+    if (drafts !== void 0 && !Array.isArray(drafts)) throw new Error(`${RESULT}: drafts is no list`);
+    const pr2 = r["pr"] ?? null;
+    const selectedIndex = r["selectedIndex"] ?? null;
+    if (selectedIndex !== null && !(Number.isSafeInteger(selectedIndex) && selectedIndex >= 0)) throw new Error(`${RESULT}: selectedIndex is no whole number from 0`);
+    const filed = r["filed"];
+    if (filed !== void 0) try {
+      checkFiled(filed);
+    } catch (e) {
+      throw new Error(`${RESULT}: ${e.message}`);
+    }
+    const rawQuestion = r["question"];
+    let question = null;
+    if (rawQuestion !== void 0 && rawQuestion !== null) {
+      try {
+        question = parseQuestion(rawQuestion);
+      } catch (e) {
+        throw new Error(`${RESULT}: ${e.message}`);
+      }
+    }
+    return { pr: pr2 === null ? null : prOf(pr2, origin), summary: text("summary"), followUps, question, default: text("default"), done: text("done"), reason: text("reason"), rerun: text("rerun"), ...drafts === void 0 ? {} : { drafts }, ...selectedIndex === null ? {} : { selectedIndex }, ...filed === void 0 ? {} : { filed } };
+  } finally {
+    closeSync(fd);
+  }
+}
+var BRIEF = ".cedarloom/brief.md";
+var PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
+var EXCLUDED = [RESULT, BRIEF, VERDICTS, REVIEW_ANSWER, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, SCREENSHOTS, FLOW_DRAFT, METER, METER_PARTS, ".cedarloom/knowledge/", ".cedarloom/backlog/"];
+function readBrief(path2) {
+  const text = readFileSync4(path2, "utf8");
+  if (!text.trim()) throw new Error(`brief-empty: the brief file ${path2} holds no text`);
+  return text;
+}
+function writeBrief(worktree, brief) {
+  const folder = join2(worktree, ".cedarloom");
+  mkdirSync2(folder, { recursive: true });
+  if (!lstatSync(folder).isDirectory()) throw new Error(".cedarloom in the worktree is no folder");
+  writeFileSync(join2(worktree, BRIEF), brief, { flag: "wx" });
+}
+function writeMeter(worktree, line) {
+  const folder = join2(worktree, ".cedarloom"), checked = lstatSync(folder), back = process.cwd();
+  if (!checked.isDirectory()) throw new Error(".cedarloom in the worktree is no folder");
+  process.chdir(folder);
+  try {
+    const here = statSync2(".");
+    if (here.dev !== checked.dev || here.ino !== checked.ino) throw new Error(".cedarloom in the worktree changed");
+    const name = basename2(METER), part = `${name}.new`;
+    rmSync(part, { force: true });
+    writeFileSync(part, `${line}
+`, { flag: "wx" });
+    renameSync(part, name);
+  } finally {
+    process.chdir(back);
+  }
+}
+function clearRun(worktree) {
+  let folder = false;
+  try {
+    folder = lstatSync(join2(worktree, ".cedarloom")).isDirectory();
+  } catch {
+  }
+  if (folder) for (const file of [BRIEF, RESULT, METER]) rmSync(join2(worktree, file), { force: true });
+}
+function setAside(worktree) {
+  const moved = [], aside = (file) => join2(worktree, `${file}.before-continue`);
+  const restore = () => {
+    for (const file of moved) renameSync(aside(file), join2(worktree, file));
+  };
+  const drop = () => moved.flatMap((file) => {
+    try {
+      rmSync(aside(file), { force: true });
+      return [];
+    } catch (e) {
+      return [e.message];
+    }
+  });
+  let folder = false;
+  try {
+    folder = lstatSync(join2(worktree, ".cedarloom")).isDirectory();
+  } catch {
+  }
+  try {
+    for (const file of folder ? [BRIEF, RESULT, REVIEW_ANSWER, METER] : []) {
+      try {
+        renameSync(join2(worktree, file), aside(file));
+        moved.push(file);
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+    }
+  } catch (e) {
+    restore();
+    throw e;
+  }
+  return { restore, drop };
+}
+export {
+  BRIEF,
+  EXCLUDED,
+  FLOW_DRAFT,
+  METER,
+  PROMPT,
+  PR_FIELDS,
+  RESULT,
+  SCREENSHOTS,
+  clearRun,
+  readBrief,
+  readResult,
+  setAside,
+  writeBrief,
+  writeMeter
+};
