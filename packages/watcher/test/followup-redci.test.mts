@@ -100,6 +100,7 @@ test('followUp.redCi: a red-check follow-up gets the text of each step that pass
   assert.ok(lines.includes('o/a#10: followUp.redCi run ci-crash (user): no verdict: exit 1'), lines.join('\n'));
   const [brief] = readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.ok(brief.includes('\n\nrun ci-notes (user):\n\n> unit fails on Node 22 only\n> see the flaky list\n'), brief);
+  assert.ok(brief.includes('a command for failed browser tests'), brief);
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'ci-notes.json'), 'utf8')), { point: 'followUp.redCi', repo: 'o/a', pr: 10, head: HEAD, base: 'main', failed: ['unit'], checks: [], logs: [] });
   const artifacts = readJournal('job-10').events.filter((e) => e.event === 'artifact.recorded').map((e) => [e.name, e.kind, e.step]);
   assert.deepEqual(artifacts, [['followUp.redCi.1.json', 'point', 'follow-up'], ['followUp.redCi.2.json', 'point', 'follow-up']]);
@@ -270,4 +271,11 @@ test('follow-up: red CI with a conflict starts while the conflict of another pul
   logAt('info');
   try { await cycle(memory()); } finally { console.log = log; writeFileSync(prs, JSON.stringify([pr])); }
   assert.ok(lines.includes('o/a#10: follow-up 1 started: CI red: unit; a merge conflict with main'), lines.join('\n'));
+});
+
+test('follow-up: a brief without red CI keeps every browser test with CI', async () => {
+  const { brief } = await import('../src/starts/brief.mts');
+  const common = { repo: 'o/a', pr: { ...pr, labels: [] }, n: 1, of: 2, reasons: ['changes requested'], texts: [], facts: '', labels: { needsHuman: 'cl:needs-human' }, reviewBots: [], reviewAfter: null };
+  const text = brief({ ...common, failed: [] } as unknown as Parameters<typeof brief>[0]);
+  assert.ok(text.includes('never run them locally') && !text.includes('failed browser tests'), text);
 });

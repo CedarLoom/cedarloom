@@ -253,6 +253,9 @@ importers:
       '@biomejs/biome':
         specifier: 'catalog:'
         version: 2.6.12
+      '@cedarloom/shared':
+        specifier: workspace:*
+        version: link:../packages/shared
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
