@@ -14,6 +14,17 @@
     "packages/hosts",
     "packages/shared/src/codex-cache.mts"
   ],
+  "generated": [
+    "app/packages/*/src/messages/*.po",
+    "app/packages/*/src/messages/en.json",
+    "app/packages/*/src/messages/de.json",
+    "app/packages/*/src/messages/catalog.ts",
+    "app/packages/app/openapi.json",
+    "app/packages/ui/src/openapi.d.ts",
+    "packages/config/src/validators.mts",
+    "app/docs/screenshots/*.png",
+    "cli/contract/contract.json"
+  ],
   "ownerPaths": {
     "gatePaths": {
       "block": [
