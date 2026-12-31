@@ -100,9 +100,10 @@ jobs:
           # The open pull request holds these pictures already: a push would only run its checks again.
           if [ "$open" -gt 0 ] && git fetch --quiet --depth 1 origin "$tip" && git diff --cached --quiet "$tip" -- app/docs/screenshots; then
             echo "The open pull request holds these pictures."
-            # A run that failed to turn auto-merge on left it off.
+            # A run that failed to turn auto-merge on left it off. In the merge queue it shows as off too, and GitHub would refuse to add it again.
             id=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --json id,autoMergeRequest,isCrossRepository --jq '.[] | select(.autoMergeRequest == null and (.isCrossRepository | not)) | .id')
-            [ -z "$id" ] || enable "$id" "$tip"
+            queued='query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue } } }'
+            [ -z "$id" ] || [ "$(gh api graphql -f id="$id" -f query="$queued" --jq .data.node.isInMergeQueue)" = true ] || enable "$id" "$tip"
             exit 0
           fi
           while IFS= read -r file; do
