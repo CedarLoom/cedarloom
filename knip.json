@@ -66,8 +66,7 @@
     "cli": {
       "entry": [
         "build.mts",
-        "src/bin.js",
-        "src/cedarloom.mts",
+        "src/cedarloom.js",
         "src/commands/*.mts",
         "src/doctor/*.mts",
         "test/*.test.mts"

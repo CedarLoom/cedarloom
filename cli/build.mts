@@ -13,10 +13,9 @@ try { esbuild = createRequire(new URL('../ci/tools/package.json', import.meta.ur
 rmSync(new URL('dist', import.meta.url), { recursive: true, force: true });
 const { metafile } = esbuild.buildSync({
   absWorkingDir: root,
-  // bin.js checks the Node.js version and is the command; it imports the rest as main.mjs.
-  entryPoints: [{ in: 'cli/src/bin.js', out: 'cedarloom' }, { in: 'cli/src/cedarloom.mts', out: 'main' },
-    ...globSync('cli/src/{commands,doctor}/*.mts', { cwd: root }).map((file) => ({ in: file, out: file.slice('cli/src/'.length, -'.mts'.length) }))],
-  outdir: 'cli/dist', outExtension: { '.js': '.mjs' },
+  // cedarloom.js checks the Node.js version before it imports main.mts, a chunk of its own.
+  entryPoints: ['cli/src/cedarloom.js', ...globSync('cli/src/{commands,doctor}/*.mts', { cwd: root })],
+  outbase: 'cli/src', outdir: 'cli/dist', outExtension: { '.js': '.mjs' },
   // Shared code lands in dist/ itself, so a module that reads import.meta.url works only at the root of src/.
   bundle: true, splitting: true, chunkNames: 'shared-[hash]', format: 'esm', platform: 'node', target: 'node22.18', metafile: true, logLevel: 'warning',
 });
