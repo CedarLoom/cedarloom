@@ -10,7 +10,7 @@ import { copyPlugin, SKILLS } from '../../packages/shared/test/bundled.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // CL_TEST_CLI: the packed command in its place, which CI runs a test of doctor against.
-export const CLI = process.env['CL_TEST_CLI'] ?? fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
+export const CLI = process.env['CL_TEST_CLI'] ?? fileURLToPath(new URL('../src/cedarloom.js', import.meta.url));
 export const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 // The installed plugin's version in the fixtures: the command's own, which it requires.
 export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;

@@ -1115,7 +1115,7 @@ test('guard: refuses the writes of the cedarloom command\'s call.mts, however it
     'node call.mjs repository mergePullRequest',
   ]) assert.match(await guard(command) ?? '', /refused a write through the cedarloom command's packages\/providers\/src\/call\.mts/, command);
   // A read of call.mts beside the cedarloom command's merge hides no merge.
-  assert.notEqual(await guard('node --import /p/packages/providers/src/call.mts cli/src/cedarloom.mts merge'), null);
+  assert.notEqual(await guard('node --import /p/packages/providers/src/call.mts cli/src/cedarloom.js merge'), null);
   for (const command of ['node /p/packages/providers/src/call.mts repository pullRequest < calls.json', 'node /p/packages/providers/src/call.mts issues labelNames']) assert.equal(await guard(command), null, command);
 });
 

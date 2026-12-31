@@ -1,4 +1,4 @@
-// Plain JavaScript with plain syntax, as node-range.js: the bin of app reads it before the Node.js version check.
+// Plain JavaScript with plain syntax, as node-range.js of shared: the bin of app reads it before the Node.js version check.
 
 /** The first catalog language among BCP 47 (de-DE) or POSIX (de_DE.UTF-8) locales in order of preference, else English. */
 export const languageOf = (locales) => {

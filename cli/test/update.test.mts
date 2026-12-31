@@ -538,7 +538,7 @@ function npmServing(home: string, bin: string, version: string) {
   writeFileSync(join(bin, 'npm'), `#!/bin/sh
 case "$1" in
   view) echo '${version}';;
-  exec) shift 5; exec '${process.execPath}' '${join(folder, 'src', 'cedarloom.mts')}' "$@";;
+  exec) shift 5; exec '${process.execPath}' '${join(folder, 'src', 'cedarloom.js')}' "$@";;
 esac
 `, { mode: 0o755 });
 }
@@ -549,13 +549,13 @@ const globalCommand = (global: string, version: string, env: NodeJS.ProcessEnv) 
   const folder = join(global, '@cedarloom', 'cli');
   cpSync(fileURLToPath(new URL('../src', import.meta.url)), join(folder, 'src'), { recursive: true });
   symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), join(folder, 'node_modules'));
-  const at = (v: string) => writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: '@cedarloom/cli', version: v, type: 'module' }));
+  const at = (v: string) => writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: '@cedarloom/cli', version: v, type: 'module', engines: { node: '>=22' } }));
   at(version);
-  const run = (extra: NodeJS.ProcessEnv) => spawnSync(process.execPath, [join(folder, 'src', 'cedarloom.mts'), 'update'], { env: { ...env, ...extra }, encoding: 'utf8' });
+  const run = (extra: NodeJS.ProcessEnv) => spawnSync(process.execPath, [join(folder, 'src', 'cedarloom.js'), 'update'], { env: { ...env, ...extra }, encoding: 'utf8' });
   return { folder, at, run };
 };
 // The fake npm install's line that rewrites the command's version to the one it installs, or to $FAKE_NPM_INSTALLS.
-const installs = (folder: string) => `printf '{"name":"@cedarloom/cli","version":"%s","type":"module"}' "\${FAKE_NPM_INSTALLS:-\${3#@cedarloom/cli@}}" > '${join(folder, 'package.json')}'`;
+const installs = (folder: string) => `printf '{"name":"@cedarloom/cli","version":"%s","type":"module","engines":{"node":">=22"}}' "\${FAKE_NPM_INSTALLS:-\${3#@cedarloom/cli@}}" > '${join(folder, 'package.json')}'`;
 
 test('cli: update installs the command at npm\'s version first, which then runs the update, and names what gets the user further when npm or a plugin step fails', () => {
   const { home, env } = setup('{}\n');
@@ -575,7 +575,7 @@ test('cli: update installs the command at npm\'s version first, which then runs 
 case "$1" in
   view) echo "0.0.0";;
   root) echo "$FAKE_NPM_ROOT";;
-  exec) [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; echo "npm $*" >> '${calls}'; shift 5; exec '${process.execPath}' '${join(cached, 'src', 'cedarloom.mts')}' "$@";;
+  exec) [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; echo "npm $*" >> '${calls}'; shift 5; exec '${process.execPath}' '${join(cached, 'src', 'cedarloom.js')}' "$@";;
   install) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_LATE" ] || { echo 'npm error code ETARGET' >&2; exit 1; }; ${installs(command)};;
 esac
 `, { mode: 0o755 });

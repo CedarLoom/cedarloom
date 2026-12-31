@@ -1,5 +1,6 @@
 {
   "name": "@cedarloom/shared",
+  "version": "0.0.0",
   "private": true,
   "description": "What every part of CedarLoom uses: git, locks, the state folder, child processes, texts, skills and the place of the plugin folder.",
   "license": "MIT",
@@ -27,6 +28,7 @@
     "./lock": "./src/lock.mts",
     "./log": "./src/log.mts",
     "./metrics": "./src/metrics.mts",
+    "./node-range": { "types": "./src/node-range.d.ts", "default": "./src/node-range.js" },
     "./order": "./src/order.mts",
     "./plugin-folder": "./src/plugin-folder.mts",
     "./precheck": "./src/precheck.mts",

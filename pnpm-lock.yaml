@@ -302,6 +302,9 @@ importers:
       '@cedarloom/core':
         specifier: workspace:*
         version: link:../core
+      '@cedarloom/shared':
+        specifier: workspace:*
+        version: link:../../../packages/shared
       '@cedarloom/use-cases':
         specifier: workspace:*
         version: link:../use-cases
