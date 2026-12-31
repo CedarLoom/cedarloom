@@ -135,7 +135,7 @@ test('guard: a write of the hooks\' compiled code is refused through the XDG var
 
 test('guard: the watcher\'s usage caps, its record of the last worker without a sandbox, this machine\'s limits and the owner\'s retries are owner files, its other state is not', async (t) => {
   const { state, write, shell } = owner(t, false);
-  for (const name of ['caps.json', 'unsandboxed.json', 'host.json', 'retries.json']) {
+  for (const name of ['caps.json', 'unsandboxed.json', 'host.json', 'retries.json', 'watch-removed.json']) {
     const file = join(state, 'watcher', name);
     assert.match(await write(file) ?? '', REFUSED, name);
     for (const command of [`echo '{}' > ~/.local/state/cedarloom/watcher/${name}`, `cd ~/.local/state/cedarloom/watcher && rm ${name}`, `cp x "$XDG_STATE_HOME/cedarloom/watcher/${name}"`]) assert.match(await shell(command) ?? '', REFUSED, command);

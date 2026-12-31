@@ -144,11 +144,23 @@ test('cli: watch restore puts back what the last watch remove took out, with all
   assert.equal(watch('restore', 'acme').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: user.owners, repos: { ...user.repos, 'o/new': { workMode: 'maintain' } } });
   assert.match(watch('restore', 'acme').stderr, /no watch remove of it/);
-  // One added again keeps its newer entry.
+  // One of the owner's repositories added again keeps its newer entry, and so does one added again alone.
+  assert.equal(watch('remove', 'acme').status, 0);
+  assert.equal(watch('add', 'acme/site', '/srv/new', '--mode', 'active').status, 0);
+  assert.equal(watch('restore', 'acme').status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).repos['acme/site'], { stacks: false, path: '/srv/new', workMode: 'active' });
   assert.equal(watch('remove', 'o/new').status, 0);
   assert.equal(watch('add', 'o/new', '--mode', 'active').status, 0);
   assert.match(watch('restore', 'o/new').stderr, /o\/new: watched again/);
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).repos['o/new'].workMode, 'active');
+});
+
+test('cli: watch remove leaves the config as it was where what it takes out cannot be saved, in the folder the guard keeps', () => {
+  const user = JSON.stringify({ repos: { 'o/r': { workMode: 'off' } } });
+  const { home, file, cli } = setup(user);
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher', 'watch-removed.json'), { recursive: true });
+  assert.notEqual(cli.env({ PATH: '/usr/bin:/bin' })('watch', 'remove', 'o/r').status, 0);
+  assert.equal(readFileSync(file, 'utf8'), user);
 });
 
 test('cli: watch plan of an owner not yet watched leaves out what discovery skips and what the user left alone, and writes nothing', () => {
@@ -174,6 +186,7 @@ test('cli: watch plan takes an address on a supported host alone, and a fork of 
   }
   // Read as a name, it would add the repository of that name on GitHub.
   assert.match(plan('https://git.example.com/acme/site').stderr, /not a repository/);
+  for (const value of ['https://gitlab.com/acme/site', 'gitlab.com/acme']) assert.match(plan(value).stderr, /on another host than your repository provider github/, value);
 });
 
 const owned = (name: string, extra = {}) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });

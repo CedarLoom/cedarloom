@@ -64,8 +64,11 @@ function entriesOf(doc: Doc, key: 'owners' | 'repos', names: string[]): Removed 
   return { [key]: Object.fromEntries(names.map((name) => [keyOf(all, name), structuredClone(all[keyOf(all, name)] ?? null)])) };
 }
 function restore(doc: Doc, saved: Removed): Doc {
+  // Read before any entry is written: a repository of the owner watched again keeps its newer entry.
+  const now = entriesIn(doc);
   for (const key of ['owners', 'repos'] as const) {
     for (const [name, value] of Object.entries(saved[key] ?? {})) {
+      if (key === 'repos' && watchesRepo(entryOf(now, name))) continue;
       const all = section(doc, key);
       if (value === null) delete all[keyOf(all, name)];
       else all[keyOf(all, name)] = value;

@@ -37,6 +37,7 @@ export const MESSAGE_IDS = [
   'ui.add.move-name',
   'ui.add.moves',
   'ui.add.other',
+  'ui.add.own-mode',
   'ui.add.remove',
   'ui.add.remove-name',
   'ui.add.removed',
@@ -2527,6 +2528,7 @@ export interface MessagePlaceholders {
   'ui.add.move-name': 'repo';
   'ui.add.moves': 'path' | 'repo';
   'ui.add.other': 'repo' | 'target';
+  'ui.add.own-mode': 'mode' | 'repo';
   'ui.add.remove': never;
   'ui.add.remove-name': 'repo';
   'ui.add.removed': 'target';

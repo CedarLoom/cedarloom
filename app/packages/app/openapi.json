@@ -1038,6 +1038,17 @@
               "required": ["repo", "why"]
             }
           },
+          "ownModes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
+              },
+              "required": ["repo", "workMode"]
+            }
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -1051,7 +1062,7 @@
           },
           "unread": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["target", "path", "watched", "workMode", "repos", "leftOut", "labels", "unread"]
+        "required": ["target", "path", "watched", "workMode", "repos", "leftOut", "ownModes", "labels", "unread"]
       },
       "ProjectChangeInput": {
         "oneOf": [
@@ -14073,6 +14084,18 @@
               "additionalProperties": false
             }
           },
+          "ownModes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
+              },
+              "required": ["repo", "workMode"],
+              "additionalProperties": false
+            }
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -14087,7 +14110,7 @@
           },
           "unread": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["target", "path", "watched", "workMode", "repos", "leftOut", "labels", "unread"],
+        "required": ["target", "path", "watched", "workMode", "repos", "leftOut", "ownModes", "labels", "unread"],
         "additionalProperties": false
       },
       "ProjectChange": {

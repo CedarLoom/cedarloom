@@ -150,7 +150,8 @@ export const respawner =
 const startFolder = (home: string): string => {
   try {
     return process.cwd();
-  } catch {
+  } catch (error) {
+    process.stderr.write(`${printable(`${String(error)}; starting in ${home}`)}\n`);
     return home;
   }
 };

@@ -9895,6 +9895,11 @@ export interface components {
         /** @enum {string} */
         why: 'archived' | 'fork' | 'excluded' | 'readonly';
       }[];
+      ownModes: {
+        repo: string;
+        /** @enum {string} */
+        workMode: 'off' | 'maintain' | 'active';
+      }[];
       labels: {
         repo: string;
         names: string[];
@@ -16348,6 +16353,11 @@ export interface components {
         repo: string;
         /** @enum {string} */
         why: 'archived' | 'fork' | 'excluded' | 'readonly';
+      }[];
+      ownModes: {
+        repo: string;
+        /** @enum {string} */
+        workMode: 'off' | 'maintain' | 'active';
       }[];
       labels: {
         repo: string;

@@ -29,11 +29,20 @@ const useChange = (client: Api, made: (change: Change) => void) => {
   });
 };
 
-const useLastChange = (client: Api) => {
+// `before` runs before each change is sent.
+const useLastChange = (client: Api, before: () => void) => {
   const [last, setLast] = useState<{ id: number; target: string; removed: boolean } | null>(null);
   const request = useChange(client, (change) =>
-    setLast((before) => ({ id: (before?.id ?? 0) + 1, target: change.target, removed: change.change === 'remove' })),
+    setLast((previous) => ({
+      id: (previous?.id ?? 0) + 1,
+      target: change.target,
+      removed: change.change === 'remove',
+    })),
   );
+  const send = (change: Change): void => {
+    before();
+    void request.send(change);
+  };
   const said: Said | null =
     last === null
       ? null
@@ -41,19 +50,20 @@ const useLastChange = (client: Api) => {
           id: last.id,
           name: last.target,
           words: text(last.removed ? 'ui.add.removed' : 'ui.add.restored', { target: last.target }),
-          undo: last.removed ? () => void request.send({ change: 'restore', target: last.target }) : null,
+          undo: last.removed ? () => send({ change: 'restore', target: last.target }) : null,
+          isControlGone: last.removed,
         };
   const clear = (): void => {
     request.reset();
     setLast(null);
   };
-  return { request, said, clear };
+  return { request, send, said, clear };
 };
 
 const Removal = createContext<{
   client: Api;
   remove: (target: string) => void;
-  /** Whether the page's line is that of a removal, and what takes it away, as before a change of another kind. */
+  /** Whether the page's line is that of a removal, and what takes it away, as after a change of another kind. */
   says: boolean;
   clear: () => void;
 } | null>(null);
@@ -61,13 +71,27 @@ const Removal = createContext<{
 /** The removals of the page, null outside them. */
 export const useRemovals = () => use(Removal);
 
-/** Removes projects with `cedarloom watch remove`: `said` is the line of the last one, with its Undo. */
-export const Removals = ({ client, children }: { client: Api; children: ReactNode }): ReactNode => {
-  const { request, said, clear } = useLastChange(client);
-  const remove = (target: string): void => void (request.sending || request.send({ change: 'remove', target }));
+/** Removes projects with `cedarloom watch remove`: `said` is the line of the last one, with its Undo, which stays beside why a change of another kind was `refused`. */
+export const Removals = ({
+  client,
+  refused,
+  reset,
+  children,
+}: {
+  client: Api;
+  refused: string | null;
+  /** Forgets `refused`. */
+  reset: () => void;
+  children: ReactNode;
+}): ReactNode => {
+  const { request, send, said, clear } = useLastChange(client, reset);
+  const remove = (target: string): void => {
+    if (!request.sending) send({ change: 'remove', target });
+  };
+  const says = said !== null || request.error !== null;
   return (
-    <Removal value={{ client, remove, says: said !== null || request.error !== null, clear }}>
-      <SaidLine said={said} failed={request.error} />
+    <Removal value={{ client, remove, says, clear }}>
+      <SaidLine said={said} failed={says ? (refused ?? request.error) : null} />
       {children}
     </Removal>
   );
@@ -117,6 +141,11 @@ const Brings = ({ plan }: { plan: Plan }): ReactNode => (
     {!plan.target.includes('/') && (
       <>
         <Text size="sm">{text('ui.add.comes-in', { count: plan.repos.length, names: plan.repos.join(', ') })}</Text>
+        {plan.ownModes.map(({ repo, workMode }) => (
+          <Text key={repo} size="sm">
+            {text('ui.add.own-mode', { repo, mode: text('ui.work-mode', { mode: workMode }) })}
+          </Text>
+        ))}
         <LeftOut leftOut={plan.leftOut} />
       </>
     )}
@@ -274,27 +303,28 @@ const Asking = ({
   children: (close: () => void) => ReactNode;
 }): ReactNode => {
   const readOnly = useReadOnly();
-  const [open, setOpen] = useState(false);
+  // Each opening is an object of its own, so a request of an earlier one closes no later one.
+  const [open, setOpen] = useState<object | null>(null);
   const queries = useQueryClient();
   if (readOnly) return null;
   // On every close, as a refused change may have written before it failed: a label that was not created, say.
   const close = (): void => {
-    setOpen(false);
+    setOpen((now) => (now === open ? null : now));
     void queries.invalidateQueries();
   };
   return (
     <>
-      <Button size="compact-sm" variant={variant} aria-label={name} onClick={() => setOpen(true)}>
+      <Button size="compact-sm" variant={variant} aria-label={name} onClick={() => setOpen({})}>
         {label}
       </Button>
       <Modal
-        opened={open}
+        opened={open !== null}
         onClose={close}
         title={title}
         size="lg"
         closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
       >
-        {open && children(close)}
+        {open !== null && children(close)}
       </Modal>
     </>
   );

@@ -615,6 +615,7 @@ const planOf = (name: string, path: string | null) => ({
   workMode: null,
   repos: name.includes('/') ? [name] : ['other/one'],
   leftOut: name.includes('/') ? [] : [{ repo: 'other/copy', why: 'fork' }],
+  ownModes: name.includes('/') ? [] : [{ repo: 'other/one', workMode: 'off' }],
   labels: [{ repo: name.includes('/') ? name : 'other/one', names: ['cl:ready'] }],
   unread: [],
 });
@@ -673,6 +674,7 @@ test('projects: Add project shows each way what changes, writes only after a yes
   await dialog.getByRole('textbox', { name: 'Name or address of the account' }).fill('other');
   await dialog.getByRole('button', { name: 'Show what changes' }).click();
   await expect(dialog).toContainText('Comes in: other/one');
+  await expect(dialog).toContainText('other/one keeps its own work mode: Off');
   await expect(dialog).toContainText('other/copy: a fork');
   await dialog.getByRole('button', { name: 'Add project' }).click();
   await expect(dialog).toHaveCount(0);
@@ -700,6 +702,7 @@ test('projects: Remove offers Undo, and Change folder asks before it writes', as
   await dialog.getByRole('textbox', { name: 'Path of the folder' }).fill('/work/app');
   await dialog.getByRole('button', { name: 'Show what changes' }).click();
   await expect(dialog).toContainText('The folder of acme/app becomes /work/app.');
+  expect(changed).toHaveLength(2);
   await dialog.getByRole('button', { name: 'Change folder' }).click();
   await expect(dialog).toHaveCount(0);
 

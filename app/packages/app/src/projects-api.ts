@@ -19,8 +19,10 @@ export const projectChangeRoutes = (app: FastifyInstance, machine: Machine, stal
   );
   const change = { schema: { body: BODIES.projectChange, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/projects/change', change, async ({ body }, reply) => {
-    const done = await changeProject(machine.exec, ProjectChange.parse(body));
-    stale();
-    return output(reply, done);
+    try {
+      return output(reply, await changeProject(machine.exec, ProjectChange.parse(body)));
+    } finally {
+      stale();
+    }
   });
 };

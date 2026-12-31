@@ -4,7 +4,6 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { levelOf, MERGES } from '@cedarloom/config/action-rows';
-import { originRepo } from '@cedarloom/config/origin';
 import { ORIGINS, originOf } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { Failure } from '@cedarloom/shared/failure';
@@ -15,8 +14,9 @@ import { command } from '../command.mts';
 import { type Removed, type WatchEdit } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { createLabels, labelName, missingLabels } from '../labels.mts';
-import { configIn, configsOf, type Labels, resolved, stateFolder, watcherAsync } from '../plugin.mts';
+import { configIn, configsOf, type Labels, resolved, stateFolder, userConfigsOf, watcherAsync } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
+import { run } from '../process.mts';
 import { readyBoard } from '../ready-board.mts';
 import { atHost, cedarloomFiles, leftOut, ownerRepositories, problemLine, problems, refuseGone, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, takeStored } from '../stored.mts';
@@ -89,21 +89,32 @@ async function dryRun(owner: string, json: boolean) {
 const REASONS = { fork: 'fork', archived: 'archived', 'no-push': 'no push right', removed: 'removed with watch remove' };
 
 // An owner or a repository by its name or its address, also one without https://, on a supported host: on another one the same name is
-// somebody else's.
-function named(value: string): string {
+// somebody else's. address: the one its host is read from, none for a name.
+function named(value: string): { target: string; address?: string } {
   const at = value.replace(/\/+$/, '');
-  // An owner's address is that of a repository without its last part.
-  const name = [at, `https://${at}`].map((url) => originOf(url)?.repo ?? originOf(`${url}/x`)?.repo.slice(0, -2)).find(Boolean) ?? at;
-  return LOGIN.test(name) ? name : repoArg(name);
+  for (const address of [at, `https://${at}`]) {
+    // An owner's address is that of a repository without its last part.
+    const repo = originOf(address)?.repo, ofOwner = originOf(`${address}/x`)?.repo.slice(0, -2), name = repo ?? ofOwner;
+    if (name) return { target: LOGIN.test(name) ? name : repoArg(name), address: repo ? address : `${address}/x` };
+  }
+  return { target: LOGIN.test(at) ? at : repoArg(at) };
+}
+// Refuses an address on another host than the repository provider of target, an owner or a repository: there the same name is somebody else's.
+async function refuseOtherHost(target: string, address: string) {
+  const cfg = target.includes('/') ? configIn(await userConfigsOf([target]), target) : resolved();
+  const provider = cfg.providers?.['repository'] ?? 'github';
+  if (!ORIGINS[provider]?.(address)) throw new Error(`the address is on another host than your repository provider ${provider}: set providers.repository, then run this again`);
 }
 
 // watch plan's names of the reasons.
 const WHY = { fork: 'fork', archived: 'archived', 'no-push': 'readonly', removed: 'excluded' } as const;
 // watch plan: what watch add of a folder's repository, a repository or an owner would bring. It writes nothing.
-async function watchPlan({ target, folder, json }: { target?: string; folder?: string; json: boolean }) {
+async function watchPlan({ target, address, folder, json }: { target?: string; address?: string; folder?: string; json: boolean }) {
   if (folder !== undefined && !existsSync(join(folder, '.git'))) throw new Error(`${folder}: not the top folder of a git repository`);
-  const name = folder === undefined ? target! : originRepo(folder);
+  const at = folder === undefined ? address : run('git', ['-C', folder, 'remote', 'get-url', 'origin']).stdout.trim();
+  const name = folder === undefined ? target! : originOf(at!)?.repo;
   if (name === undefined) throw new Error(`${folder}: no origin names a supported repository`);
+  if (at !== undefined) await refuseOtherHost(name, at);
   const owner = !name.includes('/'), watch = entriesIn(userDoc()), key = owner ? `${name}/*` : name;
   const ownerWatched = watchesOwner(ownerOf(watch, key));
   // Discovery of a watched owner skips some of its repositories, such as a fork, which an entry of its own then watches.
@@ -111,6 +122,8 @@ async function watchPlan({ target, folder, json }: { target?: string; folder?: s
   const watched = owner ? ownerWatched : watchesRepo(entryOf(watch, name)) || (ownerWatched && await found());
   const of = owner ? await ownerParts(name) : { watches: [name], leftOut: [] };
   const parts = { repos: of.watches, leftOut: of.leftOut.map(({ repo, reason }) => ({ repo, why: WHY[reason] })) };
+  // The owner's mode does not reach these.
+  const ownModes = owner ? parts.repos.flatMap((repo) => { const workMode = entryOf(watch, repo)?.workMode; return workMode ? [{ repo, workMode }] : []; }) : [];
   const labels: { repo: string; names: string[] }[] = [], unread: string[] = [];
   for (const repo of parts.repos) {
     try {
@@ -124,16 +137,17 @@ async function watchPlan({ target, folder, json }: { target?: string; folder?: s
       unread.push(repo);
     }
   }
-  const plan = { target: name, path: folder ?? null, watched, workMode: watched ? modeOf(watch, key) : null, ...parts, labels, unread };
+  const plan = { target: name, path: folder ?? null, watched, workMode: watched ? modeOf(watch, key) : null, ...parts, ownModes, labels, unread };
   if (json) return console.log(JSON.stringify(plan, null, 2));
   console.log(watched ? `${name}: watched already, in work mode ${plan.workMode}` : name);
   if (owner) console.log(`comes in: ${plan.repos.join(', ') || 'none'}`);
+  for (const { repo, workMode } of ownModes) console.log(`keeps its own work mode: ${repo} (${workMode})`);
   for (const { repo, why } of plan.leftOut) console.log(`left out: ${repo} (${why})`);
   for (const { repo, names } of labels) console.log(`labels missing in ${repo}: ${names.join(', ')}`);
 }
 
 // What each watch remove took out, by target in lower case, for watch restore.
-const removedFile = () => join(stateFolder(), 'watcher', 'watch-removed.json');
+const removedFile = () => join(stateFolder(), 'watch-removed.json');
 const removed = (): Record<string, Removed> => {
   const doc = readJson(removedFile());
   return isObject(doc) ? (doc as Record<string, Removed>) : {};
@@ -183,7 +197,7 @@ type Watch =
   | { name: 'watch add'; target: string; path?: string; address?: string; mode?: Mode; labels: boolean; dryRun: boolean; json: boolean }
   | { name: 'watch remove'; target: string; json: boolean }
   | { name: 'watch restore'; target: string }
-  | { name: 'watch plan'; target?: string; folder?: string; json: boolean }
+  | { name: 'watch plan'; target?: string; address?: string; folder?: string; json: boolean }
   | { name: 'watch list'; json: boolean };
 const PLAN = 'watch plan <owner | owner/repo | address> | --folder <path> [--json]';
 const USAGE = `watch add <owner> [--dry-run] [--json] | watch add <owner or owner/repo or address> [<path>] [--mode <off | maintain | active>] [--labels | --json] | watch remove <owner or owner/repo> [--json] | watch restore <owner or owner/repo> | ${PLAN} | watch list [--json]`;
@@ -199,7 +213,7 @@ function parsePlan(args: string[]): Watch {
   const flags = scan(args, { json: {}, folder: { value: 'plain' } }, PLAN, { max: 1 });
   const [value] = flags.positionals, folder = flags.one('folder');
   if ((value === undefined) === (folder === undefined)) throw new Usage(PLAN);
-  const of = folder === undefined ? { target: named(value!) } : { folder: resolve(folder.replace(/^~(?=$|\/)/, homedir())) };
+  const of = folder === undefined ? named(value!) : { folder: resolve(folder.replace(/^~(?=$|\/)/, homedir())) };
   return { name: 'watch plan', json: flags.has('json'), ...of };
 }
 
@@ -234,8 +248,7 @@ async function watchAdd(c: Extract<Watch, { name: 'watch add' }>) {
   const { target, path, address, mode } = c;
   if (c.dryRun) return dryRun(target, c.json);
   if (target.includes('/')) {
-    const provider = resolved().providers?.['repository'] ?? 'github';
-    if (address !== undefined && !ORIGINS[provider]?.(address)) throw new Error(`the address is on another host than your repository provider ${provider}: set providers.repository, then run this again`);
+    if (address !== undefined) await refuseOtherHost(target, address);
     await refuseGone(target);
   }
   write({ name: c.name, target, ...(path !== undefined && { path }), ...(mode !== undefined && { mode }) }, undefined, c.json);
@@ -275,8 +288,7 @@ export default command({
     }
     if (c.target.includes('/')) await refuseUnknown(c.target);
     const remove: WatchEdit = { name: c.name, target: c.target };
-    const { before, after } = write(remove, undefined, c.json);
-    keep(c.target, remove.took);
+    const { before, after } = write(remove, undefined, c.json, () => keep(c.target, remove.took));
     if (c.json) console.log(JSON.stringify({ removed: changedEntries(before, after) }, null, 2));
   },
   action: (c) => (c.name === 'watch list' || c.name === 'watch plan' || (c.name === 'watch add' && c.dryRun) ? undefined : { command: c.name, target: c.target }),

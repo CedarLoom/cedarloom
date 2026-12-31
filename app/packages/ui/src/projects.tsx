@@ -405,28 +405,40 @@ const useProjects = (client: Api, watched: WatchedRepos) => {
  * switch of its work mode; an organization's switch moves the projects without a setting of their own. A read that fails
  * says so below.
  */
-export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
-  <Removals client={client}>
-    <ProjectList client={client} watched={watched} />
-  </Removals>
-);
+export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+  const modes = useWorkModes(client);
+  return (
+    <Removals client={client} refused={modes.refused} reset={modes.reset}>
+      <ProjectList client={client} watched={watched} modes={modes} />
+    </Removals>
+  );
+};
+
+type Modes = ReturnType<typeof useWorkModes>;
 
 // The page's work modes, with one line and one Undo: those of the last change, a mode or a removal.
-const useLastLine = (client: Api): { send: Send; said: ReactNode } => {
-  const { send, said } = useWorkModes(client);
+const useLastLine = ({ send, said }: Modes): { send: Send; said: ReactNode } => {
   const removals = useRemovals();
   return {
-    send: (...change) => {
-      removals?.clear();
-      send(...change);
-    },
+    // A refused change of a mode keeps the removal's Undo.
+    send: (change, say) =>
+      send(change, (before) => {
+        removals?.clear();
+        return say(before);
+      }),
     said: removals?.says !== true && said,
   };
 };
 
-const ProjectList = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+interface ListProps {
+  client: Api;
+  watched: WatchedRepos;
+  modes: Modes;
+}
+
+const ProjectList = ({ client, watched, modes }: ListProps): ReactNode => {
   const { read, matrix, states, findings } = useProjects(client, watched);
-  const { send, said } = useLastLine(client);
+  const { send, said } = useLastLine(modes);
   // With no project or command, no other read matters: without a login, the pull requests' fails.
   const lead = leadToSteps(watched);
   if (lead !== null) return lead;

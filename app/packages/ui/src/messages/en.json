@@ -102,6 +102,7 @@
     "ui.add.move-name": ["Change folder of ", ["repo"]],
     "ui.add.moves": ["The folder of ", ["repo"], " becomes ", ["path"], "."],
     "ui.add.other": ["This folder holds ", ["target"], ", not ", ["repo"], "."],
+    "ui.add.own-mode": [["repo"], " keeps its own work mode: ", ["mode"]],
     "ui.add.remove": ["Remove"],
     "ui.add.remove-name": ["Remove ", ["repo"]],
     "ui.add.removed": [["target"], " is removed."],

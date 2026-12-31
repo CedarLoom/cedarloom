@@ -9884,6 +9884,10 @@ msgid "ui.add.comes-in"
 msgstr "{count, plural, =0 {Kein Repository kommt dazu.} one {Kommt dazu: {names}} other {# Repositorys kommen dazu: {names}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.add.own-mode"
+msgstr "{repo} behält den eigenen Arbeitsmodus: {mode}"
+
+#. js-lingui-explicit-id
 msgid "ui.add.left-out"
 msgstr "Ausgelassen"
 

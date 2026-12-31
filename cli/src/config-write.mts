@@ -27,9 +27,10 @@ const identical = (a: string, b: string) => {
 // watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set, config import, config migrate and setup
 // keeping the file it replaces as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup and config import, the user config's bytes the plan was made from, null for none.
+// first: runs once the result is accepted, before the file is replaced; where it throws, nothing is written.
 // Returns the file's content before and after.
 // One write at a time, from its read of the file to the rename, so of two at once the second edits what the first wrote.
-export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) {
+export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false, first?: () => void) {
   const scope = !Array.isArray(c) && 'scope' in c ? c.scope : 'user';
   const project = scope === 'project';
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
@@ -40,12 +41,12 @@ export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) 
   // The user config's folder, or the one its link leads to, may be a repository too, whose cedarloom.json is the user config.
   if (project && (identical(file, userFile()) || identical(dirname(file), dirname(userFile())))) throw new Error('--scope project: the cedarloom.json here is the user config; set it with --scope user');
   if (!project) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const change = withLock(`${file}.lock`, () => replace(file, c, planned, quiet), 30_000);
+  const change = withLock(`${file}.lock`, () => replace(file, c, planned, quiet, first), 30_000);
   wake(quiet ? () => undefined : console.log);
   return change;
 }
 let configChange: ConfigChange | undefined;
-function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefined, quiet: boolean) {
+function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefined, quiet: boolean, first?: () => void) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one && 'scope' in one ? one.scope : 'user';
   // The repository here: the owner and local scopes' section, and the layers a project value is checked over.
@@ -87,6 +88,7 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   const next = `${JSON.stringify(edited, null, 2)}\n`;
   if (scope === 'host') hostAccepts(file, next);
   else loaderAccepts(file, next, old?.bytes, { edited, scope, repo, removes: one?.name === 'config set' && one.value === null });
+  first?.();
   // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, so a link
   // the clone holds there is replaced, not followed.
   let target = file;

@@ -116,7 +116,7 @@ export const repoMade = (repo: string, mode: WorkMode, before: Change | null, ow
 
 /**
  * What a page does with the changes of work modes made on it: `send` makes one, which `say` then puts in words, `done`
- * takes one made elsewhere, `said` is the line that says the last one, with its Undo, and why one was refused.
+ * takes one made elsewhere, `said` is the line that says the last one, with its Undo, and why one was `refused`, which `reset` forgets.
  */
 export const useWorkModes = (
   client: Api,
@@ -124,6 +124,8 @@ export const useWorkModes = (
   send: (change: Change, say: (before: Change | null) => ModeChange) => void;
   done: (change: ModeChange) => void;
   said: ReactNode;
+  refused: string | null;
+  reset: () => void;
 } => {
   const [last, setLast] = useState<(ModeChange & { id: number }) | null>(null);
   const request = useModeChange(client);
@@ -151,6 +153,8 @@ export const useWorkModes = (
     send,
     done,
     said: <Line last={last} failed={request.error} undo={undo} bring={bring} />,
+    refused: request.error,
+    reset: request.reset,
   };
 };
 

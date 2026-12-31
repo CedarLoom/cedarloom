@@ -9,6 +9,7 @@ export const WatchPlan = z.object({
   workMode: WorkMode.nullable(),
   repos: z.array(z.string()),
   leftOut: z.array(z.object({ repo: z.string(), why: z.enum(['archived', 'fork', 'excluded', 'readonly']) })),
+  ownModes: z.array(z.object({ repo: z.string(), workMode: WorkMode })),
   labels: z.array(z.object({ repo: z.string(), names: z.array(z.string()) })),
   unread: z.array(z.string()),
 });
