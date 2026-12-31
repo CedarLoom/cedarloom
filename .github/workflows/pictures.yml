@@ -77,6 +77,16 @@ jobs:
             mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id,
             mergeMethod: SQUASH, expectedHeadOid: $head}) { clientMutationId } }
         run: |
+          # Right after a push GitHub may still know the pull request's former head, and refuses: asked again for 30 seconds.
+          enable() {
+            for try in 1 2 3 4 5 6 7; do
+              ! error=$(gh api graphql -f id="$1" -f head="$2" -f query="$ENABLE" --silent 2>&1) || return 0
+              echo "$error" >&2
+              grep -qi 'expected head oid does not match the current head oid' <<< "$error" || return 1
+              [ "$try" = 7 ] || sleep 5
+            done
+            return 1
+          }
           git add -- app/docs/screenshots
           git diff --cached --name-only -- app/docs/screenshots > "$RUNNER_TEMP/changed"
           tip=$(gh api "repos/$REPO/git/matching-refs/heads/$BRANCH" --jq ".[] | select(.ref == \"refs/heads/$BRANCH\") | .object.sha")
@@ -90,6 +100,9 @@ jobs:
           # The open pull request holds these pictures already: a push would only run its checks again.
           if [ "$open" -gt 0 ] && git fetch --quiet --depth 1 origin "$tip" && git diff --cached --quiet "$tip" -- app/docs/screenshots; then
             echo "The open pull request holds these pictures."
+            # A run that failed to turn auto-merge on left it off.
+            id=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --json id,autoMergeRequest,isCrossRepository --jq '.[] | select(.autoMergeRequest == null and (.isCrossRepository | not)) | .id')
+            [ -z "$id" ] || enable "$id" "$tip"
             exit 0
           fi
           while IFS= read -r file; do
@@ -110,4 +123,4 @@ jobs:
           BODY
           # Asked for this commit alone: with GITHUB_TOKEN it would never enter the merge queue.
           id=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --json id --jq '.[0].id')
-          gh api graphql -f id="$id" -f head="$commit" -f query="$ENABLE" --silent
+          enable "$id" "$commit"
