@@ -9263,6 +9263,7 @@ export interface components {
     RefusalInput: {
       /** @enum {string} */
       code:
+        | 'agent.missing'
         | 'api.bad-fields'
         | 'api.bad-request'
         | 'api.internal'
@@ -9331,8 +9332,10 @@ export interface components {
         | 'flow.invalid'
         | 'flow.size'
         | 'flow.unknown'
+        | 'folder.not-a-clone'
         | 'history.not-found'
         | 'history.not-revertable'
+        | 'host.unknown'
         | 'journal.unreadable'
         | 'kaizen.running'
         | 'login.missing'
@@ -9340,6 +9343,7 @@ export interface components {
         | 'node.version-unsupported'
         | 'plugin.missing'
         | 'project.clone-unknown'
+        | 'repository.unknown'
         | 'rule-text.unknown'
         | 'rule-text.unopened'
         | 'run.streams-busy'
@@ -9488,6 +9492,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -9556,8 +9561,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -9565,6 +9572,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -9619,6 +9627,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -9687,8 +9696,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -9696,6 +9707,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -9747,6 +9759,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -9815,8 +9828,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -9824,6 +9839,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -10237,6 +10253,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -10305,8 +10322,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -10314,6 +10333,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -10398,6 +10418,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -10466,8 +10487,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -10475,6 +10498,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -10662,6 +10686,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -10730,8 +10755,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -10739,6 +10766,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -10779,6 +10807,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -10847,8 +10876,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -10856,6 +10887,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -11711,6 +11743,7 @@ export interface components {
       refusal?: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -11779,8 +11812,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -11788,6 +11823,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -11929,6 +11965,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -11997,8 +12034,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -12006,6 +12045,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -12088,6 +12128,7 @@ export interface components {
         refusal: {
           /** @enum {string} */
           code:
+            | 'agent.missing'
             | 'api.bad-fields'
             | 'api.bad-request'
             | 'api.internal'
@@ -12156,8 +12197,10 @@ export interface components {
             | 'flow.invalid'
             | 'flow.size'
             | 'flow.unknown'
+            | 'folder.not-a-clone'
             | 'history.not-found'
             | 'history.not-revertable'
+            | 'host.unknown'
             | 'journal.unreadable'
             | 'kaizen.running'
             | 'login.missing'
@@ -12165,6 +12208,7 @@ export interface components {
             | 'node.version-unsupported'
             | 'plugin.missing'
             | 'project.clone-unknown'
+            | 'repository.unknown'
             | 'rule-text.unknown'
             | 'rule-text.unopened'
             | 'run.streams-busy'
@@ -12293,6 +12337,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -12361,8 +12406,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -12370,6 +12417,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -13312,6 +13360,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -13380,8 +13429,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -13389,6 +13440,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -13492,6 +13544,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -13560,8 +13613,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -13569,6 +13624,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -13639,6 +13695,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -13707,8 +13764,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -13716,6 +13775,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -13769,6 +13829,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -13837,8 +13898,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -13846,6 +13909,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -14113,6 +14177,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -14181,8 +14246,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -14190,6 +14257,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -14651,6 +14719,7 @@ export interface components {
       refusal?: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -14719,8 +14788,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -14728,6 +14799,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -15331,6 +15403,7 @@ export interface components {
       resolveError: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -15399,8 +15472,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -15408,6 +15483,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -15641,6 +15717,7 @@ export interface components {
     Refusal: {
       /** @enum {string} */
       code:
+        | 'agent.missing'
         | 'api.bad-fields'
         | 'api.bad-request'
         | 'api.internal'
@@ -15709,8 +15786,10 @@ export interface components {
         | 'flow.invalid'
         | 'flow.size'
         | 'flow.unknown'
+        | 'folder.not-a-clone'
         | 'history.not-found'
         | 'history.not-revertable'
+        | 'host.unknown'
         | 'journal.unreadable'
         | 'kaizen.running'
         | 'login.missing'
@@ -15718,6 +15797,7 @@ export interface components {
         | 'node.version-unsupported'
         | 'plugin.missing'
         | 'project.clone-unknown'
+        | 'repository.unknown'
         | 'rule-text.unknown'
         | 'rule-text.unopened'
         | 'run.streams-busy'
@@ -15866,6 +15946,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -15934,8 +16015,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -15943,6 +16026,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -15997,6 +16081,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -16065,8 +16150,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -16074,6 +16161,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -16125,6 +16213,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -16193,8 +16282,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -16202,6 +16293,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -16615,6 +16707,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -16683,8 +16776,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -16692,6 +16787,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -16776,6 +16872,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -16844,8 +16941,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -16853,6 +16952,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -17040,6 +17140,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -17108,8 +17209,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -17117,6 +17220,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -17157,6 +17261,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -17225,8 +17330,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -17234,6 +17341,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -18089,6 +18197,7 @@ export interface components {
       refusal?: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -18157,8 +18266,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -18166,6 +18277,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -18307,6 +18419,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -18375,8 +18488,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -18384,6 +18499,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -18466,6 +18582,7 @@ export interface components {
         refusal: {
           /** @enum {string} */
           code:
+            | 'agent.missing'
             | 'api.bad-fields'
             | 'api.bad-request'
             | 'api.internal'
@@ -18534,8 +18651,10 @@ export interface components {
             | 'flow.invalid'
             | 'flow.size'
             | 'flow.unknown'
+            | 'folder.not-a-clone'
             | 'history.not-found'
             | 'history.not-revertable'
+            | 'host.unknown'
             | 'journal.unreadable'
             | 'kaizen.running'
             | 'login.missing'
@@ -18543,6 +18662,7 @@ export interface components {
             | 'node.version-unsupported'
             | 'plugin.missing'
             | 'project.clone-unknown'
+            | 'repository.unknown'
             | 'rule-text.unknown'
             | 'rule-text.unopened'
             | 'run.streams-busy'
@@ -18671,6 +18791,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -18739,8 +18860,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -18748,6 +18871,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -19690,6 +19814,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -19758,8 +19883,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -19767,6 +19894,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -19880,6 +20008,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -19948,8 +20077,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -19957,6 +20088,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -20031,6 +20163,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -20099,8 +20232,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -20108,6 +20243,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -20161,6 +20297,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -20229,8 +20366,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -20238,6 +20377,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -20505,6 +20645,7 @@ export interface components {
       findings: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -20573,8 +20714,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -20582,6 +20725,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -21043,6 +21187,7 @@ export interface components {
       refusal?: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -21111,8 +21256,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -21120,6 +21267,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'
@@ -21723,6 +21871,7 @@ export interface components {
       resolveError: {
         /** @enum {string} */
         code:
+          | 'agent.missing'
           | 'api.bad-fields'
           | 'api.bad-request'
           | 'api.internal'
@@ -21791,8 +21940,10 @@ export interface components {
           | 'flow.invalid'
           | 'flow.size'
           | 'flow.unknown'
+          | 'folder.not-a-clone'
           | 'history.not-found'
           | 'history.not-revertable'
+          | 'host.unknown'
           | 'journal.unreadable'
           | 'kaizen.running'
           | 'login.missing'
@@ -21800,6 +21951,7 @@ export interface components {
           | 'node.version-unsupported'
           | 'plugin.missing'
           | 'project.clone-unknown'
+          | 'repository.unknown'
           | 'rule-text.unknown'
           | 'rule-text.unopened'
           | 'run.streams-busy'

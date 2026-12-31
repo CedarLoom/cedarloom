@@ -1,31 +1,36 @@
 # cedarloom watch
 
-## `cedarloom watch add <owner>`
+## `cedarloom watch add <owner> [--dry-run] [--mode <mode>] [--labels] [--json]`
 
 Watches every repository of a user or organization on the repository host (the `workMode` of its entry in `owners`): an entry without a [work mode](mode.md) gets `maintain`, any other keeps its own.
 
-## `cedarloom watch add <owner/repo> [<path>]`
+- `--dry-run` writes nothing and takes neither `--mode` nor `--labels`. It lists the repositories watching the owner would watch, and those it would leave out with why: `fork`, `archived`, `no-push` (no push right), or `removed` (`watch remove` left it alone). With `--json` it prints `{"owner", "watches": ["owner/repo"], "leftOut": [{"repo", "reason"}]}`.
 
-Watches a repository, in its entry in `repos`, with the path of its clone, which one of a watched owner may leave out.
+## `cedarloom watch add <owner/repo | address> [<path>] [--mode <mode>] [--labels] [--json]`
 
-- It takes `watched` out of the entry and leaves its [work mode](mode.md) as it is.
+Watches a repository, in its entry in `repos`. It first checks that the repository exists on the host and that your login sees it.
 
-Both forms of `watch add` print the [work mode](mode.md) the owner or repository starts in and, unless it is `active`, the command that lets the watcher build there: `cedarloom mode <owner | owner/repo> active`.
+- A git address, such as `https://github.com/owner/repo` or `git@github.com:owner/repo.git`, names it too, on the host of your repository provider.
+- `<path>` is the folder of your clone. Without one the watcher works in a clone of its own.
+- It takes `watched` out of the entry and leaves its [work mode](mode.md) as it is. Without a path and a watched owner, an entry without a work mode gets `maintain`.
 
 Two options of both forms:
 
-- `--mode <off|maintain|active>` sets the [work mode](mode.md) in the entry, so a repository can be added by name alone, without a path.
-- `--labels` then creates the CedarLoom labels the repository lacks, or each repository of the owner that comes in. A label that cannot be created exits 1; the entry stays written.
+- `--mode <off|maintain|active>` sets the [work mode](mode.md) in the entry, in place of the one it would keep or get.
+- `--labels` then creates the CedarLoom labels the repository lacks, or each repository of the owner that comes in. A label that cannot be created exits 1; the entry stays written. It takes no `--json`.
+
+Both forms of `watch add` print the [work mode](mode.md) the owner or repository starts in and, unless it is `active`, the command that lets the watcher build there: `cedarloom mode <owner | owner/repo> active`. With `--json` they print `{"target", "workMode"}` instead.
 
 ## `cedarloom watch plan <owner | owner/repo | address>` and `cedarloom watch plan --folder <path>`
 
 Prints what `watch add` would bring in, and writes nothing. An address must be on a supported host. It names the owner or repository (of a folder, by its `origin`; the folder must be the top folder of a Git repository), whether it is watched already, the repositories that come in and those left out (archived, a fork, no write access, or left alone by `"watched": false`), and the labels missing. `--json` prints `{"target", "path", "watched", "workMode", "repos", "leftOut": [{"repo", "why"}], "labels": [{"repo", "names"}], "unread"}`; `unread` holds the repositories of an owner whose labels could not be read.
 
-## `cedarloom watch remove <owner | owner/repo>`
+## `cedarloom watch remove <owner | owner/repo> [--json]`
 
 Stops watching an owner with its repositories' entries, or a repository: its entry goes, or, when its owner is watched, gets `"watched": false`, which [leaves it alone](../watcher/config.md#which-repositories), and keeps its other keys.
 
 - It refuses with exit 1 and writes nothing where the owner or repository is not watched. For a repository of a watched owner that the user config does not name, it asks the watcher's last poll, else the host, whether the watcher finds it there.
+- `--json` prints `{"removed": [{"key", "value"}]}`: each `owners` and `repos` entry it changed, with its value before, `null` where there was none. `cedarloom config set <key> '<value as JSON>'` puts each back.
 
 ## `cedarloom watch restore <owner | owner/repo>`
 

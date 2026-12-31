@@ -27,6 +27,7 @@ const identical = (a: string, b: string) => {
 // watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set, config import, config migrate and setup
 // keeping the file it replaces as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup and config import, the user config's bytes the plan was made from, null for none.
+// Returns the file's content before and after.
 // One write at a time, from its read of the file to the rename, so of two at once the second edits what the first wrote.
 export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) {
   const scope = !Array.isArray(c) && 'scope' in c ? c.scope : 'user';
@@ -39,8 +40,9 @@ export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) 
   // The user config's folder, or the one its link leads to, may be a repository too, whose cedarloom.json is the user config.
   if (project && (identical(file, userFile()) || identical(dirname(file), dirname(userFile())))) throw new Error('--scope project: the cedarloom.json here is the user config; set it with --scope user');
   if (!project) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  withLock(`${file}.lock`, () => replace(file, c, planned, quiet), 30_000);
+  const change = withLock(`${file}.lock`, () => replace(file, c, planned, quiet), 30_000);
   wake(quiet ? () => undefined : console.log);
+  return change;
 }
 let configChange: ConfigChange | undefined;
 function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefined, quiet: boolean) {
@@ -101,12 +103,16 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
     console.log(`written: ${file}`);
     if (backup) console.log(`backup: ${backup}`);
   }
+  return { before, after: edited };
 }
 
 // Rewrites a config file of an earlier form in today's (config-migrate.mts), as config migrate and update do: the user config, which takes
 // host.json's maxWorkers where that one held, then host.json without it, or the project config here.
 export function migrateConfig(scope: Migration['scope'], byRow?: boolean) {
-  if (scope === 'project') return write({ name: 'config migrate', scope });
+  if (scope === 'project') {
+    write({ name: 'config migrate', scope });
+    return;
+  }
   if (!migrates(byRow)) throw new Error(`${userFile()} and ${hostFile()} hold no setting of an earlier form, so nothing is written`);
   const host = hostWorkers(), before = userDoc();
   // host.json's number held only where the user config sets none.

@@ -1,5 +1,6 @@
 {
   "messages": {
+    "agent.missing": ["No agent CedarLoom runs was found. Install one, then load this page again."],
     "api.bad-fields": ["The request is not valid. Fields with issues: ", ["issues"]],
     "api.bad-request": ["The request is not valid."],
     "api.internal": ["Something went wrong in CedarLoom. The details are in the terminal where cedarloom-app runs."],
@@ -373,12 +374,17 @@
     "flow.invalid": ["Flow is invalid: ", ["reason"]],
     "flow.size": ["Flow exceeds the ", ["max"], "-byte limit."],
     "flow.unknown": ["Flow ", ["id"], " was not found."],
+    "folder.not-a-clone": [
+      ["path"],
+      " is not a clone of a repository with an origin. Choose the top folder of a clone."
+    ],
     "history.not-found": ["No action of ", ["target"], " at ", ["at"], " is in the history."],
     "history.not-revertable": [
       "The change to ",
       ["target"],
       " cannot be reverted here: only an edit of the user config can, and not one whose value was a secret or was not set before, or that a later edit changed again."
     ],
+    "host.unknown": ["The repository is on no host CedarLoom knows."],
     "journal.unreadable": [
       [
         "count",
@@ -395,7 +401,7 @@
       " is still going. Start another once it ends, or stop it."
     ],
     "login.missing": [
-      "You are not logged in to GitHub. Run ",
+      "You are not logged in to the repository host. Run ",
       ["command"],
       " in a terminal, then load this page again."
     ],
@@ -421,6 +427,7 @@
       ["clone"],
       " is no watched repository whose clone the watcher works in, at the top folder of a Git working tree. Check cedarloom watch list."
     ],
+    "repository.unknown": [["repo"], " was not found on the host, or your login cannot see it."],
     "rule-text.unknown": ["No rule text of your own is in force as ", ["name"], " here, so none was opened."],
     "rule-text.unopened": [["file"], " was not opened: the default program for it did not start or failed."],
     "run.streams-busy": ["At most ", ["limit"], " live log streams can be open at once."],

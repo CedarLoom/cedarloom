@@ -20,7 +20,8 @@ test('cli: watch add and remove keep one entry per repository, and removing one 
   // watch add leaves each work mode as it is.
   const off = { owners: { acme: { workMode: 'off' } }, repos: { 'acme/api': { workMode: 'off', watched: false } } };
   assert.deepEqual(edit(off, [{ name: 'watch add', target: 'acme' }, { name: 'watch add', target: 'acme/api' }]), { owners: { acme: { workMode: 'off' } }, repos: { 'acme/api': { workMode: 'off' } } });
-  assert.throws(() => edit(structuredClone(doc), { name: 'watch add', target: 'other/x' }), /give the path of its clone, or watch its owner/);
+  // Without a path and a watched owner, its work mode has the watcher poll it.
+  assert.deepEqual(edit({}, { name: 'watch add', target: 'other/x' }), { repos: { 'other/x': { workMode: 'maintain' } } });
   assert.deepEqual(edit({ ...doc, stacks: true }, { name: 'watch remove', target: 'acme' }), { stacks: true });
 });
 
@@ -135,7 +136,8 @@ test('cli: watch list names a missing and an archived repository with the comman
 
 test('cli: watch restore puts back what the last watch remove took out, with all its settings', () => {
   const user = { owners: { acme: { workMode: 'active', priority: 'high' } }, repos: { 'acme/site': { path: '/srv/site', stacks: false }, 'o/r': { workMode: 'off' } } };
-  const { file, cli } = setup(JSON.stringify(user));
+  const { home, file, cli } = setup(JSON.stringify(user));
+  fakeHost<HostData>(home, hostAnswer, {});
   const watch = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('watch', ...args);
   assert.equal(watch('remove', 'acme').status, 0);
   assert.equal(watch('add', 'o/new', '--mode', 'maintain').status, 0);
@@ -172,4 +174,58 @@ test('cli: watch plan takes an address on a supported host alone, and a fork of 
   }
   // Read as a name, it would add the repository of that name on GitHub.
   assert.match(plan('https://git.example.com/acme/site').stderr, /not a repository/);
+});
+
+const owned = (name: string, extra = {}) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
+
+test('cli: watch add <owner> --dry-run lists what it would watch and what it would leave out with why, and writes nothing', () => {
+  const user = JSON.stringify({ repos: { 'acme/gone': { watched: false }, 'acme/mine': { path: '/srv/mine' } } });
+  const { home, file, cli } = setup(user);
+  fakeHost<HostData>(home, hostAnswer, { owned: { acme: [owned('acme/site'), owned('acme/fork', { isFork: true }), owned('acme/old', { isArchived: true }), owned('acme/read', { viewerPermission: 'READ' }), owned('acme/gone'), owned('acme/mine', { isFork: true })] } });
+  const out = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'add', 'acme', '--dry-run', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { owner: 'acme', watches: ['acme/site', 'acme/mine'], leftOut: [{ repo: 'acme/fork', reason: 'fork' }, { repo: 'acme/old', reason: 'archived' }, { repo: 'acme/read', reason: 'no-push' }, { repo: 'acme/gone', reason: 'removed' }] });
+  assert.equal(readFileSync(file, 'utf8'), user);
+});
+
+test('cli: watch add takes a repository or its address that the host has, without a path or a watched owner, and names what it refuses by a code', () => {
+  const { home, file, cli } = setup('{}\n');
+  const data: HostData = { gone: ['o/gone'] };
+  const host = fakeHost<HostData>(home, hostAnswer, data);
+  const add = (target: string) => cli.env({ PATH: '/usr/bin:/bin' })('watch', 'add', target, '--json');
+  const refused = (target: string) => JSON.parse(add(target).stdout).error;
+  assert.deepEqual(refused('o/gone'), { code: 'repository.unknown', params: { repo: 'o/gone' } });
+  assert.deepEqual(refused('https://git.example.com/o/r'), { code: 'host.unknown', params: {} });
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
+  for (const [target, repo] of [['o/r', 'o/r'], ['https://github.com/o/web.git', 'o/web'], ['git@github.com:o/ssh.git', 'o/ssh']] as const) {
+    const out = add(target);
+    assert.deepEqual([out.status, JSON.parse(out.stdout)], [0, { target: repo, workMode: 'maintain' }], out.stderr);
+  }
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'o/r': { workMode: 'maintain' }, 'o/web': { workMode: 'maintain' }, 'o/ssh': { workMode: 'maintain' } } });
+  host.host({ offline: true });
+  assert.deepEqual(refused('o/other'), { code: 'failed', params: {} });
+});
+
+test('cli: watch add codes a host without a login as login.missing with the command that logs in', () => {
+  const { home, cli } = setup('{}\n');
+  fakeHost(home, () => new Error('gh: To get started with GitHub CLI, please run:  gh auth login'));
+  const out = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'add', 'o/r', '--json');
+  assert.deepEqual(JSON.parse(out.stdout), { error: { code: 'login.missing', params: { command: 'gh auth login' } } });
+});
+
+test('cli: watch remove returns the entries it changed, which config set puts back as they were', () => {
+  const user = { owners: { acme: { workMode: 'maintain', priority: 'low' } }, repos: { 'acme/api': { stacks: false }, 'o/r.js': { path: '/srv/r', workMode: 'off' } } };
+  const { home, file, cli } = setup(JSON.stringify(user));
+  fakeHost<HostData>(home, hostAnswer, { owned: { acme: [owned('acme/site')] } });
+  const run = cli.env({ PATH: '/usr/bin:/bin' });
+  const read = () => JSON.parse(readFileSync(file, 'utf8'));
+  for (const target of ['acme/site', 'o/r.js', 'acme']) {
+    const before = read();
+    const out = run('watch', 'remove', target, '--json');
+    assert.equal(out.status, 0, out.stderr);
+    const { removed } = JSON.parse(out.stdout) as { removed: { key: string; value: unknown }[] };
+    assert.notDeepEqual(read(), before, target);
+    for (const { key, value } of removed) assert.equal(run('config', 'set', key, JSON.stringify(value)).status, 0, key);
+    assert.deepEqual(read(), before, target);
+  }
 });

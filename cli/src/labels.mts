@@ -1,12 +1,13 @@
 // The CedarLoom labels a repository lacks, and their creation, by the plugin's setup script.
 import { host, pluginScript } from './plugin.mts';
 import { run } from './process.mts';
+import { atHost } from './repositories.mts';
 
 const script = () => pluginScript('skills/setup/scripts/labels.mts');
 
 // Each missing label as the script prints it: its name, a tab and its description.
 export async function missingLabels(repo: string): Promise<string[]> {
-  const names = JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo));
+  const names = JSON.stringify(await atHost(host<string[] | null>('issues', 'labelNames', repo, repo)));
   const missing = run(process.execPath, [script(), 'missing', repo], { input: names });
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
   return missing.stdout.split('\n').filter(Boolean);

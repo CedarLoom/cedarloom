@@ -79,7 +79,7 @@ function watchOf(doc: Doc, target: string) {
   const [owner = ''] = target.split('/'), isOwner = owner === target;
   const now = entriesIn(doc), ownerWatched = watchesOwner(ownerOf(now, `${owner}/*`));
   const watched = isOwner ? ownerWatched : watchesRepo(entryOf(now, target)) || (ownerWatched && !isLeftAlone(now, target));
-  return { owner, isOwner, ownerWatched, watched, add: `watch it first: cedarloom watch add ${isOwner || ownerWatched ? target : `${target} <path of its clone>`}` };
+  return { owner, isOwner, ownerWatched, watched, add: `watch it first: cedarloom watch add ${target}` };
 }
 // The user config after the commands, in order: a change to the parsed file, without checking it (write does).
 export function edit(doc: Doc, c: Edit | Edit[]): Doc {
@@ -137,7 +137,8 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     if (c.path !== undefined) at['path'] = c.path;
     if (c.mode !== undefined) at['workMode'] = c.mode;
     else if (isOwner) at['workMode'] ??= 'maintain';
-    if (!ownerWatched && !isOwner && !watchesRepo(at)) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
+    // Without a clone's path or a watched owner, its work mode alone has the watcher poll it.
+    if (!ownerWatched && !isOwner && !watchesRepo(at)) at['workMode'] = 'maintain';
     if (!Object.keys(at).length) unwatch(doc, key, c.target);
   }
   return doc;
