@@ -9,7 +9,6 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isAgent } from '@cedarloom/hosts/registry';
 import { executable, gitProgram } from '@cedarloom/shared/git';
@@ -476,7 +475,7 @@ function scoreRows(file: string, { env, configOf, scorers, selected, reviewsOf, 
     let transcripts: (string | undefined)[];
     try { const kept = e && transcriptsOf(e); transcripts = row.sessions.map((s) => (kept ? kept.get(s) : localOf(s))); } catch { continue; /* a transcript file that is gone */ }
     if (transcripts.includes(undefined)) continue;
-    recordScript({ job: row.job, repo: row.repo, issue: row.issue, pr: row.pr, sessions: row.sessions, builder: e?.agent ?? 'claude', outcome: e?.outcome ?? null, transcripts: transcripts as string[], brief: e ? briefOf(e) : null }, scorer);
+    recordScript({ job: row.job, repo: row.repo, issue: row.issue, pr: row.pr, sessions: row.sessions, builder: e?.agent ?? 'claude', outcome: e?.outcome ?? null, transcripts: transcripts as string[], brief: e ? briefOf(e) : null, reviews: e ? reviewsOf(e) : false }, scorer);
   }
   return rows;
 }

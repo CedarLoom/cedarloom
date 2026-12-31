@@ -7,7 +7,7 @@ export type Event =
   | { kind: 'result'; id: string; error: boolean };
 
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-export const isEdit = (e: Event): boolean => e.kind === 'call' && e.own && EDITS.has(e.name);
+const isEdit = (e: Event): boolean => e.kind === 'call' && e.own && EDITS.has(e.name);
 
 export function events(transcripts: string[]): Event[] {
   return transcripts.flatMap((transcript) => transcript.split('\n').flatMap((line): Event[] => {

@@ -14,7 +14,7 @@ import { byAgent, fromOutside } from '@cedarloom/shared/thread';
 import type { Violation } from './branch-check.mts';
 import type { Kind } from './choices.mts';
 import type { Lost } from './starts/lost-runner.mts';
-import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, gaveUpTo, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PUSHED, RAISED, type Restart, RESTART_SLACK, RETRIED, REVIEW, REVIEW_FIX, REVIEW_STOPPED, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
+import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, gaveUpTo, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, RAISED, type Restart, RESTART_SLACK, RETRIED, REVIEW, REVIEW_FIX, REVIEW_STOPPED, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
 import type { Approvable } from './merge/approve.mts';
 import { type Release, releaseOf } from './merge/release.mts';
 import type { RuleCheck, RulePart } from './merge/rule-check.mts';
@@ -422,7 +422,7 @@ function unanswered(c: Context) {
   const soundThread = (th: Thread) => { const [first] = c.texts.filter((t) => th.comment !== null && t.thread === th.comment).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); return !first || soundText(first, c.trust); };
   // Whether the newest follow-up that got text answered it without a push, and none of asked is newer than what it got.
   const declined = (asked: Text[]) => newest !== undefined && idle && c.unpushed === 'done' && asked.length > 0 && asked.every((t) => !(Date.parse(t.at) > newest.upTo));
-  return { listed, kept, counts, counted, conflicts, raised, retry, requested, edited, told, soundThread, declined };
+  return { listed, counts, counted, conflicts, raised, retry, requested, edited, told, soundThread, declined };
 }
 // Whether a text asks for changes: a review that requests them or an inline comment, never a plain comment, which may say anything.
 export const asksChanges = (t: Text) => t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED';
@@ -441,7 +441,7 @@ export function objections(c: Context): Text[] {
 function decided(pr: Pr, c: Context): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
   if (skipped) return { action: 'skip', reason: skipped };
-  const { listed, kept, counts, counted, conflicts, raised, retry, requested, edited, told, soundThread, declined } = unanswered(c);
+  const { listed, counts, counted, conflicts, raised, retry, requested, edited, told, soundThread, declined } = unanswered(c);
   // A pull request with the needsHuman label gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
   // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
   // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held

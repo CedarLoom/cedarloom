@@ -74,7 +74,8 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   await expect(panel.getByRole('listitem').filter({ hasText: 'Tune tokens' })).toHaveText(
     'Tune tokens23.4K19.5K input, 2.1K output, 1.8K cache write',
   );
-  await expectTips(page, panel.getByRole('img', { name: 'Passed and failed checks of Tests run after the last edit per day' }), [
+  const tested = panel.getByRole('img', { name: /checks of Tests run after the last edit/ });
+  await expectTips(page, tested, [
     'Dec 7, 2026Passed0Partly0Failed0',
     'Dec 8, 2026Passed2Partly1Failed1',
     'Dec 9, 2026Passed3Partly2Failed0',
@@ -84,10 +85,8 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
     'Dec 13, 2026Passed0Partly0Failed0',
     'Dec 14, 2026Passed0Partly0Failed0',
   ]);
-  await panel.getByRole('img', { name: 'Passed and failed checks of Tests run after the last edit per day' }).blur();
-  await expect(
-    panel.getByRole('img', { name: 'Passed and failed checks of Workflow steps followed per day' }),
-  ).toBeVisible();
+  await tested.blur();
+  await expect(panel.getByRole('img', { name: /checks of Workflow steps followed/ })).toBeVisible();
   const table = (index: number) => panel.locator('table:not(.chart-numbers table)').nth(index).locator('tbody tr');
   // Passed, partly, failed, the change to the window before and the tasks.
   await expect(table(0).locator('td:not(:first-child)')).toHaveText([
@@ -838,7 +837,5 @@ test('kaizen checks: a switch keeps a check that another window switched off', a
   const { panel, sent } = await checksOn(page, ['tidy']);
   await panel.getByRole('switch', { name: 'Switch on tests-run' }).click({ force: true });
   await expect(panel.getByRole('switch', { name: 'Switch on tidy' })).not.toBeChecked();
-  expect(sent).toEqual([
-    ['/api/settings', { path: ['scoring', 'off'], scope: 'user', value: ['tidy', 'tests-run'] }],
-  ]);
+  expect(sent).toEqual([['/api/settings', { path: ['scoring', 'off'], scope: 'user', value: ['tidy', 'tests-run'] }]]);
 });
