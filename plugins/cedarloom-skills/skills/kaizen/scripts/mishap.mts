@@ -394,7 +394,7 @@ function causesIn(dir: string): CauseSummary[] {
       date: status?.[2],
       version: status?.[3],
       // A line from an earlier version does not count: a long chat keeps an old plugin.
-      returned: repaired !== undefined && lines.some((line) => SEEN_LINE.exec(line)?.[3]?.localeCompare(repaired, 'en', { numeric: true })! >= 0),
+      returned: repaired !== undefined && lines.some((line) => (SEEN_LINE.exec(line)?.[3]?.localeCompare(repaired, 'en', { numeric: true }) ?? -1) >= 0),
       text,
     });
   }
