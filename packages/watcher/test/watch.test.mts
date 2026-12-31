@@ -1227,7 +1227,7 @@ test('watcher rate gate: a pause of its host stops every GitHub call until its t
 
 test('watcher pace stretches the poll as a GitHub budget runs short, and waits for the reset with nothing above the reserve', () => {
   const now = Date.parse('2026-12-13T21:00:00Z');
-  const hour = { limit: 5000, reset: now + 60 * 60_000 };
+  const hour = { limit: 5000, reset: now + 60 * 60_000, before: 90 };
   // 20 polls left at 3 minutes: 4,500 above the reserve covers 60 points a poll, so the poll stays at 3 minutes.
   assert.equal(pace([{ ...hour, remaining: 5000, spent: 60 }, { ...hour, remaining: 4000, spent: 10 }], now), 180_000);
   // 900 above the reserve at 90 points a poll lasts 10 polls: 6 minutes apart.
@@ -1236,6 +1236,14 @@ test('watcher pace stretches the poll as a GitHub budget runs short, and waits f
   assert.equal(pace([{ ...hour, remaining: 500, spent: 1 }], now), 3_600_000);
   // A reset already past, or no spend, keeps 3 minutes.
   assert.equal(pace([{ ...hour, reset: now - 1, remaining: 0, spent: 90 }, { ...hour, remaining: 600, spent: 0 }], now), 180_000);
+  // The first poll after a start sets no wait by its own cost, only by a rest at the reserve.
+  assert.equal(pace([{ ...hour, remaining: 1400, spent: 900, before: null }], now), 180_000);
+  assert.equal(pace([{ ...hour, remaining: 500, spent: 900, before: null }], now), 3_600_000);
+  // 3,000 above the reserve at 500 points a poll lasts 6 polls, 10 minutes apart: not after one costly poll, but after two in a row.
+  assert.equal(pace([{ ...hour, remaining: 3500, spent: 500, before: 20 }], now), 180_000);
+  assert.equal(pace([{ ...hour, remaining: 3500, spent: 500, before: 500 }], now), 600_000);
+  // With half of the limit left, 2,000 above the reserve, one costly poll is enough: 4 polls, 15 minutes apart.
+  assert.equal(pace([{ ...hour, remaining: 2500, spent: 500, before: 20 }], now), 900_000);
 });
 
 test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minute, doubled per limit in a row, and logs it once', () => {
