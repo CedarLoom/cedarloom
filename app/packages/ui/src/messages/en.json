@@ -3536,6 +3536,7 @@
         "select",
         {
           "login": ["Log in to the repository host"],
+          "install": ["Install the cedarloom command"],
           "setup": ["In your project's folder, run"],
           "start": ["Start the watcher"],
           "other": ["Mark a ticket ready"]

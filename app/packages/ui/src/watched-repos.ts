@@ -1,7 +1,8 @@
 import type { WorkMode } from '@cedarloom/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import type { Api } from './api.ts';
-import { dataOf, type Renewed, useAnswer } from './load.tsx';
+import { dataOf, refusalOf, type Renewed, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import type { Listed } from './repo-scope.tsx';
 
@@ -30,10 +31,12 @@ export const modeIn = ({ answered }: WatchedRepos, repo: string): WorkMode | nul
 
 // How old the list may grow before the window's focus reads it again.
 const STALE_MS = 5 * 60_000;
+// How often the list is asked again while the command is missing: its install sends the app no event.
+const MISSING_MS = 10_000;
 
 /**
  * The repositories the watcher polls, read once `client` opens the session, again on the window's focus once the list
- * is older than STALE_MS, and on `refresh`, as after a change of mode.
+ * is older than STALE_MS, on `refresh`, as after a change of mode, and every MISSING_MS while the command is missing.
  */
 export const useWatchedRepos = (client: Api | null): WatchedRepos => {
   const watched = useAnswer(['watcher', 'repos'], client === null ? null : () => client.GET('/api/watcher/repos'));
@@ -50,5 +53,24 @@ export const useWatchedRepos = (client: Api | null): WatchedRepos => {
     addEventListener('focus', focused);
     return () => removeEventListener('focus', focused);
   }, [refresh]);
+  const missing = refusalOf(answered)?.code === 'command.missing';
+  const listed = dataOf(answered) !== null;
+  const queries = useQueryClient();
+  const wasMissing = useRef(false);
+  useEffect(() => {
+    if (missing) wasMissing.current = true;
+    else if (listed && wasMissing.current) {
+      wasMissing.current = false;
+      // What the pages read without the command was refused, and nothing else asks for it again.
+      void queries.invalidateQueries();
+    }
+  }, [missing, listed, queries]);
+  useEffect(() => {
+    if (!missing) return undefined;
+    const timer = setInterval(() => {
+      refresh();
+    }, MISSING_MS);
+    return () => clearInterval(timer);
+  }, [missing, refresh]);
   return watched;
 };

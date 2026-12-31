@@ -18,7 +18,7 @@ import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
 import { CopyLine } from './copy-line.tsx';
-import { SETUP_PROJECT } from './no-project.tsx';
+import { SETUP_PROJECT, InstallStep } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
 import { itemOf } from './starts.tsx';
@@ -32,6 +32,8 @@ type Watched = components['schemas']['WatcherOverview'];
 // The rows of the finished list before Show all.
 const FIRST = 10;
 const REFRESH_MS = 60_000;
+// The refusals under which no read answers.
+const UNREADABLE = new Set<string | undefined>(['command.missing', 'plugin.missing']);
 
 // A number on top of the page over what it counts, a dash until it is read, so a longer one moves no other.
 const Fact = ({ value, label }: { value: string | null; label: string }): ReactNode => (
@@ -197,8 +199,14 @@ const LoginWay = ({ step }: { step: OwnerSteps['steps'][number] }): ReactNode =>
   );
 };
 
-// What to do while no project is watched, in order; the login only while it is missing.
-const FirstSteps = ({ login }: { login: OwnerSteps['steps'][number] | undefined }): ReactNode => (
+// What to do while no project is watched, in order; the login and the command's install only while each is missing.
+const FirstSteps = ({
+  login,
+  install = false,
+}: {
+  login: OwnerSteps['steps'][number] | undefined;
+  install?: boolean;
+}): ReactNode => (
   <Stack align="center">
     <Text>{text('ui.projects.none')}</Text>
     <List type="ordered" size="sm" spacing="sm">
@@ -206,6 +214,11 @@ const FirstSteps = ({ login }: { login: OwnerSteps['steps'][number] | undefined 
         <List.Item>
           {text('ui.home.step', { step: 'login' })}
           <LoginWay step={login} />
+        </List.Item>
+      )}
+      {install && (
+        <List.Item>
+          <InstallStep />
         </List.Item>
       )}
       <List.Item>
@@ -274,7 +287,7 @@ const refsOf = (watched: Watched, ended: readonly Task[] | null, at: { now: numb
   [...factoryTasks(watched, { ...at, stuckMinutes: null }), ...(ended ?? [])].map(({ repo }) => repo);
 
 /**
- * While no project is watched or the plugin is missing, the first steps. Else why a read of its own failed, then, once
+ * While no project is watched or the command or plugin is missing, the first steps. Else why a read of its own failed, then, once
  * the overview answers, the factory map, the counts of what ended and what it cost, a line per agent at work and the
  * tasks that ended.
  */
@@ -293,8 +306,12 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   const journal = dataOf(journalRead.answered);
   // Whether a project is watched decides the whole page, so it waits for that list rather than change under the reader.
   if (repos.answered === null) return <Pending reads="repos" />;
-  // Without the plugin no read answers, the login's among them, so the steps stand without it and without their errors.
-  if (refusalOf(repos.answered)?.code === 'plugin.missing') return <FirstSteps login={undefined} />;
+  // Without the command or the plugin no read answers, the login's among them, so the steps stand without it and without
+  // their errors.
+  const refused = refusalOf(repos.answered)?.code;
+  if (UNREADABLE.has(refused)) {
+    return <FirstSteps login={undefined} install={refused === 'command.missing'} />;
+  }
   if (watchesNone(repos)) {
     // The list waits for the owner steps, so its first one does not push the others down.
     if (answers.steps.answered === null) return <Pending reads={undefined} />;

@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { api } from './api.ts';
 import { Home } from './home.tsx';
 import { InboxView } from './inbox.tsx';
+import { Projects } from './projects.tsx';
 import { okAnswer, renderView } from './render-view.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -56,6 +57,45 @@ it('shows only the first steps while no project is watched', async () => {
   });
   expect(bare).toContain('cedarloom setup');
   expect(bare).not.toContain('overview-facts');
+  expect(bare).not.toContain('@cedarloom/cli');
+  // Without the command, its install comes before the setup that needs it.
+  const commandless = await home({
+    answered: {
+      answer: {
+        response: new Response(null, { status: 503 }),
+        error: { code: 'command.missing', params: { command: 'cedarloom' } },
+      },
+      kept: null,
+    },
+  });
+  expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeGreaterThan(-1);
+  expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeLessThan(
+    commandless.indexOf('cedarloom setup'),
+  );
+  expect(commandless).not.toContain('overview-facts');
+});
+
+it('names the install before the setup on Projects while the command is missing', async () => {
+  const projects = await renderView(
+    '/projects',
+    () =>
+      createElement(Projects, {
+        client: api(),
+        watched: {
+          ...watched(null),
+          answered: {
+            answer: {
+              response: new Response(null, { status: 503 }),
+              error: { code: 'command.missing', params: { command: 'cedarloom' } },
+            },
+            kept: null,
+          },
+        },
+      }),
+    [],
+  );
+  expect(projects.indexOf('npm install --global @cedarloom/cli')).toBeGreaterThan(-1);
+  expect(projects.indexOf('npm install --global @cedarloom/cli')).toBeLessThan(projects.indexOf('cedarloom setup'));
 });
 
 it('filters the Inbox by everything, questions, approvals, steps, problems and dismissed, and nothing else', async () => {
