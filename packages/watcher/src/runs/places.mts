@@ -146,10 +146,16 @@ export function mergeTargetsOf(state: RunState, step: string, place: Place, occu
 }
 
 // The steps of state that ended, as advanceFlow replays them: a step that ended without a transition threw.
-export const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running').map((s) => ({ step: s.step, ...placeOf(s), ...(s.round === undefined ? {} : { round: s.round }), ...(s.transition !== undefined ? { outcome: s.transition, ...(s.selectedIndex === undefined ? {} : { selectedIndex: s.selectedIndex }) } : { error: s.reason ?? `step ${s.step} failed` }) }));
+export const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running' && !s.textRefused).map((s) => ({ step: s.step, ...placeOf(s), ...(s.round === undefined ? {} : { round: s.round }), ...(s.transition !== undefined ? { outcome: s.transition, ...(s.selectedIndex === undefined ? {} : { selectedIndex: s.selectedIndex }) } : { error: s.reason ?? `step ${s.step} failed` }) }));
 
 // Whether the last start of step at place in state is still open.
 export const running = (state: RunState, step: string, place: Place) => state.steps.findLast((s) => s.step === step && atPlace(s, place))?.status === 'running';
+
+// The end of the start of step at place before its last one, where that refused the pull request's text: the last one writes the text alone.
+export const refusedBefore = (state: RunState, step: string, place: Place) => {
+  const before = state.steps.filter((s) => s.step === step && atPlace(s, place)).at(-2);
+  return before?.textRefused ? before : undefined;
+};
 
 // Records the start of step at place, in round of the review loop where it stands in one, unless a start of it there is still open (a poll that
 // stopped while it ran); gives whether it did.

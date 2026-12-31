@@ -610,22 +610,18 @@ const SessionPalette = ({
 
 // The palette of views and links alone until a session opens.
 const ShellPalette = ({
-  client,
-  ...session
+  session: { client, watched, opened },
+  palette,
 }: {
-  client: Api | null;
-  watched: WatchedRepos;
+  session: ReturnType<typeof useSession>;
   palette: PaletteControl;
 }): ReactNode =>
   client === null ? (
-    <CommandPalette
-      opened={session.palette.opened}
-      onClose={session.palette.close}
-      commands={session.palette.commands}
-      fitting={[]}
-    />
+    <CommandPalette opened={palette.opened} onClose={palette.close} commands={palette.commands} fitting={[]} />
   ) : (
-    <SessionPalette client={client} {...session} />
+    <ReadOnlyContext value={dataOf(opened.answered)?.readOnly ?? true}>
+      <SessionPalette client={client} watched={watched} palette={palette} />
+    </ReadOnlyContext>
   );
 
 // The sidebar: desktop renders a pinned brand and filter, scrollable nav and pinned footer; a phone has a drawer alone,
@@ -748,7 +744,7 @@ const Shell = (): ReactNode => {
               <Content main={main} title={title} Toolbar={Toolbar} offer={setOffer} opened={opened} lost={lost} />
             </div>
           </LostContext>
-          <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />
+          <ShellPalette session={opened} palette={palette} />
         </div>
       </LinksContext>
     </Clock>

@@ -1,0 +1,31 @@
+{
+  "rows": [
+    {
+      "job": "5f0c1d2e-0000-4000-8000-000000000001",
+      "repo": "acme/app",
+      "pr": 14,
+      "age": 9,
+      "bytes": 3221225472,
+      "verdict": "remove",
+      "reason": "its pull request is merged"
+    },
+    {
+      "job": "5f0c1d2e-0000-4000-8000-000000000002",
+      "repo": "acme/site",
+      "pr": null,
+      "age": 2,
+      "bytes": 1073741824,
+      "verdict": "prune dependencies",
+      "reason": "2 dependency folders, 536870912 bytes"
+    },
+    {
+      "job": "5f0c1d2e-0000-4000-8000-000000000003",
+      "repo": "acme/app",
+      "pr": 20,
+      "age": 1,
+      "bytes": null,
+      "verdict": "keep",
+      "reason": "its pull request is open"
+    }
+  ]
+}

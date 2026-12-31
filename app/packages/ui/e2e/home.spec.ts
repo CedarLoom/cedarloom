@@ -124,6 +124,7 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
       },
       { id: 'ruleset:acme/docs', status: 'fail', text: 'acme/docs: no ruleset' },
       { id: 'disk', status: 'fail', text: 'free disk 12 GiB' },
+      { id: 'node', status: 'fail', text: 'Node.js 20' },
     ],
   };
   await viewWith(
@@ -155,8 +156,8 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
   await hooksRow.getByRole('button', { name: 'How to fix' }).click();
   await expect(hooksRow.locator('pre')).toContainText('/hooks');
   const diskRow = problems.getByRole('row', { name: /^Free disk space/ });
-  await expect(diskRow.getByRole('button')).toHaveCount(0);
-  await expect(diskRow.getByRole('link')).toHaveCount(0);
+  await expect(diskRow.getByRole('button')).toHaveText(['Clean up']);
+  await expect(problems.getByRole('row', { name: /^Node\.js/ }).locator('button, a')).toHaveCount(0);
   expect(sent).toHaveLength(1);
   await accessible(page);
 });

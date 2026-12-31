@@ -404,6 +404,11 @@ export const MESSAGE_IDS = [
   'ui.choices.risk',
   'ui.choices.row-decides',
   'ui.choices.since',
+  'ui.clean.ask',
+  'ui.clean.freed',
+  'ui.clean.list',
+  'ui.clean.none',
+  'ui.clean.title',
   'ui.cli.report',
   'ui.cli.restart-failed',
   'ui.cli.restart-manual',
@@ -2494,6 +2499,9 @@ export const MESSAGE_IDS = [
   'ui.view',
   'ui.view.failed',
   'ui.view.missing',
+  'ui.watcher.action',
+  'ui.watcher.restart',
+  'ui.watcher.stop-ask',
   'ui.ways',
   'ui.ways.critical',
   'ui.ways.name',
@@ -2917,6 +2925,11 @@ export interface MessagePlaceholders {
   'ui.choices.risk': 'risk';
   'ui.choices.row-decides': 'action';
   'ui.choices.since': 'since';
+  'ui.clean.ask': never;
+  'ui.clean.freed': 'done' | 'size';
+  'ui.clean.list': 'list';
+  'ui.clean.none': never;
+  'ui.clean.title': never;
   'ui.cli.report': never;
   'ui.cli.restart-failed': 'step';
   'ui.cli.restart-manual': 'from' | 'step' | 'version';
@@ -5007,6 +5020,9 @@ export interface MessagePlaceholders {
   'ui.view': 'view';
   'ui.view.failed': never;
   'ui.view.missing': 'part';
+  'ui.watcher.action': 'action';
+  'ui.watcher.restart': 'done';
+  'ui.watcher.stop-ask': 'workers';
   'ui.ways': never;
   'ui.ways.critical': 'count';
   'ui.ways.name': 'way';
