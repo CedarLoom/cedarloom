@@ -6,7 +6,7 @@ How the UI's Playwright tests run and how the showcase screenshots are updated. 
 
 ## Failed tests of a red CI
 
-`pnpm run e2e:failed e2e/<name>.spec.ts:<line>...` in `app/` builds the app and runs the tests at those lines, as CI's log names them, in Chromium alone and without pictures, so a repair is run once before its push. It takes no whole spec or suite, and no test of the `showcase` project. It needs `pnpm install` and the Chromium of Playwright. One runs at a time on the computer: a second one waits, at most 10 minutes, then says that it did not run.
+`pnpm run e2e:failed e2e/<name>.spec.ts:<line>...` in `app/` builds the app and runs the tests at those lines, as CI's log names them, in Chromium alone and without pictures, so a repair is run once before its push. It takes no whole spec or suite, and no test of the `showcase` project. It needs `pnpm install` and the Chromium of Playwright. One runs at a time on the computer: a second one waits, at most 10 minutes, then says that it did not run. A sandboxed worker has a state folder of its own, so its run waits for no other.
 
 One repair in a fresh worktree, with pnpm's store and the browser already on an 18-core Mac, took about 10 seconds: install 1 s, build 1 s, one failed test 7 s. It failed with CI's error at the same line.
 
