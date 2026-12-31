@@ -72,8 +72,9 @@ async function rateLimits(repo: string): Promise<RateLimits | null> {
     return { core: { ...r.core, reset: r.core.reset * 1000 }, graphql: { ...r.graphql, reset: r.graphql.reset * 1000 } };
   } catch { return null; }
 }
-// Each rate limit at a poll's end with what the poll's own calls spent of it: REST calls less those answered 304, and GraphQL calls.
-const budgetsOf = (after: RateLimits, calls: { rest: number; graphql: number; unchanged: number }): Budget[] => [{ ...after.core, spent: calls.rest - calls.unchanged }, { ...after.graphql, spent: calls.graphql }];
+// What a poll's own calls spent of each rate limit: REST calls less those answered 304, and GraphQL calls.
+type Spent = Record<keyof RateLimits, number>;
+const budgetsOf = (after: RateLimits, spent: Spent, before: Spent | null): Budget[] => (['core', 'graphql'] as const).map((kind) => ({ ...after[kind], spent: spent[kind], before: before && before[kind] }));
 
 // poll: the poll interval, which only a test shortens: no command, config key or variable sets it.
 export async function run(level: LogLevel, poll = POLL) {
@@ -198,6 +199,8 @@ export async function run(level: LogLevel, poll = POLL) {
   let pass: Awaited<ReturnType<typeof cycle>>['pass'] | undefined;
   // Whether the last round read no repository and none had its turn since: a slow host's turns come after the round.
   let silent = false;
+  // What the last poll that called GitHub spent, null before the first.
+  let lastSpent: Spent | null = null;
   // What finished beside the loop goes on at once, without a round.
   const goOn = async () => {
     if (!pass) return;
@@ -258,11 +261,13 @@ export async function run(level: LogLevel, poll = POLL) {
       aside('extension views', () => refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000));
       // A budget short of its reset holds the watcher's every call to that host for the wait pace gives, for workers and the owner; the polls go on, so
       // workers are still checked and stopped, and the machine check and heartbeat run.
-      const spent = { ...calls }, [first] = repos;
+      const spent: Spent = { core: calls.rest - calls.unchanged, graphql: calls.graphql }, before = lastSpent, [first] = repos;
+      // A held poll calls nothing, so it is no cheap poll between two costly ones.
+      if (calls.rest || calls.graphql) lastSpent = spent;
       if (first) aside('rate limits', async () => {
         const after = await rateLimits(first[0]);
         if (!after) return;
-        const wait = pace(budgetsOf(after, spent), Date.now(), poll);
+        const wait = pace(budgetsOf(after, spent, before), Date.now(), poll);
         log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
         const line = wait > poll ? holdOwn(Date.now() + wait) : null;
         if (line) log(`${line} budget short: no ${line} call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');

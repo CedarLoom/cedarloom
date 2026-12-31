@@ -197,17 +197,20 @@ export const POLL = 3 * 60_000;
 // The share of each GitHub rate limit the watcher leaves to workers and the owner.
 const RESERVE = 0.1;
 // One GitHub rate limit at the end of a poll: its limit, what the account has left until reset (epoch ms), and what the watcher's own
-// calls spent during the poll. Others' spend lowers remaining but stretches no wait: holding the watcher saves only its own calls.
-export type Budget = { limit: number; remaining: number; reset: number; spent: number };
+// calls spent during the poll and during its last poll before that called GitHub, null for the first since its start. Others' spend lowers
+// remaining but stretches no wait: holding the watcher saves only its own calls.
+export type Budget = { limit: number; remaining: number; reset: number; spent: number; before: number | null };
 
 // How long after a poll the next poll that calls GitHub waits: poll, or longer so that each budget left, less its reserve, lasts until
-// its reset at the watcher's spend per such poll; with nothing left above the reserve, until the reset.
+// its reset at the watcher's spend per such poll; with nothing left above the reserve, until the reset. The first poll after a start reads
+// far more than the next ones, so its spend counts as none, and while more than half of a limit is left, one costly poll counts as the one before it.
 export function pace(budgets: Budget[], now: number, poll = POLL): number {
-  return Math.max(poll, ...budgets.map(({ limit, remaining, reset, spent }) => {
+  return Math.max(poll, ...budgets.map(({ limit, remaining, reset, spent, before }) => {
     const left = reset - now;
     const room = remaining - limit * RESERVE;
     if (left <= 0) return poll;
-    return room <= 0 ? left : Math.min(left, (left * Math.max(spent, 0)) / room);
+    const cost = before === null ? 0 : remaining > limit / 2 ? Math.min(spent, before) : spent;
+    return room <= 0 ? left : Math.min(left, (left * Math.max(cost, 0)) / room);
   }));
 }
 export type Green = { head: string; since: number };

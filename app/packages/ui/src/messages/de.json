@@ -3710,9 +3710,8 @@
         "select",
         {
           "login": ["Melden Sie sich beim Repository-Host an"],
-          "add": ["Fügen Sie ein Projekt hinzu"],
+          "setup": ["Führen Sie im Ordner Ihres Projekts aus"],
           "start": ["Starten Sie den Watcher"],
-          "active": ["Stellen Sie das Projekt auf Aktiv"],
           "other": ["Markieren Sie ein Ticket als bereit"]
         }
       ]
@@ -5005,7 +5004,7 @@
     "ui.projects.clone-branch": ["Branch des Clones"],
     "ui.projects.count": [["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }]],
     "ui.projects.empty": [
-      "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Pflegen, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+      "Der Watcher beobachtet noch kein Projekt. Führen Sie diesen Befehl in einem Terminal im Ordner Ihres Projekts aus:"
     ],
     "ui.projects.failing": [
       ["count", "plural", { "one": ["Hauptbranch schlägt fehl"], "other": ["#", " Hauptbranches schlagen fehl"] }]

@@ -166,7 +166,7 @@ test('guard ordinary: a command that only reads the CedarLoom config, or names c
 });
 
 test('guard ordinary: a helper function in front of the cedarloom command is judged by what it is called with', async () => {
-  const helper = (call: string) => `CLI="$PWD/cli/src/cedarloom.mts"; c() { node "$CLI" "$@"; }; ${call}`;
+  const helper = (call: string) => `CLI="$PWD/cli/src/cedarloom.js"; c() { node "$CLI" "$@"; }; ${call}`;
   await refuses(['c config set agents codex', 'c mode o/r build', 'c mode "$R" build', 'for s in status merge; do c $s; done'].map(helper));
   await passes([...['c config show', 'c mode o/r off', 'c merge off o/r', 'c queue list "$R"', 'for s in status doctor; do c $s; done', 'ARGS=(status --json); c "${ARGS[@]}"'].map(helper), 'c() { curl -s "$@"; }; c -X POST "$URL" -d x']);
 });

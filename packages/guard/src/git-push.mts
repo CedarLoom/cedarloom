@@ -1,11 +1,11 @@
-// The tags a git push names (docs/plugins/github.md#releases-and-tags), for the guard to judge each as a release (autonomy.actions.release). A push
+// Where a git push goes, and the tags it names (docs/plugins/github.md#releases-and-tags), for the guard to judge each as a release (autonomy.actions.release). A push
 // that names no tag is no release here: it pushes the branches its refspecs or the repository's settings name.
 import { devNull, homedir, userInfo } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { ownersRead } from '@cedarloom/config/guard-calls';
 import { isWatched, program, shown } from '@cedarloom/config/guard-names';
-import { originRepository } from '@cedarloom/contracts/names';
+import { originOf, originRepository } from '@cedarloom/contracts/names';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { sh } from '@cedarloom/shared/child';
 import { pushedIn, readCalls } from './calls.mts';
@@ -441,6 +441,53 @@ function redirected(path: string, dir: string): boolean {
     if (nothing(error, 1, false)) return false;
     throw error;
   }
+}
+
+// Where the words of a push (after push) send it: the first operand, else --repo's value, and '' where they name nothing.
+function destination(rest: string[]): string {
+  let repo = '';
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a === '--') return rest[i + 1] ?? repo;
+    if (!a.startsWith('-') || a === '-') return a;
+    if (a === '--repo') repo = rest[i + 1] ?? '';
+    else if (a.startsWith('--repo=')) repo = a.slice(7);
+    if (VALUES.has(a)) i++;
+  }
+  return repo;
+}
+// The remote or URL the settings of dir give a push that names none on the branch it stands on; '' where they give none, so git takes origin.
+function defaultRemote(dir: string): string {
+  charge(GIT_START);
+  try {
+    return reads(dir, ['for-each-ref', '--points-at=HEAD', '--format=%(HEAD)%(push:remotename)', 'refs/heads']).split('\n').find((line) => line.startsWith('*'))?.slice(1) ?? '';
+  } catch {
+    return '';
+  }
+}
+// Whether the remote or address of a push is on this machine, belongs to the owner of dir's origin, is the only remote of dir or is a repository the
+// watcher reads. dir is null where the guard cannot place the push.
+function ownPlace(remote: string, dir: string | null): boolean {
+  const urls = dir === null ? [remote] : pushTargets(remote, dir);
+  const every = dir === null ? [] : pushTargets('', dir) ?? [], origin = dir === null ? null : pushTargets('origin', dir)?.[0] ?? null;
+  if (!urls?.length) return false;
+  if (every.length && every.every((url) => urls.includes(url))) return true;
+  const ownerOf = (url: string) => { const at = originOf(url); return at && `${at.provider}:${at.repo.split('/', 1)[0]!.toLowerCase()}`; };
+  const owner = origin === null ? undefined : ownerOf(origin);
+  return urls.every((url) => {
+    if (/^(?:file:\/\/|[/~]|\.\.?(?:\/|$))/.test(url) || (dir !== null && !url.includes(':') && existsSync(resolve(dir, url)))) return true;
+    const repo = originRepository(url);
+    return url === origin || (repo !== undefined && ((owner !== undefined && ownerOf(url) === owner) || (ownersRead() && isWatched(repo))));
+  });
+}
+/** Whether a push (its words after push) goes, or may go, to a place that is not ownPlace. One that names no remote counts only where a setting names one. */
+export function pushesElsewhere(rest: string[], dirs: string[] | null): boolean {
+  const named = destination(rest);
+  if (named === 'origin') return false;
+  // A folder of a cd may be the parent of the repository.
+  const here = (dirs ?? []).filter((dir) => isRepository(dir));
+  if (named !== '') return here.length ? here.some((dir) => !ownPlace(named, dir)) : !ownPlace(named, null);
+  return here.some((dir) => { const remote = defaultRemote(dir); return remote !== '' && remote !== 'origin' && !ownPlace(remote, dir); });
 }
 
 // What a refspec side is: a tag (its name), another ref, unread (a tag the guard cannot name as one), or unsure (a name that may be a

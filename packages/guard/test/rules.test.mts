@@ -58,6 +58,8 @@ function sandbox(config: object = {}) {
 
 test('guard test: a call is answered by its rule, and neither it nor gh runs and no state is written', () => {
   const { home, mark, rules, asked } = sandbox();
+  // The only remote, so the pushes below go to the repository's own place.
+  assert.equal(spawnSync('git', ['-C', join(home, 'work'), 'remote', 'add', 'origin', 'https://example.invalid/o/r.git']).status, 0);
   assert.deepEqual(asked('echo x > left.txt && ls'), ['passes', null, null]);
   assert.deepEqual(asked('gh release create v1'), ['refused', null, 'github-release']);
   assert.deepEqual(asked('gh pr edit 5 -R o/r --body x'), ['logged', null, null]);

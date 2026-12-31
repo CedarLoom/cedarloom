@@ -8,7 +8,7 @@ The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://g
 npm install --global @cedarloom/cli
 ```
 
-It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the plugin `cedarloom@cedarloom` installed in the plugin agent (`pluginAgent` in your user config): `claude` (Claude Code, the default), `codex`, `antigravity` or `copilot`; where no agent has it yet, [`cedarloom setup`](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/setup.md) installs it. The command reads that key from the user config file itself; without the file or the key it takes `claude`, or, where Claude Code lacks the plugin and exactly one of the others has it, that one. Any other value is refused. It finds the install by agent:
+It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later (on another version it names both and exits with 1), and the plugin `cedarloom@cedarloom` installed in the plugin agent (`pluginAgent` in your user config): `claude` (Claude Code, the default), `codex`, `antigravity` or `copilot`; where no agent has it yet, [`cedarloom setup`](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/setup.md) installs it. The command reads that key from the user config file itself; without the file or the key it takes `claude`, or, where Claude Code lacks the plugin and exactly one of the others has it, that one. Any other value is refused. It finds the install by agent:
 
 - `claude`: the user-scope install (scope "user") in Claude Code's `installed_plugins.json`, in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins`. In a watcher's worker on another account it is the plugin the worker was started with (`CEDARLOOM_PLUGIN_DIR`), whatever `pluginAgent` names, except for `update`, `doctor`, `setup`, `start` and `restart`, and for `stop` while the installed plugin is whole.
 - `codex`: the version folder Codex loads from its plugin cache, `${CODEX_HOME:-~/.codex}/plugins/cache/cedarloom/cedarloom/<version>`: `local`, else the highest version.
@@ -62,6 +62,7 @@ A command given `--json` that fails without printing its document prints one lin
 | --- | --- | --- |
 | `usage` | `reason` | The arguments, or the draft trigger they name, are wrong; `reason` says why or what the command takes. |
 | `failed` | none | Any failure without a code of its own, some wrong arguments that only the plugin's script checks included, such as a wrong `--since` of `tasks` or `logs`; stderr says why. |
+| `plugin.missing` | none | No agent has the plugin: `cedarloom setup` installs it. |
 | `flow.unknown` | `id` | No flow template has this id. |
 | `flow.conflict` | `id`, `expected`, `actual` | The saved template is not the one `--expect` names; each is a `planHash`, or `none` for no template. |
 | `flow.invalid` | `reason`, `step` | A template, or a write of one, is refused; `step` is the id of the step the reason names, absent without one. |

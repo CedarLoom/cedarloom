@@ -450,30 +450,32 @@ test('tasks: bot threads of a task: those of each merged pull request of a reope
   assert.deepEqual(task!.bots, [{ bot: 'a[bot]', addressed: false }, { bot: 'c[bot]', addressed: true }]);
 });
 
-test('tasks: fixed after merge: the first fix or revert the log lists after the merge within 14 days that changes a line of the merge, a lockfile aside, fixes it; the fold reads it', () => {
+test('tasks: fixed after merge: the first fix or revert the log lists after the merge within 3 days that has at least half of the lines it replaced from the merge fixes it; the fold reads it', () => {
   const closed = (pr: number, mergeCommit: string) => closedEvent(pr, mergeCommit, '2026-11-01T12:00:00.000Z');
-  const commit = (oid: string, at: string, files: string[], title = 'fix: it') => ({ oid, at, title, files });
+  // files: the lines the commit replaced in each; by: how many of those in src/ each merge wrote.
+  const wrote = new Map<string, Record<string, number>>();
+  const commit = (oid: string, at: string, files: Record<string, number>, by: Record<string, number> = {}, title = 'fix: it') => { wrote.set(oid, by); return { oid, at, title, files: new Map(Object.entries(files)) }; };
   // The log, newest first.
   const found = fixesAfter([closed(11, 'aaa'), closed(12, 'bbb'), closed(13, 'ccc'), closed(14, 'ddd')], [
-    // Day 15 after its merge: none.
-    commit('late', '2026-11-16T12:00:01Z', ['src/b.ts']),
-    commit('f2', '2026-11-08T00:00:00Z', ['src/a.ts']),
-    // Listed after the merge, though its committer clock puts it before it (a merge queue): it counts.
-    commit('f1', '2026-11-01T11:30:00Z', ['docs/x.md', 'src/a.ts']),
-    // A lockfile alone: none.
-    commit('lock', '2026-11-02T00:00:00Z', ['web/package-lock.json', 'pnpm-lock.yaml']),
+    // The fourth day after its merge: none.
+    commit('late', '2026-11-04T12:00:01Z', { 'src/b.ts': 4 }, { bbb: 4 }),
+    commit('f2', '2026-11-03T00:00:00Z', { 'src/a.ts': 2 }, { aaa: 2 }),
+    // Half of the lines it replaced, over all its files, are the merge's. Listed after the merge, though its committer clock puts it before it (a merge queue).
+    commit('f1', '2026-11-01T11:30:00Z', { 'src/x.ts': 3, 'src/a.ts': 5 }, { aaa: 4, old: 1 }),
+    // A small share: none, and the later f1 still marks the merge.
+    commit('small', '2026-11-01T11:20:00Z', { 'src/x.ts': 4, 'src/a.ts': 5 }, { aaa: 4, old: 1 }),
+    // Only added lines: none.
+    commit('added', '2026-11-01T14:30:00Z', { 'src/c.ts': 0 }),
     // A new feature on the merge's lines: none.
-    commit('feature', '2026-11-01T14:00:00Z', ['src/a.ts'], 'feat: more, and fix the docs'),
-    // The same file, but other lines of it: none.
-    commit('beside', '2026-11-01T13:00:00Z', ['src/a.ts']),
-    commit('ccc', '2026-11-01T12:00:00Z', ['src/c.ts', 'web/package-lock.json']),
-    commit('bbb', '2026-11-01T12:00:00Z', ['src/b.ts']),
-    commit('aaa', '2026-11-01T12:00:00Z', ['src/a.ts', 'pnpm-lock.yaml']),
+    commit('feature', '2026-11-01T14:00:00Z', { 'src/a.ts': 1 }, { aaa: 1 }, 'feat: more, and fix the docs'),
+    commit('ccc', '2026-11-01T12:00:00Z', { 'src/c.ts': 0 }),
+    commit('bbb', '2026-11-01T12:00:00Z', { 'src/b.ts': 0 }),
+    commit('aaa', '2026-11-01T12:00:00Z', { 'src/a.ts': 0 }),
     // Listed before the merge, though its clock is later: none.
-    commit('early', '2026-11-03T00:00:00Z', ['src/c.ts']),
-  ], (oid) => new Set(oid === 'beside' ? ['old'] : ['aaa', 'bbb', 'ccc']), fixTitle(['feat: a', 'fix: b', 'chore: c']));
+    commit('early', '2026-11-03T00:00:00Z', { 'src/c.ts': 1 }, { ccc: 1 }),
+  ], (oid) => new Map(Object.entries(wrote.get(oid)!)), fixTitle(['feat: a', 'fix: b', 'chore: c']));
   // ddd's merge commit is not among the commits, so it has no files to match.
-  assert.deepEqual(found.map((e) => [e.event, e.pr, e.merge, e.commit, e.at]), [['fixed-after', 11, 'aaa', 'f1', '2026-11-01T11:30:00.000Z']]);
+  assert.deepEqual(found.map((e) => [e.event, e.pr, e.merge, e.commit, e.at, e.share]), [['fixed-after', 11, 'aaa', 'f1', '2026-11-01T11:30:00.000Z', 0.5]]);
   const merged = { ...closed(11, 'aaa'), pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] };
   const tasks = fold([{ event: 'claimed', at: '2026-11-01T09:00:00.000Z', repo: 'acme/widget', issue: 1, pr: null }, merged, ...found]);
   assert.deepEqual(tasks.map((k) => k.fixedAfter), ['2026-11-01T11:30:00.000Z']);

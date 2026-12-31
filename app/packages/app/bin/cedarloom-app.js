@@ -66,9 +66,15 @@ function coreModule(file) {
   });
 }
 
-// The range check and the language of core; a failure to load them ends as cli.internal, as a failure to load the
+// The range check of shared and the language of core; a failure to load them ends as cli.internal, as a failure to load the
 // bundle does.
-Promise.all([coreModule('node-range.js'), coreModule('language.js')])
+Promise.all([
+  // Named in full, so knip sees the dependency.
+  import('@cedarloom/shared/node-range').catch(function () {
+    return import('@cedarloom/app/node-range.js');
+  }),
+  coreModule('language.js'),
+])
   .then(function (modules) {
     language = modules[1].localeLanguage(process.env);
     if (modules[0].nodeSupported(found, required)) {

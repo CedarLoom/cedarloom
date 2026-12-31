@@ -9,7 +9,7 @@
       "exports",
       "types"
     ],
-    "app/packages/core/src/node-range.d.ts": [
+    "packages/shared/src/node-range.d.ts": [
       "exports"
     ],
     "app/packages/ui/src/openapi.d.ts": [
@@ -66,7 +66,7 @@
     "cli": {
       "entry": [
         "build.mts",
-        "src/cedarloom.mts",
+        "src/cedarloom.js",
         "src/commands/*.mts",
         "src/doctor/*.mts",
         "test/*.test.mts"

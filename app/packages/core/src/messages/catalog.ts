@@ -80,6 +80,7 @@ export const MESSAGE_IDS = [
   'login.missing',
   'mode.partial',
   'node.version-unsupported',
+  'plugin.missing',
   'project.clone-unknown',
   'rule-text.unknown',
   'rule-text.unopened',
@@ -180,6 +181,7 @@ export interface MessagePlaceholders {
   'login.missing': 'command';
   'mode.partial': 'command' | 'message' | 'repos';
   'node.version-unsupported': 'found' | 'required';
+  'plugin.missing': never;
   'project.clone-unknown': 'clone';
   'rule-text.unknown': 'name';
   'rule-text.unopened': 'file';
