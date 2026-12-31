@@ -36,7 +36,7 @@
       "settings.tsx"
     ],
     "pulls.spec.ts": ["pull.tsx", "pulls.tsx"],
-    "settings.spec.ts": ["projects.tsx", "settings-moved.tsx", "settings.tsx"],
+    "settings.spec.ts": ["health-tabs.tsx", "projects.tsx", "settings-moved.tsx", "settings.tsx"],
     "shell.spec.ts": "all",
     "showcase.spec.ts": "all",
     "tasks-measured.spec.ts": "all",
