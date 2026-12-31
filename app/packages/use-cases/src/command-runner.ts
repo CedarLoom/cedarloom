@@ -90,7 +90,12 @@ const LONG = new Map([
   ['setup --machine --yes', 300_000],
   ['restart', 1_800_000],
   ['stop', 1_800_000],
+  // Reads, and creates, the labels of each repository of an owner.
+  ['watch plan', 600_000],
+  ['watch add', 600_000],
 ]);
+const longOf = (args: readonly string[]): number | undefined =>
+  LONG.get(args[0] ?? '') ?? LONG.get(args.slice(0, 2).join(' ')) ?? LONG.get(args.join(' '));
 
 // It asks the model once per 20 tickets, of up to 1000 tickets per tracker.
 const isTriageRun = (command: string, args: readonly string[]): boolean =>
@@ -107,8 +112,7 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
   if (isTriageRun(command, args)) return 3_600_000;
   // A trial asks the judge once per job of ten tasks.
   if (isTrial(command, args)) return 1_800_000;
-  if (command !== 'cedarloom') return 120_000;
-  return LONG.get(args[0] ?? '') ?? LONG.get(args.join(' ')) ?? 120_000;
+  return (command === 'cedarloom' ? longOf(args) : undefined) ?? 120_000;
 };
 
 /**

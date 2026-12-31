@@ -146,10 +146,20 @@ export const respawner =
     return () => child.kill('SIGTERM');
   };
 
+// A removed working folder has no name; the app still starts.
+const startFolder = (home: string): { cwd: string; lost?: string } => {
+  try {
+    return { cwd: process.cwd() };
+  } catch (error) {
+    return { cwd: home, lost: `${printable(`${String(error)}; starting in ${home}`)}\n` };
+  }
+};
+
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
 export const run = (manifest: { version: string }): void => {
   const home = homedir();
   const cedarloom = cedarloomState(process.env, home);
+  const { cwd, lost } = startFolder(home);
   const io: AppIo = {
     argv: process.argv.slice(2),
     env: process.env,
@@ -166,6 +176,7 @@ export const run = (manifest: { version: string }): void => {
     spawn: spawnIn,
     startIn,
     home,
+    cwd,
     watcher: join(cedarloom, 'watcher'),
     userConfig: userConfigFile(process.env),
     config: readConfigFile,
@@ -182,6 +193,8 @@ export const run = (manifest: { version: string }): void => {
   starting.then(
     (started) => {
       if ('exitCode' in started) process.exitCode = started.exitCode;
+      // Only a served app uses the folder.
+      else if (lost !== undefined) io.stderr(lost);
     },
     (error: unknown) => {
       process.exitCode = crashed(io, error);

@@ -20,6 +20,8 @@ export interface Machine {
   exec: Exec;
   /** Runs the cedarloom and git commands in a folder: a watched repository's clone. */
   execIn: (cwd: string) => Exec;
+  /** The folder the app was started in. */
+  started: string;
   /** Runs a cedarloom command that prints bytes, such as a run's artifact. */
   execBytes: ExecBytes;
   /** Starts a cedarloom command the page follows while it runs: a long-running extension action. */

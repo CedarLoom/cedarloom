@@ -19,6 +19,7 @@ import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
 import { FirstSteps, useFirstTaskDue } from './first-steps.tsx';
 import { machineDue, useMachineSetup } from './machine-step.tsx';
+import { AddProject } from './project-changes.tsx';
 import type { components } from './openapi.d.ts';
 import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
 import { itemOf } from './starts.tsx';
@@ -248,6 +249,7 @@ const stepsAlone = (
   return (
     <Stack>
       <Text>{text('ui.projects.none')}</Text>
+      <AddProject client={client} />
       <AttentionFailures asked={[answers.steps]} />
       {steps}
     </Stack>

@@ -26,6 +26,27 @@ export const MESSAGE_IDS = [
   'ui.acts.start',
   'ui.acts.title',
   'ui.acts.varies',
+  'ui.add.action',
+  'ui.add.at',
+  'ui.add.comes-in',
+  'ui.add.entry',
+  'ui.add.input',
+  'ui.add.labels',
+  'ui.add.left-out',
+  'ui.add.move',
+  'ui.add.move-name',
+  'ui.add.moves',
+  'ui.add.other',
+  'ui.add.own-mode',
+  'ui.add.remove',
+  'ui.add.remove-name',
+  'ui.add.removed',
+  'ui.add.restored',
+  'ui.add.show',
+  'ui.add.unread',
+  'ui.add.watched',
+  'ui.add.way',
+  'ui.add.why',
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
@@ -2532,6 +2553,27 @@ export interface MessagePlaceholders {
   'ui.acts.start': 'auto';
   'ui.acts.title': never;
   'ui.acts.varies': never;
+  'ui.add.action': never;
+  'ui.add.at': 'path';
+  'ui.add.comes-in': 'count' | 'names';
+  'ui.add.entry': 'target';
+  'ui.add.input': 'way';
+  'ui.add.labels': 'names' | 'repo';
+  'ui.add.left-out': never;
+  'ui.add.move': never;
+  'ui.add.move-name': 'repo';
+  'ui.add.moves': 'path' | 'repo';
+  'ui.add.other': 'repo' | 'target';
+  'ui.add.own-mode': 'mode' | 'repo';
+  'ui.add.remove': never;
+  'ui.add.remove-name': 'repo';
+  'ui.add.removed': 'target';
+  'ui.add.restored': 'target';
+  'ui.add.show': never;
+  'ui.add.unread': 'names';
+  'ui.add.watched': 'target';
+  'ui.add.way': 'way';
+  'ui.add.why': 'repo' | 'why';
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;

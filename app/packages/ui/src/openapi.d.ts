@@ -2569,6 +2569,119 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          folder?: string;
+          name?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['WatchPlan'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/change': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ProjectChangeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue': {
     parameters: {
       query?: never;
@@ -10124,6 +10237,53 @@ export interface components {
             workMode: 'off' | 'maintain' | 'active';
           }[];
         };
+    WatchPlanInput: {
+      target: string;
+      path: string | null;
+      watched: boolean;
+      workMode: ('off' | 'maintain' | 'active') | null;
+      repos: string[];
+      leftOut: {
+        repo: string;
+        /** @enum {string} */
+        why: 'archived' | 'fork' | 'excluded' | 'readonly';
+      }[];
+      ownModes: {
+        repo: string;
+        /** @enum {string} */
+        workMode: 'off' | 'maintain' | 'active';
+      }[];
+      labels: {
+        repo: string;
+        names: string[];
+      }[];
+      unread: string[];
+    };
+    ProjectChangeInput:
+      | {
+          /** @constant */
+          change: 'add';
+          target: string;
+          path: string | null;
+          /** @enum {string} */
+          workMode: 'maintain' | 'active';
+        }
+      | {
+          /** @constant */
+          change: 'remove';
+          target: string;
+        }
+      | {
+          /** @constant */
+          change: 'restore';
+          target: string;
+        }
+      | {
+          /** @constant */
+          change: 'folder';
+          target: string;
+          path: string;
+        };
     ModeChangedInput: {
       output: string;
       before:
@@ -16694,6 +16854,53 @@ export interface components {
             /** @enum {string} */
             workMode: 'off' | 'maintain' | 'active';
           }[];
+        };
+    WatchPlan: {
+      target: string;
+      path: string | null;
+      watched: boolean;
+      workMode: ('off' | 'maintain' | 'active') | null;
+      repos: string[];
+      leftOut: {
+        repo: string;
+        /** @enum {string} */
+        why: 'archived' | 'fork' | 'excluded' | 'readonly';
+      }[];
+      ownModes: {
+        repo: string;
+        /** @enum {string} */
+        workMode: 'off' | 'maintain' | 'active';
+      }[];
+      labels: {
+        repo: string;
+        names: string[];
+      }[];
+      unread: string[];
+    };
+    ProjectChange:
+      | {
+          /** @constant */
+          change: 'add';
+          target: string;
+          path: string | null;
+          /** @enum {string} */
+          workMode: 'maintain' | 'active';
+        }
+      | {
+          /** @constant */
+          change: 'remove';
+          target: string;
+        }
+      | {
+          /** @constant */
+          change: 'restore';
+          target: string;
+        }
+      | {
+          /** @constant */
+          change: 'folder';
+          target: string;
+          path: string;
         };
     ModeChanged: {
       output: string;

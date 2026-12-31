@@ -19,6 +19,7 @@ import { type Edit, type SetKey } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
 import { answered, asked, offerRules } from '../host-offers.mts';
+import { createLabels, missingLabels } from '../labels.mts';
 import { codexHooksSteps, current, install, itemText, proposedRoles, setupMachine, skillsSteps, userBytes } from '../machine-setup.mts';
 import { configuredHosts, host, installOf, loaderPath, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, SKILLS_PLUGIN, useAgent, useListedInstall, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
@@ -198,10 +199,7 @@ async function setupCommand(command: Setup) {
 
   for (const check of await extensionFindings(pluginFolder(), cfg.extensions ?? [])) steps.push(check.text);
 
-  const names = JSON.stringify(await atHost(host<string[] | null>('issues', 'labelNames', repo, repo)));
-  const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: names });
-  if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
-  const labels = missing.stdout.split('\n').filter(Boolean);
+  const labels = await missingLabels(repo);
   // The selected hosts the agents name, once this plan's agents are set, with no install of this version, or Codex without its review agents: a worker loads its host's own
   // install, which applying brings with the skills plugin, as cedarloom update at this version does.
   const agentsSet = items.find((i): i is SetKey => i.name === 'config set' && i.key.join('.') === 'agents')?.value;
@@ -247,14 +245,7 @@ async function setupCommand(command: Setup) {
     if (hosts.length) {
       install(hosts);
     }
-    if (labels.length) {
-      const created = run(process.execPath, [script('labels.mts'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
-      process.stdout.write(created.stdout);
-      if (created.status !== 0) {
-        console.error(created.stderr || 'the setup labels script failed');
-        process.exitCode = 1;
-      }
-    }
+    createLabels(repo, labels);
     // What failed to apply is planned again.
     if (process.exitCode) next = again(c);
   } else {

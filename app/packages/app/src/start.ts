@@ -64,6 +64,8 @@ export interface AppIo extends SessionSource {
   startIn: (cwd: string) => Start;
   /** The user's home folder, where the cedarloom and git commands run but in a watched clone. */
   home: string;
+  /** The folder the app was started in. */
+  cwd: string;
   /** The watcher's state folder. */
   watcher: string;
   /** The user config, which may not exist. */
@@ -229,6 +231,7 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => {
   return {
     exec: execIn(io.home),
     execIn,
+    started: io.cwd,
     execBytes: io.execBytes(io.home),
     spawn: io.spawn(io.home),
     startIn: io.startIn,

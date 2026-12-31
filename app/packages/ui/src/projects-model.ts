@@ -10,7 +10,7 @@ type Schemas = components['schemas'];
 type Watched = Schemas['WatchedRepos']['repos'][number];
 
 /** A project of the watched ones with what its row shows. */
-export interface Project extends Pick<Watched, 'repo' | 'modeFrom'> {
+export interface Project extends Pick<Watched, 'repo' | 'modeFrom' | 'clone'> {
   mode: WorkMode;
   /** The tickets that would start if it were Active; 0 where it is, null where the watcher has not read them. */
   waiting: number | null;
@@ -28,7 +28,7 @@ export interface Organization {
 }
 
 const projectOf = (
-  { repo, workMode, modeFrom, wouldStart }: Watched,
+  { repo, workMode, modeFrom, wouldStart, clone }: Watched,
   cells: Project['cells'],
   states: Schemas['ProjectStates'] | null,
 ): Project => {
@@ -36,6 +36,7 @@ const projectOf = (
   const active = workMode === 'active';
   return {
     repo,
+    clone,
     mode: workMode,
     modeFrom,
     waiting: active ? 0 : wouldStart,
