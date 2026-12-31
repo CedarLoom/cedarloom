@@ -1,5 +1,8 @@
 {
   "messages": {
+    "agent.missing": [
+      "Es wurde kein Agent gefunden, den CedarLoom ausführt. Installieren Sie einen und laden Sie dann diese Seite neu."
+    ],
     "api.bad-fields": ["Die Anfrage ist ungültig. Felder mit Fehlern: ", ["issues"]],
     "api.bad-request": ["Die Anfrage ist ungültig."],
     "api.internal": [
@@ -415,12 +418,17 @@
     "flow.invalid": ["Flow ist ungültig: ", ["reason"]],
     "flow.size": ["Flow überschreitet das Limit von ", ["max"], " Byte."],
     "flow.unknown": ["Flow ", ["id"], " wurde nicht gefunden."],
+    "folder.not-a-clone": [
+      ["path"],
+      " ist kein Klon eines Repositorys mit einem origin. Wählen Sie den obersten Ordner eines Klons."
+    ],
     "history.not-found": ["Im Verlauf steht keine Aktion für ", ["target"], " um ", ["at"], "."],
     "history.not-revertable": [
       "Die Änderung an ",
       ["target"],
       " lässt sich hier nicht zurücknehmen: nur die Bearbeitung der Benutzerkonfiguration, und keine, deren Wert ein Geheimnis war, vorher nicht gesetzt war oder später erneut geändert wurde."
     ],
+    "host.unknown": ["Das Repository liegt auf keinem Host, den CedarLoom kennt."],
     "journal.unreadable": [
       [
         "count",
@@ -448,7 +456,7 @@
       " noch. Starten Sie den nächsten Lauf, wenn dieser endet, oder stoppen Sie ihn."
     ],
     "login.missing": [
-      "Sie sind nicht bei GitHub angemeldet. Führen Sie ",
+      "Sie sind nicht beim Repository-Host angemeldet. Führen Sie ",
       ["command"],
       " in einem Terminal aus und laden Sie diese Seite dann neu."
     ],
@@ -474,6 +482,7 @@
       ["clone"],
       " ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
     ],
+    "repository.unknown": [["repo"], " wurde auf dem Host nicht gefunden, oder Ihre Anmeldung darf es nicht sehen."],
     "rule-text.unknown": ["Hier gilt kein eigener Regeltext als ", ["name"], ", daher wurde keiner geöffnet."],
     "rule-text.unopened": [["file"], " wurde nicht geöffnet: Das Standardprogramm dafür startete nicht oder brach ab."],
     "run.streams-busy": ["Es können höchstens ", ["limit"], " Live-Log-Streams gleichzeitig geöffnet sein."],

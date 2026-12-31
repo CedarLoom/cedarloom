@@ -118,7 +118,7 @@ function printActs({ holds, rows }: Acts) {
 
 async function project(repo: string, json: boolean, withBranchRules: boolean) {
   const cfg = await repoConfigOf(repo, await cedarloomFile(repo));
-  if (!ownerOf(cfg, repo) && !watchesRepo(entryOf(cfg, repo))) throw new Error(`${repo}: not watched; watch it first: cedarloom watch add ${repo} <path of its clone>`);
+  if (!ownerOf(cfg, repo) && !watchesRepo(entryOf(cfg, repo))) throw new Error(`${repo}: not watched; watch it first: cedarloom watch add ${repo}`);
   await refuseUndiscovered(cfg, repo);
   const settings = settingsOf(repo, cfg);
   const branchRules = withBranchRules ? await branchRulesOf(repo, cfg) : undefined;

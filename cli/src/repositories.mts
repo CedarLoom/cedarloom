@@ -1,5 +1,6 @@
 // The repositories the watcher works in, from the user config and the host.
 import { REPO_NAME, REPOSITORY_GONE } from '@cedarloom/contracts/names';
+import { Failure } from '@cedarloom/shared/failure';
 import { entryOf, isLeftAlone, type Watch, watchesRepo } from '@cedarloom/shared/order';
 import { configsOf, entryNames, host, repoConfigOf, type Resolved } from './plugin.mts';
 import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';
@@ -19,9 +20,31 @@ export const foundProblem = (repo: string, problem: Problem) => { problems.set(r
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 export const ownerRepositories = (owner: string) => host<Listed[]>('repository', 'ownerRepositories', null, owner);
 
+// shortcut: the login hint of gh, glab and az alone; add another host CLI's when its provider's missing login must have the code.
+const LOGIN_COMMAND = /\b(?:gh|glab) auth login\b|\baz login\b/;
+// A read of the repository host, its failure coded login.missing where the host's CLI names the command that logs in.
+export async function atHost<T>(read: Promise<T>): Promise<T> {
+  try { return await read; } catch (e) {
+    const { message } = e as Error, command = LOGIN_COMMAND.exec(message)?.[0];
+    if (command) throw new Failure(message, { code: 'login.missing', params: { command } });
+    throw e;
+  }
+}
+// Refuses a repository the host does not find.
+export async function refuseGone(repo: string) {
+  try { await atHost(host('repository', 'defaultBranch', repo, repo, ['cedarloom.json'])); } catch (e) {
+    if ((e as Error).message.includes(REPOSITORY_GONE)) throw new Failure(`${repo}: no such repository on the host, or your login cannot see it`, { code: 'repository.unknown', params: { repo } });
+    throw e;
+  }
+}
+
 const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether discovery takes r of a watched owner (watchable in the plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to.
-const discovered = (r: Listed) => !r.isArchived && !r.isFork && PUSH.includes(r.viewerPermission ?? '');
+export type LeftOut = 'removed' | 'fork' | 'archived' | 'no-push';
+const skipped = (r: Listed): LeftOut | undefined => (r.isFork ? 'fork' : r.isArchived ? 'archived' : PUSH.includes(r.viewerPermission ?? '') ? undefined : 'no-push');
+const discovered = (r: Listed) => !skipped(r);
+// Why watching its owner would leave r out: an entry of its own that watches it wins, then one that leaves it alone, else discovery's rule.
+export const leftOut = (cfg: Watch, r: Listed): LeftOut | undefined => (watchesRepo(entryOf(cfg, r.nameWithOwner)) ? undefined : isLeftAlone(cfg, r.nameWithOwner) ? 'removed' : skipped(r));
 // Whether the watcher polls r: one its own entry watches, else one of a watched owner it discovers and that is not left alone.
 const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
   || (Object.keys(cfg.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && discovered(r) && !isLeftAlone(cfg, r.nameWithOwner));

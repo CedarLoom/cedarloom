@@ -104,9 +104,14 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   writeFileSync(file, JSON.stringify({ agents: ['claude'], repos: { 'Acme/Site': { path: folder } } }));
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', ...args], { env: { ...env, PATH: bin }, encoding: 'utf8', cwd: folder });
   const plan = join(home, 'plan.json');
-  const planned = run(folder, '--agents', 'claude', '--plan', plan);
+  const planned = run(folder, '--agents', 'claude', '--plan', plan, '--json');
   assert.equal(planned.status, 0, planned.stderr);
-  assert.match(planned.stdout, /^ {2}cl:needs-triage/m);
+  // --json is the plan alone.
+  const { repo, workMode, labels, steps, warnings } = JSON.parse(planned.stdout);
+  assert.deepEqual([repo, workMode, labels.map((l: string) => l.split('\t')[0])], ['Acme/Site', 'maintain', ['cl:needs-triage']]);
+  assert.ok(steps.some((s: string) => s.startsWith('work mode:')), planned.stdout);
+  assert.ok(warnings.includes('On a machine other people use too, run agents in a sandbox or under a separate OS user.'), planned.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(plan, 'utf8')), JSON.parse(planned.stdout));
   // Another actor removes cl:needs-human: the new plan differs, so nothing is applied.
   writeFileSync(existing, all.filter((l) => l !== 'cl:needs-triage' && l !== 'cl:needs-human').join('\n'));
   const changed = run('--apply', plan);
@@ -217,9 +222,20 @@ test('cli: setup where no agent has the plugin installs it in the one agent foun
   assert.ok(!existsSync(join(home, 'agy-installed')));
   assert.equal(readFileSync(file, 'utf8'), '{}\n');
 
+  // The plan lists the install alone, which --apply applies.
+  const saved = join(home, 'plan.json');
+  const planned = run('--plan', saved, '--json');
+  assert.equal(planned.status, 0, planned.stderr);
+  const { repo, workMode, items, hosts } = JSON.parse(planned.stdout);
+  assert.deepEqual([repo, workMode, items, hosts], ['Acme/Site', 'maintain', [], ['antigravity']]);
+  assert.ok(!existsSync(join(home, 'agy-installed')));
+  const installed = spawnSync(process.execPath, [CLI, 'setup', '--apply', saved], { env: { ...env, PATH: bin }, encoding: 'utf8' });
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.ok(existsSync(join(home, 'agy-installed')));
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
+
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
-  assert.ok(existsSync(join(home, 'agy-installed')));
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).agents, ['antigravity']);
 });
 
@@ -284,4 +300,21 @@ test('cli: setup asks a first run three questions and prints no JSON, and only -
   const child = spawnSync(process.execPath, ['--import', terminal(home), CLI, 'setup', folder, '--rules'], { env: { ...env, PATH: bin }, input: 'n\n', encoding: 'utf8' });
   assert.match(child.stdout, /GitHub App of your own/);
   assert.doesNotMatch(rules.out, /GitHub App/);
+});
+
+test('cli: setup names a folder that is no clone, an unknown host, a missing login and no agent each by its own code', () => {
+  const { home, env } = setup('{}\n');
+  const { folder } = inRepository(env);
+  fakeHost(home, () => new Error('gh: To get started with GitHub CLI, please run:  gh auth login'));
+  const bin = join(home, 'bin'), empty = join(home, 'empty');
+  mkdirSync(bin);
+  mkdirSync(empty);
+  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
+  const code = (path: string) => JSON.parse(spawnSync(process.execPath, [CLI, 'setup', path, '--plan', join(home, 'plan.json'), '--json'], { env: { ...env, PATH: bin }, encoding: 'utf8' }).stdout).error.code;
+  assert.equal(code(empty), 'folder.not-a-clone');
+  assert.equal(code(folder), 'agent.missing');
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.354\n', { mode: 0o755 });
+  assert.equal(code(folder), 'login.missing');
+  assert.equal(spawnSync('git', ['-C', folder, 'remote', 'set-url', 'origin', 'https://git.example.com/acme/app.git']).status, 0);
+  assert.equal(code(folder), 'host.unknown');
 });

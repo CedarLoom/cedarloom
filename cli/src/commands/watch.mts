@@ -1,18 +1,20 @@
 // cedarloom watch: the repositories and owners the watcher works in.
 import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { levelOf, MERGES } from '@cedarloom/config/action-rows';
+import { ORIGINS, originOf } from '@cedarloom/contracts/names';
+import { Failure } from '@cedarloom/shared/failure';
 import { entriesIn, entryOf, modeOf, ownerOf } from '@cedarloom/shared/order';
-import { exactly, LOGIN, repoArg, Usage } from '../arguments.mts';
+import { LOGIN, repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { type WatchEdit } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { configIn, configsOf, type Labels, resolved, watcherAsync } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
 import { readyBoard } from '../ready-board.mts';
-import { cedarloomFiles, problemLine, problems, refuseUndiscovered, watchedRepos } from '../repositories.mts';
+import { atHost, cedarloomFiles, leftOut, ownerRepositories, problemLine, problems, refuseGone, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, takeStored } from '../stored.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, same, warn } from '../values.mts';
+import { type Doc, isObject, same, warn } from '../values.mts';
 
 // How many ready issues of each repository, by name in lower case, would start in the mode active, by the watcher's last read of them:
 // those no label and no blocker holds; null for a repository it has not read, or one with unread blockers.
@@ -51,7 +53,7 @@ async function watchList(json: boolean) {
     const owners = Object.entries(cfg.owners).flatMap(([owner, { workMode }]) => (workMode ? [{ owner, workMode }] : []));
     return console.log(JSON.stringify({ repos: rows, owners, pages: await pages, reads: reads() }, null, 2));
   }
-  if (!repos.length && !process.exitCode) console.log('no watched repositories; to watch one: cedarloom watch add <owner/repo> <path>');
+  if (!repos.length && !process.exitCode) console.log('no watched repositories; to watch one: cedarloom watch add <owner/repo>');
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(r.problem ? problemLine(r.repo, r.problem) : `${r.repo.padEnd(width)}  ${r.workMode.padEnd(8)}  merges ${MERGES[r.merges]}`);
 }
@@ -63,10 +65,29 @@ async function refuseUnknown(repo: string) {
   if (!Object.keys(isObject(repos) ? repos : {}).some((name) => same(name, repo))) await refuseUndiscovered(resolved(), repo, '');
 }
 
-// What watch add says once written: the work mode target starts in, and how to let the watcher build there.
+// watch add <owner> --dry-run: the repositories watching the owner would add, and those it would leave out with why. Writes nothing.
+async function watchPlan(owner: string, json: boolean) {
+  // The user config's own entries: the loader leaves out a removed repository whose owner is not watched.
+  const cfg = entriesIn(userDoc());
+  const listed = (await atHost(ownerRepositories(owner))).map((r) => ({ repo: r.nameWithOwner, reason: leftOut(cfg, r) }));
+  const watches = listed.filter((r) => !r.reason).map((r) => r.repo);
+  const left = listed.filter((r) => r.reason);
+  if (json) return console.log(JSON.stringify({ owner, watches, leftOut: left }, null, 2));
+  console.log([`would watch ${watches.length} of ${listed.length} repositories of ${owner}:`, ...watches.map((r) => `  ${r}`), ...(left.length ? ['left out:', ...left.map((r) => `  ${r.repo}  ${REASONS[r.reason!]}`)] : [])].join('\n'));
+}
+const REASONS = { fork: 'fork', archived: 'archived', 'no-push': 'no push right', removed: 'removed with watch remove' };
+
+// The owners and repos entries a removal changed, as they were: cedarloom config set <key> <value> puts each back, null takes it out.
+const changedEntries = (before: Doc, after: Doc) => (['owners', 'repos'] as const).flatMap((section) => {
+  const [was, now] = [before, after].map((doc) => (isObject(doc[section]) ? doc[section] : {})) as [Doc, Doc];
+  return Object.keys({ ...was, ...now }).filter((name) => !isDeepStrictEqual(was[name], now[name])).map((name) => ({ key: `${section}.${name}`, value: was[name] ?? null }));
+});
+
+// The work mode target starts in.
+const startsIn = (target: string) => modeOf(entriesIn(userDoc()), target.includes('/') ? target : `${target}/*`);
+// What watch add says once written: that mode, and how to let the watcher build there.
 function startMode(target: string) {
-  const watch = entriesIn(userDoc()), owner = !target.includes('/');
-  const mode = modeOf(watch, owner ? `${target}/*` : target);
+  const owner = !target.includes('/'), mode = startsIn(target);
   const does = {
     off: 'the watcher only shows it, and starts and merges nothing',
     maintain: 'the watcher works on open pull requests and a red default branch, merges where the level of autonomy allows it, fixes security alerts only with the trigger alerts, and builds no issue', active: 'the watcher also builds its ready issues',
@@ -75,39 +96,68 @@ function startMode(target: string) {
   if (mode !== 'active') console.log(`to let it build: cedarloom mode ${target} active`);
 }
 
-type Watch = WatchEdit | { name: 'watch list'; json: boolean };
+type Watch =
+  | { name: 'watch add'; target: string; path?: string; address?: string; dryRun: boolean; json: boolean }
+  | { name: 'watch remove'; target: string; json: boolean }
+  | { name: 'watch list'; json: boolean };
+const USAGE = 'watch add <owner> [--dry-run] | watch add <owner/repo or address> [<path>] | watch remove <owner or owner/repo> | watch list, each with [--json]';
+
+// The repository a git address names on any known host.
+function addressed(address: string) {
+  const found = originOf(address);
+  if (!found) throw new Failure('the address names no repository on a host CedarLoom knows; for a host of your own, set the variable that names it (GH_HOST, GITLAB_HOST, GITEA_HOST, FORGEJO_HOST or AZURE_DEVOPS_ORG_URL)', { code: 'host.unknown', params: {} });
+  return found.repo;
+}
+
+function parseWatch(args: string[]): Watch {
+  const [verb, ...rest] = args;
+  if (verb !== 'add' && verb !== 'remove' && verb !== 'list') throw new Usage(USAGE);
+  const s = scan(rest, { json: {}, 'dry-run': {} }, USAGE, { max: verb === 'add' ? 2 : verb === 'remove' ? 1 : 0, literal: true });
+  const [target, path] = s.positionals, json = s.has('json'), dryRun = s.has('dry-run');
+  const owner = target !== undefined && LOGIN.test(target);
+  if (dryRun && (verb !== 'add' || !owner || path !== undefined)) throw new Usage(USAGE);
+  if (verb === 'list') return { name: 'watch list', json };
+  // Only an address holds a colon.
+  const address = verb === 'add' && target?.includes(':') ? target : undefined;
+  const named = owner ? target : repoArg(address === undefined ? target : addressed(address));
+  if (verb === 'remove') return { name: 'watch remove', target: named, json };
+  if (path === '') throw new Usage('watch add: the clone path is empty');
+  if (owner && path !== undefined) throw new Usage(USAGE);
+  return { name: 'watch add', target: named, dryRun, json, ...(address !== undefined && { address }), ...(path !== undefined && { path: resolve(path) }) };
+}
+
+async function watchAdd(c: Extract<Watch, { name: 'watch add' }>) {
+  const { target, path, address } = c;
+  if (c.dryRun) return watchPlan(target, c.json);
+  if (target.includes('/')) {
+    const provider = resolved().providers?.['repository'] ?? 'github';
+    if (address !== undefined && !ORIGINS[provider]?.(address)) throw new Error(`the address is on another host than your repository provider ${provider}: set providers.repository, then run this again`);
+    await refuseGone(target);
+  }
+  write({ name: c.name, target, ...(path !== undefined && { path }) }, undefined, c.json);
+  if (c.json) return console.log(JSON.stringify({ target, workMode: startsIn(target) }, null, 2));
+  startMode(target);
+  if (path !== undefined && !(await watcherAsync<Record<string, { cloned: boolean }>>('clones', JSON.stringify([target])))[target]?.cloned) {
+    console.log(`${path} is no clone of ${target} yet: no worker starts there until it is`);
+  }
+}
+
 export default command({
-  help: { order: 210, text: `  watch add <owner>                watch every repository of a user or organization on the host
-  watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
-  watch remove <owner | owner/repo>
+  help: { order: 210, text: `  watch add <owner> [--dry-run] [--json]
+                                   watch every repository of a user or organization on the host
+                                   (--dry-run: only list which, and those left out with why)
+  watch add <owner/repo> [<path>] [--json]
+                                   watch a repository the host has, named also by its address: in your
+                                   clone at path, else in the watcher's own
+  watch remove <owner | owner/repo> [--json]
   watch list [--json]              the repositories the watcher polls, each with its work mode and what merges there by itself` },
-  parse(args): Watch {
-    const [verb, target, path] = args;
-    if (verb === 'list' && (args.length === 1 || (args.length === 2 && target === '--json'))) return { name: 'watch list', json: target === '--json' };
-    if (verb !== 'add' && verb !== 'remove') throw new Usage('watch add | remove <owner or owner/repo> | watch list [--json]');
-    const name = `watch ${verb}` as const;
-    if (target !== undefined && LOGIN.test(target)) {
-      exactly(args, 2, 'watch');
-      return { name, target };
-    }
-    const repo = repoArg(target);
-    if (verb === 'remove' || path === undefined) {
-      exactly(args, 2, 'watch');
-      return { name, target: repo };
-    }
-    if (!path) throw new Usage('watch add: the clone path is empty');
-    exactly(args, 3, 'watch');
-    return { name, target: repo, path: resolve(path) };
-  },
+  parse: parseWatch,
   async run(c) {
     if (c.name === 'watch list') return watchList(c.json);
-    if (c.name === 'watch remove' && c.target.includes('/')) await refuseUnknown(c.target);
-    write(c);
-    if (c.name !== 'watch add') return;
-    startMode(c.target);
-    if (c.path !== undefined && !(await watcherAsync<Record<string, { cloned: boolean }>>('clones', JSON.stringify([c.target])))[c.target]?.cloned) {
-      console.log(`${c.path} is no clone of ${c.target} yet: no worker starts there until it is`);
-    }
+    if (c.name === 'watch add') return watchAdd(c);
+    if (c.target.includes('/')) await refuseUnknown(c.target);
+    const { before, after } = write({ name: c.name, target: c.target }, undefined, c.json);
+    if (c.json) console.log(JSON.stringify({ removed: changedEntries(before, after) }, null, 2));
   },
-  action: (c) => (c.name === 'watch list' ? undefined : { command: c.name, target: c.target }),
+  action: (c) => (c.name === 'watch list' || (c.name === 'watch add' && c.dryRun) ? undefined : { command: c.name, target: c.target }),
 });

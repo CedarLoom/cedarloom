@@ -9,6 +9,16 @@ type Params = {
   failed: Record<string, never>;
   // The plugin agent has no plugin, and no other agent either, so cedarloom setup installs it.
   'plugin.missing': Record<string, never>;
+  // The folder is no git clone, or one without an origin.
+  'folder.not-a-clone': { path: string };
+  // The origin or the address is on no host CedarLoom knows.
+  'host.unknown': Record<string, never>;
+  // The host's CLI has no login; command: the one that logs in.
+  'login.missing': { command: string };
+  // No agent CedarLoom runs is on PATH.
+  'agent.missing': Record<string, never>;
+  // The host has no such repository, or the login cannot see it.
+  'repository.unknown': { repo: string };
   'flow.unknown': { id: string };
   // The template is not the one --expect names: each a planHash, or none where there is no template.
   'flow.conflict': { id: string; expected: string; actual: string };

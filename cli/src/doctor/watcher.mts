@@ -7,7 +7,7 @@ const check = () => watcherAsync('status').then((s) => {
   return line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
 }, (e: unknown) => line('watcher', false, `watcher status not read: ${(e as Error).message}`));
 // With no watched project the watcher has nothing to do, so a stopped one is no failure.
-const unwatched: Check = { id: 'watcher', status: 'advice', text: 'no project is watched; to watch one: cedarloom watch add <owner/repo> <path>' };
+const unwatched: Check = { id: 'watcher', status: 'advice', text: 'no project is watched; to watch one: cedarloom watch add <owner/repo>' };
 export default {
   order: 140,
   async run({ own, resolved }) {

@@ -30,6 +30,11 @@ const CODED: Record<Exclude<ErrorCode, 'usage' | 'failed'>, true> = {
   'extension.installed': true,
   'extension.id-mismatch': true,
   'plugin.missing': true,
+  'folder.not-a-clone': true,
+  'host.unknown': true,
+  'login.missing': true,
+  'agent.missing': true,
+  'repository.unknown': true,
 };
 const isCoded = (code: string): code is keyof typeof CODED => Object.hasOwn(CODED, code);
 

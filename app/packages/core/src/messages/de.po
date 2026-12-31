@@ -96,6 +96,22 @@ msgid "plugin.missing"
 msgstr "Das CedarLoom-Plugin ist nicht installiert. Führen Sie cedarloom setup im Ordner Ihres Projekts aus und laden Sie dann diese Seite neu."
 
 #. js-lingui-explicit-id
+msgid "folder.not-a-clone"
+msgstr "{path} ist kein Klon eines Repositorys mit einem origin. Wählen Sie den obersten Ordner eines Klons."
+
+#. js-lingui-explicit-id
+msgid "host.unknown"
+msgstr "Das Repository liegt auf keinem Host, den CedarLoom kennt."
+
+#. js-lingui-explicit-id
+msgid "agent.missing"
+msgstr "Es wurde kein Agent gefunden, den CedarLoom ausführt. Installieren Sie einen und laden Sie dann diese Seite neu."
+
+#. js-lingui-explicit-id
+msgid "repository.unknown"
+msgstr "{repo} wurde auf dem Host nicht gefunden, oder Ihre Anmeldung darf es nicht sehen."
+
+#. js-lingui-explicit-id
 msgid "command.missing"
 msgstr "Der Befehl {command} ist nicht installiert oder nicht im PATH von cedarloom-app. {command, select, cedarloom {Installieren Sie ihn mit npm install --global @cedarloom/cli} other {Installieren Sie ihn}} und laden Sie diese Seite dann neu."
 
@@ -105,7 +121,7 @@ msgstr "{command} wurde mit dem Exit-Code {exitCode} beendet{message, select, nu
 
 #. js-lingui-explicit-id
 msgid "login.missing"
-msgstr "Sie sind nicht bei GitHub angemeldet. Führen Sie {command} in einem Terminal aus und laden Sie diese Seite dann neu."
+msgstr "Sie sind nicht beim Repository-Host angemeldet. Führen Sie {command} in einem Terminal aus und laden Sie diese Seite dann neu."
 
 #. js-lingui-explicit-id
 msgid "command.unreadable"
