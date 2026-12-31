@@ -34,7 +34,7 @@ on:
 permissions: {}
 
 # Concurrency is per job, not per workflow: GitHub keeps one pending run per group and cancels the one waiting before
-# it, and only the run of the release merge releases, so a later push must not cancel it.
+# it, and a run without a release must not cancel one that releases.
 jobs:
   release-please:
     # It also runs after a failed release: while the merged release pull request is still pending it opens nothing.
@@ -101,10 +101,12 @@ jobs:
     # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
     environment: release
     timeout-minutes: 45
-    # One group per commit: a push after the release merge never cancels this job, and a rerun waits for a running one.
+    # One group for every run: a push run and a manual one find the same release, so the second waits and sees what the first did.
+    # queue: max keeps every waiting run.
     concurrency:
-      group: ${{ github.workflow }}-release-${{ github.sha }}
+      group: ${{ github.workflow }}-release
       cancel-in-progress: false
+      queue: max
     # The job's own token reads and labels the release pull request; the App token creates the Release.
     permissions:
       contents: read
@@ -119,13 +121,25 @@ jobs:
       REPO: ${{ github.repository }}
       TAG_INPUT: ${{ inputs.tag }}
     steps:
-      # The release commit: the commit of this run, or, for a run that finishes a release whose publish stopped, the commit of the
-      # tag the owner names. That tag is on main already and the run never writes it: it only finishes what the tag's release left undone.
+      # The release commit: the merge commit of the release pull request that is still pending, which is this run's commit or one
+      # before it, since the merge queue can push several pull requests at once. With none pending, a push takes the commit that last
+      # changed the manifest (a rerun, whose label is replaced already) and any other run its own commit. A run that finishes a release
+      # whose publish stopped takes the commit of the tag the owner names. That tag is on main already and the run never writes it: it
+      # only finishes what the tag's release left undone.
       - id: rel
         name: The release commit
         run: |
           if [ -z "$TAG_INPUT" ]; then
-            sha=$GITHUB_SHA
+            sha=$(gh api "repos/$REPO/pulls?state=closed&base=main&head=${REPO%%/*}:release-please--branches--main--components--cedarloom" \
+              --jq '[.[] | select(.merged_at != null and any(.labels[]; .name == "autorelease: pending"))][0].merge_commit_sha // empty')
+            if [ -n "$sha" ]; then
+              state=$(gh api "repos/$REPO/compare/$sha...$GITHUB_SHA" --jq .status)
+              case "$state" in identical|ahead) ;; *) sha= ;; esac
+            fi
+            if [ -z "$sha" ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+              sha=$(gh api "repos/$REPO/commits?sha=$GITHUB_SHA&path=.release-please-manifest.json&per_page=1" --jq '.[0].sha')
+            fi
+            sha=${sha:-$GITHUB_SHA}
           else
             [[ "$TAG_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag $TAG_INPUT is no v<x.y.z>"; exit 1; }
             [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::a release is finished from main only"; exit 1; }
@@ -148,7 +162,7 @@ jobs:
           persist-credentials: false
       # A full rerun of a push finds the pending label already replaced by the tagged one: the version is then the manifest's at this
       # commit, and only where the tag v<version> is this commit. The daily or a manual run on the release commit has none while no release pull
-      # request is merged.
+      # request is merged. A push always has one, as only a changed manifest starts it: without a version it fails, so it is seen.
       - id: v
         name: Version to release
         env:
@@ -163,6 +177,7 @@ jobs:
             [ "$tagged" = "$SHA" ] || version=
           fi
           [ -z "$TAG_INPUT" ] || [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not the version of its commit ($version)"; exit 1; }
+          [ -n "$version" ] || [ "$GITHUB_EVENT_NAME" != push ] || { echo "::error::this push changed .release-please-manifest.json, but nothing is released: $SHA has no merged pull request labeled 'autorelease: pending' and no tag of its version"; exit 1; }
           [ -z "$version" ] || echo "version=$version" >> "$GITHUB_OUTPUT"
       # release-please finds the last release by the tag v<x.y.z>, which the Release creates on the merge commit.
       - id: app-token
@@ -209,8 +224,7 @@ jobs:
       digest: ${{ steps.build.outputs.digest }}
       skills-digest: ${{ steps.skills.outputs.digest }}
     steps:
-      # The build, its tools and the packages are the release commit's, which is this workflow's commit unless the run finishes the
-      # release of an earlier tag.
+      # The build, its tools and the packages are the release commit's, which can be older than this workflow's commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release.outputs.revision }}
@@ -447,7 +461,7 @@ jobs:
     environment: npm
     timeout-minutes: 10
     concurrency:
-      group: ${{ github.workflow }}-npm-${{ github.sha }}
+      group: ${{ github.workflow }}-npm-${{ needs.release.outputs.version }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -486,7 +500,7 @@ jobs:
     environment: npm
     timeout-minutes: 10
     concurrency:
-      group: ${{ github.workflow }}-skills-npm-${{ github.sha }}
+      group: ${{ github.workflow }}-skills-npm-${{ needs.release.outputs.version }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -551,7 +565,7 @@ jobs:
     environment: npm
     timeout-minutes: 10
     concurrency:
-      group: ${{ github.workflow }}-app-npm-${{ github.sha }}
+      group: ${{ github.workflow }}-app-npm-${{ needs.release.outputs.version }}
       cancel-in-progress: false
     permissions:
       contents: read

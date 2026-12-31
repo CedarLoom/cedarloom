@@ -25,11 +25,13 @@ function runBlock(text, name) {
 }
 
 // GitHub keeps one pending run per concurrency group and cancels the older one: a push after the release merge
-// must not cancel the job `release` of the merge commit.
-test('release.yml has no workflow-wide concurrency group; the job release has one per commit', () => {
+// must not cancel the job `release` of the merge commit. Two runs can find the same release, so the group names no commit.
+test('release.yml has no workflow-wide concurrency group; every run shares the one of the job release, and a version the one of its publish', () => {
   assert.doesNotMatch(release, /^concurrency:/m);
   const job = release.slice(release.indexOf('\n  release:\n'));
-  assert.match(job, /^ {4}concurrency:\n {6}group: \$\{\{ github\.workflow \}\}-release-\$\{\{ github\.sha \}\}\n/m);
+  assert.match(job, /^ {4}concurrency:\n {6}group: \$\{\{ github\.workflow \}\}-release\n {6}cancel-in-progress: false\n {6}queue: max\n/m);
+  for (const name of ['npm', 'skills-npm', 'app-npm'])
+    assert.ok(release.includes(`\n      group: \${{ github.workflow }}-${name}-\${{ needs.release.outputs.version }}\n      cancel-in-progress: false\n`), name);
   const rp = release.slice(release.indexOf('\n  release-please:\n'), release.indexOf('\n  release:\n'));
   assert.match(rp, /^ {4}concurrency:\n {6}group: \$\{\{ github\.workflow \}\}-release-please\n/m);
 });
@@ -155,35 +157,65 @@ for (const [jobName, step, name] of [['npm', 'Publish the cedarloom command', '@
   });
 }
 
-// Runs the step "The release commit" with a stub gh that answers by its arguments; returns its exit status, outputs and message.
-function releaseCommit({ tag, ref = 'refs/heads/main', commit = 'c0ffee', tagObject = commit, compare = 'ahead' }) {
+// Runs the steps that find the release, up to its version, for a run on the commit `sha`. The stub gh answers by its arguments: c0ffee is
+// the last commit that changed the manifest, to 0.57.0; `pulls` are the closed release pull requests; `tagObject` is the commit of v0.57.0.
+const pull = (label, merge_commit_sha = 'c0ffee', merged_at = '2026-01-01') => ({ number: 7, merged_at, merge_commit_sha, labels: [{ name: `autorelease: ${label}` }] });
+function findRelease({ event = 'workflow_dispatch', tag = '', ref = 'refs/heads/main', sha = 'aaaa', pulls = [], tagObject = '', compare = 'ahead' }) {
   const dir = mkdtempSync(join(tmpdir(), 'release-commit-'));
   try {
+    writeFileSync(join(dir, 'pulls'), JSON.stringify(pulls));
+    writeFileSync(join(dir, '.release-please-manifest.json'), '{".":"0.57.0"}');
+    writeFileSync(join(dir, 'out'), '');
     const stubs = `gh() { case "$2" in
-  repos/o/r/commits/*) echo ${commit} ;;
-  repos/o/r/git/ref/tags/*) echo ${tagObject} ;;
+  'repos/o/r/pulls?state=closed&base=main&head=o:release-please--branches--main--components--cedarloom') jq -r "$4" pulls ;;
+  'repos/o/r/commits?sha=${sha}&path=.release-please-manifest.json&per_page=1') echo c0ffee ;;
+  repos/o/r/commits/*/pulls) c=\${2%/pulls}; jq --arg c "\${c##*/}" '[.[] | select(.merge_commit_sha == $c)]' pulls | jq -r "$4" ;;
+  repos/o/r/commits/*) echo c0ffee ;;
+  repos/o/r/git/ref/tags/*) [ -n "${tagObject}" ] && echo "${tagObject}" ;;
   repos/o/r/compare/*) echo ${compare} ;;
+  repos/o/r/contents/*) base64 < .release-please-manifest.json ;;
 esac; }
 `;
-    writeFileSync(join(dir, 'out'), '');
-    writeFileSync(join(dir, 'env'), '');
-    const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, 'The release commit')], {
+    const steps = [runBlock(release, 'The release commit'), '. ./env', runBlock(release, 'Find the merged release pull request'), "PR=$(sed -n 's/^number=//p' out)", runBlock(release, 'Version to release')];
+    const out = spawnSync('bash', ['-e', '-c', stubs + steps.join('\n')], {
       cwd: dir, encoding: 'utf8',
-      env: { ...process.env, REPO: 'o/r', TAG_INPUT: tag, GITHUB_SHA: 'aaaa', GITHUB_REF: ref, GITHUB_OUTPUT: join(dir, 'out'), GITHUB_ENV: join(dir, 'env') },
+      env: { ...process.env, REPO: 'o/r', TAG_INPUT: tag, GITHUB_EVENT_NAME: event, GITHUB_SHA: sha, GITHUB_REF: ref, GITHUB_OUTPUT: 'out', GITHUB_ENV: 'env' },
     });
-    return { status: out.status, output: readFileSync(join(dir, 'out'), 'utf8'), env: readFileSync(join(dir, 'env'), 'utf8'), stdout: out.stdout };
+    return { status: out.status, output: readFileSync(join(dir, 'out'), 'utf8').trim().split('\n').join(' '), error: out.stdout.includes('::error::') };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+const released = { status: 0, output: 'revision=c0ffee number=7 version=0.57.0', error: false };
+const continued = { ...released, output: 'revision=c0ffee number= version=0.57.0' };
 
-// A push releases its own commit; a manual run with a tag finishes the release of that tag's commit, and only a tag of main.
+test('release.yml releases the merge commit of the pending release pull request, also with newer commits behind it and on a manual run', () => {
+  assert.deepEqual(findRelease({ event: 'push', sha: 'c0ffee', pulls: [pull('pending')], compare: 'identical' }), released);
+  assert.deepEqual(findRelease({ event: 'push', pulls: [pull('pending')] }), released);
+  assert.deepEqual(findRelease({ pulls: [pull('tagged', 'beef'), pull('pending')] }), released);
+});
+
+test('release.yml continues the release of its push on a rerun after the label is replaced, also while a newer release is pending', () => {
+  assert.deepEqual(findRelease({ event: 'push', sha: 'c0ffee', pulls: [pull('tagged')], tagObject: 'c0ffee' }), continued);
+  assert.deepEqual(findRelease({ event: 'push', pulls: [pull('tagged')], tagObject: 'c0ffee' }), continued);
+  assert.deepEqual(findRelease({ event: 'push', pulls: [pull('pending', 'beef'), pull('tagged')], tagObject: 'c0ffee', compare: 'behind' }), continued);
+});
+
+test('release.yml fails a push that releases nothing, and a manual run without a merged release goes on', () => {
+  for (const pulls of [[], [pull('tagged')], [pull('pending', 'c0ffee', null)]]) {
+    assert.deepEqual(findRelease({ event: 'push', pulls }), { status: 1, output: 'revision=c0ffee number=', error: true });
+    assert.deepEqual(findRelease({ pulls }), { status: 0, output: 'revision=aaaa number=', error: false });
+  }
+});
+
+// A manual run with a tag finishes the release of that tag's commit, and only a tag of main.
 test('release.yml finishes the release of the commit of a tag on main, and of nothing else', () => {
-  assert.deepEqual(releaseCommit({ tag: '' }), { status: 0, output: 'revision=aaaa\n', env: 'SHA=aaaa\n', stdout: '' });
-  assert.deepEqual(releaseCommit({ tag: 'v0.57.0' }), { status: 0, output: 'revision=c0ffee\n', env: 'SHA=c0ffee\n', stdout: '' });
-  assert.deepEqual(releaseCommit({ tag: 'v0.57.0', compare: 'identical' }).status, 0);
-  for (const bad of [{ tag: 'v0.57' }, { tag: 'main' }, { tag: 'v0.57.0', ref: 'refs/heads/other' }, { tag: 'v0.57.0', compare: 'diverged' }, { tag: 'v0.57.0', compare: 'behind' }, { tag: 'v0.57.0', tagObject: 'beef' }])
-    assert.equal(releaseCommit(bad).status, 1, JSON.stringify(bad));
+  const tag = 'v0.57.0';
+  const tagObject = 'c0ffee';
+  assert.deepEqual(findRelease({ tag, tagObject }), continued);
+  assert.deepEqual(findRelease({ tag, tagObject, compare: 'identical' }), continued);
+  for (const bad of [{ tag: 'v0.57' }, { tag: 'main' }, { tag: 'v0.58.0' }, { tag, ref: 'refs/heads/other' }, { tag, compare: 'diverged' }, { tag, compare: 'behind' }, { tag, tagObject: 'beef' }])
+    assert.equal(findRelease({ tagObject, ...bad }).status, 1, JSON.stringify(bad));
 });
 
 // The jobs that build a package take the setup action, never with its cache: a cache another run wrote would reach what the release ships.
