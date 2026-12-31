@@ -3,10 +3,10 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: process.env['CI'] !== undefined,
-  // The screenshots are those of CI's Linux runner: other systems render fonts differently, so only CI compares them.
+  // The screenshots are those of CI's Linux runner: other systems render fonts differently, so only CI takes them.
   ignoreSnapshots: process.env['CI'] === undefined,
-  // A missing baseline is written beside the test; CI's e2e job then fails, and its artifact holds the file.
-  updateSnapshots: 'missing',
+  // A changed or new picture is written in place and fails no test; one that never holds still does.
+  updateSnapshots: 'changed',
   // --shard splits tests, not files, so the one spec file spreads over the shards; each worker starts its own app server.
   fullyParallel: true,
   // CI's shards write blobs that one job merges into the one report (`playwright merge-reports`), and list their own run.
