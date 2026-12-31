@@ -1,5 +1,6 @@
 // Commands that hand their arguments to a script of the installed plugin.
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { type Coded } from '@cedarloom/shared/failure';
 import { Ended } from './failure.mts';
 import { run } from './process.mts';
@@ -39,6 +40,13 @@ export async function documentOf(script: string, args: string[]): Promise<unknow
   const { status, error, message } = await ended;
   if (status !== 0) throw new Ended(status, error, message);
   return JSON.parse(text);
+}
+// Hands each each JSON line script prints, as it comes; one that fails ends this command with its status and code.
+export async function linesOf(script: string, args: string[], each: (document: object) => void): Promise<void> {
+  const { child, ended } = start(script, args, 'pipe');
+  createInterface({ input: child.stdout! }).on('line', (line) => each(JSON.parse(line) as object));
+  const { status, error, message } = await ended;
+  if (status !== 0) throw new Ended(status, error, message);
 }
 // What script prints, which can be megabytes, its warnings on stderr; one that fails throws its stderr, else that it failed.
 export function outputOf(script: string, args: string[], failed: string): string {

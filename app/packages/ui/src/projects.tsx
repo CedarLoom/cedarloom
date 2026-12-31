@@ -167,7 +167,7 @@ const Headings = ({ projects }: { projects: readonly Project[] | null }): ReactN
   </thead>
 );
 
-// What each work mode does, which the switches point to.
+// What each work mode does, which the sliders point to.
 const Key = (): ReactNode => (
   <section className="projects-key" aria-labelledby="projects-key">
     <h2 id="projects-key">{text('ui.projects.key')}</h2>
@@ -402,7 +402,7 @@ const useProjects = (client: Api, watched: WatchedRepos) => {
 
 /**
  * Every watched project once, under its organization: its state, its tasks by state, listed in the side column, and the
- * switch of its work mode; an organization's switch moves the projects without a setting of their own. A read that fails
+ * slider of its work mode; an organization's slider moves the projects without a setting of their own. A read that fails
  * says so below.
  */
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {

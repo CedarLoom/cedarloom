@@ -54,12 +54,13 @@ Not in the file: the factory map on top of Home, German texts, the editors for t
 Open `projects-design.html` in a browser. "Example data" switches between two organizations, one with 60 projects and a single project.
 
 - **One page:** each project stands once, under its organization, with its state, five numbers and its work mode. The Board goes; the start order and the open tickets get a page of their own, Tickets.
+- **A row** is one line on a wide screen and two between a phone and a wide screen: the name beside the five numbers, then the state, the work mode and the buttons.
 - **State** says only what the numbers do not: a main branch that fails, the tickets that wait for Active.
 - **A number** opens its tasks in the side column. A zero is plain text.
 - **Three work modes:** Off starts and merges nothing, and a running agent finishes its task. Maintain starts no new ticket and finishes open work. Active starts new tickets too.
 - **An organization's switch** moves the projects without a setting of their own, and says beside it how many keep theirs. "Own setting" marks a project that does not move with its organization, also when both have the same mode; "Follow" lets it move again.
 - **One question,** before a whole organization becomes Active: how many projects change, how many tickets wait, how many start at once and which projects keep their own. Everything else has Undo.
-- **The switch is three buttons,** no radio group: the arrow keys move, Enter or Space switches, so no mode is set in passing.
+- **A work mode is one slider** everywhere, narrow in the rows of Projects with the line on what it does as a tooltip. Where a change is saved at once, the arrow keys move and Enter or Space picks, so no mode is set in passing.
 - **A project with only zeros and no problem** is folded into one line under its organization. That is decided when the page opens; later the line only says that some have work now.
 - **A single project** gets no row for its organization.
 

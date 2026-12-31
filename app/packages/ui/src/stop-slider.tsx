@@ -1,6 +1,7 @@
 import './stop-slider.css';
 import { Box } from '@mantine/core';
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -16,6 +17,10 @@ export interface Stop {
   value: string;
   label: string;
   refused?: boolean;
+  /** What the stop does, as its tooltip. */
+  hint?: string;
+  /** The id of what says it. */
+  describedBy?: string;
 }
 
 interface StopsProps {
@@ -37,14 +42,36 @@ interface RadiosProps extends Pick<StopsProps, 'stops' | 'value' | 'disabled' | 
   /** The value that is previewed or asked about. */
   shown: string | null;
   isIn?: (at: number) => boolean;
+  /** Whether the arrow keys only move and Enter or Space picks, as where a pick is saved at once. */
+  byHand?: boolean;
 }
 
+const STEPS: Partial<Record<string, number>> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+
+// Native radio buttons pick as the arrow keys move; these move only.
+const moveOnly = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+  // With a modifier it is the browser's, as Alt and the arrow to the left go back.
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const radio = event.currentTarget;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    if (!event.repeat) radio.click();
+    return;
+  }
+  const step = STEPS[event.key];
+  if (step === undefined) return;
+  event.preventDefault();
+  const radios = [...(radio.closest('[role="radiogroup"]')?.querySelectorAll<HTMLInputElement>('input:enabled') ?? [])];
+  radios[(radios.indexOf(radio) + step + radios.length) % radios.length]?.focus();
+};
+
 // The stops as native radio buttons, so the arrow keys pick the next one.
-const Radios = ({ name, stops, value, shown, disabled, pick, isIn = () => false }: RadiosProps): ReactNode =>
-  stops.map(({ value: one, label, refused = false }, at) => (
+const Radios = ({ name, stops, value, shown, disabled, pick, isIn = () => false, byHand }: RadiosProps): ReactNode =>
+  stops.map(({ value: one, label, refused = false, hint, describedBy }, at) => (
     <label
       key={one}
       className="stop"
+      title={hint}
       data-in={isIn(at) || undefined}
       data-shown={(one === shown && one !== value) || undefined}
     >
@@ -61,6 +88,8 @@ const Radios = ({ name, stops, value, shown, disabled, pick, isIn = () => false 
           pick(one);
         }}
         onClick={() => one === value && pick(one)}
+        onKeyDown={byHand ? moveOnly : undefined}
+        aria-describedby={describedBy}
       />
       <i aria-hidden />
       <span>{label}</span>
@@ -155,16 +184,17 @@ export const StopSlider = ({
   stops,
   apart = [],
   startsAt = false,
+  byHand = false,
   value,
   asked = null,
   disabled,
   pick,
-}: StopsProps & { apart?: readonly Stop[]; startsAt?: boolean }): ReactNode => {
+}: StopsProps & { apart?: readonly Stop[]; startsAt?: boolean; byHand?: boolean }): ReactNode => {
   const name = useId();
   const { preview, handlers } = useDrag(pick);
   const at = stops.findIndex((stop) => stop.value === value);
   const [first, last] = startsAt ? [at, at === -1 ? at : stops.length - 2] : [0, at];
-  const radios = { name, value, shown: preview ?? asked, disabled, pick };
+  const radios = { name, value, shown: preview ?? asked, disabled, pick, byHand };
   return (
     <div className="stop-slider" role="radiogroup" aria-labelledby={headedBy} aria-describedby={describedBy}>
       <Box

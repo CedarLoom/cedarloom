@@ -14,10 +14,10 @@ for (const name of ['CEDARLOOM_WORKER', 'ORCA_TERMINAL_HANDLE']) delete process.
 for (const dir of [bin, join(root, 'config', 'cedarloom'), join(root, 'state', 'cedarloom', 'watcher')]) mkdirSync(dir, { recursive: true });
 
 export const TOKEN = '100200300:example-token-of-a-bot-for-tests', ACCOUNT = 4242;
-const token = join(root, 'token');
-writeFileSync(token, `${TOKEN}\n`, { mode: 0o600 });
+export const TOKEN_FILE = join(root, 'token');
+writeFileSync(TOKEN_FILE, `${TOKEN}\n`, { mode: 0o600 });
 export const userConfig = join(root, 'config', 'cedarloom', 'cedarloom.json');
-writeFileSync(userConfig, JSON.stringify({ repos: { 'acme/app': { workMode: 'active' } }, chat: { telegram: { token: { file: token }, account: String(ACCOUNT) } } }));
+writeFileSync(userConfig, JSON.stringify({ repos: { 'acme/app': { workMode: 'active' } }, chat: { telegram: { token: { file: TOKEN_FILE }, account: String(ACCOUNT) } } }));
 
 const login = { login: 'owner' };
 const comment = (id: string, createdAt: string, body: string) => ({ id, fullDatabaseId: id.slice(3), url: `https://github.com/acme/app/issues/7#issuecomment-${id.slice(3)}`, createdAt, body, author: login, authorAssociation: 'OWNER', userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] } });

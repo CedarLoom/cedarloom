@@ -3368,10 +3368,6 @@ msgid "ui.work-mode.does"
 msgstr "{mode, select, off {Zeigt es, startet und mergt nichts; ein laufender Agent beendet seine Aufgabe} maintain {Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo die Autonomiestufe es erlaubt, und behebt Sicherheitswarnungen nur mit dem Trigger alerts} other {Baut auch neue Tickets}}"
 
 #. js-lingui-explicit-id
-msgid "ui.work-mode.button"
-msgstr "{mode, select, off {Aus} maintain {Pflegen} other {Aktiv}}: Arbeitsmodus von {repo}"
-
-#. js-lingui-explicit-id
 msgid "ui.work-mode.name"
 msgstr "Arbeitsmodus von {repo}"
 
@@ -10150,3 +10146,87 @@ msgstr "{name}: fehlgeschlagen: {why}"
 #. js-lingui-explicit-id
 msgid "ui.delivery.uninstall"
 msgstr "Um CedarLoom von diesem Computer zu entfernen, diesen Befehl im Terminal ausführen. Konfiguration, Aufzeichnungen und die Klone des Watchers bleiben erhalten."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.title"
+msgstr "Chat"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.connected"
+msgstr "Verbunden"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.not-connected"
+msgstr "Nicht verbunden"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.connect"
+msgstr "Verbinden"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.connect-service"
+msgstr "Verbinden mit {service}"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.disconnect"
+msgstr "Trennen"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.disconnect-service"
+msgstr "Trennen von {service}"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.disconnect-ask"
+msgstr "{service} trennen? Dorthin geht keine Meldung mehr, und keine Nachricht von dort zählt."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.seen"
+msgstr "Die Server von {service} sehen die Meldungen, Fragen und Ideen, die so verschickt werden."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.telegram-bot"
+msgstr "Öffnen Sie in Telegram @BotFather und senden Sie /newbot. Er fragt nach einem Namen und einem Benutzernamen und zeigt dann das Token des Bots."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.discord-bot"
+msgstr "Legen Sie im Discord Developer Portal (discord.com/developers/applications) eine Anwendung an. Drücken Sie auf ihrer Seite Bot auf Reset Token und lassen Sie die Privileged Intents ausgeschaltet."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.slack-app"
+msgstr "Legen Sie unter api.slack.com/apps eine App aus einem Manifest an, wählen Sie Ihren Workspace und fügen Sie diese Beschreibung als JSON ein."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.slack-tokens"
+msgstr "Erzeugen Sie unter Basic Information ein Token auf App-Ebene mit dem Scope connections:write. Installieren Sie die App unter Install App, dann zeigt Slack das Bot-Token."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.file"
+msgstr "Legen Sie das Token in eine Datei, die nur Sie lesen können: Führen Sie dies aus, fügen Sie das Token ein und drücken Sie Enter und Strg+D."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.files"
+msgstr "Legen Sie beide Token in eine Datei, die nur Sie lesen können: Führen Sie dies aus, fügen Sie jedes Token in eine eigene Zeile ein und drücken Sie Enter und Strg+D."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.path-step"
+msgstr "Geben Sie unten den vollständigen Pfad dieser Datei ein und drücken Sie Verbinden."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.path"
+msgstr "Vollständiger Pfad der Token-Datei"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.path-wrong"
+msgstr "Geben Sie den vollständigen Pfad der Datei ein, etwa /home/name/token, niemals das Token."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.starting"
+msgstr "Das Token wird gelesen …"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.send-code"
+msgstr "Senden Sie diesen Code an {bot} in {service}:"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.waiting"
+msgstr "Warte auf den Code. Er gilt 10 Minuten."

@@ -142,12 +142,14 @@ export const schemaSettings = (read: SettingsRead): Found[] => {
         alias,
       }));
   const { features, ...top } = read.schema.properties ?? {};
+  // A chat service has one row, not one per key of its link.
   const named = [
+    ...Object.entries(top['chat']?.properties ?? {}).map(([name, node]) => [`chat.${name}`, node] as const),
     ...Object.entries(features?.properties ?? {}).map(([name, node]) => [`features.${name}`, node] as const),
     ...Object.entries(top).filter(([key]) => isOfProjects(key)),
   ];
   return [
-    ...fields('user'),
+    ...fields('user').filter(({ key }) => !key.startsWith('chat.')),
     ...named.map(([key, { title, description }]) => ({ key, title, description })),
     ...fields('host'),
   ];

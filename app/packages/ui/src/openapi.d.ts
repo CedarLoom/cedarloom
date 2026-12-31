@@ -6023,6 +6023,263 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/chat/slack-app': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ChatApp'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/chat/pairing': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ChatPairing'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ChatConnectInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ChatPairing'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/chat/pairing/stop': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ChatPairing'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/chat/disconnect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ChatServiceBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/hooks': {
     parameters: {
       query?: never;
@@ -10590,7 +10847,7 @@ export interface components {
           target: string;
           path: string | null;
           /** @enum {string} */
-          workMode: 'maintain' | 'active';
+          workMode: 'off' | 'maintain' | 'active';
         }
       | {
           /** @constant */
@@ -14357,6 +14614,135 @@ export interface components {
       committed: components['schemas']['JsonValueInput'] | null;
       merged: components['schemas']['JsonValueInput'] | null;
     };
+    ChatAppInput: {
+      app: string;
+    };
+    ChatConnectInput: {
+      /** @enum {string} */
+      service: 'telegram' | 'discord' | 'slack';
+      tokenFile: string;
+    };
+    ChatPairingInput: {
+      running: boolean;
+      /** @enum {string} */
+      service?: 'telegram' | 'discord' | 'slack';
+      said?: {
+        code: string;
+        bot: string;
+        reach: string | null;
+      };
+      connected: boolean;
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'agent.missing'
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.agent-stuck'
+          | 'attention.bench-regression'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.kaizen-waits'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.not-running'
+          | 'bench.running'
+          | 'bench.use-changed'
+          | 'bench.use-partial'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.rewrite'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'folder.not-a-clone'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'host.unknown'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'login.missing'
+          | 'mode.partial'
+          | 'node.version-unsupported'
+          | 'plugin.missing'
+          | 'project.clone-unknown'
+          | 'repository.unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.agent'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
+    };
+    ChatServiceBodyInput: {
+      /** @enum {string} */
+      service: 'telegram' | 'discord' | 'slack';
+    };
     HookListInput: {
       senders: {
         name: string;
@@ -17251,7 +17637,7 @@ export interface components {
           target: string;
           path: string | null;
           /** @enum {string} */
-          workMode: 'maintain' | 'active';
+          workMode: 'off' | 'maintain' | 'active';
         }
       | {
           /** @constant */
@@ -21031,6 +21417,135 @@ export interface components {
       merged: {
         [key: string]: components['schemas']['__shared']['$defs']['schema3'];
       } | null;
+    };
+    ChatApp: {
+      app: string;
+    };
+    ChatConnect: {
+      /** @enum {string} */
+      service: 'telegram' | 'discord' | 'slack';
+      tokenFile: string;
+    };
+    ChatPairing: {
+      running: boolean;
+      /** @enum {string} */
+      service?: 'telegram' | 'discord' | 'slack';
+      said?: {
+        code: string;
+        bot: string;
+        reach: string | null;
+      };
+      connected: boolean;
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'agent.missing'
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.agent-stuck'
+          | 'attention.bench-regression'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.kaizen-waits'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.not-running'
+          | 'bench.running'
+          | 'bench.use-changed'
+          | 'bench.use-partial'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.rewrite'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'folder.not-a-clone'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'host.unknown'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'login.missing'
+          | 'mode.partial'
+          | 'node.version-unsupported'
+          | 'plugin.missing'
+          | 'project.clone-unknown'
+          | 'repository.unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.agent'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
+    };
+    ChatServiceBody: {
+      /** @enum {string} */
+      service: 'telegram' | 'discord' | 'slack';
     };
     HookList: {
       senders: {

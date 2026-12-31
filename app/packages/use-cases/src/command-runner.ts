@@ -546,6 +546,7 @@ export const spawnIn =
       detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
+      env: envFor(command, args, process.env),
     });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {

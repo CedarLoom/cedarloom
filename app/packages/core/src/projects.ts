@@ -36,7 +36,7 @@ export const ProjectChange = z.discriminatedUnion('change', [
     change: z.literal('add'),
     target: Target,
     path: Folder.nullable(),
-    workMode: z.enum(['maintain', 'active']),
+    workMode: z.enum(['off', 'maintain', 'active']),
   }),
   z.strictObject({ change: z.literal('remove'), target: Target }),
   z.strictObject({ change: z.literal('restore'), target: Target }),

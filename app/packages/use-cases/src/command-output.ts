@@ -75,7 +75,8 @@ export const failed = (
   };
 };
 
-const parsedJson = (text: string): unknown => {
+/** The JSON `text` holds, undefined where it holds none. */
+export const parsedJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
   } catch (error) {

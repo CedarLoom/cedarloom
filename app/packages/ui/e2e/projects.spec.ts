@@ -43,10 +43,10 @@ const organization = () => {
 };
 // An organization's switch goes on after its name, and a project's name starts with the organization's.
 const modeSwitch = (page: Page, name: string): Locator =>
-  page.getByRole('toolbar', { name: new RegExp(`of ${name}(,|$)`) });
+  page.getByRole('radiogroup', { name: new RegExp(`of ${name}(,|$)`) });
 const mode = (page: Page, name: string, to: string): Locator =>
-  modeSwitch(page, name).getByRole('button', { name: to, exact: true });
-const pressed = (page: Page, name: string): Locator => modeSwitch(page, name).locator('[aria-pressed="true"]');
+  modeSwitch(page, name).getByRole('radio', { name: to, exact: true });
+const pressed = (page: Page, name: string): Locator => modeSwitch(page, name).locator('.stop:has(:checked)');
 // Within a day of the merge of the fixtures, which keeps acme/site from being folded away.
 const viewOrganization = async (page: Page, answers: Answers): Promise<void> => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
@@ -107,7 +107,7 @@ test('projects: a project, its organization, Follow and Undo change what they sa
   expect(sent).toEqual([{ owner: 'acme', workMode: 'active' }]);
 });
 
-test('projects: the arrow keys move in the switch without setting a mode, and Enter sets it', async ({ page }) => {
+test('projects: the arrow keys move in the slider without setting a mode, and Enter sets it', async ({ page }) => {
   const { answers, sent } = organization();
   await viewOrganization(page, answers);
   await mode(page, 'acme/site', 'Maintain').focus();
@@ -165,7 +165,7 @@ test('projects: 60 of them fit, pass axe and move nothing, on a phone and a wide
       // oxlint-disable-next-line no-await-in-loop -- as above
       await reloadIn(page, language);
       // oxlint-disable-next-line no-await-in-loop -- as above
-      await expect(main.getByRole('toolbar')).toHaveCount(41);
+      await expect(main.getByRole('radiogroup')).toHaveCount(41);
       // oxlint-disable-next-line no-await-in-loop -- as above
       await accessibleWhole(page);
     }
@@ -176,10 +176,10 @@ test('projects: 60 of them fit, pass axe and move nothing, on a phone and a wide
     await page.setViewportSize({ width, height: 900 });
     const row = main
       .getByRole('row')
-      .filter({ has: page.getByRole('toolbar') })
+      .filter({ has: page.getByRole('radiogroup') })
       .nth(at + 2);
     // oxlint-disable-next-line no-await-in-loop -- as above
-    await row.getByRole('button', { name: 'Off', exact: true }).focus();
+    await row.getByRole('radio', { name: /^(Off|Aus)$/ }).focus();
     // oxlint-disable-next-line no-await-in-loop -- as above
     await unmoved(page, async () => {
       await page.keyboard.press('Enter');
@@ -239,13 +239,12 @@ test('project: a change of the mode on its own page says so with Undo, and the p
 }) => {
   const { repos, answers } = oneProject('maintain');
   await viewWith(page, { ...pageAnswers().answers, ...answers }, '/projects/acme/app');
-  const maintain = page.getByRole('button', { name: 'Maintain: work mode of acme/app' });
-  await maintain.click();
-  await page.getByRole('menuitemradio', { name: /^Off/ }).click();
-  await expect(page.getByRole('button', { name: 'Off: work mode of acme/app' })).toBeVisible();
+  const maintain = mode(page, 'acme/app', 'Maintain');
+  await mode(page, 'acme/app', 'Off').click();
+  await expect(mode(page, 'acme/app', 'Off')).toBeChecked();
   await expect(page.getByRole('heading', { name: 'acme/app', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Undo: Work mode of acme/app' }).click();
-  await expect(maintain).toBeVisible();
+  await expect(maintain).toBeChecked();
   expect(repos[0]?.workMode).toBe('maintain');
 });
 
@@ -331,7 +330,7 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
   );
   await expect(page.getByRole('link', { name: 'All projects' })).toBeFocused();
   const main = page.getByRole('main');
-  await expect(main.getByRole('button', { name: 'Active: work mode of acme/app' })).toBeVisible();
+  await expect(mode(page, 'acme/app', 'Active')).toBeChecked();
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('acme/app');
   await expect(main.getByRole('heading', { level: 2 })).toHaveText([
     'Needs you',
@@ -592,6 +591,26 @@ for (const path of [
   });
 }
 
+test('projects: on a laptop screen a row without a state is at most two lines, in English and German', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await viewOrganization(page, organization().answers);
+  const main = page.getByRole('main');
+  for (const language of ['de', 'en']) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
+    await reloadIn(page, language);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await main.getByRole('button', { name: /^1 (more project|weiteres Projekt)/ }).click();
+    const row = main.locator('.projects-project').filter({ has: page.getByRole('link', { name: 'zebra' }) });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect((await boxOf(row)).height, language).toBeLessThanOrEqual(110);
+    const cells = row.locator('th, td');
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(await cells.evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).length)).toBe(0);
+  }
+});
+
 test('a phone on its side shows the first project under the bar, in English and German', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await viewWith(page, projectAnswers, '/projects');
@@ -654,6 +673,7 @@ test('projects: Add project shows each way what changes, writes only after a yes
   await expect(dialog).toContainText('Folder: /work/here');
   await expect(dialog).toContainText('Labels created in other/here: cl:ready');
   await expect(dialog.getByRole('radio', { name: /^Maintain/ })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: 'Off', exact: true })).toBeEnabled();
   await accessibleInBoth(page);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   expect(changed).toEqual([]);

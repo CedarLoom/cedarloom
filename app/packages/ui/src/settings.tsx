@@ -16,6 +16,7 @@ import { AccountLimits } from './account-limits.tsx';
 import { RoleCards } from './agents.tsx';
 import type { Api } from './api.ts';
 import { AutonomyBlock } from './autonomy.tsx';
+import { Chat } from './chat.tsx';
 import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
 import { ConfigRepair } from './config-repair.tsx';
@@ -69,10 +70,11 @@ const keyOf = ({ path }: SettingField): string => path.join('.');
 
 const isAutonomy = ({ path }: SettingField): boolean => path[0] === 'autonomy';
 const isModel = ({ path }: SettingField): boolean => path[0] === 'models';
+const isChat = ({ path }: SettingField): boolean => path[0] === 'chat';
 const isNotify = ({ path }: SettingField): boolean => path[0] === 'notify';
 
 // The settings of the user config that have a row of their own: not those of a feature's switch, which shows as one, of the
-// models, the autonomy or the guard's rules, which have their own editors, or of a trigger.
+// models, the autonomy, the guard's rules or the chat services, which have their own editors, or of a trigger.
 const rowFields = ({ read, states }: Pick<Reads, 'read' | 'states'>): SettingField[] => {
   const switches = new Set(Object.values(states.features).map(({ key }) => key));
   return settingFields(read, 'user').filter(
@@ -82,6 +84,7 @@ const rowFields = ({ read, states }: Pick<Reads, 'read' | 'states'>): SettingFie
       !isModel(field) &&
       !isAutonomy(field) &&
       !isOfGuardRules(field) &&
+      !isChat(field) &&
       !onTriggersPage(field),
   );
 };
@@ -206,6 +209,7 @@ const After = ({ client, read, topic, search }: TopicProps): ReactNode => {
   return (
     topic === 'connect' && (
       <>
+        <Chat client={client} read={read} />
         <Webhooks client={client} read={read} />
         <Plugins client={client} tab={search.tab} />
         <ExtensionSettings client={client} />
@@ -379,6 +383,7 @@ const useChanged = (reads: Pick<Reads, 'read' | 'states'>) => {
   const autonomy = user.filter((field) => isAutonomy(field) && isSet(field));
   const models = user.filter((field) => isModel(field) && isSet(field)).map(keyOf);
   const guardRules = user.some((field) => isOfGuardRules(field) && isSet(field));
+  const chats = Object.keys(valueAt(read.values.user, ['chat']) ?? {}).length;
   const switches = switchesOf(states);
   // Another layer may decide a switch the user config sets too.
   const switchesSet = switches.filter(
@@ -397,9 +402,10 @@ const useChanged = (reads: Pick<Reads, 'read' | 'states'>) => {
     models.length +
     Number(guardRules) +
     Number(triggers) +
+    chats +
     switchesSet.length +
     display.length;
-  return { rows, host, autonomy, models, guardRules, triggers, display, switched, count };
+  return { rows, host, autonomy, models, guardRules, triggers, chats, display, switched, count };
 };
 
 // The editor of what is set in a topic where a row of its own cannot hold it; false where there is none.
@@ -420,6 +426,7 @@ const changedEditor = (
       </SettingLines>
     ),
     computer: changed.display.length > 0 && <Display only={changed.display} />,
+    connect: changed.chats > 0 && <Chat client={client} read={read} />,
   };
   return editors[topic] ?? false;
 };
@@ -465,6 +472,7 @@ const countIn = (changed: ReturnType<typeof useChanged>, topic: Topic): number =
     review: Number(changed.triggers),
     models: changed.models.length,
     guards: Number(changed.guardRules),
+    connect: changed.chats,
     computer: changed.display.length,
   };
   return (
