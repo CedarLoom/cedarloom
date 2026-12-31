@@ -197,7 +197,8 @@ const newVersion = (stored: Machine['stored']): ((compat: CliCompat) => boolean)
 };
 
 // GET /api/setup/machine: the computer's agents. POST installs the plugin in them, then drops every kept answer, as a failed
-// or stopped install may have done a part.
+// or stopped install may have done a part. GET /api/config/migration: what the rewrite of the config would change, read anew
+// each time. POST /api/config/migrate rewrites it.
 const machineRoutes = (
   app: FastifyInstance,
   { exec, version }: Pick<Machine, 'exec' | 'version'>,
@@ -212,16 +213,6 @@ const machineRoutes = (
     const done = await machineInstall(exec).finally(forget);
     return output(reply, done);
   });
-};
-
-// GET /api/config/migration: what the rewrite of the config would change, read anew each time. POST /api/config/migrate rewrites it.
-const migrationRoutes = (
-  app: FastifyInstance,
-  { exec, version }: Pick<Machine, 'exec' | 'version'>,
-  forget: () => void,
-) => {
-  const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { answer, output } = replies(version);
   routes.get('/api/config/migration', read(BODIES.configMigration), async (_req, reply) =>
     answer(reply, await configMigration(exec)),
   );
@@ -279,7 +270,6 @@ const cliRoutes = (
   // The same update after the owner's yes to the rewrite of the config, which the refusal of the one above named.
   routes.post('/api/cli/update/rewrite', read(BODIES.cliUpdated), async (_req, reply) => update(reply, true));
   machineRoutes(app, { exec, version }, forgetAnswers);
-  migrationRoutes(app, { exec, version }, forgetAnswers);
   // Only allowlisted, schema-checked cedarloom CLI fix actions reach the command line.
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/fix', fix, async ({ body }, reply) => {
