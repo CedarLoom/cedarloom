@@ -14,16 +14,16 @@ const MAX_DATA = 100_000, MAX_FILES = 400_000;
 const MAX_TITLE = 200, MAX_BODY = 60_000;
 
 // A cause of mishap.mts list --json, and an open issue of the repository the analysis runs in.
-export type Cause = { slug: string; status: string };
+export type Cause = { slug: string; status: string; returned: boolean };
 export type OpenIssue = { number: number; title: string; body: string };
 
-// The causes the analysis skips, each with why: one the owner decided on (accepted, declined or done) or one an open issue names by
-// its slug.
+// The causes the analysis skips, each with why: one the owner decided on (accepted, declined or done) and that has not returned, or one
+// an open issue names by its slug.
 export function skipped(causes: Cause[], open: OpenIssue[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const c of causes) {
     const issue = open.find((i) => names(`${i.title}\n${i.body}`, c.slug));
-    if (DECIDED.includes(c.status)) out.set(c.slug, `status ${c.status}`);
+    if (DECIDED.includes(c.status) && !c.returned) out.set(c.slug, `status ${c.status}`);
     else if (issue) out.set(c.slug, `open issue #${issue.number} names it`);
   }
   return out;

@@ -68,10 +68,10 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
   assert.match(seen('start-held-for-reason-other').join(), /other: 2,/);
   // The health checks of this machine are no part of what the fixture state says.
   assert.deepEqual(JSON.parse(run(LOG, 'list', '--json')).causes.filter((c: { slug: string }) => !c.slug.startsWith('health-')), [
-    { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-09'], places: [{ date: '2026-11-09', repo: null }] },
-    { slug: 'ci-pictures-changed-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-10'], places: [{ date: '2026-11-10', repo: null }] },
-    { slug: 'start-held-for-reason-other', kind: 'rule blocked work', status: 'new', status_date: null, seen: ['2026-11-06'], places: [{ date: '2026-11-06', repo: null }] },
-    { slug: 'worker-ends-failed', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-02'], places: [{ date: '2026-11-02', repo: null }] },
+    { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, returned: false, seen: ['2026-11-09'], places: [{ date: '2026-11-09', repo: null }] },
+    { slug: 'ci-pictures-changed-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, returned: false, seen: ['2026-11-10'], places: [{ date: '2026-11-10', repo: null }] },
+    { slug: 'start-held-for-reason-other', kind: 'rule blocked work', status: 'new', status_date: null, returned: false, seen: ['2026-11-06'], places: [{ date: '2026-11-06', repo: null }] },
+    { slug: 'worker-ends-failed', kind: 'failure', status: 'new', status_date: null, returned: false, seen: ['2026-11-02'], places: [{ date: '2026-11-02', repo: null }] },
   ]);
 });
 
@@ -97,4 +97,31 @@ test('mishap detect: a gate below its floor, a push the merge queue refused and 
   const log = readFileSync(join(run(LOG, 'list').split('\n')[0]!.replace(/^folder: /, ''), 'worker-ends-failed.md'), 'utf8');
   assert.deepEqual([...log.matchAll(/^- 2026-.*03:00Z, ([a-z ]+)/gm)].map((m) => m[1]), ['gate floor', 'merge queue', 'fixed elsewhere', 'other']);
   assert.match(log, /other: The spec names a file/);
+});
+
+test('mishap log: a done cause returns by a Seen line of the repair\'s version or a later one, not by an earlier or unversioned one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mishap-'));
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const folder = join(root, 'state', 'cedarloom', 'mishaps');
+  mkdirSync(folder, { recursive: true });
+  const run = (...args: string[]) => {
+    const r = spawnSync(process.execPath, [LOG, ...args], { cwd: root, env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const cause = (slug: string, seen: string) => writeFileSync(join(folder, `${slug}.md`), `# T\n\n- Kind: failure\n- Status: accepted 2026-11-01\n\n## Seen\n${seen}`);
+  // Versions compare by number: 0.100.0 is later than 0.99.0.
+  cause('same', '- 2026-11-02 (0.99.0) w: c\n');
+  cause('later', '- 2026-11-02 [o/r] (0.100.0) w: c\n');
+  cause('earlier', '- 2026-11-02 (0.98.9) w: c\n- 2026-11-03 (0.98.9) w: c\n');
+  cause('unversioned', '- 2026-11-02 w: c\n');
+  for (const slug of ['same', 'later', 'earlier', 'unversioned']) run('status', slug, 'done', '0.99.0');
+  const returned = () => JSON.parse(run('list', '--json')).causes.map((c: { slug: string; returned: boolean }) => [c.slug, c.returned]);
+  assert.deepEqual(returned(), [['later', true], ['same', true], ['earlier', false], ['unversioned', false]]);
+  assert.deepEqual(run('top', '5', '--status', 'returned,new').split('\n').slice(1, -1), ['1 later (done 2026-11-01 0.99.0, returned)', '1 same (done 2026-11-01 0.99.0, returned)']);
+  // add writes the running plugin's version, and --once takes the line of another version for the same one.
+  const { version } = JSON.parse(readFileSync(join(SKILLS, 'package.json'), 'utf8'));
+  run('add', '--slug', 'unversioned', '--cost', 'c', '--who', 'w', '--date', '2026-11-04');
+  assert.ok(readFileSync(join(folder, 'unversioned.md'), 'utf8').endsWith(`\n- 2026-11-04 (${version}) w: c\n`));
+  assert.match(run('add', '--slug', 'earlier', '--cost', 'c', '--who', 'w', '--date', '2026-11-03', '--once'), /^already seen/);
 });

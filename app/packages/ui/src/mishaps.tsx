@@ -15,13 +15,13 @@ import { type MishapRow, mishapRanking, withNamesOf } from './kaizen-measures.ts
 import { Listing } from './listing.tsx';
 import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
-import { MishapPane } from './mishap-detail.tsx';
+import { MishapPane, statusText } from './mishap-detail.tsx';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { Sparkline } from './spark-line.tsx';
-import { dayText, numberText } from './task-format.ts';
+import { numberText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
@@ -39,7 +39,7 @@ const TABLE = {
 const SHOWN = 20;
 
 const rowOf = (row: MishapRow, marks: Marks<MishapRow>, picked: Picked, open: (slug: string) => void) => {
-  const { slug, kind, status, date, week, fortnight, total, days, before, after } = row;
+  const { slug, kind, week, fortnight, total, days, before, after } = row;
   return [
     slug,
     <PickBox marks={marks} item={row} picked={picked} />,
@@ -47,7 +47,7 @@ const rowOf = (row: MishapRow, marks: Marks<MishapRow>, picked: Picked, open: (s
       {slug}
     </Anchor>,
     text('ui.kaizen.kind', { kind: kind.replaceAll(' ', '_') }),
-    date === null ? text('ui.kaizen.status', { status }) : text('ui.kaizen.dated', { status, date: dayText(date) }),
+    statusText(row),
     String(week),
     String(fortnight),
     String(total),
@@ -144,7 +144,8 @@ const Ranked = ({
 };
 
 /**
- * The causes of `cedarloom mishaps` by the Seen lines of the filter's repositories, each named as the watcher names it,
+ * The causes of `cedarloom mishaps` by the Seen lines of the filter's repositories, returned ones first, each named as the
+ * watcher names it,
  * a line without one counted only while no filter is on: the Seen lines of the last 7 and 14 days, and per cause its
  * kind, status, counts, a line per day of the last 14, and for an accepted or done cause its Seen lines per week before
  * and after its status date.

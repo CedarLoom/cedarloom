@@ -41,10 +41,12 @@ const MAX_SEEN = 200;
 const SEEN = /^## Seen$/m;
 const STATUSES = ['new', 'proposed', 'accepted', 'declined', 'done'] as const;
 const DECISIONS = STATUSES.slice(1);
-// A Seen line: its date, then optional repository in brackets: `- 2026-12-06 [acme/widget] builder: 3 retries`.
-const SEEN_LINE = /^- (\d{4}-\d\d-\d\d)(?: \[([^\]\s]+)\])?(?!\w)/;
-// A status with or without the date a review set it: `- Status: accepted 2026-12-06`.
-const STATUS = /^- Status: *(.+?)(?: +(\d{4}-\d\d-\d\d))? *$/m;
+// A Seen line: its date, then optional repository in brackets, then the version of the plugin that wrote it:
+// `- 2026-12-06 [acme/widget] (0.76.0) builder: 3 retries`.
+const SEEN_LINE = /^- (\d{4}-\d\d-\d\d)(?: \[([^\]\s]+)\])?(?: \((\d+\.\d+\.\d+)\))?(?!\w)/;
+// A status with or without the date a review set it, and for done the version that holds the repair: `- Status: done 2026-12-06 0.77.0`.
+const STATUS = /^- Status: *(.+?)(?: +(\d{4}-\d\d-\d\d)(?: +(\d+\.\d+\.\d+))?)? *$/m;
+const VERSION = /^\d+\.\d+\.\d+$/;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const LOCK_WAIT = 5_000;
@@ -57,7 +59,7 @@ type Agent = (typeof AGENTS)[number];
 // Every key `list --json` may emit; output is verified before printing.
 const LIST_ALLOWED = new Set([
   'schema_version', 'causes', 'slug', 'kind', 'status', 'status_date',
-  'seen', 'places', 'date', 'repo', 'seen_per_week_before', 'seen_per_week_after',
+  'returned', 'seen', 'places', 'date', 'repo', 'seen_per_week_before', 'seen_per_week_after',
 ]);
 
 // Every key `history --json` may emit; output is verified before printing.
@@ -81,15 +83,19 @@ Do not record small deviations, one-off slowdowns, refusals that cost one retry,
 Commands:
 node mishap.mts list [--json]
   Prints the folder, then each known cause: its Seen count, slug and status. Run it first to reuse a slug.
-  --json  prints per cause its slug, kind, status, status date, Seen dates and places, and for an accepted or done cause
+  Returned causes come first: done, and seen again on the version that holds the repair or a later one.
+  --json  prints per cause its slug, kind, status, status date, whether it returned, Seen dates and places, and for an accepted or done cause
           its Seen lines per 7 days in the 28 days before and after the status date; never its text or cost.
 node mishap.mts top <n> [--status <list>]
-  Prints the folder, then the n causes seen most; --status keeps comma-separated statuses such as new,proposed.
+  Prints the folder, then the returned causes and those seen most, n in all; --status keeps comma-separated statuses such as
+  new,proposed, where returned keeps the returned causes.
 node mishap.mts status <slug> <status>
-  Sets the cause's Status line to proposed, accepted or declined with today's date (UTC), or to done keeping its accepted date,
-  and changes nothing else in its file.
+node mishap.mts status <slug> done <version>
+  Sets the cause's Status line to proposed, accepted or declined with today's date (UTC), or to done keeping its accepted date
+  with the version that holds the repair, such as 0.77.0, and changes nothing else in its file.
 node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>] [--date <YYYY-MM-DD>] [--once]
-  A known slug gets one line "- <date> [<repo>] <who>: <cost>" under ## Seen and needs only --slug, --cost and --who.
+  A known slug gets one line "- <date> [<repo>] (<version of this plugin>) <who>: <cost>" under ## Seen and needs only
+  --slug, --cost and --who.
   A new slug gets a short file <slug>.md (under ${MAX_FILE} bytes).
   --slug  lowercase words and hyphens other than readme, for example guard-refuses-shell-variable
   --kind  failure | correction | rule blocked work | waste
@@ -99,7 +105,7 @@ node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --tex
   --idea  optional, one line: a proposal only
   --repo  owner/repo, by default the clone's origin; none outside a clone (machine-wide)
   --date  the day the cause happened (UTC, not in the future), by default today
-  --once  skips the Seen line when the file already holds the identical line
+  --once  skips the Seen line when the file already holds the identical line, whatever its version
 node mishap.mts history [--since <period>] [--until <period>] [--agent claude|codex|antigravity] [--json]
   Summarizes local Claude Code, Codex and Antigravity session transcripts (default: last 7d).
   Emits aggregate counts only: never prompts, paths or command text.
@@ -192,6 +198,9 @@ function originRepo(project: string, env: NodeJS.ProcessEnv = process.env): stri
   }
 }
 
+// The version of the plugin this script runs from.
+const pluginVersion = (): string => (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 const today = (): string => new Date().toISOString().slice(0, 10);
 
 type Entry = {
@@ -244,7 +253,7 @@ function writeCause(entry: Entry, date: string, once = false, env: NodeJS.Proces
   const { slug, kind, cost, who, text, idea, repo } = entry;
   const dir = folder(env);
   const file = join(dir, `${slug}.md`);
-  const seen = `- ${date}${repo ? ` [${repo}]` : ''} ${who}: ${cost}\n`;
+  const seen = `- ${date}${repo ? ` [${repo}]` : ''} (${pluginVersion()}) ${who}: ${cost}\n`;
   if (Buffer.byteLength(seen) > MAX_SEEN) {
     throw new Refused(`the Seen line would be over ${MAX_SEEN} bytes: shorten --cost or --who`);
   }
@@ -278,7 +287,8 @@ function writeCause(entry: Entry, date: string, once = false, env: NodeJS.Proces
     }
     try {
       const existing = readFileSync(fd, 'utf8');
-      if (once && existing.split(/\r?\n/).includes(seen.slice(0, -1))) return `already seen: ${file}`;
+      const unversioned = (line: string) => line.replace(SEEN_LINE, (_, day: string, at?: string) => `- ${day}${at ? ` [${at}]` : ''}`);
+      if (once && existing.split(/\r?\n/).map(unversioned).includes(unversioned(seen.slice(0, -1)))) return `already seen: ${file}`;
       writeSync(fd, `${existing.endsWith('\n') ? '' : '\n'}${SEEN.test(existing) ? '' : '\n## Seen\n'}${seen}`);
     } finally {
       closeSync(fd);
@@ -349,6 +359,8 @@ type CauseSummary = {
   lines: string[];
   status: string;
   date: string | undefined;
+  version: string | undefined;
+  returned: boolean;
   text: string;
 };
 
@@ -372,22 +384,27 @@ function causesIn(dir: string): CauseSummary[] {
     const seen = SEEN.exec(text);
     const lines = seen ? text.slice(seen.index).split('\n').filter((line) => line.startsWith('- ')) : [];
     const status = STATUS.exec(text);
+    const state = status?.[1]?.trim() ?? 'none';
+    const repaired = state === 'done' ? status?.[3] : undefined;
     causes.push({
       slug: name.slice(0, -3),
       count: lines.length,
       lines,
-      status: status?.[1]?.trim() ?? 'none',
+      status: state,
       date: status?.[2],
+      version: status?.[3],
+      // A line from an earlier version does not count: a long chat keeps an old plugin.
+      returned: repaired !== undefined && lines.some((line) => (SEEN_LINE.exec(line)?.[3]?.localeCompare(repaired, 'en', { numeric: true }) ?? -1) >= 0),
       text,
     });
   }
-  return causes.sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug));
+  return causes.sort((a, b) => Number(b.returned) - Number(a.returned) || b.count - a.count || a.slug.localeCompare(b.slug));
 }
 
 function printCauses(dir: string, causes: readonly CauseSummary[]): void {
   console.log(`folder: ${dir}`);
   for (const c of causes) {
-    console.log(`${c.count} ${c.slug} (${c.status}${c.date ? ` ${c.date}` : ''})`);
+    console.log(`${c.count} ${c.slug} (${c.status}${c.date ? ` ${c.date}` : ''}${c.version ? ` ${c.version}` : ''}${c.returned ? ', returned' : ''})`);
   }
 }
 
@@ -402,11 +419,11 @@ function top(args: string[]): void {
     throw new Refused('top takes the number of causes, for example top 5 --status new,proposed');
   }
   const wanted = values.status?.split(',');
-  if (wanted?.some((s) => !(STATUSES as readonly string[]).includes(s))) {
-    throw new Refused(`--status takes statuses joined by commas, of: ${STATUSES.join(', ')}`);
+  if (wanted?.some((s) => s !== 'returned' && !(STATUSES as readonly string[]).includes(s))) {
+    throw new Refused(`--status takes statuses joined by commas, of: ${STATUSES.join(', ')}, returned`);
   }
   const dir = folder();
-  const filtered = causesIn(dir).filter((c) => !wanted || wanted.includes(c.status));
+  const filtered = causesIn(dir).filter((c) => !wanted || wanted.includes(c.status) || (c.returned && wanted.includes('returned')));
   printCauses(dir, filtered.slice(0, Number(n)));
 }
 
@@ -414,14 +431,18 @@ function status(args: string[]): void {
   const { positionals } = parseArgs({ args, allowPositionals: true, options: {} });
   const slug = positionals[0] ?? '';
   const to = positionals[1] ?? '';
-  if (positionals.length !== 2) {
-    throw new Refused('status takes a slug and a status, for example status flaky-test accepted');
+  const version = positionals[2];
+  if (positionals.length !== (to === 'done' ? 3 : 2)) {
+    throw new Refused('status takes a slug and a status, and done the version that holds the repair, for example status flaky-test done 0.77.0');
   }
   if (!SLUG.test(slug) || slug === 'readme') {
     throw new Refused(`no cause ${slug}: a slug is lowercase words and hyphens`);
   }
   if (!(DECISIONS as readonly string[]).includes(to)) {
     throw new Refused(`the status is one of: ${DECISIONS.join(', ')}`);
+  }
+  if (version !== undefined && !VERSION.test(version)) {
+    throw new Refused(`done takes a version such as 0.77.0, not ${version}`);
   }
   const dir = folder();
   const file = join(dir, `${slug}.md`);
@@ -450,14 +471,14 @@ function status(args: string[]): void {
       throw new Refused(`${slug} is ${was.trim()}: done takes an accepted cause, and keeps its accepted date`);
     }
     const temp = join(dir, `.${slug}.${process.pid}.tmp`);
-    writeFileSync(temp, `${text.slice(0, now.index)}- Status: ${to} ${to === 'done' ? date : today()}${text.slice(now.index + line.length)}`);
+    writeFileSync(temp, `${text.slice(0, now.index)}- Status: ${to} ${to === 'done' ? `${date} ${version}` : today()}${text.slice(now.index + line.length)}`);
     try {
       renameSync(temp, file);
     } finally {
       rmSync(temp, { force: true });
     }
   });
-  console.log(`${slug}: ${to}`);
+  console.log(`${slug}: ${to}${version ? ` ${version}` : ''}`);
 }
 
 function checkAllowlist(value: unknown, allowed: ReadonlySet<string>): void {
@@ -512,6 +533,7 @@ function list(args: string[]): void {
         kind: kind && (KINDS as readonly string[]).includes(kind) ? kind : 'other',
         status: causeStatus,
         status_date: at === undefined ? null : (c.date ?? null),
+        returned: c.returned,
         seen,
         places,
         ...(causeStatus === 'accepted' || causeStatus === 'done'
