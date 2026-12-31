@@ -419,15 +419,22 @@ const Led = ({ client, watched, lead }: { client: Api; watched: WatchedRepos; le
   </>
 );
 
+// The page's work modes, with one line and one Undo: those of the last change, a mode or a removal.
+const useLastLine = (client: Api): { send: Send; said: ReactNode } => {
+  const { send, said } = useWorkModes(client);
+  const removals = useRemovals();
+  return {
+    send: (...change) => {
+      removals?.clear();
+      send(...change);
+    },
+    said: removals?.says !== true && said,
+  };
+};
+
 const ProjectList = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { read, matrix, states, findings } = useProjects(client, watched);
-  const modes = useWorkModes(client);
-  const removals = useRemovals();
-  // One line and one Undo: those of the last change, a mode or a removal.
-  const send: Send = (...change) => {
-    removals?.clear();
-    modes.send(...change);
-  };
+  const { send, said } = useLastLine(client);
   // With no project or command, no other read matters: without a login, the pull requests' fails.
   const lead = leadToSteps(watched);
   if (lead !== null) return <Led client={client} watched={watched} lead={lead} />;
@@ -435,7 +442,7 @@ const ProjectList = ({ client, watched }: { client: Api; watched: WatchedRepos }
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   return (
     <>
-      {removals?.says !== true && modes.said}
+      {said}
       <AddProject client={client} />
       <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
         {(list) => {
