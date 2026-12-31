@@ -77,7 +77,7 @@ msgstr "Die Neufassung ändert diese Schlüssel. Die geltenden Einstellungen ble
 
 #. js-lingui-explicit-id
 msgid "ui.migrate.elsewhere"
-msgstr "CedarLoom aktualisieren im Hinweis oder unter Zustand zeigt die Änderungen und fragt nach deinem Ja."
+msgstr "CedarLoom aktualisieren im Hinweis oder unter Zustand zeigt die Änderungen und fragt nach Ihrem Ja."
 
 #. js-lingui-explicit-id
 msgid "ui.migrate.no"
