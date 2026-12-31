@@ -501,6 +501,11 @@ const runningView = async (page: Page, answers: Answers = {}, path = RUNNING_PAT
 };
 const STOP = 'Stop the agent of acme/app#12';
 const TELL = 'Send a note to the agent of acme/app#12';
+// The answer of a command that failed with `message`.
+const failedCommand = (command: string, message: string): Reply => [
+  502,
+  { code: 'command.failed', params: { command, exitCode: 1, message } },
+];
 const refusedStop: Reply = [
   502,
   {
@@ -553,7 +558,7 @@ test('the task page sends a note to the agent, keeps a refused one in its field,
   let running = true;
   const refusal = 'acme/app#12: its session provider terminal cannot continue a worker: nothing stopped, no note sent';
   const command = 'cedarloom tell --job coordinator-acme-app-12 -- acme/app#12';
-  const refused: Reply = [502, { code: 'command.failed', params: { command, exitCode: 1, message: refusal } }];
+  const refused = failedCommand(command, refusal);
   const replies: Reply[] = [refused, [200, { output: 'acme/app#12: job coordinator-acme-app-12 stopped' }]];
   const panel = await runningView(page, {
     'GET /api/overview': () => [200, running ? withJob('running') : { ...overview, inProgress: [] }],
@@ -630,10 +635,7 @@ test('the task page gives a taken task back with each choice, keeps a refused on
   page,
 }) => {
   const refusal = 'acme/app#12: a push git refused: nothing handed back';
-  const refused: Reply = [
-    502,
-    { code: 'command.failed', params: { command: 'cedarloom handback acme/app#12', exitCode: 1, message: refusal } },
-  ];
+  const refused = failedCommand('cedarloom handback acme/app#12', refusal);
   const replies: Reply[] = [refused];
   const panel = await runningView(page, {
     'GET /api/overview': () => [200, withJob('taken')],
@@ -726,10 +728,7 @@ test('the task page retries a failed task with a note, from its commits or fresh
   page,
 }) => {
   const refusal = 'acme/app#12: nothing pushed: push the kept branch yourself';
-  const refused: Reply = [
-    502,
-    { code: 'command.failed', params: { command: 'cedarloom retry acme/app#12', exitCode: 1, message: refusal } },
-  ];
+  const refused = failedCommand('cedarloom retry acme/app#12', refusal);
   const replies: Reply[] = [refused, [200, { output: 'acme/app#12: starts again from the start' }]];
   const panel = await runningView(page, {
     ...failedView(),
