@@ -107,7 +107,8 @@ const ModeControl = ({
 };
 
 // The path of a row of an entry is the key alone.
-const isWorkMode = ({ path }: Pick<SettingField, 'path'>): boolean => path.at(-1) === 'workMode';
+const isWorkMode = ({ path, node }: Pick<SettingField, 'path' | 'node'>): boolean =>
+  path.at(-1) === 'workMode' && node.enum?.every((mode) => modeIn(mode) !== null) === true;
 
 // The switch or choice of a setting that is off or a value, around the control of its value.
 const OffOrControl = ({

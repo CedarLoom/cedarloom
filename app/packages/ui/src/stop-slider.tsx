@@ -50,6 +50,8 @@ const STEPS: Partial<Record<string, number>> = { ArrowLeft: -1, ArrowUp: -1, Arr
 
 // Native radio buttons pick as the arrow keys move; these move only.
 const moveOnly = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+  // With a modifier it is the browser's, as Alt and the arrow to the left go back.
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
   const radio = event.currentTarget;
   if (event.key === 'Enter') {
     event.preventDefault();
