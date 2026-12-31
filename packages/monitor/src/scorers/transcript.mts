@@ -28,3 +28,26 @@ export function events(transcripts: string[]): Event[] {
     });
   }));
 }
+
+const COMMIT = /(?:^|[;&|(\n]\s*)git\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*commit(?![\w-])/;
+const GIT_ONLY = /^\s*(?:cd\s+\S+\s*(?:&&|;)\s*)?git\s/;
+
+// Where a run's edits show in its events, null without one: first and at, the first and the last call that shows one; since, from where a
+// test run has seen them all. An edit tool's call shows its edit. A git commit shows what a shell command wrote, at any time since the
+// commit before it, so only a run after that commit counts.
+// shortcut: a commit counts once any command since the last one is not git's own, and a shell edit no commit holds is not seen.
+export function editsOf(all: Event[]): { first: number; at: number; since: number } | null {
+  let first = -1, at = -1, since = 0, committed = -1, wrote = false;
+  all.forEach((e, i) => {
+    const edited = () => { if (first < 0) first = i; at = i; };
+    if (isEdit(e)) { edited(); since = i + 1; return; }
+    if (e.kind !== 'call' || e.name !== 'Bash') return;
+    const command = String(e.input['command'] ?? '');
+    wrote ||= !GIT_ONLY.test(command);
+    if (!COMMIT.test(command)) return;
+    if (wrote) { edited(); since = Math.max(since, committed + 1); }
+    committed = i;
+    wrote = false;
+  });
+  return at < 0 ? null : { first, at, since };
+}

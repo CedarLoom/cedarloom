@@ -1268,10 +1268,6 @@ msgid "ui.flow.tile"
 msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} reverts {Reverted} fixed_after {Fixed after merge} other {{tile}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.flow.round-gate"
-msgstr "Round gate trial: of {threads, plural, one {# review bot thread} other {# review bot threads}} on second and later follow-ups, {share} lie away from the last push."
-
-#. js-lingui-explicit-id
 msgid "ui.flow.from"
 msgstr "From {day}, the first day of the window with activity."
 
@@ -6537,7 +6533,7 @@ msgstr "This pull request has a preview, so nothing runs here. Its address is be
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.check"
-msgstr "{key, select, tests_run {Tests run after the last edit} efficiency {No wasted tool calls} procedure_compliance {Workflow steps followed} redundant_tests {Only useful tests added} verbosity {Short texts} other {{id}}}"
+msgstr "{key, select, tests_run {Tests run after the last edit} procedure_compliance {Workflow steps followed} other {{id}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.check-kind"

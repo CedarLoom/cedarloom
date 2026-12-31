@@ -615,7 +615,6 @@ export const MESSAGE_IDS = [
   'ui.fix.owner',
   'ui.flow.cause',
   'ui.flow.from',
-  'ui.flow.round-gate',
   'ui.flow.section',
   'ui.flow.summary.jobs',
   'ui.flow.summary.pulls',
@@ -3179,7 +3178,6 @@ export interface MessagePlaceholders {
   'ui.fix.owner': 'label';
   'ui.flow.cause': 'cause';
   'ui.flow.from': 'day';
-  'ui.flow.round-gate': 'share' | 'threads';
   'ui.flow.section': 'section';
   'ui.flow.summary.jobs': 'count';
   'ui.flow.summary.pulls': 'merged' | 'opened';

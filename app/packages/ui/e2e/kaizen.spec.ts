@@ -74,7 +74,7 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   await expect(panel.getByRole('listitem').filter({ hasText: 'Tune tokens' })).toHaveText(
     'Tune tokens23.4K19.5K input, 2.1K output, 1.8K cache write',
   );
-  await expectTips(page, panel.getByRole('img', { name: 'Passed and failed checks of No wasted tool calls per day' }), [
+  await expectTips(page, panel.getByRole('img', { name: 'Passed and failed checks of Tests run after the last edit per day' }), [
     'Dec 7, 2026Passed0Partly0Failed0',
     'Dec 8, 2026Passed2Partly1Failed1',
     'Dec 9, 2026Passed3Partly2Failed0',
@@ -84,7 +84,7 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
     'Dec 13, 2026Passed0Partly0Failed0',
     'Dec 14, 2026Passed0Partly0Failed0',
   ]);
-  await panel.getByRole('img', { name: 'Passed and failed checks of No wasted tool calls per day' }).blur();
+  await panel.getByRole('img', { name: 'Passed and failed checks of Tests run after the last edit per day' }).blur();
   await expect(
     panel.getByRole('img', { name: 'Passed and failed checks of Workflow steps followed per day' }),
   ).toBeVisible();
@@ -102,7 +102,7 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
     /none$/,
     '5',
   ]);
-  await expect(table(0).first()).toContainText('Whether the run reached its result without wasted tool calls.');
+  await expect(table(0).first()).toContainText("Whether the worker ran the project's tests after its last edit.");
   await expect(table(0).first()).toContainText('A script checks it');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Proposals' })).toHaveText('Proposals2');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Open tickets' })).toHaveText('Open tickets1');
@@ -354,7 +354,7 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
   await panel.getByRole('tab', { name: 'Scores' }).click();
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
   await expect(
-    panel.getByRole('img', { name: 'Passed and failed checks of No wasted tool calls per day' }),
+    panel.getByRole('img', { name: 'Passed and failed checks of Tests run after the last edit per day' }),
   ).toBeVisible();
 });
 
@@ -414,12 +414,12 @@ test('kaizen: "The judge was wrong" on a judge\'s row keeps that verdict, and th
     },
     '/kaizen',
   );
-  await panel.getByRole('button', { name: 'No wasted tool calls', exact: true }).click();
+  await panel.getByRole('button', { name: 'Tests run after the last edit', exact: true }).click();
   await panel.getByRole('button', { name: /same failing test command/ }).click();
   const row = runRows(panel, 'acme/app#42');
   await row.getByRole('button', { name: 'The judge was wrong' }).click();
   await expect(row).toContainText('You said the judge was wrong');
-  expect(sent).toEqual([{ job: 'acme-app-42-1', scorer: 'efficiency' }]);
+  expect(sent).toEqual([{ job: 'acme-app-42-1', scorer: 'tests-run' }]);
   // A local session has no job to name.
   await panel.getByRole('button', { name: 'Workflow steps followed', exact: true }).click();
   await panel.getByRole('button', { name: /pushed without running/ }).click();
@@ -446,7 +446,7 @@ test('kaizen: failures stand by reason under their check, without a score, and o
   const openAt = async (width: number): Promise<void> => {
     await page.setViewportSize({ width, height: 900 });
     await page.reload();
-    const check = panel.getByRole('button', { name: 'No wasted tool calls', exact: true });
+    const check = panel.getByRole('button', { name: 'Tests run after the last edit', exact: true });
     const heading = panel.getByRole('heading', { name: 'Checks', exact: true });
     // What still loads above would move them by itself.
     await expect(page.getByRole('status').and(page.locator(':not(.result-line)'))).toHaveCount(0);
@@ -471,7 +471,7 @@ test('kaizen: failures stand by reason under their check, without a score, and o
 const runRows = (panel: Locator, hasText: string): Locator => panel.locator('table table tbody tr').filter({ hasText });
 
 // A check of a task as a score run prints it.
-const checked = (passed: boolean) => ({ scorer: 'efficiency', passed });
+const checked = (passed: boolean) => ({ scorer: 'tests-run', passed });
 // The tasks the score run takes.
 const tasks = ['acme/site#7', 'acme/site#9'];
 
@@ -508,10 +508,10 @@ test('kaizen cards: a score run asks once with its tokens, shows each result as 
   expect(sent).toEqual([]);
   await ask.getByRole('button', { name: 'Start' }).click();
   await expect(card.getByRole('status')).toHaveText('0 of 2 tasks done');
-  const problems = ['acme-site-7-1: verbosity not graded: usage limit reached'];
+  const problems = ['acme-site-7-1: tidy not graded: usage limit reached'];
   lines.push({ task: 'acme/site#7', rows: [checked(true), checked(false)], problems });
   await expect(card.getByRole('listitem')).toHaveText([
-    'acme/site#7: 1 of 2 checks passedacme-site-7-1: verbosity not graded: usage limit reached',
+    'acme/site#7: 1 of 2 checks passedacme-site-7-1: tidy not graded: usage limit reached',
   ]);
   unscored = [502, { code: 'command.missing', params: { command: 'cedarloom' } }];
   await page.reload();
@@ -726,7 +726,7 @@ const trialRows = [42, 45].map((issue) => ({
 
 // The answers of the checks' routes over the state they change.
 const checkAnswers = (elsewhere: string[] = []): Answers => {
-  let scorers = [check('tests-run', 'script', 0), check('verbosity', 'rubric', 12_000)];
+  let scorers = [check('tests-run', 'script', 0), check('tidy', 'rubric', 12_000)];
   let off: string[] = [];
   const settings = () => ({
     ...settingsRead,
@@ -819,8 +819,8 @@ test('kaizen checks: a script switches without a question, and a copied built-in
   await expect(toggle).toBeChecked();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await panel.getByRole('button', { name: 'verbosity', exact: true }).click();
-  const detail = page.getByRole('dialog', { name: 'verbosity' });
+  await panel.getByRole('button', { name: 'tidy', exact: true }).click();
+  const detail = page.getByRole('dialog', { name: 'tidy' });
   await detail.getByRole('button', { name: 'Copy and change' }).click();
   await expect(detail.getByRole('textbox', { name: 'What the model is asked' })).toHaveValue(
     'Grade how the run wrote.',
@@ -828,17 +828,17 @@ test('kaizen checks: a script switches without a question, and a copied built-in
   await detail.getByRole('button', { name: 'Back to the original' }).click();
   await expect(detail.getByRole('button', { name: 'Copy and change' })).toBeVisible();
   expect(sent.slice(2)).toEqual([
-    ['/api/checks/copy', { name: 'verbosity' }],
-    ['/api/checks/reset', { name: 'verbosity' }],
+    ['/api/checks/copy', { name: 'tidy' }],
+    ['/api/checks/reset', { name: 'tidy' }],
   ]);
   await fitsEverywhere(page);
 });
 
 test('kaizen checks: a switch keeps a check that another window switched off', async ({ page }) => {
-  const { panel, sent } = await checksOn(page, ['verbosity']);
+  const { panel, sent } = await checksOn(page, ['tidy']);
   await panel.getByRole('switch', { name: 'Switch on tests-run' }).click({ force: true });
-  await expect(panel.getByRole('switch', { name: 'Switch on verbosity' })).not.toBeChecked();
+  await expect(panel.getByRole('switch', { name: 'Switch on tidy' })).not.toBeChecked();
   expect(sent).toEqual([
-    ['/api/settings', { path: ['scoring', 'off'], scope: 'user', value: ['verbosity', 'tests-run'] }],
+    ['/api/settings', { path: ['scoring', 'off'], scope: 'user', value: ['tidy', 'tests-run'] }],
   ]);
 });

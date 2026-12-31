@@ -1,10 +1,10 @@
 // The tests-run scorer, a script scorer: grades a finished job by whether its worker ran the repository's tests after its last edit, from the
 // Claude Code transcripts of the job's sessions in order, with no model call (packages/monitor/src/score.mts runs it beside the rubric scorers).
 // version: part of a row's scoreId, so a changed grade reads as a new one.
-import { events, isEdit } from './transcript.mts';
+import { editsOf, events } from './transcript.mts';
 
 export const name = 'tests-run';
-export const version = 2;
+export const version = 3;
 export const description = "Whether the worker ran the project's tests after its last edit.";
 export const passingScore = 1;
 export const samplingRate = 100;
@@ -18,8 +18,8 @@ export const TESTS = new RegExp(
 // passed: no edit in the transcripts, or a test run after the last one; failed: an edit with no test run after it.
 export function grade(transcripts: string[]): { label: 'passed' | 'failed'; score: 0 | 1; reason: string } {
   const all = events(transcripts);
-  const lastEdit = all.findLastIndex(isEdit);
-  if (lastEdit < 0) return { label: 'passed', score: 1, reason: 'The worker made no edit, so no test run was due.' };
-  const ran = all.slice(lastEdit + 1).some((c) => c.kind === 'call' && c.name === 'Bash' && TESTS.test(String(c.input['command'] ?? '')));
+  const edits = editsOf(all);
+  if (!edits) return { label: 'passed', score: 1, reason: 'The worker made no edit, so no test run was due.' };
+  const ran = all.slice(edits.since).some((c) => c.kind === 'call' && c.name === 'Bash' && TESTS.test(String(c.input['command'] ?? '')));
   return ran ? { label: 'passed', score: 1, reason: 'The worker ran the tests after its last edit.' } : { label: 'failed', score: 0, reason: 'The worker ran no tests after its last edit.' };
 }

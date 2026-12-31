@@ -24,7 +24,7 @@ function machine() {
   const ended = (n: number | null, pr: number | null, job: string) => ({ at: AT, repo: 'acme/app', issue: n, pr, event: 'ended', job, kind: n ? 'build' : 'follow-up', start: AT, exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: null, tokens: [], sessions: [`s-${job}`], calls: null });
   const issues = Array.from({ length: 10 }, (_, i) => i + 1);
   writeFileSync(join(state, 'watcher', 'tasks.jsonl'), lines([...issues.map((n) => ended(n, n === 1 ? 101 : null, `j${n}`)), ended(null, 101, 'f1'), { at: AT, repo: 'acme/app', issue: 11, pr: null, event: 'queued' }]));
-  writeFileSync(join(state, 'scores.jsonl'), lines(issues.map((n) => ({ at: AT, scorer: 'verbosity', label: 'wordy', score: 0, passed: false, reason: 'Long.', repo: 'acme/app', issue: n, pr: null, job: `j${n}`, sessions: [`s-j${n}`], judge: { agent: 'claude', model: 'sonnet', effort: 'medium' }, tokens: null }))));
+  writeFileSync(join(state, 'scores.jsonl'), lines(issues.map((n) => ({ at: AT, scorer: 'short', label: 'wordy', score: 0, passed: false, reason: 'Long.', repo: 'acme/app', issue: n, pr: null, job: `j${n}`, sessions: [`s-j${n}`], judge: { agent: 'claude', model: 'sonnet', effort: 'medium' }, tokens: null }))));
   writeFileSync(join(state, 'bench.jsonl'), lines([{ trial: '20261211090000000-0a1b2c3d' }]));
   const run = (name: string, ...args: string[]) => spawnSync(process.execPath, [src(name), ...args], { env, encoding: 'utf8' });
   const ok = (name: string, ...args: string[]) => {
@@ -49,7 +49,7 @@ test('owner scores: the newest of a task counts, by issue or pull request, and t
   score(m, 'acme/app#10', 'usable');
   assert.deepEqual(scoreReport({ env: m.env, ...REPORT }).judges, [{ judge: 'claude sonnet', tasks: 10, agreement: 0.9 }]);
   // The owner's verdict of one check counts before their score of its task.
-  m.ok('owner-scores', 'wrong', '--job', 'j2', '--scorer', 'verbosity');
+  m.ok('owner-scores', 'wrong', '--job', 'j2', '--scorer', 'short');
   const report = scoreReport({ env: m.env, ...REPORT });
   assert.equal(report.judges[0]!.agreement, 0.8);
   assert.deepEqual(report.failed.filter((f) => f.wrong).map((f) => f.job), ['j2']);

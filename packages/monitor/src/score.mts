@@ -17,6 +17,8 @@ import { sh } from '@cedarloom/shared/child';
 import type { Answer } from '@cedarloom/contracts/batch';
 import { batchOf } from '@cedarloom/providers/batch/registry';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '@cedarloom/config/config';
+import { hasReview } from '@cedarloom/config/flow';
+import { loadFlowById } from '@cedarloom/flow/flows';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -26,19 +28,18 @@ import { continued, type Event } from '@cedarloom/shared/task-record';
 import { grouped, read, since as sinceOf } from '@cedarloom/watcher/tasks';
 import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
 import { scorerOf, type Scorer } from './scorer-file.mts';
-import { untouched } from './scorers/redundant-tests.mts';
 import { type Graded, outdated, type Script, SCRIPT_SCORERS, scoreIdOf } from './scorers/scripts.mts';
 import { transcriptOf } from './transcripts.mts';
 import { sameRepo } from '@cedarloom/shared/repository';
 
-const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 // The worker kinds whose jobs are graded, as tasks.mts names them.
 export const WORKERS = ['build', 'follow-up', 'conflict', 'fix'];
 // The most characters of the condensed transcripts of a run, and of one message, tool input or error in them.
 const MAX = 200_000;
 const PART = 2_000;
 // One graded run: a watcher job (job and repo set) or a local session (both null). brief: the class a flow run's brief named, else null.
-type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; outcome: unknown; transcripts: string[]; brief: string | null };
+// reviews: whether the job's flow has a review step.
+type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; outcome: unknown; transcripts: string[]; brief: string | null; reviews: boolean };
 type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate | null; tokens: Tokens | null; scoreId?: string };
 type Env = Record<string, string | undefined>;
 // The parts of a transcript line condense() reads.
@@ -81,8 +82,6 @@ function readScorers(folder: string, inRepo: boolean): Scorer[] {
 
 // The script scorers, each as a Scorer with the labels passed and failed where it names none, and its grade; a folder's scorer of the
 // same name replaces it, and is a rubric scorer.
-// A rubric scorer's grade a script gives without a judge call, for the runs it settles: null where the judge must grade.
-const SETTLED = new Map<string, (transcripts: string[]) => Graded | null>([['redundant-tests', untouched]]);
 const SCRIPTS = new WeakMap<Scorer, Script>();
 const scriptScorers = (): Scorer[] => SCRIPT_SCORERS.map((script) => {
   const scorer: Scorer = { name: script.name, description: script.description, labels: (script.labels ?? [{ value: 'passed', score: 1 }, { value: 'failed', score: 0 }]).map((l) => ({ ...l, description: '' })), passingScore: script.passingScore, samplingRate: script.samplingRate, rubric: '' };
@@ -90,10 +89,9 @@ const scriptScorers = (): Scorer[] => SCRIPT_SCORERS.map((script) => {
   return scorer;
 });
 
-// The scorer folders, a later one replacing an earlier one's scorer of the same name: the plugin's, the user's and, given project, its
-// .cedarloom/scorers.
+// The scorer folders, a later one replacing an earlier one's scorer of the same name, or a built-in script scorer: the user's and, given
+// project, its .cedarloom/scorers.
 export const scorerFolders = (env: Env, project: string | null) => [
-  { from: 'built-in', folder: SCORERS, inRepo: false },
   { from: 'yours', folder: join(userFolder(env), 'scorers'), inRepo: false },
   ...(project === null ? [] : [{ from: 'repository', folder: projectFolder(project, 'scorers'), inRepo: true }]),
 ];
@@ -316,7 +314,13 @@ export function sharedReads({ env = process.env, project = null }: Pick<Options,
     } finally { closeSync(fd); }
     return { done, doneIds, old };
   };
-  return { env, configOf, scorers, selected, events, ended, chainOf: (e: Ended) => chains.get(`${e.repo}\0${e.first ?? e.job}`)!, jobsOf, graded };
+  // Whether the flow a job ran in has a review step: false without a flow, and for one that does not load.
+  // shortcut: a flow chain, and a project's flow outside a clone of it, do not load by name; record it on the ended event if that misses reviews.
+  const reviewsOf = (e: Ended) => {
+    if (e.flow === undefined) return false;
+    try { return hasReview(loadFlowById(e.flow, { project: e.repo.toLowerCase() === projectRepo ? project : null, env }).template.steps); } catch { return false; }
+  };
+  return { env, configOf, scorers, selected, reviewsOf, events, ended, chainOf: (e: Ended) => chains.get(`${e.repo}\0${e.first ?? e.job}`)!, jobsOf, graded };
 }
 const gradeKey = (run: { job: string | null; sessions: string[] }, scorer: string) => `${run.job ?? run.sessions.join(' ')}\0${scorer}`;
 
@@ -337,7 +341,7 @@ export function score({ shared, env = shared?.env ?? process.env, ...options }: 
   return withLock(`${file}.lock`, () => scoreRows(file, reads, options));
 }
 
-function scoreRows(file: string, { env, configOf, scorers, selected, ended, chainOf, jobsOf, graded }: Shared, { since, sessions = [], agents, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable, only }: Omit<Options, 'env' | 'project' | 'shared'>): Row[] {
+function scoreRows(file: string, { env, configOf, scorers, selected, reviewsOf, ended, chainOf, jobsOf, graded }: Shared, { since, sessions = [], agents, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable, only }: Omit<Options, 'env' | 'project' | 'shared'>): Row[] {
   const off = new Set<string | null>();
   const on = (repo: string | null) => {
     if (configOf(repo).features.judge) return true;
@@ -363,7 +367,7 @@ function scoreRows(file: string, { env, configOf, scorers, selected, ended, chai
     ? (on(null) ? sessions : []).map((s) => {
       const transcript = localOf(s);
       if (transcript === undefined) throw new Error(`--session ${s}: no Claude Code transcript of that id`);
-      return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', outcome: null, transcripts: [transcript], brief: null };
+      return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', outcome: null, transcripts: [transcript], brief: null, reviews: false };
     })
     : (task ? jobsOf(task.repo, task.n) : ended).flatMap((e) => {
       if (continued(e.outcome) || (!task && e.at < (since ?? sinceOf('7d')))) return [];
@@ -372,7 +376,7 @@ function scoreRows(file: string, { env, configOf, scorers, selected, ended, chai
       const found = transcriptsOf(e);
       const ids = [...found.keys()], transcripts = [...found.values()];
       if (!Array.isArray(e.sessions) || !e.sessions.length || transcripts.includes(undefined)) { log(`${e.job}: a transcript of its sessions cannot be read, not graded`); unreadable?.push(e.job); return []; }
-      return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.agent, outcome: e.outcome, transcripts: transcripts as string[], brief: briefOf(e) }];
+      return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.agent, outcome: e.outcome, transcripts: transcripts as string[], brief: briefOf(e), reviews: reviewsOf(e) }];
     });
   const rows: Row[] = [];
   const named = (run: Run) => run.job ?? run.sessions.join(' ');
@@ -390,12 +394,12 @@ function scoreRows(file: string, { env, configOf, scorers, selected, ended, chai
   // A script scorer's grade of run, a row with no judge and no tokens, its scoreId the grade's identity.
   const recordScript = (run: Run, scorer: Scorer) => {
     const script = SCRIPTS.get(scorer)!;
-    const graded = script.grade(run.transcripts, run.brief);
+    const graded = script.grade(run.transcripts, run.brief, run.reviews);
     const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: null, tokens: { input: 0, output: 0, cacheWrite: 0 }, scoreId: scoreIdOf(run, script) };
     keep(row);
     doneIds.add(row.scoreId!);
   };
-  // A grade of a command, or of a rubric scorer a script settled: a row with no judge and no tokens, deduplicated by job and scorer as a judged one.
+  // A grade of a command: a row with no judge and no tokens, deduplicated by job and scorer as a judged one.
   const recordGraded = (run: Run, scorer: Scorer, graded: Graded) => {
     const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: null, tokens: { input: 0, output: 0, cacheWrite: 0 } };
     keep(row);
@@ -414,10 +418,9 @@ function scoreRows(file: string, { env, configOf, scorers, selected, ended, chai
     if (!due.length) continue;
     // A script scorer needs no judge, so it grades where models.judge names none, and in a plan it costs no tokens.
     const scripts = due.filter((s) => SCRIPTS.has(s));
-    const settled = new Map(due.flatMap((s) => { const g = s.command ? null : SETTLED.get(s.name)?.(run.transcripts); return g && s.labels.some((l) => l.value === g.label) ? [[s, g] as const] : []; }));
-    const judged = due.filter((s) => !SCRIPTS.has(s) && !s.command && !settled.has(s));
+    const judged = due.filter((s) => !SCRIPTS.has(s) && !s.command);
     if (plan && !judged.length) { plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: 0 }); continue; }
-    if (!plan) { for (const s of scripts) recordScript(run, s); for (const [s, g] of settled) recordGraded(run, s, g); }
+    if (!plan) for (const s of scripts) recordScript(run, s);
     // A command that fails or names no label of its scorer writes no row: an error, never a failed task.
     if (!plan) {
       const commands = due.filter((s) => s.command);

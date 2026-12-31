@@ -395,8 +395,8 @@ export const scores = {
   },
   scorers: [
     {
-      scorer: 'efficiency',
-      description: 'Whether the run reached its result without wasted tool calls.',
+      scorer: 'tests-run',
+      description: "Whether the worker ran the project's tests after its last edit.",
       script: true,
       tasks: 9,
       before: 0.75,
@@ -424,8 +424,8 @@ export const scores = {
   failed: [
     {
       at: '2026-12-11T09:12:40.000Z',
-      scorer: 'efficiency',
-      label: 'wasteful',
+      scorer: 'tests-run',
+      label: 'failed',
       score: 0,
       reason: 'The worker ran the same failing test command five times without changing its approach.',
       repo: APP,
@@ -470,13 +470,13 @@ export const unscored = {
   tasks: [
     {
       task: `${TIDE}#95`,
-      jobs: [{ job: 'tide-95-1', scorers: ['efficiency'], tokens: 14_200 }],
+      jobs: [{ job: 'tide-95-1', scorers: ['tests-run'], tokens: 14_200 }],
       unreadable: [],
       tokens: 14_200,
     },
     {
       task: `${FIELD}#47`,
-      jobs: [{ job: 'field-47-1', scorers: ['efficiency'], tokens: 9_800 }],
+      jobs: [{ job: 'field-47-1', scorers: ['tests-run'], tokens: 9_800 }],
       unreadable: [],
       tokens: 9_800,
     },

@@ -184,12 +184,12 @@ const scoreTask = () => {
   if (args.includes('--mine') || args.includes('--wrong')) return 'kept\n';
   if (args.includes('--unscored')) return recorded('score-unscored.json');
   if (args.includes('--jsonl')) {
-    const graded = { rows: [{ scorer: 'efficiency', passed: true }], unreadable: [], problems: [] };
+    const graded = { rows: [{ scorer: 'tests-run', passed: true }], unreadable: [], problems: [] };
     return args.slice(1, -1).map((task) => `${JSON.stringify({ task, ...graded })}\n`).join('');
   }
   if (!args.includes('--dry-run')) {
     const tasks = args.slice(1);
-    return tasks.map((task) => `${tasks.length > 1 ? `${task}: ` : ''}acme-site-7-1: efficiency efficient (1, passed): Used tools cleanly.\n`).join('');
+    return tasks.map((task) => `${tasks.length > 1 ? `${task}: ` : ''}acme-site-7-1: tests-run passed (1, passed): Used tools cleanly.\n`).join('');
   }
   const estimate = JSON.parse(recorded('score-estimate.json'));
   estimate.task = args[1];

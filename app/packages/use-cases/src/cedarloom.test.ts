@@ -291,7 +291,7 @@ describe('score tokens and confirmation', () => {
   it('score confirmation: estimates a task with --dry-run --json without grading, and grades only when scored', async () => {
     const { exec, ran } = fake({
       'cedarloom score acme/site#7 --dry-run --json': printed(recorded('score-estimate.json')),
-      'cedarloom score acme/site#7': printed('acme-site-7-1: efficiency efficient (1, passed): Clean.\n'),
+      'cedarloom score acme/site#7': printed('acme-site-7-1: tests-run passed (1, passed): Clean.\n'),
     });
     const estimate = await scoreEstimate(exec, { task: 'acme/site#7' });
     expect(estimate).toEqual({
@@ -299,8 +299,8 @@ describe('score tokens and confirmation', () => {
       value: {
         task: 'acme/site#7',
         jobs: [
-          { job: 'acme-site-7-1', scorers: ['efficiency', 'procedure-compliance'], tokens: 14_200 },
-          { job: 'acme-site-7-2', scorers: ['efficiency'], tokens: 6_800 },
+          { job: 'acme-site-7-1', scorers: ['tests-run', 'procedure-compliance'], tokens: 14_200 },
+          { job: 'acme-site-7-2', scorers: ['tests-run'], tokens: 6_800 },
         ],
         unreadable: [],
         tokens: 21_000,
@@ -308,14 +308,14 @@ describe('score tokens and confirmation', () => {
     });
     expect(ran).toEqual(['cedarloom score acme/site#7 --dry-run --json']);
     const graded = await scoreTasks(exec, { tasks: ['acme/site#7'] });
-    expect(graded).toEqual({ ok: true, value: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' });
+    expect(graded).toEqual({ ok: true, value: 'acme-site-7-1: tests-run passed (1, passed): Clean.\n' });
     expect(ran).toEqual(['cedarloom score acme/site#7 --dry-run --json', 'cedarloom score acme/site#7']);
   });
 
   it('score many: reads the unscored tasks with --dry-run, and grades several picked tasks in one command', async () => {
     const { exec, ran } = fake({
       'cedarloom score --unscored --dry-run --json': printed(recorded('score-unscored.json')),
-      'cedarloom score acme/site#7 acme/site#9': printed('acme/site#7: a: efficiency efficient (1, passed): Clean.\n'),
+      'cedarloom score acme/site#7 acme/site#9': printed('acme/site#7: a: tests-run passed (1, passed): Clean.\n'),
     });
     const unscored = await scoreUnscored(exec);
     expect(unscored.ok && unscored.value.tasks.map(({ task, tokens }) => [task, tokens])).toEqual([

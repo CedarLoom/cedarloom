@@ -253,9 +253,8 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
   );
 };
 
-// Each review bot with threads on the window's merged changes: how many, and the share a later commit of the pull request addressed;
-// and, where second or later follow-ups had review bot threads, the share of those the round gate would skip.
-const BotThreads = ({ bots, roundGate }: Pick<Flow, 'bots' | 'roundGate'>): ReactNode => (
+// Each review bot with threads on the window's merged changes: how many, and the share a later commit of the pull request addressed.
+const BotThreads = ({ bots }: Pick<Flow, 'bots'>): ReactNode => (
   <Section title={text('ui.flow.section', { section: 'bots' })}>
     <Listing
       columns={['bot', 'threads', 'addressed']}
@@ -263,11 +262,6 @@ const BotThreads = ({ bots, roundGate }: Pick<Flow, 'bots' | 'roundGate'>): Reac
       empty={text('ui.empty')}
       rows={bots.map(({ bot, threads, rate }) => [bot, bot, numberText(threads), percentText(rate)])}
     />
-    {roundGate.threads > 0 && (
-      <Text size="sm" c="dimmed">
-        {text('ui.flow.round-gate', { threads: roundGate.threads, share: percentText(roundGate.wouldSkipShare) })}
-      </Text>
-    )}
   </Section>
 );
 
@@ -286,7 +280,7 @@ const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactN
       />
       {flow.waits !== undefined && <Waits waits={flow.waits} since={since} />}
       <Charts days={flow.days} since={since} />
-      <BotThreads bots={flow.bots} roundGate={flow.roundGate} />
+      <BotThreads bots={flow.bots} />
       {since === '90d' && (
         <Section title={text('ui.flow.section', { section: 'days' })}>
           <Listing

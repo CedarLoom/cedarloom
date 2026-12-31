@@ -61,7 +61,7 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     tokensPerMergeByAgent: { claude: 2250, codex: 1000 },
     merges: 2,
     mergesPerDay: 1,
-    firstTryRate: 0.25,
+    firstTryRate: 0.5,
     ownerStops: 1,
     heldStarts: 2,
     heldByReason: { blocked: 1, 'starts after': 1 },
@@ -75,12 +75,25 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     revertsByAgent: {},
     revertsByModel: {},
     addressedRate: {},
-    roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
     footprintThreshold: null,
     flowPoints: {},
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
+});
+
+test('kaizen: the first-try rate counts only pull requests a worker of the watcher built', () => {
+  const day = (hour: number) => `2026-11-01T${hour}:00:00.000Z`;
+  const out = measures([
+    ended(1, 'b1', 'build', day(10), day(11), null, []),
+    merged(1, 10, day(11), day(12), [], 0),
+    // Issue 2 merges by hand after its build failed, issue 3 by hand with a follow-up of the watcher alone.
+    ended(2, 'b2', 'build', day(10), day(11), 'failed', []),
+    merged(2, 11, day(12), day(13), [], 0),
+    ended(3, 'f3', 'follow-up', day(14), day(15), null, []),
+    merged(3, 12, day(13), day(16), [], 0),
+  ]);
+  assert.deepEqual([out.merges, out.firstTryRate], [3, 1]);
 });
 
 const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));

@@ -4709,15 +4709,6 @@
               "additionalProperties": false
             }
           },
-          "roundGate": {
-            "type": "object",
-            "properties": {
-              "threads": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-              "wouldSkipShare": { "type": "number" }
-            },
-            "required": ["threads", "wouldSkipShare"],
-            "additionalProperties": false
-          },
           "days": {
             "type": "array",
             "items": {
@@ -4839,16 +4830,7 @@
             }
           }
         },
-        "required": [
-          "medianHours",
-          "ownerTouchesPerMerge",
-          "fixedAfterRate",
-          "heldByReason",
-          "bots",
-          "roundGate",
-          "days",
-          "repos"
-        ],
+        "required": ["medianHours", "ownerTouchesPerMerge", "fixedAfterRate", "heldByReason", "bots", "days", "repos"],
         "additionalProperties": false
       },
       "RubricScoresInput": {
@@ -18367,15 +18349,6 @@
               "additionalProperties": false
             }
           },
-          "roundGate": {
-            "type": "object",
-            "properties": {
-              "threads": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-              "wouldSkipShare": { "type": "number" }
-            },
-            "required": ["threads", "wouldSkipShare"],
-            "additionalProperties": false
-          },
           "days": {
             "type": "array",
             "items": {
@@ -18497,16 +18470,7 @@
             }
           }
         },
-        "required": [
-          "medianHours",
-          "ownerTouchesPerMerge",
-          "fixedAfterRate",
-          "heldByReason",
-          "bots",
-          "roundGate",
-          "days",
-          "repos"
-        ],
+        "required": ["medianHours", "ownerTouchesPerMerge", "fixedAfterRate", "heldByReason", "bots", "days", "repos"],
         "additionalProperties": false
       },
       "RubricScores": {

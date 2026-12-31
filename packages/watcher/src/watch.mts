@@ -496,13 +496,6 @@ function decided(pr: Pr, c: Context): Decision {
     return threads.length ? { reasons: [...why, `${threads.length} unresolved review thread(s) at ${pr.headRefOid}`], threads } : { reasons: why };
   };
   const tried = (prefix: string) => triedOf(c, prefix);
-  // The head the newest worker follow-up or review fix started on, for a second or later follow-up with review bot threads (FollowUp
-  // pushed); a worker that ended quickly (a no-try record) pushed nothing.
-  const pushedFrom = (n: number, threads: Thread[] | undefined) => {
-    if (n < 2 || !threads?.length) return {};
-    const head = [...kept, ...tried(REVIEW_FIX)].filter((t) => PUSHED.test(t.body)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1)?.body.match(PUSHED)?.[1];
-    return head ? { pushed: head } : {};
-  };
   const unbotted = withoutBots(pr.checks, () => c.trust.reviewBots, c.authored ?? (() => pr.checks));
   const checks = checkStates(unbotted.checks);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
@@ -577,7 +570,7 @@ function decided(pr: Pr, c: Context): Decision {
     const streak = halt(counts) === null ? counts : fresh(counts);
     const why = halt(streak);
     const n = streak.length + 1;
-    const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...pushedFrom(n, w.threads), ...(broken.length ? { broken } : {}) }; };
+    const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...(broken.length ? { broken } : {}) }; };
     if (!why || more) return c.isOff ? watching : { action: 'follow-up', n, of: why ? Math.max(n, c.followUps) : c.followUps, head: pr.headRefOid, ...withPush(why ? [...reasons, RETRIED] : reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // Where nobody is asked, one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
@@ -637,7 +630,7 @@ function decided(pr: Pr, c: Context): Decision {
       : counts.length >= c.followUps ? `${counts.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     if (stays && !more) return owner ? hold(`${waits}: ${stays}`) : unasked ? open(stays) : { action: 'needs-human', reason: stays, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${stays}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.isOff) return { action: 'wait', reason: `${HELD_OFF}, no follow-up for ${threads.length} unresolved ${onHead}` };
-    return { action: 'follow-up', n: counts.length + 1, of: stays ? Math.max(counts.length + 1, c.followUps) : c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`, ...(stays ? [RETRIED] : [])], failed: [], texts: [], threads, ...pushedFrom(counts.length + 1, threads) };
+    return { action: 'follow-up', n: counts.length + 1, of: stays ? Math.max(counts.length + 1, c.followUps) : c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`, ...(stays ? [RETRIED] : [])], failed: [], texts: [], threads };
   }
   if (lifts) {
     const open = allThreads().length;

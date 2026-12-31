@@ -2741,13 +2741,6 @@
       ]
     ],
     "ui.flow.from": ["From ", ["day"], ", the first day of the window with activity."],
-    "ui.flow.round-gate": [
-      "Round gate trial: of ",
-      ["threads", "plural", { "one": ["#", " review bot thread"], "other": ["#", " review bot threads"] }],
-      " on second and later follow-ups, ",
-      ["share"],
-      " lie away from the last push."
-    ],
     "ui.flow.section": [
       [
         "section",
@@ -3940,10 +3933,7 @@
         "select",
         {
           "tests_run": ["Tests run after the last edit"],
-          "efficiency": ["No wasted tool calls"],
           "procedure_compliance": ["Workflow steps followed"],
-          "redundant_tests": ["Only useful tests added"],
-          "verbosity": ["Short texts"],
           "other": [["id"]]
         }
       ]

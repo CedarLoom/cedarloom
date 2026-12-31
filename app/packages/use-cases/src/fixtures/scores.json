@@ -19,8 +19,8 @@
   },
   "scorers": [
     {
-      "scorer": "efficiency",
-      "description": "Whether the run reached its result without wasted tool calls.",
+      "scorer": "tests-run",
+      "description": "Whether the worker ran the project's tests after its last edit.",
       "script": true,
       "tasks": 9,
       "before": 0.7,
@@ -70,8 +70,8 @@
   "failed": [
     {
       "at": "2026-12-11T09:12:40.118Z",
-      "scorer": "efficiency",
-      "label": "wasteful",
+      "scorer": "tests-run",
+      "label": "failed",
       "score": 0,
       "reason": "The worker ran the same failing test command six times without changing its approach.",
       "repo": "acme/app",
@@ -109,8 +109,8 @@
     },
     {
       "at": "2026-12-08T10:20:13.004Z",
-      "scorer": "efficiency",
-      "label": "wasteful",
+      "scorer": "tests-run",
+      "label": "failed",
       "score": 0,
       "reason": "The worker reread unchanged files about 12 times before its first edit.",
       "repo": "acme/app",
