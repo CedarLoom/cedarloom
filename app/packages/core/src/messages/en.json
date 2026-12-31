@@ -475,61 +475,6 @@
       " is no setting the Settings view can change in this config: cedarloom's config schema does not name it there, or it names an entry that config does not hold"
     ],
     "trigger.refused": ["cedarloom triggers did not run for ", ["name"], ": ", ["reason"]],
-    "trigger.unknown": ["No flow trigger named ", ["name"], " is configured."],
-    "ui.add.action": ["Add project"],
-    "ui.add.at": ["Folder: ", ["path"]],
-    "ui.add.comes-in": [
-      [
-        "count",
-        "plural",
-        {
-          "0": ["No repository comes in."],
-          "one": ["Comes in: ", ["names"]],
-          "other": ["#", " repositories come in: ", ["names"]]
-        }
-      ]
-    ],
-    "ui.add.entry": ["Your user config gets an entry for ", ["target"], "."],
-    "ui.add.input": [
-      [
-        "way",
-        "select",
-        {
-          "folder": ["Path of the folder"],
-          "repo": ["Name or address of the repository"],
-          "other": ["Name or address of the account"]
-        }
-      ]
-    ],
-    "ui.add.labels": ["Labels created in ", ["repo"], ": ", ["names"]],
-    "ui.add.left-out": ["Left out"],
-    "ui.add.move": ["Change folder"],
-    "ui.add.move-name": ["Change the folder of ", ["repo"]],
-    "ui.add.moves": ["The folder of ", ["repo"], " becomes ", ["path"], "."],
-    "ui.add.other": ["This folder holds ", ["target"], ", not ", ["repo"], "."],
-    "ui.add.remove": ["Remove"],
-    "ui.add.remove-name": ["Remove ", ["repo"]],
-    "ui.add.removed": [["target"], " is removed."],
-    "ui.add.restored": [["target"], " is back with its settings."],
-    "ui.add.show": ["Show what changes"],
-    "ui.add.unread": ["Labels could not be read in: ", ["names"]],
-    "ui.add.watched": [["target"], " is watched already."],
-    "ui.add.way": [
-      ["way", "select", { "folder": ["A folder"], "repo": ["A repository"], "other": ["An account or organization"] }]
-    ],
-    "ui.add.why": [
-      ["repo"],
-      ": ",
-      [
-        "why",
-        "select",
-        {
-          "archived": ["archived"],
-          "fork": ["a fork"],
-          "excluded": ["left alone by your settings"],
-          "other": ["no write access"]
-        }
-      ]
-    ]
+    "trigger.unknown": ["No flow trigger named ", ["name"], " is configured."]
   }
 }

@@ -9854,3 +9854,83 @@ msgstr "Tickets öffnen"
 #. js-lingui-explicit-id
 msgid "ui.home.hide-steps"
 msgstr "Erste Schritte ausblenden"
+
+#. js-lingui-explicit-id
+msgid "ui.add.action"
+msgstr "Projekt hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.add.way"
+msgstr "{way, select, folder {Ein Ordner} repo {Ein Repository} other {Ein Konto oder eine Organisation}}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.input"
+msgstr "{way, select, folder {Pfad des Ordners} repo {Name oder Adresse des Repositorys} other {Name oder Adresse des Kontos}}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.show"
+msgstr "Änderungen zeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.add.entry"
+msgstr "Ihre Benutzerkonfiguration bekommt einen Eintrag für {target}."
+
+#. js-lingui-explicit-id
+msgid "ui.add.at"
+msgstr "Ordner: {path}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.comes-in"
+msgstr "{count, plural, =0 {Kein Repository kommt dazu.} one {Kommt dazu: {names}} other {# Repositorys kommen dazu: {names}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.left-out"
+msgstr "Ausgelassen"
+
+#. js-lingui-explicit-id
+msgid "ui.add.why"
+msgstr "{repo}: {why, select, archived {archiviert} fork {ein Fork} excluded {durch Ihre Einstellungen ausgenommen} other {kein Schreibzugriff}}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.labels"
+msgstr "Labels, die in {repo} angelegt werden: {names}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.unread"
+msgstr "Labels nicht lesbar in: {names}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.watched"
+msgstr "{target} wird schon beobachtet."
+
+#. js-lingui-explicit-id
+msgid "ui.add.remove"
+msgstr "Entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.add.remove-name"
+msgstr "{repo} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.add.removed"
+msgstr "{target} ist entfernt."
+
+#. js-lingui-explicit-id
+msgid "ui.add.restored"
+msgstr "{target} ist mit seinen Einstellungen wieder da."
+
+#. js-lingui-explicit-id
+msgid "ui.add.move"
+msgstr "Ordner ändern"
+
+#. js-lingui-explicit-id
+msgid "ui.add.move-name"
+msgstr "Ordner von {repo} ändern"
+
+#. js-lingui-explicit-id
+msgid "ui.add.moves"
+msgstr "Der Ordner von {repo} wird {path}."
+
+#. js-lingui-explicit-id
+msgid "ui.add.other"
+msgstr "Dieser Ordner enthält {target}, nicht {repo}."
