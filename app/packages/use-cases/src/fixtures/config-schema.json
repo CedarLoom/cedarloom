@@ -6916,6 +6916,13 @@
                   "description": "The name of the uncapped label.",
                   "default": "cl:uncapped"
                 },
+                "hooksOk": {
+                  "title": "Changed hooks may run",
+                  "type": "string",
+                  "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+                  "description": "The name of the hooksOk label.",
+                  "default": "cl:hooks-ok"
+                },
                 "model": {
                   "title": "Model override prefix",
                   "type": "string",
@@ -11766,6 +11773,13 @@
                   "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
                   "description": "The name of the uncapped label.",
                   "default": "cl:uncapped"
+                },
+                "hooksOk": {
+                  "title": "Changed hooks may run",
+                  "type": "string",
+                  "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+                  "description": "The name of the hooksOk label.",
+                  "default": "cl:hooks-ok"
                 },
                 "model": {
                   "title": "Model override prefix",
@@ -17226,6 +17240,13 @@
           "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
           "description": "The name of the uncapped label.",
           "default": "cl:uncapped"
+        },
+        "hooksOk": {
+          "title": "Changed hooks may run",
+          "type": "string",
+          "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+          "description": "The name of the hooksOk label.",
+          "default": "cl:hooks-ok"
         },
         "model": {
           "title": "Model override prefix",

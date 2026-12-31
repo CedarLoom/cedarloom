@@ -1,12 +1,14 @@
 // The follow-up and the review follow-up a decision starts on a pull request, in code where that is enough.
+import { existsSync } from 'node:fs';
 import { sessionOf } from '@cedarloom/shared/order';
 import type { Risk } from '@cedarloom/shared/ranks';
-import { comment, type Job, key, log, message, note, type Role, sameLabel } from '../common.mts';
+import { comment, type Job, key, log, message, note, ownedFor, type Role, sameLabel } from '../common.mts';
 import { conflicted, countLine, reviewLine, startedLine } from '../merge/comments.mts';
 import { buildOf } from '../merge/grade.mts';
 import { conflictHeld } from '../merge/conflicts.mts';
 import { mergeBase, NextPoll } from '../merge/land.mts';
-import type { On, PullAct } from '../poll/pull-poll.mts';
+import type { AnyCandidate } from '../model-servers.mts';
+import type { On, PullAct, PullPoll } from '../poll/pull-poll.mts';
 import { causesOf } from '../records/cause.mts';
 import { hasLabel } from '../records/pull-request.mts';
 import { inFull } from '../review-record.mts';
@@ -14,6 +16,7 @@ import { factsOf } from '../select/issue-reads.mts';
 import { checkTexts, failedLogs, failedRuns, newestRuns, rerunAll, rerunLogs, withLogs } from '../select/red.mts';
 import { admitted, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from '../starts.mts';
 import { heldThreads } from '../watch.mts';
+import { heldByHooks, REASON } from './branch-hooks.mts';
 import { reviewBrief } from './brief.mts';
 import { picturesOnly, reruns, type WorkflowRun } from './failed-runs.mts';
 import { cappedRun, counted, countJob, startFollowUp, startRedFix, startRegenerate } from './follow-up.mts';
@@ -79,6 +82,18 @@ function heldCare({ r: { poll }, pr, at, careHeld }: PullAct, needs: string): bo
   return careHeld !== null;
 }
 type HoldStart = Parameters<Parameters<typeof queue>[2]>[0];
+// Why the hook files of the pull request's branch, and of the worktree a capped run left, hold a worker on candidate, or on any agent where
+// none is given (heldByHooks).
+function hooksHold({ r: { repo, poll, clone }, pr }: { r: Pick<PullAct['r'], 'repo' | 'poll' | 'clone'>; pr: PullAct['pr'] }, candidate?: AnyCandidate | null) {
+  const left = cappedRun(poll.jobs, repo, pr.number)?.worktree;
+  return heldByHooks(poll, { repo, clone: clone(), ...(candidate ? { agent: candidate.agent } : {}), branch: pr.headRefName, ...(left !== undefined && existsSync(left) ? { tree: left } : {}), place: { home: repo, n: pr.number, on: 'pull request' } });
+}
+// Takes needs-human off a pull request that waits for the owner's word on its hook files alone, once they hold no start any more: true then.
+export function liftHooks({ r, pr }: PullPoll): boolean {
+  if (!hasLabel(pr, r.names.needsHuman) || ownedFor(r.repo, pr.number) !== REASON || hooksHold({ r, pr }) !== null) return false;
+  pr.labels = pr.labels.filter((l) => !sameLabel(l.name, r.names.needsHuman));
+  return true;
+}
 // Starts the follow-up's worker, or the job that regenerates its conflicted files, where there is room for it.
 async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], conflicts: string[], hold: HoldStart) {
   const { r: { repo, poll, cfg, names, base, prs, clone, redFixes, signs, mergeMessage, fixMessage }, pr, at, flowRuns, labelledCritical, reviewAfter, noReviews, waiting, all, takenNow, fence } = a;
@@ -128,6 +143,8 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
     if (said) comment(repo, pr.number, said);
     return hold(`follow-up held: ${resolvedRoom?.line ?? room.line}`);
   }
+  const hooks = regenerating ? null : hooksHold(a, resolvedRoom?.candidate);
+  if (hooks) return hold(`follow-up held: ${hooks}`);
   // A reply to a question: the worker that still waits for its answer goes; the label goes once the new one has started (countJob).
   if (f.resume) {
     if (waiting) {
@@ -164,6 +181,8 @@ async function runReview({ r: { repo, poll, cfg, clone, redFixes }, pr, at, risk
   if (why) return hold(`wait: ${r.reason}, review follow-up held: ${why}`);
   const room = resolveRoomBeforeStart(poll, admit, role);
   if (!room.fits) return hold(`wait: ${r.reason}, review follow-up held: ${room.line}`);
+  const hooks = hooksHold({ r: { repo, poll, clone }, pr }, room.candidate);
+  if (hooks) return hold(`wait: ${r.reason}, review follow-up held: ${hooks}`);
   // A start that fails still names the wait it leaves: the start order logs the error.
   let job: Job;
   try { job = await startWorker(clone(), reviewBrief({ repo, pr, risk, securityReview: cfg.flow.gates[risk].securityReview, facts: factsOf(cfg, room, risk), sandboxed: poll.cfg.sandbox !== 'none', head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }

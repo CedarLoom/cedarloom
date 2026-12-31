@@ -148,8 +148,9 @@ export const antigravity = {
   message,
   limitInText: (output, at) => limitMessage(output, at, true),
   readUsage,
-  // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},
+  // Its hooks, the scripts beside them, its MCP servers and the project's plugins.
+  hookFiles: /^\.agents(?:\/(?:hooks\.json|mcp_config\.json|(?:hooks|plugins)(?:\/.*)?))?$/,
   // agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
   // warning. A print run cut off after 1 ms prints that warning and spends no tokens.
   modeCheck: (w) => (w.mode !== 'auto' ? null : {

@@ -9076,6 +9076,14 @@ msgid "ui.schema.repos.labels.fromMaintain.2"
 msgstr "The name of the fromMaintain label."
 
 #. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.hooksOk"
+msgstr "Changed hooks may run"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.hooksOk.2"
+msgstr "The name of the hooksOk label."
+
+#. js-lingui-explicit-id
 msgid "ui.schema.repos.labels.model"
 msgstr "Model override prefix"
 

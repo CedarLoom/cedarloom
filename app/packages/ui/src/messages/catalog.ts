@@ -1878,6 +1878,8 @@ export const MESSAGE_IDS = [
   'ui.schema.repos.labels.fromImprove.2',
   'ui.schema.repos.labels.fromMaintain',
   'ui.schema.repos.labels.fromMaintain.2',
+  'ui.schema.repos.labels.hooksOk',
+  'ui.schema.repos.labels.hooksOk.2',
   'ui.schema.repos.labels.model',
   'ui.schema.repos.labels.model.2',
   'ui.schema.repos.labels.needsHuman',
@@ -4342,6 +4344,8 @@ export interface MessagePlaceholders {
   'ui.schema.repos.labels.fromImprove.2': never;
   'ui.schema.repos.labels.fromMaintain': never;
   'ui.schema.repos.labels.fromMaintain.2': never;
+  'ui.schema.repos.labels.hooksOk': never;
+  'ui.schema.repos.labels.hooksOk.2': never;
   'ui.schema.repos.labels.model': never;
   'ui.schema.repos.labels.model.2': never;
   'ui.schema.repos.labels.needsHuman': never;

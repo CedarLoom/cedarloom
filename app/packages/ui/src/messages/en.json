@@ -6198,6 +6198,8 @@
     "ui.schema.repos.labels.fromImprove.2": ["The name of the fromImprove label."],
     "ui.schema.repos.labels.fromMaintain": ["Planned from maintenance"],
     "ui.schema.repos.labels.fromMaintain.2": ["The name of the fromMaintain label."],
+    "ui.schema.repos.labels.hooksOk": ["Changed hooks may run"],
+    "ui.schema.repos.labels.hooksOk.2": ["The name of the hooksOk label."],
     "ui.schema.repos.labels.model": ["Model override prefix"],
     "ui.schema.repos.labels.model.2": ["The name of the model label."],
     "ui.schema.repos.labels.needsHuman": ["Waiting for you"],

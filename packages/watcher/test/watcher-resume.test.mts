@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -43,7 +43,10 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-linkGit(bin);
+// git: the system's, but a fetch does nothing (origin is GitHub).
+const GIT = realpathSync(linkGit(bin));
+rmSync(join(bin, 'git'));
+writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
 process.env['PATH'] = bin;
 // A home that does not exist: the host check cannot read the machine and allows 2, whatever this machine's memory and load.
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
@@ -102,7 +105,9 @@ test('watcher resume: a worker that waits for an answer ends as stopped once a r
   ];
   writeFileSync(join(root, 'comments-31'), comments.map((c) => `${JSON.stringify(c)}\n`).join(''));
   mkdirSync(join(root, 'a'));
-  initRepo(join(root, 'a'));
+  const git = initRepo(join(root, 'a'));
+  git('remote', 'add', 'origin', 'https://github.com/o/a.git');
+  git('update-ref', 'refs/remotes/origin/feat/31-x', 'HEAD');
   try {
     writeFileSync(user, JSON.stringify({ maxWorkers: 3, session: providerScript, repos: { 'o/a': { path: join(root, 'a') } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'asks', sessionProvider: providerScript, repo: 'o/a', pr: 31, followUp: true, asked: true, branch: 'feat/31-x', started: ago(120), waited: [{ cause: 'owner', from: ago(59) }] }]));

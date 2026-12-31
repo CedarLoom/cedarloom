@@ -26,6 +26,7 @@ const LABELS: [LabelRole, string, string?][] = [
   ['fromMaintain', "A maintain run's plan: nothing changed. The owner accepts its items or closes it."],
   ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.'],
   ['uncapped', 'Lifts the usage caps of this task when a writer adds it'],
+  ['hooksOk', 'Workers may start with the hook files the branch changed, as they are when a writer adds it'],
   ['needsHuman', 'Waits for the owner'],
   ['refine', 'A run refines its text, then takes this label off; with the ready label, the build follows.'],
   ...RISKS.map((risk): [LabelRole, string, string] => ['risk', RISK_MEANS[risk].means, risk]),
