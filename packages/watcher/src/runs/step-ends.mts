@@ -138,8 +138,8 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
       // Exit 2 alone: a problem line, exit 1, quotes the worker's fields, which could hold the run open.
       const unread = status === 2 ? said.find((l) => l.startsWith('could not read the templates of ')) : undefined;
       if (unread !== undefined && passing(new Error(unread))) throw new Unread(unread);
-      // Templates that cannot be read are no fault of the text.
-      return (unread === undefined ? refused : broke)(`its pull request fields fail the template check: ${said.slice(0, 5).join('; ') || message(e)}`);
+      // Templates that cannot be read are no fault of the text. The worker asked once more has one try, so its brief gets every line.
+      return (unread === undefined ? refused : broke)(`its pull request fields fail the template check: ${said.slice(0, asked ? 5 : 100).join('; ') || message(e)}`);
     }
     const last = state.artifacts.findLast((a) => a.kind === PR_TEXT), lastText = last && readArtifact(state.runId, last.id).toString('utf8');
     const { body, pictures } = takePictures(state.runId, step.id, tree, readFileSync(join(tmp, 'body.md'), 'utf8'), lastText === undefined ? {} : (JSON.parse(lastText) as { pictures?: Pictures }).pictures ?? {});
