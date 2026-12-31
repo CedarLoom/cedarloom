@@ -8,7 +8,7 @@ import { originRepo } from '@cedarloom/config/origin';
 import { COLLECTOR, collectorVersion } from '@cedarloom/monitor/otel';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
-import { changeOf, type ConfigChange } from './actions.mts';
+import { changeOf, type ConfigChange, isSecretAt } from './actions.mts';
 import { type Edit, edit, type SetScope } from './config-edit.mts';
 import { isEarlier, keyOf, type Migration } from './config-migrate.mts';
 import { agentIn, loaderPath, pluginFolder, userFile } from './plugin.mts';
@@ -137,36 +137,45 @@ const hostWorkers = (): unknown => { const host = readJson(hostFile()); return i
 // Whether migrateConfig has anything to rewrite for this machine.
 export const migrates = (byRow?: boolean): boolean => hostWorkers() !== undefined || isEarlier(userDoc(), byRow);
 
-// Each value of doc by its dotted key, as JSON.
-function values(doc: unknown, at: string[] = [], into = new Map<string, string>()) {
+// Each value of doc by its dotted key, as JSON, and as shown: a secret put there by mistake is not.
+function values(doc: unknown, at: string[] = [], into = new Map<string, { json: string; shown: string }>()) {
   if (isObject(doc) && (!at.length || Object.keys(doc).length)) for (const [key, value] of Object.entries(doc)) values(value, [...at, key], into);
-  else into.set(at.join('.'), JSON.stringify(doc));
+  else into.set(at.join('.'), { json: JSON.stringify(doc), shown: isSecretAt(at, doc) ? '(hidden)' : JSON.stringify(doc) });
   return into;
 }
 // What migrateConfig would change, one line per key, and the copies it would leave of the files it replaces; writes nothing. Throws where
-// the rewrite would, naming the file.
-export function migrationPlan(scope: Migration['scope'], byRow?: boolean) {
+// the rewrite would, naming the file. accepts: checks each file's next text, as the write does; without it, the loader is not asked.
+export function migrationPlan(scope: Migration['scope'], byRow?: boolean, accepts?: (c: { scope: SetScope }, file: string, next: string, old: Buffer | undefined, edited: Doc) => void) {
   const changes: string[] = [], backups: string[] = [];
   const project = join(process.cwd(), 'cedarloom.json');
   if (scope === 'project' ? (readJson(project) as Doc | undefined)?.['merge'] === undefined : !migrates(byRow)) return { changes, backups };
   for (const c of rewrites(scope, byRow)) {
     const file = c.scope === 'project' ? project : c.scope === 'host' ? hostFile() : userFile();
-    const before = existsSync(file) ? parsed(file, readFileSync(file, 'utf8')) : {};
+    const old = existsSync(file) ? readFileSync(file) : undefined;
+    const before = parsed(file, old?.toString('utf8') ?? '{}');
     let after: Doc;
     try { after = edit(structuredClone(before), c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
+    accepts?.(c, file, `${JSON.stringify(after, null, 2)}\n`, old, after);
     const [was, now] = [values(before), values(after)];
-    for (const key of new Set([...was.keys(), ...now.keys()])) if (was.get(key) !== now.get(key)) changes.push(`${basename(file)}: ${key}: ${was.get(key) ?? '(not set)'} → ${now.get(key) ?? '(removed)'}`);
-    if (existsSync(file)) backups.push(`${scope === 'project' ? file : real(file)}.bak`);
+    for (const key of new Set([...was.keys(), ...now.keys()])) if (was.get(key)?.json !== now.get(key)?.json) changes.push(`${basename(file)}: ${key}: ${was.get(key)?.shown ?? '(not set)'} → ${now.get(key)?.shown ?? '(removed)'}`);
+    if (old) backups.push(`${scope === 'project' ? file : real(file)}.bak`);
   }
   return { changes, backups };
 }
 
-// config migrate --dry-run: the plan, and, where there is nothing to rewrite, what the loader refuses all the same.
+// config migrate --dry-run: the plan where the loader accepts it, else what stops it; where there is nothing to rewrite, what the loader
+// refuses all the same.
 export function migrationPreview(scope: Migration['scope']): { changes: string[]; backups: string[]; refused: string[] } {
+  const stopped = (e: unknown) => ({ changes: [], backups: [], refused: (e as Error).message.split('\n').filter((line) => line && !line.startsWith('not written: the loader refuses')) });
+  // The loader's place is read from the user config, so one that is no JSON is told first.
+  try { if (existsSync(userFile())) parsed(userFile(), readFileSync(userFile(), 'utf8')); } catch (e) { return stopped(e); }
+  const loader = loaderPath();
   let plan: ReturnType<typeof migrationPlan>;
-  try { plan = migrationPlan(scope); } catch (e) { return { changes: [], backups: [], refused: [(e as Error).message] }; }
+  try {
+    plan = migrationPlan(scope, undefined, (c, file, next, old, edited) => (c.scope === 'host' ? hostAccepts(file, next) : loaderAccepts(file, next, old, { edited, scope: c.scope, repo: c.scope === 'project' ? repoHere(true) : null, removes: false })));
+  } catch (e) { return stopped(e); }
   if (plan.changes.length) return { ...plan, refused: [] };
-  const read = run(process.execPath, [loaderPath(), ...(scope === 'project' ? [process.cwd()] : []), '--json'], { cwd: tmpdir() });
+  const read = run(process.execPath, [loader, ...(scope === 'project' ? [process.cwd()] : []), '--json'], { cwd: tmpdir() });
   const refused = read.status === 0 ? [] : read.stderr.split('\n').filter(Boolean);
   if (scope === 'user' && existsSync(hostFile())) try { parseHost(readFileSync(hostFile(), 'utf8')); } catch (e) { refused.push(`${hostFile()}: ${(e as Error).message}`); }
   return { ...plan, refused };

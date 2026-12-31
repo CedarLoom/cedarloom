@@ -426,6 +426,19 @@ describe('CLI compatibility routes', () => {
     expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n', restart: null }]);
     expect(ran).toContain('cedarloom update');
   });
+
+  it('an update that waits for the rewrite of the config answers with its changes, and only the second route says yes', async () => {
+    const params = { changes: ['cedarloom.json: merge: true → (removed)'], backups: ['/srv/sample/cedarloom.json.bak'] };
+    const stdout = `what the rewrite does\n${JSON.stringify({ error: { code: 'config.rewrite', params } })}\n`;
+    const { send, ran } = await served({
+      'cedarloom update': { exitCode: 1, stdout, stderr: 'needs that rewrite\n' },
+      'cedarloom update --migrate-config': 'updated\n',
+    });
+    expect(await send('POST', '/api/cli/update')).toEqual([502, { code: 'config.rewrite', params }]);
+    expect(ran).not.toContain('cedarloom update --migrate-config');
+    expect((await send('POST', '/api/cli/update/rewrite'))[0]).toBe(200);
+    expect(ran).toContain('cedarloom update --migrate-config');
+  });
 });
 
 const RESTARTING = {

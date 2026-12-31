@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { readJson } from '@cedarloom/config/files';
 import { inSession } from '@cedarloom/hosts/agents';
-import { escaped } from '@cedarloom/shared/child';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 import { exactly, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { compare, NoLoader } from '../compare.mts';
@@ -108,7 +108,7 @@ export default command({
   async run(c) {
     if (c.name === 'config set') write(c);
     else if (c.name === 'config migrate') {
-      if (c.dryRun) console.log(JSON.stringify(migrationPreview(c.scope), null, 2));
+      if (c.dryRun) console.log(printableJson(migrationPreview(c.scope), 2));
       else migrateConfig(c.scope);
     }
     else if (c.name === 'config export') exportPart(c.part);

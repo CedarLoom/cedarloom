@@ -428,6 +428,16 @@ test('cli: config migrate gives each project one place, with the settings in for
   const broken = previewOf('{"maxWorkers":"many"}');
   assert.deepEqual(broken.changes, []);
   assert.match(broken.refused.join('\n'), /cedarloom\.json.*maxWorkers/);
+  assert.match(previewOf('{"maxWorkers": 2,\n "x" }').refused.join('\n'), /cedarloom\.json: not valid JSON at position \d+ \(line 2 /);
+  // A rewrite that the loader would refuse is none to offer.
+  const unmended = previewOf('{"watch":{"repos":{"acme/site":{"workMode":"fix","sound":true}}}}');
+  assert.deepEqual(unmended.changes, []);
+  assert.match(unmended.refused.join('\n'), /cedarloom\.json: repos\["acme\/site"\]\.sound: unknown key/);
+  // A secret put there by mistake is not shown, under a repository whose name reads like one's key.
+  const hidden = previewOf('{"watch":{"repos":{"acme/key-ring":{"workMode":"fix","//token":"s3cr3t"}}}}').changes.join('\n');
+  assert.match(hidden, /repos\.acme\/key-ring\.workMode: \(not set\) → "maintain"/);
+  assert.match(hidden, /repos\.acme\/key-ring\.\/\/token: \(not set\) → \(hidden\)/);
+  assert.doesNotMatch(hidden, /s3cr3t/);
   // A second run finds nothing of the earlier form, and changes nothing.
   const written = readFileSync(file, 'utf8');
   assert.equal(cli('config', 'migrate').status, 1);

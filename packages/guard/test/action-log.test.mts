@@ -143,13 +143,15 @@ test('action log: a repository option before the noun keeps the secret mask', as
 });
 
 test('action log: pipeline runs are dispatches, and a kind skips the options before and between its subcommand words', () => {
-  const cases = ['glab ci run', 'az pipelines run --name x', 'docker compose -f prod.yml down -v', 'git -C repo-a push origin main', 'kubectl -n prod apply -f x.yml'];
+  const cases = ['glab ci run', 'az pipelines run --name x', 'docker compose -f prod.yml down -v', 'git -C repo-a push origin main', 'kubectl -n prod apply -f x.yml', 'cedarloom update --migrate-config', 'cedarloom update'];
   assert.deepEqual(cases.map((c) => actionOf(c.split(' '))), [
     { kind: 'glab ci run', action: 'dispatch' },
     { kind: 'az pipelines run', action: 'dispatch' },
     { kind: 'docker compose down', action: 'unclassified' },
     { kind: 'git push', action: 'unclassified' },
     { kind: 'kubectl apply', action: 'unclassified' },
+    { kind: 'cedarloom update', action: 'configEdits' },
+    null,
   ]);
   // A push the guard cannot tell from a tag's is covered by autonomy.actions.release.
   assert.equal(actionOf(['git', 'push', 'origin', 'x'], 'git-push-unread')?.action, 'release');
