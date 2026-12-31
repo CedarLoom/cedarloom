@@ -73,13 +73,10 @@ const AgentLine = ({ client, found, lacks }: { client: Api; found: Found; lacks:
   );
 };
 
-// The button that installs the plugin after a yes, and why the install failed; it stays while either shows.
-const InstallPlugin = ({ client, hosts }: { client: Api; hosts: Setup['hosts'] }): ReactNode => {
-  const readOnly = useReadOnly();
+// The install after a yes, and why it failed.
+const useInstall = (client: Api) => {
   const queries = useQueryClient();
-  const [asking, setAsking] = useState(false);
-  // The button takes the focus back from Cancel.
-  const [cancelled, setCancelled] = useState(false);
+  const [asked, setAsked] = useState<'no' | 'yes' | 'cancelled'>('no');
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const install = async (): Promise<void> => {
@@ -95,25 +92,29 @@ const InstallPlugin = ({ client, hosts }: { client: Api; hosts: Setup['hosts'] }
       setFailed(text('ui.unreachable'));
     }
     setSending(false);
-    setAsking(false);
+    setAsked('no');
     await queries.invalidateQueries();
   };
+  return { asked, setAsked, sending, failed, install };
+};
+
+// The button that installs the plugin after a yes, and why the install failed; it stays while either shows.
+const InstallPlugin = ({ client, hosts }: { client: Api; hosts: Setup['hosts'] }): ReactNode => {
+  const readOnly = useReadOnly();
+  const { asked, setAsked, sending, failed, install } = useInstall(client);
   if (readOnly) return null;
   const agents = hosts.map((host) => AGENT_NAMES[host]).join(', ');
   return (
     <>
       {hosts.length > 0 &&
-        (asking ? (
+        (asked === 'yes' ? (
           <QuestionBox
             label={text('ui.machine.install')}
             prompt={text('ui.machine.ask', { agents })}
             sending={sending}
             confirmLabel={text('ui.machine.install')}
             onConfirm={() => void install()}
-            onCancel={() => {
-              setCancelled(true);
-              setAsking(false);
-            }}
+            onCancel={() => setAsked('cancelled')}
           >
             {null}
           </QuestionBox>
@@ -121,11 +122,9 @@ const InstallPlugin = ({ client, hosts }: { client: Api; hosts: Setup['hosts'] }
           <Button
             size="compact-sm"
             variant="default"
-            ref={cancelled ? focusedInPlace : undefined}
-            onClick={() => {
-              setCancelled(false);
-              setAsking(true);
-            }}
+            // The button takes the focus back from Cancel.
+            ref={asked === 'cancelled' ? focusedInPlace : undefined}
+            onClick={() => setAsked('yes')}
           >
             {text('ui.machine.install')}
           </Button>
