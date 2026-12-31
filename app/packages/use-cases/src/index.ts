@@ -58,6 +58,8 @@ export {
   ticketUnready,
   stopJob,
   tellJob,
+  takeTask,
+  handBackTask,
   retryTask,
   modelChoices,
   modelOverrides,
