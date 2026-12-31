@@ -5,7 +5,8 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const remove = (folder: string) => rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+// Node 26 rounds retryDelay down to seconds, so less than 1000 does not wait.
+const remove = (folder: string) => rmSync(folder, { recursive: true, force: true, maxRetries: 2, retryDelay: 1000 });
 
 // Run folders older than a day whose process has ended: another user's, or one that cannot be removed, stays and fails nothing.
 function sweep(base: string): void {
