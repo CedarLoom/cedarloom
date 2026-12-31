@@ -7748,6 +7748,7 @@
         }
       ]
     ],
+    "ui.triage.again": ["Fix what it names, then run triage again. Labels already set stay."],
     "ui.triage.empty": [
       [
         "ran",
@@ -7758,6 +7759,11 @@
           "other": [["ran"]]
         }
       ]
+    ],
+    "ui.triage.question": [
+      "A model reads the open tickets of ",
+      ["repo"],
+      " without a risk or priority label, which costs usage, and each gets the label it lacks. A ticket too thin to build from gets none and is listed. No label that is there changes."
     ],
     "ui.triage.ran": [
       ["by", "select", { "trigger": ["Triaged by its trigger"], "hand": ["Triaged by hand"], "other": [["by"]] }]
@@ -7774,6 +7780,8 @@
         }
       ]
     ],
+    "ui.triage.run": ["Run triage"],
+    "ui.triage.running": ["Triage is running. This can take a while; you can leave this page."],
     "ui.triggers.action.add": ["Add trigger"],
     "ui.triggers.action.delete": ["Delete"],
     "ui.triggers.action.duplicate": ["Duplicate"],

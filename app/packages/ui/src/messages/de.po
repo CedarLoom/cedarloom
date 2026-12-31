@@ -4868,6 +4868,22 @@ msgid "ui.triage.ran"
 msgstr "{by, select, trigger {Triage durch ihren Trigger} hand {Triage von Hand} other {{by}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.triage.run"
+msgstr "Triage starten"
+
+#. js-lingui-explicit-id
+msgid "ui.triage.question"
+msgstr "Ein Modell liest die offenen Tickets von {repo} ohne Risiko- oder Prioritäts-Label, was Verbrauch kostet, und jedes erhält das fehlende Label. Ein Ticket, das zu knapp ist, um danach zu bauen, erhält keines und wird aufgeführt. Kein vorhandenes Label ändert sich."
+
+#. js-lingui-explicit-id
+msgid "ui.triage.running"
+msgstr "Die Triage läuft. Das kann eine Weile dauern; Sie können diese Seite verlassen."
+
+#. js-lingui-explicit-id
+msgid "ui.triage.again"
+msgstr "Beheben Sie das Genannte und starten Sie die Triage erneut. Bereits gesetzte Labels bleiben."
+
+#. js-lingui-explicit-id
 msgid "ui.triage.empty"
 msgstr "{ran, select, yes {Keinem offenen Ticket fehlte ein Risiko- oder Prioritäts-Label.} no {Es lief noch keine Triage. Schalten Sie den Trigger triage ein oder führen Sie cedarloom triage aus.} other {{ran}}}"
 

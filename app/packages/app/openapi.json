@@ -10812,6 +10812,148 @@
         "required": ["last"],
         "additionalProperties": false
       },
+      "TriageQueryInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}$"
+          }
+        },
+        "required": ["repo"],
+        "additionalProperties": false
+      },
+      "TriageRunStateInput": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "refusal": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "agent.missing",
+                  "api.bad-fields",
+                  "api.bad-request",
+                  "api.internal",
+                  "api.not-found",
+                  "artifact.unknown",
+                  "attention.agent-stuck",
+                  "attention.bench-regression",
+                  "attention.check-failed",
+                  "attention.check-warned",
+                  "attention.choices-critical",
+                  "attention.choices-made",
+                  "attention.health",
+                  "attention.job-capped",
+                  "attention.job-set-aside",
+                  "attention.kaizen-waits",
+                  "attention.owner-step",
+                  "attention.poll-stale",
+                  "attention.pull-needs-owner",
+                  "attention.round-long",
+                  "attention.task-gave-up",
+                  "attention.usage-near",
+                  "attention.watcher-restarted",
+                  "attention.watcher-stopped",
+                  "bench.not-running",
+                  "bench.running",
+                  "bench.use-changed",
+                  "bench.use-partial",
+                  "cli.bad-value",
+                  "cli.flag-conflict",
+                  "cli.internal",
+                  "cli.mismatch",
+                  "cli.missing-argument",
+                  "cli.surplus-argument",
+                  "cli.unknown-flag",
+                  "command.failed",
+                  "command.missing",
+                  "command.partial",
+                  "command.shape",
+                  "command.stopped",
+                  "command.unreadable",
+                  "config.feature",
+                  "config.refused",
+                  "config.scope",
+                  "extension.action-long",
+                  "extension.action-short",
+                  "extension.action-size",
+                  "extension.action-unconfirmed",
+                  "extension.action-unknown",
+                  "extension.ambiguous",
+                  "extension.commit-changed",
+                  "extension.confirm-id",
+                  "extension.data",
+                  "extension.grant-unknown",
+                  "extension.id-mismatch",
+                  "extension.installed",
+                  "extension.kind",
+                  "extension.not-installed",
+                  "extension.off",
+                  "extension.run-not-asking",
+                  "extension.run-unknown",
+                  "extension.runs-busy",
+                  "extension.setting-unknown",
+                  "extension.unapproved",
+                  "extension.unknown",
+                  "flow.conflict",
+                  "flow.invalid",
+                  "flow.size",
+                  "flow.unknown",
+                  "folder.not-a-clone",
+                  "history.not-found",
+                  "history.not-revertable",
+                  "host.unknown",
+                  "journal.unreadable",
+                  "kaizen.running",
+                  "login.missing",
+                  "mode.partial",
+                  "node.version-unsupported",
+                  "plugin.missing",
+                  "project.clone-unknown",
+                  "repository.unknown",
+                  "rule-text.unknown",
+                  "rule-text.unopened",
+                  "run.streams-busy",
+                  "run.unknown",
+                  "server.listen-failed",
+                  "server.port-in-use",
+                  "session.agent",
+                  "session.cookie",
+                  "session.csrf",
+                  "session.host",
+                  "session.origin",
+                  "session.token",
+                  "setting.file",
+                  "setting.size",
+                  "setting.unknown",
+                  "trigger.refused",
+                  "trigger.unknown"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {
+                  "anyOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "string" } }
+                  ]
+                }
+              }
+            },
+            "required": ["code", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["running"],
+        "additionalProperties": false
+      },
       "AutonomyFullInput": {
         "type": "object",
         "properties": { "full": { "type": "boolean" } },
@@ -24265,6 +24407,148 @@
         "required": ["last"],
         "additionalProperties": false
       },
+      "TriageQuery": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}$"
+          }
+        },
+        "required": ["repo"],
+        "additionalProperties": false
+      },
+      "TriageRunState": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "refusal": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "agent.missing",
+                  "api.bad-fields",
+                  "api.bad-request",
+                  "api.internal",
+                  "api.not-found",
+                  "artifact.unknown",
+                  "attention.agent-stuck",
+                  "attention.bench-regression",
+                  "attention.check-failed",
+                  "attention.check-warned",
+                  "attention.choices-critical",
+                  "attention.choices-made",
+                  "attention.health",
+                  "attention.job-capped",
+                  "attention.job-set-aside",
+                  "attention.kaizen-waits",
+                  "attention.owner-step",
+                  "attention.poll-stale",
+                  "attention.pull-needs-owner",
+                  "attention.round-long",
+                  "attention.task-gave-up",
+                  "attention.usage-near",
+                  "attention.watcher-restarted",
+                  "attention.watcher-stopped",
+                  "bench.not-running",
+                  "bench.running",
+                  "bench.use-changed",
+                  "bench.use-partial",
+                  "cli.bad-value",
+                  "cli.flag-conflict",
+                  "cli.internal",
+                  "cli.mismatch",
+                  "cli.missing-argument",
+                  "cli.surplus-argument",
+                  "cli.unknown-flag",
+                  "command.failed",
+                  "command.missing",
+                  "command.partial",
+                  "command.shape",
+                  "command.stopped",
+                  "command.unreadable",
+                  "config.feature",
+                  "config.refused",
+                  "config.scope",
+                  "extension.action-long",
+                  "extension.action-short",
+                  "extension.action-size",
+                  "extension.action-unconfirmed",
+                  "extension.action-unknown",
+                  "extension.ambiguous",
+                  "extension.commit-changed",
+                  "extension.confirm-id",
+                  "extension.data",
+                  "extension.grant-unknown",
+                  "extension.id-mismatch",
+                  "extension.installed",
+                  "extension.kind",
+                  "extension.not-installed",
+                  "extension.off",
+                  "extension.run-not-asking",
+                  "extension.run-unknown",
+                  "extension.runs-busy",
+                  "extension.setting-unknown",
+                  "extension.unapproved",
+                  "extension.unknown",
+                  "flow.conflict",
+                  "flow.invalid",
+                  "flow.size",
+                  "flow.unknown",
+                  "folder.not-a-clone",
+                  "history.not-found",
+                  "history.not-revertable",
+                  "host.unknown",
+                  "journal.unreadable",
+                  "kaizen.running",
+                  "login.missing",
+                  "mode.partial",
+                  "node.version-unsupported",
+                  "plugin.missing",
+                  "project.clone-unknown",
+                  "repository.unknown",
+                  "rule-text.unknown",
+                  "rule-text.unopened",
+                  "run.streams-busy",
+                  "run.unknown",
+                  "server.listen-failed",
+                  "server.port-in-use",
+                  "session.agent",
+                  "session.cookie",
+                  "session.csrf",
+                  "session.host",
+                  "session.origin",
+                  "session.token",
+                  "setting.file",
+                  "setting.size",
+                  "setting.unknown",
+                  "trigger.refused",
+                  "trigger.unknown"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {
+                  "anyOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "string" } }
+                  ]
+                }
+              }
+            },
+            "required": ["code", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["running"],
+        "additionalProperties": false
+      },
       "AutonomyFull": {
         "type": "object",
         "properties": { "full": { "type": "boolean" } },
@@ -30752,6 +31036,55 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriageRead" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triage-run": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}$"
+            },
+            "in": "query",
+            "name": "repo",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriageRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriageQueryInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriageRunState" } } }
           },
           "4XX": {
             "description": "Default Response",

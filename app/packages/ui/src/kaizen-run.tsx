@@ -108,10 +108,10 @@ const RunLines = ({ kind, state }: { kind: Kind; state: RunState }): ReactNode =
   );
 };
 
-type Step = 'closed' | 'asking' | 'started' | 'cancelled';
+export type Step = 'closed' | 'asking' | 'started' | 'cancelled';
 
-// The button that opens the question, and the question with the estimated tokens in its place.
-const Ask = ({
+// The button that opens the question, and the question, which says what the run costs, in a side pane.
+export const Ask = ({
   label,
   question,
   disabled,

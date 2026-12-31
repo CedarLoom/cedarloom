@@ -8217,6 +8217,7 @@
         }
       ]
     ],
+    "ui.triage.again": ["Beheben Sie das Genannte und starten Sie die Triage erneut. Bereits gesetzte Labels bleiben."],
     "ui.triage.empty": [
       [
         "ran",
@@ -8229,6 +8230,11 @@
           "other": [["ran"]]
         }
       ]
+    ],
+    "ui.triage.question": [
+      "Ein Modell liest die offenen Tickets von ",
+      ["repo"],
+      " ohne Risiko- oder Prioritäts-Label, was Verbrauch kostet, und jedes erhält das fehlende Label. Ein Ticket, das zu knapp ist, um danach zu bauen, erhält keines und wird aufgeführt. Kein vorhandenes Label ändert sich."
     ],
     "ui.triage.ran": [
       ["by", "select", { "trigger": ["Triage durch ihren Trigger"], "hand": ["Triage von Hand"], "other": [["by"]] }]
@@ -8245,6 +8251,8 @@
         }
       ]
     ],
+    "ui.triage.run": ["Triage starten"],
+    "ui.triage.running": ["Die Triage läuft. Das kann eine Weile dauern; Sie können diese Seite verlassen."],
     "ui.triggers.action.add": ["Auslöser hinzufügen"],
     "ui.triggers.action.delete": ["Löschen"],
     "ui.triggers.action.duplicate": ["Duplizieren"],

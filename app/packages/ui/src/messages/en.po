@@ -4868,6 +4868,22 @@ msgid "ui.triage.ran"
 msgstr "{by, select, trigger {Triaged by its trigger} hand {Triaged by hand} other {{by}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.triage.run"
+msgstr "Run triage"
+
+#. js-lingui-explicit-id
+msgid "ui.triage.question"
+msgstr "A model reads the open tickets of {repo} without a risk or priority label, which costs usage, and each gets the label it lacks. A ticket too thin to build from gets none and is listed. No label that is there changes."
+
+#. js-lingui-explicit-id
+msgid "ui.triage.running"
+msgstr "Triage is running. This can take a while; you can leave this page."
+
+#. js-lingui-explicit-id
+msgid "ui.triage.again"
+msgstr "Fix what it names, then run triage again. Labels already set stay."
+
+#. js-lingui-explicit-id
 msgid "ui.triage.empty"
 msgstr "{ran, select, yes {No open ticket lacked a risk or priority label.} no {No triage ran yet. Switch on the trigger triage, or run cedarloom triage.} other {{ran}}}"
 
