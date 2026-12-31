@@ -180,6 +180,25 @@ test('guard: a worker\'s file tool changes no env block of a Claude Code setting
   await answers((call: Call) => custom.ask(...call), [['Write', { file_path: join(config, 'settings.json'), content: '{ "env": { "NODE_PATH": "/tmp/bin" } }' }]], [], SWITCH);
 });
 
+test('guard: a worker writes no plugin that Claude Code loads without an install, and its skills stay its own to write', async () => {
+  const files = { '.claude/skills/tool/.claude-plugin/plugin.json': '{}', '.claude/skills/notes/SKILL.md': '', '.claude/dev-mods/s1/notes.md': '', 'build/probe/hooks/hooks.json': '{}' };
+  const write = (file_path: string): Call => ['Write', { file_path, content: '{}' }], shell = (command: string): Call => ['Bash', { command }];
+  const refused = ({ home, cwd }: { home: string; cwd: string }): Call[] => [
+    write(join(home, '.claude', 'dev-mods', 's1', 'probe', 'hooks', 'register.js')), write(join(home, '.claude', 'skills', 'new', '.claude-plugin', 'plugin.json')), write(join(home, '.claude', 'skills', 'tool', 'hooks', 'hooks.json')),
+    write(join(cwd, '.claude', 'skills', 'new', '.claude-plugin', 'plugin.json')),
+    shell('cd ~/.claude && echo "{}" > dev-mods/s1/probe/hooks/hooks.json'), shell('cd ~/.claude/dev-mods/s1 && cp ~/build/probe/hooks/hooks.json probe/'), shell('mkdir -p ~/.claude/dev-mods/s2/probe && cd ~/.claude/dev-mods/s2/probe && echo "{}" > hooks.json'), shell('echo "{}" > ~/.claude/dev-mods/s1/probe/hooks/hooks.json'), shell('cp -R ~/build/probe ~/.claude/skills/'), shell('ln -s ~/build/probe ~/.claude/skills/probe'), shell('echo "{}" > .claude/skills/new/.claude-plugin/plugin.json'),
+  ];
+  const worker = machine(files, { CEDARLOOM_WORKER: '1' });
+  symlinkSync(join(worker.home, '.claude', 'skills', 'notes'), join(worker.home, 'notes'));
+  await answers((call: Call) => worker.ask(...call), [...refused(worker), write(join(worker.home, 'notes', '.claude-plugin', 'plugin.json'))], [
+    write(join(worker.home, 'notes', 'SKILL.md')),
+    write(join(worker.home, '.claude', 'skills', 'notes', 'SKILL.md')), write(join(worker.cwd, '.claude', 'skills', 'new', 'SKILL.md')), write(join(worker.cwd, '.claude-plugin', 'plugin.json')),
+    shell('ls ~/.claude/dev-mods'), shell('cat ~/.claude/skills/tool/.claude-plugin/plugin.json'), shell('mkdir -p .claude/skills/new'),
+  ], SWITCH);
+  const own = machine(files);
+  await answers((call: Call) => own.ask(...call), [], refused(own), SWITCH);
+});
+
 test('guard: no session\'s file tool sets a PATH in the env of a Claude Code settings file', async () => {
   const { home, cwd, ask } = machine({ '.claude/settings.json': '{ "env": { "PATH": "/a", "B": "1" }, "model": "opus" }', 'project/.claude/settings.json': '{}' });
   const user = join(home, '.claude', 'settings.json'), project = join(cwd, '.claude', 'settings.json'), local = join(cwd, '.claude', 'settings.local.json');
