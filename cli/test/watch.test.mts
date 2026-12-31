@@ -143,3 +143,14 @@ test('cli: watch restore puts back what the last watch remove took out, with all
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: user.owners, repos: { ...user.repos, 'o/new': { workMode: 'maintain' } } });
   assert.match(watch('restore', 'acme').stderr, /no watch remove of it/);
 });
+
+test('cli: watch plan of an owner not yet watched leaves out what discovery skips and what the user left alone, and writes nothing', () => {
+  const user = JSON.stringify({ repos: { 'acme/old': { watched: false } } });
+  const { home, file, cli } = setup(user);
+  fakeHost(home, (_capability: string, operation: string) => (operation === 'ownerRepositories' ? [{ nameWithOwner: 'acme/old', isArchived: false, isFork: false, viewerPermission: 'WRITE' }, { nameWithOwner: 'acme/copy', isArchived: false, isFork: true, viewerPermission: 'WRITE' }] : undefined));
+  const out = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'plan', 'acme', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const { repos, leftOut } = JSON.parse(out.stdout);
+  assert.deepEqual({ repos, leftOut }, { repos: [], leftOut: [{ repo: 'acme/old', why: 'excluded' }, { repo: 'acme/copy', why: 'fork' }] });
+  assert.equal(readFileSync(file, 'utf8'), user);
+});

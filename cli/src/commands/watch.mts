@@ -85,8 +85,9 @@ function startMode(target: string) {
 const whyLeftOut = (r: Listed) => (r.isArchived ? 'archived' : r.isFork ? 'fork' : discovered(r) ? 'excluded' : 'readonly');
 // The repositories watching owner brings in, and those it leaves out.
 async function ownerParts(owner: string) {
-  const cfg = resolved(), listed = await ownerRepositories(owner);
-  const takes = (r: Listed) => discovered(r) && !isLeftAlone(cfg, r.nameWithOwner);
+  // The file's own entries: the loader drops a lone watched false while its owner is not watched yet.
+  const watch = entriesIn(userDoc()), listed = await ownerRepositories(owner);
+  const takes = (r: Listed) => discovered(r) && !isLeftAlone(watch, r.nameWithOwner);
   return { repos: listed.filter(takes).map((r) => r.nameWithOwner), leftOut: listed.filter((r) => !takes(r)).map((r) => ({ repo: r.nameWithOwner, why: whyLeftOut(r) })) };
 }
 
