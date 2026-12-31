@@ -545,7 +545,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Playwright's --shard splits the tests; app-e2e-report merges the shards' blobs into one report.
+        # e2e-affected.mjs splits the spec files by the time they take; app-e2e-report merges the shards' blobs into one report.
         shard: [1, 2]
     permissions:
       contents: read
@@ -572,13 +572,15 @@ jobs:
             echo "::warning::The base does not render every view: the before pictures of those are the committed ones."
           rm -r "$GITHUB_WORKSPACE/app/docs/screenshots"
           cp -R app/docs/screenshots "$GITHUB_WORKSPACE/app/docs/screenshots"
-      # SPECS holds the spec files the change reaches; `all` runs every spec.
+      # SPECS holds the spec files the change reaches; `all` runs every spec. A change that reaches one spec leaves a shard none, and Playwright
+      # without a file would run them all.
       - env:
           SPECS: ${{ needs.changes.outputs.specs }}
         run: |
-          specs=()
-          [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
-          pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/2 --pass-with-no-tests "${specs[@]}"
+          files=$(node .github/scripts/e2e-affected.mjs shard ${{ matrix.shard }}/2 chromium "$SPECS")
+          if [ "$files" = none ]; then exit 0; fi
+          read -ra specs <<< "$files"
+          pnpm --filter @cedarloom/ui exec playwright test "${specs[@]}" --project chromium --project showcase
       # Only the showcase takes pictures: Playwright writes one a test of another spec takes, and passes.
       - name: Refuse other screenshots
         run: |
@@ -630,7 +632,10 @@ jobs:
         with:
           browser: firefox
       - run: pnpm --dir app run build
-      - run: pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/2
+      - run: |
+          files=$(node .github/scripts/e2e-affected.mjs shard ${{ matrix.shard }}/2 firefox all)
+          read -ra specs <<< "$files"
+          pnpm --filter @cedarloom/ui exec playwright test "${specs[@]}" --project firefox
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

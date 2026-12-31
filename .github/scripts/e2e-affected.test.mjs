@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { affected, importGraph, mapProblems } from './e2e-affected.mjs';
+import { affected, importGraph, mapProblems, shardOf, specMinutes } from './e2e-affected.mjs';
 
 const S = 'app/packages/ui/src/';
 const sources = {
@@ -38,4 +39,18 @@ test('e2e affected: a spec runs that spec, tests and prose none', () => {
 test('e2e map: a spec without an entry, a screen no spec declares and a visit to an undeclared screen fail', () => {
   const problems = mapProblems(map, graph, [...specs, 'extra.spec.ts'], (n) => (n === 'home.spec.ts' ? "goto('/flows')" : ''));
   assert.deepEqual(problems, ['extra.spec.ts has no entry in spec-map.json', 'home.spec.ts visits /flows, which shows flows.tsx: add it to its screens']);
+});
+
+// A spec in neither job would leave its tests out of every CI run, with both jobs green.
+test('e2e shards: each spec runs in exactly one of the two jobs, and their times differ by less than a tenth', () => {
+  const all = readdirSync(new URL('../../app/packages/ui/e2e', import.meta.url)).filter((f) => f.endsWith('.spec.ts'));
+  const sorted = (files) => files.toSorted((a, b) => a.localeCompare(b));
+  for (const browser of ['chromium', 'firefox']) {
+    const minutes = (f) => specMinutes(f, browser);
+    // The second job lists the files in another order.
+    const split = (files) => [shardOf(files, minutes, 1, 2), shardOf(files.toReversed(), minutes, 2, 2)];
+    for (const files of [all, all.slice(0, 5), ['home.spec.ts'], ['home.spec.ts', 'new.spec.ts']]) assert.deepEqual(sorted(split(files).flat()), sorted(files), browser);
+    const [a, b] = split(all).map((files) => files.reduce((sum, f) => sum + minutes(f), 0));
+    assert.ok(Math.abs(a - b) < Math.max(a, b) / 10, `${browser}: ${a} and ${b} minutes`);
+  }
 });
