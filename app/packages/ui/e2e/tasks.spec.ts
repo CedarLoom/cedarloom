@@ -646,9 +646,7 @@ const takenView = async (page: Page, replies: Reply[] = []) => {
   };
 };
 
-test('the task page gives a taken task back with each choice and keeps a refused one', async ({
-  page,
-}) => {
+test('the task page gives a taken task back with each choice and keeps a refused one', async ({ page }) => {
   const refusal = 'acme/app#12: a push git refused: nothing handed back';
   const refused = failedCommand('cedarloom handback acme/app#12', refusal);
   const replies: Reply[] = [refused];
