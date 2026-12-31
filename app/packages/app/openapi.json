@@ -9132,6 +9132,164 @@
         "required": ["committed", "merged"],
         "additionalProperties": false
       },
+      "ChatAppInput": { "type": "object", "properties": { "app": { "type": "string" } }, "required": ["app"] },
+      "ChatConnectInput": {
+        "type": "object",
+        "properties": {
+          "service": { "type": "string", "enum": ["telegram", "discord", "slack"] },
+          "tokenFile": { "type": "string", "maxLength": 4096, "pattern": "^(?:\\/|[A-Za-z]:[\\\\/])" }
+        },
+        "required": ["service", "tokenFile"],
+        "additionalProperties": false
+      },
+      "ChatPairingInput": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "service": { "type": "string", "enum": ["telegram", "discord", "slack"] },
+          "said": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "bot": { "type": "string" },
+              "reach": { "type": ["string", "null"] }
+            },
+            "required": ["code", "bot", "reach"]
+          },
+          "connected": { "type": "boolean" },
+          "refusal": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "agent.missing",
+                  "api.bad-fields",
+                  "api.bad-request",
+                  "api.internal",
+                  "api.not-found",
+                  "artifact.unknown",
+                  "attention.agent-stuck",
+                  "attention.bench-regression",
+                  "attention.check-failed",
+                  "attention.check-warned",
+                  "attention.choices-critical",
+                  "attention.choices-made",
+                  "attention.health",
+                  "attention.job-capped",
+                  "attention.job-set-aside",
+                  "attention.kaizen-waits",
+                  "attention.owner-step",
+                  "attention.poll-stale",
+                  "attention.pull-needs-owner",
+                  "attention.round-long",
+                  "attention.task-gave-up",
+                  "attention.usage-near",
+                  "attention.watcher-restarted",
+                  "attention.watcher-stopped",
+                  "bench.not-running",
+                  "bench.running",
+                  "bench.use-changed",
+                  "bench.use-partial",
+                  "cli.bad-value",
+                  "cli.flag-conflict",
+                  "cli.internal",
+                  "cli.mismatch",
+                  "cli.missing-argument",
+                  "cli.surplus-argument",
+                  "cli.unknown-flag",
+                  "command.failed",
+                  "command.missing",
+                  "command.partial",
+                  "command.shape",
+                  "command.stopped",
+                  "command.unreadable",
+                  "config.feature",
+                  "config.refused",
+                  "config.scope",
+                  "extension.action-long",
+                  "extension.action-short",
+                  "extension.action-size",
+                  "extension.action-unconfirmed",
+                  "extension.action-unknown",
+                  "extension.ambiguous",
+                  "extension.commit-changed",
+                  "extension.confirm-id",
+                  "extension.data",
+                  "extension.grant-unknown",
+                  "extension.id-mismatch",
+                  "extension.installed",
+                  "extension.kind",
+                  "extension.not-installed",
+                  "extension.off",
+                  "extension.run-not-asking",
+                  "extension.run-unknown",
+                  "extension.runs-busy",
+                  "extension.setting-unknown",
+                  "extension.unapproved",
+                  "extension.unknown",
+                  "flow.conflict",
+                  "flow.invalid",
+                  "flow.size",
+                  "flow.unknown",
+                  "folder.not-a-clone",
+                  "history.not-found",
+                  "history.not-revertable",
+                  "host.unknown",
+                  "journal.unreadable",
+                  "kaizen.running",
+                  "login.missing",
+                  "mode.partial",
+                  "node.version-unsupported",
+                  "plugin.missing",
+                  "project.clone-unknown",
+                  "repository.unknown",
+                  "rule-text.unknown",
+                  "rule-text.unopened",
+                  "run.streams-busy",
+                  "run.unknown",
+                  "server.listen-failed",
+                  "server.port-in-use",
+                  "session.agent",
+                  "session.cookie",
+                  "session.csrf",
+                  "session.host",
+                  "session.origin",
+                  "session.token",
+                  "setting.file",
+                  "setting.size",
+                  "setting.unknown",
+                  "trigger.refused",
+                  "trigger.unknown"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {
+                  "anyOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "string" } }
+                  ]
+                }
+              }
+            },
+            "required": ["code", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["running", "connected"],
+        "additionalProperties": false
+      },
+      "ChatServiceBodyInput": {
+        "type": "object",
+        "properties": { "service": { "type": "string", "enum": ["telegram", "discord", "slack"] } },
+        "required": ["service"],
+        "additionalProperties": false
+      },
       "HookListInput": {
         "type": "object",
         "properties": {
@@ -22817,6 +22975,170 @@
         "required": ["committed", "merged"],
         "additionalProperties": false
       },
+      "ChatApp": {
+        "type": "object",
+        "properties": { "app": { "type": "string" } },
+        "required": ["app"],
+        "additionalProperties": false
+      },
+      "ChatConnect": {
+        "type": "object",
+        "properties": {
+          "service": { "type": "string", "enum": ["telegram", "discord", "slack"] },
+          "tokenFile": { "type": "string", "maxLength": 4096, "pattern": "^(?:\\/|[A-Za-z]:[\\\\/])" }
+        },
+        "required": ["service", "tokenFile"],
+        "additionalProperties": false
+      },
+      "ChatPairing": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "service": { "type": "string", "enum": ["telegram", "discord", "slack"] },
+          "said": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "bot": { "type": "string" },
+              "reach": { "type": ["string", "null"] }
+            },
+            "required": ["code", "bot", "reach"],
+            "additionalProperties": false
+          },
+          "connected": { "type": "boolean" },
+          "refusal": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "agent.missing",
+                  "api.bad-fields",
+                  "api.bad-request",
+                  "api.internal",
+                  "api.not-found",
+                  "artifact.unknown",
+                  "attention.agent-stuck",
+                  "attention.bench-regression",
+                  "attention.check-failed",
+                  "attention.check-warned",
+                  "attention.choices-critical",
+                  "attention.choices-made",
+                  "attention.health",
+                  "attention.job-capped",
+                  "attention.job-set-aside",
+                  "attention.kaizen-waits",
+                  "attention.owner-step",
+                  "attention.poll-stale",
+                  "attention.pull-needs-owner",
+                  "attention.round-long",
+                  "attention.task-gave-up",
+                  "attention.usage-near",
+                  "attention.watcher-restarted",
+                  "attention.watcher-stopped",
+                  "bench.not-running",
+                  "bench.running",
+                  "bench.use-changed",
+                  "bench.use-partial",
+                  "cli.bad-value",
+                  "cli.flag-conflict",
+                  "cli.internal",
+                  "cli.mismatch",
+                  "cli.missing-argument",
+                  "cli.surplus-argument",
+                  "cli.unknown-flag",
+                  "command.failed",
+                  "command.missing",
+                  "command.partial",
+                  "command.shape",
+                  "command.stopped",
+                  "command.unreadable",
+                  "config.feature",
+                  "config.refused",
+                  "config.scope",
+                  "extension.action-long",
+                  "extension.action-short",
+                  "extension.action-size",
+                  "extension.action-unconfirmed",
+                  "extension.action-unknown",
+                  "extension.ambiguous",
+                  "extension.commit-changed",
+                  "extension.confirm-id",
+                  "extension.data",
+                  "extension.grant-unknown",
+                  "extension.id-mismatch",
+                  "extension.installed",
+                  "extension.kind",
+                  "extension.not-installed",
+                  "extension.off",
+                  "extension.run-not-asking",
+                  "extension.run-unknown",
+                  "extension.runs-busy",
+                  "extension.setting-unknown",
+                  "extension.unapproved",
+                  "extension.unknown",
+                  "flow.conflict",
+                  "flow.invalid",
+                  "flow.size",
+                  "flow.unknown",
+                  "folder.not-a-clone",
+                  "history.not-found",
+                  "history.not-revertable",
+                  "host.unknown",
+                  "journal.unreadable",
+                  "kaizen.running",
+                  "login.missing",
+                  "mode.partial",
+                  "node.version-unsupported",
+                  "plugin.missing",
+                  "project.clone-unknown",
+                  "repository.unknown",
+                  "rule-text.unknown",
+                  "rule-text.unopened",
+                  "run.streams-busy",
+                  "run.unknown",
+                  "server.listen-failed",
+                  "server.port-in-use",
+                  "session.agent",
+                  "session.cookie",
+                  "session.csrf",
+                  "session.host",
+                  "session.origin",
+                  "session.token",
+                  "setting.file",
+                  "setting.size",
+                  "setting.unknown",
+                  "trigger.refused",
+                  "trigger.unknown"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {
+                  "anyOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "string" } }
+                  ]
+                }
+              }
+            },
+            "required": ["code", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["running", "connected"],
+        "additionalProperties": false
+      },
+      "ChatServiceBody": {
+        "type": "object",
+        "properties": { "service": { "type": "string", "enum": ["telegram", "discord", "slack"] } },
+        "required": ["service"],
+        "additionalProperties": false
+      },
       "HookList": {
         "type": "object",
         "properties": {
@@ -29859,6 +30181,102 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProposalRestored" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/chat/slack-app": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatApp" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/chat/pairing": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatPairing" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatConnectInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatPairing" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/chat/pairing/stop": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatPairing" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/chat/disconnect": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatServiceBodyInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",

@@ -1784,6 +1784,46 @@
     "ui.chart.numbers": ["Zahlen als Tabelle"],
     "ui.chart.point": ["Punkt"],
     "ui.chart.week": ["Woche ab ", ["week"]],
+    "ui.chat.connect": ["Verbinden"],
+    "ui.chat.connect-service": ["Verbinden mit ", ["service"]],
+    "ui.chat.connected": ["Verbunden"],
+    "ui.chat.disconnect": ["Trennen"],
+    "ui.chat.disconnect-ask": [
+      ["service"],
+      " trennen? Dorthin geht keine Meldung mehr, und keine Nachricht von dort zählt."
+    ],
+    "ui.chat.disconnect-service": ["Trennen von ", ["service"]],
+    "ui.chat.discord-bot": [
+      "Legen Sie im Discord Developer Portal (discord.com/developers/applications) eine Anwendung an. Drücken Sie auf ihrer Seite Bot auf Reset Token und lassen Sie die Privileged Intents ausgeschaltet."
+    ],
+    "ui.chat.file": [
+      "Legen Sie das Token in eine Datei, die nur Sie lesen können: Führen Sie dies aus, fügen Sie das Token ein und drücken Sie Enter und Strg+D."
+    ],
+    "ui.chat.files": [
+      "Legen Sie beide Token in eine Datei, die nur Sie lesen können: Führen Sie dies aus, fügen Sie jedes Token in eine eigene Zeile ein und drücken Sie Enter und Strg+D."
+    ],
+    "ui.chat.not-connected": ["Nicht verbunden"],
+    "ui.chat.path": ["Vollständiger Pfad der Token-Datei"],
+    "ui.chat.path-step": ["Geben Sie unten den vollständigen Pfad dieser Datei ein und drücken Sie Verbinden."],
+    "ui.chat.path-wrong": ["Geben Sie den vollständigen Pfad der Datei ein, etwa /home/name/token, niemals das Token."],
+    "ui.chat.seen": [
+      "Die Server von ",
+      ["service"],
+      " sehen die Meldungen, Fragen und Ideen, die so verschickt werden."
+    ],
+    "ui.chat.send-code": ["Senden Sie diesen Code an ", ["bot"], " in ", ["service"], ":"],
+    "ui.chat.slack-app": [
+      "Legen Sie unter api.slack.com/apps eine App aus einem Manifest an, wählen Sie Ihren Workspace und fügen Sie diese Beschreibung als JSON ein."
+    ],
+    "ui.chat.slack-tokens": [
+      "Erzeugen Sie unter Basic Information ein Token auf App-Ebene mit dem Scope connections:write. Installieren Sie die App unter Install App, dann zeigt Slack das Bot-Token."
+    ],
+    "ui.chat.starting": ["Das Token wird gelesen …"],
+    "ui.chat.telegram-bot": [
+      "Öffnen Sie in Telegram @BotFather und senden Sie /newbot. Er fragt nach einem Namen und einem Benutzernamen und zeigt dann das Token des Bots."
+    ],
+    "ui.chat.title": ["Chat"],
+    "ui.chat.waiting": ["Warte auf den Code. Er gilt 10 Minuten."],
     "ui.check.many": [["name"], " in ", ["count"], " Projekten"],
     "ui.check.name": [
       [

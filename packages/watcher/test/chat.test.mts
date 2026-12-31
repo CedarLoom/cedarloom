@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, type TestContext, test } from 'node:test';
-import { ACCOUNT, ask, telegramOf, TOKEN, userConfig } from './chat-env.mts';
+import { fileURLToPath } from 'node:url';
+import { ACCOUNT, ask, telegramOf, TOKEN, TOKEN_FILE, userConfig } from './chat-env.mts';
 
 const { notice } = await import('@cedarloom/contracts/notify');
 const { telegram } = await import('@cedarloom/providers/chat/telegram');
 const { chatNotify, handle, pair, pruneChats } = await import('../src/chat.mts');
 type Act = Parameters<Parameters<typeof handle>[1]['act']>[0];
+const CHAT_CLI = fileURLToPath(new URL('../src/chat-cli.mts', import.meta.url));
 const CHAT = join(process.env['XDG_STATE_HOME']!, 'cedarloom', 'watcher', 'chat');
 const STRANGER = 6666;
 const question = notice('needs-human', 'CedarLoom owner step, needs-human: acme/app#7', { repo: 'acme/app', number: 7, url: 'https://github.com/acme/app/issues/7' });
@@ -86,6 +89,21 @@ test('chat: only the one-time code in a private chat connects an account', async
   // Nothing sent before the code counts once the account is connected.
   assert.deepEqual(readdirSync(dir), ['telegram-cursor.json']);
   await assert.rejects(pair(telegram, TOKEN, () => {}, dir, 'ABCDEFGH23', AbortSignal.abort()), /no code arrived/);
+});
+
+test('chat: connect prints the code and the account as JSON lines, and no line holds the token', () => {
+  // A Telegram that sends back the code the command printed.
+  const fake = `let code; const log = console.log;
+    console.log = (line) => { code ??= JSON.parse(line).code; log(line); };
+    globalThis.fetch = async (url) => Response.json({ ok: true, result: url.endsWith('getMe') ? { id: 1, username: 'example_bot' }
+      : url.endsWith('getUpdates') ? [{ update_id: 1, message: { message_id: 1, from: { id: ${ACCOUNT} }, chat: { id: ${ACCOUNT}, type: 'private' }, text: code } }] : true });`;
+  const { status, stdout, stderr } = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(fake)}`, CHAT_CLI, 'connect', 'telegram', JSON.stringify({ file: TOKEN_FILE })], { encoding: 'utf8', timeout: 60_000 });
+  assert.equal(status, 0, stderr);
+  const [said, done] = stdout.trim().split('\n').map((line) => JSON.parse(line));
+  assert.match(said.code, /^[A-Z2-9]{10}$/);
+  assert.deepEqual(said, { code: said.code, bot: '@example_bot', reach: `or open https://t.me/example_bot?start=${said.code} on the device you use Telegram on, and tap Start` });
+  assert.deepEqual(done, { account: String(ACCOUNT) });
+  assert.ok(!`${stdout}${stderr}`.includes(TOKEN));
 });
 
 test('chat: no error of a call to Telegram holds the token', async (t) => {

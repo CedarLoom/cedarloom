@@ -10118,3 +10118,87 @@ msgstr "{name}: failed: {why}"
 #. js-lingui-explicit-id
 msgid "ui.delivery.uninstall"
 msgstr "To remove CedarLoom from this computer, run this in your terminal. Your config, the records and the watcher's clones stay."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.title"
+msgstr "Chat"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.connected"
+msgstr "Connected"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.not-connected"
+msgstr "Not connected"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.connect"
+msgstr "Connect"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.connect-service"
+msgstr "Connect {service}"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.disconnect"
+msgstr "Disconnect"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.disconnect-service"
+msgstr "Disconnect {service}"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.disconnect-ask"
+msgstr "Disconnect {service}? No notice goes there any more, and no message from it counts."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.seen"
+msgstr "The servers of {service} see the notices, questions and ideas sent this way."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.telegram-bot"
+msgstr "In Telegram, open @BotFather and send /newbot. It asks for a name and a username, and then shows the bot's token."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.discord-bot"
+msgstr "In the Discord Developer Portal (discord.com/developers/applications), create an application. On its page Bot, press Reset Token and leave the privileged intents off."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.slack-app"
+msgstr "At api.slack.com/apps, create an app from a manifest, pick your workspace and paste this description as JSON."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.slack-tokens"
+msgstr "Under Basic Information, generate an app-level token with the scope connections:write. Under Install App, install the app, and Slack shows the bot token."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.file"
+msgstr "Put the token in a file that only you can read: run this, paste the token, and press Enter and Ctrl+D."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.files"
+msgstr "Put both tokens in a file that only you can read: run this, paste each token on a line of its own, and press Enter and Ctrl+D."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.path-step"
+msgstr "Enter the full path of that file below and press Connect."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.path"
+msgstr "Full path of the token file"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.path-wrong"
+msgstr "Enter the full path of the file, such as /home/name/token, never the token."
+
+#. js-lingui-explicit-id
+msgid "ui.chat.starting"
+msgstr "Reading the token…"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.send-code"
+msgstr "Send this code to {bot} in {service}:"
+
+#. js-lingui-explicit-id
+msgid "ui.chat.waiting"
+msgstr "Waiting for the code. It counts for 10 minutes."

@@ -1699,6 +1699,43 @@
     "ui.chart.numbers": ["Numbers as a table"],
     "ui.chart.point": ["Point"],
     "ui.chart.week": ["Week of ", ["week"]],
+    "ui.chat.connect": ["Connect"],
+    "ui.chat.connect-service": ["Connect ", ["service"]],
+    "ui.chat.connected": ["Connected"],
+    "ui.chat.disconnect": ["Disconnect"],
+    "ui.chat.disconnect-ask": [
+      "Disconnect ",
+      ["service"],
+      "? No notice goes there any more, and no message from it counts."
+    ],
+    "ui.chat.disconnect-service": ["Disconnect ", ["service"]],
+    "ui.chat.discord-bot": [
+      "In the Discord Developer Portal (discord.com/developers/applications), create an application. On its page Bot, press Reset Token and leave the privileged intents off."
+    ],
+    "ui.chat.file": [
+      "Put the token in a file that only you can read: run this, paste the token, and press Enter and Ctrl+D."
+    ],
+    "ui.chat.files": [
+      "Put both tokens in a file that only you can read: run this, paste each token on a line of its own, and press Enter and Ctrl+D."
+    ],
+    "ui.chat.not-connected": ["Not connected"],
+    "ui.chat.path": ["Full path of the token file"],
+    "ui.chat.path-step": ["Enter the full path of that file below and press Connect."],
+    "ui.chat.path-wrong": ["Enter the full path of the file, such as /home/name/token, never the token."],
+    "ui.chat.seen": ["The servers of ", ["service"], " see the notices, questions and ideas sent this way."],
+    "ui.chat.send-code": ["Send this code to ", ["bot"], " in ", ["service"], ":"],
+    "ui.chat.slack-app": [
+      "At api.slack.com/apps, create an app from a manifest, pick your workspace and paste this description as JSON."
+    ],
+    "ui.chat.slack-tokens": [
+      "Under Basic Information, generate an app-level token with the scope connections:write. Under Install App, install the app, and Slack shows the bot token."
+    ],
+    "ui.chat.starting": ["Reading the token…"],
+    "ui.chat.telegram-bot": [
+      "In Telegram, open @BotFather and send /newbot. It asks for a name and a username, and then shows the bot's token."
+    ],
+    "ui.chat.title": ["Chat"],
+    "ui.chat.waiting": ["Waiting for the code. It counts for 10 minutes."],
     "ui.check.many": [["name"], " in ", ["count"], " projects"],
     "ui.check.name": [
       [

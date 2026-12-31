@@ -1,4 +1,4 @@
-import { ProjectBranchRules } from '@cedarloom/core';
+import { ChatConnect, ChatServiceBody, ProjectBranchRules } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -1758,4 +1758,95 @@ test('an app that only reads shows the addresses and the removal line, but no te
   await viewWith(page, answers, '/settings/computer');
   await expect(page.getByText('cedarloom uninstall')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send a test notice' })).toHaveCount(0);
+});
+
+const SERVICES = [
+  ['telegram', 'Telegram'],
+  ['discord', 'Discord'],
+  ['slack', 'Slack'],
+] as const;
+
+// The chat services as the app sees them: a connect waits with a code until `arrive`, which connects the service.
+const chats = async (page: Page) => {
+  const links: Record<string, { account: string }> = {};
+  const sent: unknown[] = [];
+  let pairing: Record<string, unknown> = { running: false, connected: false };
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': () => [
+        200,
+        { ...settingsRead, values: { ...settingsRead.values, user: { ...settingsRead.values.user, chat: links } } },
+      ],
+      'GET /api/chat/pairing': () => [200, pairing],
+      'GET /api/chat/slack-app': () => [200, { app: '{"display_information":{"name":"CedarLoom"}}' }],
+      'POST /api/chat/pairing': (request) => {
+        const body = ChatConnect.parse(request.postDataJSON());
+        sent.push(body);
+        const said = { code: 'ABCDEFGH23', bot: '@example_bot', reach: null };
+        pairing = { running: true, service: body.service, said, connected: false };
+        return [200, pairing];
+      },
+      'POST /api/chat/pairing/stop': () => {
+        sent.push('stop');
+        pairing = { running: false, connected: false };
+        return [200, pairing];
+      },
+      'POST /api/chat/disconnect': (request) => {
+        const { service } = ChatServiceBody.parse(request.postDataJSON());
+        sent.push({ disconnect: service });
+        delete links[service];
+        return [200, { output: 'disconnected' }];
+      },
+    },
+    '/settings/connect',
+  );
+  const arrive = (service: string) => {
+    links[service] = { account: '4242' };
+    pairing = { running: false, service, connected: true };
+  };
+  return { sent, arrive };
+};
+
+for (const [service, name] of SERVICES) {
+  test(`connect: ${name} is cancelled, connected with its code and disconnected after a yes`, async ({ page }) => {
+    const { sent, arrive } = await chats(page);
+    const row = page.getByRole('group', { name, exact: true });
+    const connect = async () => {
+      await row.getByRole('button', { name: `Connect ${name}` }).click();
+      await row.getByLabel('Full path of the token file').fill('/home/name/token');
+      await row.getByRole('button', { name: 'Connect', exact: true }).click();
+      await expect(row.getByText('ABCDEFGH23')).toBeVisible();
+    };
+    await expect(row.getByText('Not connected')).toBeVisible();
+    await connect();
+    await accessibleInBoth(page);
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row.getByRole('button', { name: `Connect ${name}` })).toBeVisible();
+
+    await connect();
+    arrive(service);
+    await expect(row.getByText('Connected', { exact: true })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Send a test notice' })).toBeVisible();
+
+    await row.getByRole('button', { name: `Disconnect ${name}` }).click();
+    await expect(row.getByText(`Disconnect ${name}?`)).toBeVisible();
+    await row.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await expect(row.getByRole('button', { name: `Connect ${name}` })).toBeVisible();
+    const body = { service, tokenFile: '/home/name/token' };
+    expect(sent).toEqual([body, 'stop', body, { disconnect: service }]);
+  });
+}
+
+test('connect: an app that only reads shows the state of each chat service alone', async ({ page }) => {
+  await viewWith(
+    page,
+    {
+      'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }],
+      'GET /api/settings': () => [200, settingsRead],
+    },
+    '/settings/connect',
+  );
+  await expect(page.getByRole('group', { name: 'Telegram', exact: true }).getByText('Not connected')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(?:Connect|Disconnect) / })).toHaveCount(0);
 });

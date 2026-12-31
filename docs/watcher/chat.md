@@ -2,7 +2,7 @@
 
 A question of a worker reaches you in Telegram, Discord or Slack with its options as buttons, and a tap answers it. The steps to set it up: [Answer from Telegram](https://cedarloom.github.io/cedarloom/guides/answer-from-telegram), [Answer from Discord](https://cedarloom.github.io/cedarloom/guides/answer-from-discord), [Answer from Slack](https://cedarloom.github.io/cedarloom/guides/answer-from-slack). Why a chat may do this and nothing more: [0026](../decisions/0026-answers-from-a-chat.md).
 
-[`cedarloom chat connect`](../cli/chat.md) connects your own bot and your account, in one service or in several. In the user config:
+[`cedarloom chat connect`](../cli/chat.md) connects your own bot and your account, in one service or in several. So does [Settings in the app](https://cedarloom.github.io/cedarloom/app/web-ui), under Connections and extensions. In the user config:
 
 ```json
 {
@@ -42,7 +42,7 @@ The chat gets every [notice](scheduled.md#the-notice) the other places get. Only
 
 - Only the connected account, and only in its private chat with the bot. Another account, a group and a message forwarded from someone else get no answer and leave no trace.
 - In Slack, the account is one user in one workspace. The same user elsewhere, a guest from another workspace and everybody else in a channel count as another account. Slack shows `/idea` to nobody else, so it also works in your other direct messages, but not in a channel.
-- A one-time code connects the account: 10 characters, valid for 10 minutes, shown in your terminal alone. Nothing the bot got before the code counts.
+- A one-time code connects the account: 10 characters, valid for 10 minutes, shown only in your terminal or, when you connect there, in the app. Nothing the bot got before the code counts.
 - The guard refuses `chat connect` and `chat disconnect` to an agent's session, and only the user config holds `chat`.
 
 ## A tap

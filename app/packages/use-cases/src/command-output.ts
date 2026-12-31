@@ -85,7 +85,8 @@ export const printed = async (exec: Exec, command: Command, args: readonly strin
   return { ok: true, value: `${done.stdout}${done.stderr}` };
 };
 
-const parsedJson = (text: string): unknown => {
+/** The JSON `text` holds, undefined where it holds none. */
+export const parsedJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
   } catch (error) {
