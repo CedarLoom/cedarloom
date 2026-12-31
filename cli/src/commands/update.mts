@@ -4,11 +4,11 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
-import { exactly } from '../arguments.mts';
+import { Failure } from '@cedarloom/shared/failure';
+import { scan } from '../arguments.mts';
 import { codexAgentsCurrent } from '../codex-agents.mts';
 import { command } from '../command.mts';
-import { migrate } from '../config-migrate.mts';
-import { migrateConfig, migrates } from '../config-write.mts';
+import { migrateConfig, migrates, migrationPlan } from '../config-write.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { asked } from '../host-offers.mts';
 import { inProgress, type Job, task } from '../jobs.mts';
@@ -18,7 +18,6 @@ import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
 import { complain, trace, traced } from '../update-log.mts';
-import { userDoc } from '../user-config.mts';
 import { isObject, printable, real } from '../values.mts';
 import { endAfterPoll, start } from './start.mts';
 
@@ -28,10 +27,13 @@ const latestReleaseVersion = (): Promise<string | null> => releasedTag(15_000).t
 // Where an update is, and the command that gets the user further should it stop there.
 // migrate: rewrites the config the user said yes to, once.
 type Step = { at?: string; next?: string; ended?: boolean; migrate?: (() => void) | undefined };
+type Options = { json: boolean; migrateConfig: boolean };
+// The options as typed, which the command this one hands the update to gets too.
+const optionsOf = (options: Options) => [...(options.json ? ['--json'] : []), ...(options.migrateConfig ? ['--migrate-config'] : [])];
 // A failure names the step it stopped at and that command, never cedarloom update alone, which just failed.
-async function update() {
+async function update(options: Options) {
   const step: Step = {};
-  try { await updateSteps(step); } catch (e) {
+  try { await updateSteps(step, options); } catch (e) {
     // A watcher this update ended runs again, whatever stopped the update.
     if (step.ended) {
       // The plugin may be the new one already, which refuses the earlier form.
@@ -40,7 +42,8 @@ async function update() {
     }
     const why = step.at ? `cedarloom update stopped ${step.at}: ${(e as Error).message}\nTo go on: ${step.next}` : (e as Error).message;
     trace(why);
-    throw step.at ? new Error(why) : e;
+    if (!step.at) throw e;
+    throw e instanceof Failure ? new Failure(why, e.error) : new Error(why);
   }
 }
 
@@ -49,7 +52,7 @@ async function update() {
 // anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
 // plugin agent replaces the folder in place, the watcher ends before the install. The command moves first: the new one runs
 // the rest. At its own version too it repairs an install that lacks a file.
-async function updateSteps(step: Step) {
+async function updateSteps(step: Step, options: Options) {
   // The process restart() starts: it only ends the watcher and starts it.
   if (process.env[RESTART] !== undefined) {
     delete process.env[RESTART];
@@ -87,7 +90,7 @@ async function updateSteps(step: Step) {
     return;
   }
   // Before any read of the new plugin, whose files only the new command is sure to read.
-  if (handedOn === undefined && version !== VERSION) return handOff(npm!, version, step);
+  if (handedOn === undefined && version !== VERSION) return handOff(npm!, version, step, options);
   const tag = `plugin-v${version}`;
   Object.assign(step, { at: 'reading the installed plugins', next: 'cedarloom doctor' });
   const active = pluginAgent();
@@ -118,7 +121,7 @@ async function updateSteps(step: Step) {
     return;
   }
   Object.assign(step, { at: 'before changing a plugin', next: 'cedarloom update in a terminal, and answer yes' });
-  await confirmMigration(step);
+  await confirmMigration(step, options.migrateConfig);
   // An experimental host stops no other, unless the command runs its install.
   const warnsOnly = (host: PluginAgent) => PLUGIN_AGENTS[host].experimental === true && host !== active;
   // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
@@ -219,16 +222,21 @@ async function updateSteps(step: Step) {
 }
 // Where the new version refuses the form of the config here, asks to rewrite it once the plugins are the new version's (step.migrate). Before
 // any plugin changes, so that without a yes the watcher of the version before runs on.
-async function confirmMigration(step: Step) {
+async function confirmMigration(step: Step, yes: boolean) {
   // Only a version from before the merge row decided alone prints merge; a config the installed one refuses does not tell.
   let byRow: boolean | undefined;
   try { byRow = (resolved() as { merge?: boolean }).merge === undefined; } catch { /* no install, or a refused config */ }
   if (!migrates(byRow)) return;
   const kept = 'nothing was changed, and a running watcher runs on';
-  try { migrate(userDoc(), { name: 'config migrate', scope: 'user', byRow }); } catch (e) { throw new Error(`${userFile()}: ${(e as Error).message}; ${kept}`); }
+  let plan: ReturnType<typeof migrationPlan>;
+  try { plan = migrationPlan('user', byRow); } catch (e) { throw new Error(`${(e as Error).message}; ${kept}`); }
   console.log(`${VERSION} keeps each setting in one place: an owner's and a repository's in owners and repos alone, not under watch too, what merges by itself in autonomy.actions.merge, and maxWorkers of this machine in the user config, not in host.json. The work modes are off, maintain and active, and a project that is off stays in every list. The rewrite (cedarloom config migrate) leaves the settings in force as they are and keeps a backup of each file, <file>.bak.`);
-  if (!process.stdin.isTTY) throw new Error(`${userFile()} needs that rewrite, and there is no terminal to ask in: ${kept}`);
-  if (!(await asked(`Rewrite ${userFile()} in this update? [y/N] `))) throw new Error(`not rewritten, so ${kept}`);
+  if (!yes) {
+    // The changes go along, so a reader without a terminal, the app, can show them before it says yes.
+    const refuse = (why: string) => new Failure(why, { code: 'config.rewrite', params: plan });
+    if (!process.stdin.isTTY) throw refuse(`${userFile()} needs that rewrite, and there is no terminal to ask in: ${kept}; to say yes: cedarloom update --migrate-config`);
+    if (!(await asked(`Rewrite ${userFile()} in this update? [y/N] `))) throw refuse(`not rewritten, so ${kept}`);
+  }
   step.migrate = () => { step.migrate = undefined; migrateConfig('user', byRow); };
 }
 // The refusals of the user config's owners and repos sections, which the loader reads only for a repository of theirs.
@@ -260,7 +268,7 @@ const RESTART = 'CEDARLOOM_UPDATE_RESTART';
 
 // Moves the command to version and has that command run the update. One not from npm's global folder stays as it is: the release
 // runs once from npm's cache.
-function handOff(npm: string, version: string, step: Step) {
+function handOff(npm: string, version: string, step: Step, options: Options) {
   const install = ['install', '--global', `${PACKAGE}@${version}`];
   Object.assign(step, { at: `installing the cedarloom command ${version}, before changing anything`, next: `npm ${install.join(' ')}, then cedarloom update` });
   const global = npmGlobalFolder(npm);
@@ -276,7 +284,7 @@ function handOff(npm: string, version: string, step: Step) {
   if (fromNpm) {
     fetched(install);
     console.log(`the cedarloom command: updated to ${version}`);
-    next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env });
+    next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update', ...optionsOf(options)], { stdio: 'inherit', env });
   } else {
     // npm reads the project .npmrc of its folder, which could name any registry: it runs in the private state folder.
     mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
@@ -284,7 +292,7 @@ function handOff(npm: string, version: string, step: Step) {
     // Fetched first, so a failed download names its step.
     fetched([...exec, '--version'], { env, cwd: stateFolder() });
     console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; cedarloom ${version} runs this update from npm's cache. To update the command: npm ${install.join(' ')}`);
-    next = run(npm, [...exec, 'update'], { stdio: 'inherit', env, cwd: stateFolder() });
+    next = run(npm, [...exec, 'update', ...optionsOf(options)],{ stdio: 'inherit', env, cwd: stateFolder() });
   }
   // The run that was handed the update names its own failures; this one reports only a run that did not start.
   if (next.stderr) complain(next.stderr);
@@ -292,7 +300,12 @@ function handOff(npm: string, version: string, step: Step) {
 }
 
 export default command({
-  help: { order: 240, text: `  update                           update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its workers keep running` },
-  parse(args) { exactly(args, 0, 'update'); return { name: 'update' }; },
-  run() { allowMismatch(); useListedInstall(); traced(process.env[RESTART] === undefined ? '' : ' the restart of the watcher'); return update(); },
+  help: { order: 240, text: `  update [--migrate-config] [--json]
+                                   update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its
+                                   workers keep running. --migrate-config says yes to the rewrite of the config a new version asks for` },
+  parse(args) {
+    const given = scan(args, { json: {}, 'migrate-config': {} }, 'update [--migrate-config] [--json]');
+    return { name: 'update', json: given.has('json'), migrateConfig: given.has('migrate-config') };
+  },
+  run(c) { allowMismatch(); useListedInstall(); traced(process.env[RESTART] === undefined ? '' : ' the restart of the watcher'); return update(c); },
 });

@@ -1,7 +1,7 @@
 // The one write of a config file: checked by the plugin's loader, then replaced in one step.
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { settingOf } from '@cedarloom/config/action-rows';
 import { hostFile, parseHost } from '@cedarloom/config/host';
 import { originRepo } from '@cedarloom/config/origin';
@@ -14,7 +14,7 @@ import { isEarlier, keyOf, type Migration } from './config-migrate.mts';
 import { agentIn, loaderPath, pluginFolder, userFile } from './plugin.mts';
 import { run } from './process.mts';
 import { userDoc } from './user-config.mts';
-import { type Doc, isObject, readJson } from './values.mts';
+import { type Doc, isObject, readJson, real } from './values.mts';
 import { wake } from './wake.mts';
 
 // Whether two paths lead to one file or folder, through any link.
@@ -108,25 +108,64 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   return { before, after: edited };
 }
 
-// Rewrites a config file of an earlier form in today's (config-migrate.mts), as config migrate and update do: the user config, which takes
-// host.json's maxWorkers where that one held, then host.json without it, or the project config here.
-export function migrateConfig(scope: Migration['scope'], byRow?: boolean) {
-  if (scope === 'project') {
-    write({ name: 'config migrate', scope });
-    return;
-  }
-  if (!migrates(byRow)) throw new Error(`${userFile()} and ${hostFile()} hold no setting of an earlier form, so nothing is written`);
+// The writes that rewrite a config file of an earlier form in today's (config-migrate.mts): the user config, which takes host.json's
+// maxWorkers where that one held, then host.json without it, or the project config here.
+function rewrites(scope: Migration['scope'], byRow?: boolean): Extract<Edit, { scope: string }>[] {
+  if (scope === 'project') return [{ name: 'config migrate', scope }];
   const host = hostWorkers(), before = userDoc();
   // host.json's number held only where the user config sets none.
   const taken = typeof host === 'number' && typeof before['maxWorkers'] !== 'number' ? { maxWorkers: host } : {};
-  if (taken.maxWorkers !== undefined || isEarlier(before, byRow)) write({ name: 'config migrate', scope, byRow, ...taken });
-  if (host !== undefined) write({ name: 'config set', scope: 'host', key: ['maxWorkers'], value: null });
+  return [
+    ...(taken.maxWorkers !== undefined || isEarlier(before, byRow) ? [{ name: 'config migrate' as const, scope, byRow, ...taken }] : []),
+    ...(host !== undefined ? [{ name: 'config set' as const, scope: 'host' as const, key: ['maxWorkers'], value: null }] : []),
+  ];
+}
+// As config migrate and update do.
+export function migrateConfig(scope: Migration['scope'], byRow?: boolean) {
+  if (scope === 'user' && !migrates(byRow)) throw new Error(`${userFile()} and ${hostFile()} hold no setting of an earlier form, so nothing is written`);
   const rowOf = (doc: Doc) => settingOf(doc).actions?.merge;
-  if (rowOf(before) === undefined && rowOf(userDoc()) === 'ask') console.log('autonomy.actions.merge is ask, as nothing merged by itself without a setting for its repository or owner; to let the level of autonomy decide: cedarloom config set autonomy.actions.merge null');
+  const before = userDoc();
+  for (const c of rewrites(scope, byRow)) write(c);
+  if (scope === 'user' && rowOf(before) === undefined && rowOf(userDoc()) === 'ask') console.log('autonomy.actions.merge is ask, as nothing merged by itself without a setting for its repository or owner; to let the level of autonomy decide: cedarloom config set autonomy.actions.merge null');
 }
 const hostWorkers = (): unknown => { const host = readJson(hostFile()); return isObject(host) ? host['maxWorkers'] : undefined; };
 // Whether migrateConfig has anything to rewrite for this machine.
 export const migrates = (byRow?: boolean): boolean => hostWorkers() !== undefined || isEarlier(userDoc(), byRow);
+
+// Each value of doc by its dotted key, as JSON.
+function values(doc: unknown, at: string[] = [], into = new Map<string, string>()) {
+  if (isObject(doc) && (!at.length || Object.keys(doc).length)) for (const [key, value] of Object.entries(doc)) values(value, [...at, key], into);
+  else into.set(at.join('.'), JSON.stringify(doc));
+  return into;
+}
+// What migrateConfig would change, one line per key, and the copies it would leave of the files it replaces; writes nothing. Throws where
+// the rewrite would, naming the file.
+export function migrationPlan(scope: Migration['scope'], byRow?: boolean) {
+  const changes: string[] = [], backups: string[] = [];
+  const project = join(process.cwd(), 'cedarloom.json');
+  if (scope === 'project' ? (readJson(project) as Doc | undefined)?.['merge'] === undefined : !migrates(byRow)) return { changes, backups };
+  for (const c of rewrites(scope, byRow)) {
+    const file = c.scope === 'project' ? project : c.scope === 'host' ? hostFile() : userFile();
+    const doc = readJson(file), before = isObject(doc) ? doc : {};
+    let after: Doc;
+    try { after = edit(structuredClone(before), c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
+    const [was, now] = [values(before), values(after)];
+    for (const key of new Set([...was.keys(), ...now.keys()])) if (was.get(key) !== now.get(key)) changes.push(`${basename(file)}: ${key}: ${was.get(key) ?? '(not set)'} → ${now.get(key) ?? '(removed)'}`);
+    if (existsSync(file)) backups.push(`${scope === 'project' ? file : real(file)}.bak`);
+  }
+  return { changes, backups };
+}
+
+// config migrate --dry-run: the plan, and, where there is nothing to rewrite, what the loader refuses all the same.
+export function migrationPreview(scope: Migration['scope']): { changes: string[]; backups: string[]; refused: string[] } {
+  let plan: ReturnType<typeof migrationPlan>;
+  try { plan = migrationPlan(scope); } catch (e) { return { changes: [], backups: [], refused: [(e as Error).message] }; }
+  if (plan.changes.length) return { ...plan, refused: [] };
+  const read = run(process.execPath, [loaderPath(), ...(scope === 'project' ? [process.cwd()] : []), '--json'], { cwd: tmpdir() });
+  const refused = read.status === 0 ? [] : read.stderr.split('\n').filter(Boolean);
+  if (scope === 'user' && existsSync(hostFile())) try { parseHost(readFileSync(hostFile(), 'utf8')); } catch (e) { refused.push(`${hostFile()}: ${(e as Error).message}`); }
+  return { ...plan, refused };
+}
 
 // Throws where the watcher would refuse next as host.json, by its own reader. pluginFolder refuses a plugin of another version, whose
 // reader may differ.

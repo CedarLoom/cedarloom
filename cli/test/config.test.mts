@@ -390,6 +390,13 @@ test('cli: config migrate gives each project one place, with the settings in for
   mkdirSync(dirname(host), { recursive: true });
   writeFileSync(host, '{"maxWorkers":3,"memory":{"reservePct":15}}');
   assert.match(cli('config', 'show').stderr, /watch\.owners, watch\.repos, watch\.paused: no setting: .*: cedarloom config migrate$/m);
+  // The preview names what the rewrite would change and the copies it would keep, and writes nothing.
+  const before = [readFileSync(file, 'utf8'), readFileSync(host, 'utf8')];
+  const preview = JSON.parse(cli('config', 'migrate', '--dry-run', '--json').stdout) as { changes: string[]; backups: string[]; refused: string[] };
+  assert.ok(preview.changes.includes('host.json: maxWorkers: 3 → (removed)'), preview.changes.join('\n'));
+  assert.ok(preview.changes.includes('cedarloom.json: maxWorkers: (not set) → 3'), preview.changes.join('\n'));
+  assert.deepEqual([preview.backups.map((b) => b.slice(b.lastIndexOf('/') + 1)), preview.refused], [['cedarloom.json.bak', 'host.json.bak'], []]);
+  assert.deepEqual([readFileSync(file, 'utf8'), readFileSync(host, 'utf8'), existsSync(`${file}.bak`), existsSync(`${host}.bak`)], [...before, false, false]);
   const done = cli('config', 'migrate');
   assert.equal(done.status, 0, done.stderr);
   const inForce = Object.fromEntries(Object.keys(IN_FORCE).map((repo) => {
@@ -415,6 +422,12 @@ test('cli: config migrate gives each project one place, with the settings in for
   assert.match(worded.cli('config', 'show').stderr, /owners\["acme"\]\.workMode: must be one of off, maintain, active; .*: cedarloom config migrate$/m);
   assert.equal(worded.cli('config', 'migrate').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(worded.file, 'utf8')), { owners: { acme: { workMode: 'off' } }, repos: { 'acme/site': { workMode: 'maintain' }, 'acme/api': { workMode: 'active' }, 'acme/old': { workMode: 'off' } } });
+  // With nothing to rewrite the preview says so; where no rewrite helps it names the file, the key and what is wrong.
+  const previewOf = (text: string) => JSON.parse(setup(text).cli('config', 'migrate', '--dry-run', '--json').stdout) as { changes: string[]; refused: string[] };
+  assert.deepEqual(previewOf('{}'), { changes: [], backups: [], refused: [] });
+  const broken = previewOf('{"maxWorkers":"many"}');
+  assert.deepEqual(broken.changes, []);
+  assert.match(broken.refused.join('\n'), /cedarloom\.json.*maxWorkers/);
   // A second run finds nothing of the earlier form, and changes nothing.
   const written = readFileSync(file, 'utf8');
   assert.equal(cli('config', 'migrate').status, 1);
