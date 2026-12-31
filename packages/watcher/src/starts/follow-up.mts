@@ -46,8 +46,8 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
 }
 // d.signed: the rules of the base require signed commits; d.said: the message of a conflict's merge, where the usual one breaks a rule; d.logs: the failed steps of the head's runs; d.checks: what its failed checks outside them say; d.facts: the config facts;
 // d.redCi: the followUp.redCi steps, which run where checks failed (start-points.mts); d.reviewAfter: the class the review follow-up
-// reviews the pull request at once green (reviewAfter), null where none does; d.noReviews: no flow of it reviews; d.causes: what made it start (records/cause.mts).
-export async function startFollowUp(repo: string, clone: string, pr: Pr, d: FollowUpOf & { signed: boolean; said?: string; logs: StepLog[]; checks: CheckText[]; facts: string; redCi: PointStep[]; reviewAfter: Risk | null; noReviews: boolean; causes: Cause[] }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string }, poll: Poll) {
+// reviews the pull request at once green (reviewAfter), null where none does; d.reviewBots: the config's reviewBots.logins; d.noReviews: no flow of it reviews; d.causes: what made it start (records/cause.mts).
+export async function startFollowUp(repo: string, clone: string, pr: Pr, d: FollowUpOf & { signed: boolean; said?: string; logs: StepLog[]; checks: CheckText[]; facts: string; redCi: PointStep[]; reviewBots: string[]; reviewAfter: Risk | null; noReviews: boolean; causes: Cause[] }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; modelServer?: string }, poll: Poll) {
   // The provider's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
