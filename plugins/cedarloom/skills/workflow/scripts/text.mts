@@ -401,7 +401,9 @@ if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
     } else if (kind === 'pr' && from !== undefined && to !== undefined && extra === undefined) {
       const values: unknown = JSON.parse(readFileSync(from, 'utf8'));
       if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new Error(`${from}: no JSON object`);
-      const result = pullRequest(values as Values, issue);
+      // A step worker's pull-request.json holds the fields under `fields`; no field or section is an object, so the two forms never mix.
+      const { fields } = values as { fields?: unknown };
+      const result = pullRequest((typeof fields === 'object' && fields !== null && !Array.isArray(fields) ? fields : values) as Values, issue);
       for (const line of [...result.problems, ...result.warnings.map((w) => `warning: ${w}`)]) console.error(line);
       if (result.text === null) process.exitCode = 1;
       else {

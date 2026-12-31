@@ -186,6 +186,12 @@ test('pr text needs merge risk: the kind and a template refuse a pull request wi
   assert.deepEqual(run(['pr', 'fields.json', 'out.md'], files({ 'Merge risk': MERGE.join('\n') })), { status: 0, stderr: '' });
 });
 
+test("text pr takes a step worker's pull-request.json and names a wrong field of it", () => {
+  const file = (fields: object) => ({ 'pull-request.json': JSON.stringify({ title: 'fix: dark theme', fields }) });
+  assert.deepEqual(run(['pr', 'pull-request.json', 'out.md'], file(closingPr)), { status: 0, stderr: '' });
+  assert.deepEqual(run(['pr', 'pull-request.json', 'out.md'], file({ ...closingPr, merge: undefined })), { status: 1, stderr: 'merge: missing\n' });
+});
+
 test('a pull request takes the issues and Done when items of the largest batch', () => {
   const refs = (count: number) => Array.from({ length: count }, (_, i) => `acme/app#${i + 1}`);
   const rows = (count: number) => Array.from({ length: count }, (_, i) => ({ status: 'met', item: `Item ${i + 1}.`, evidence: 'Its test passed.' }));

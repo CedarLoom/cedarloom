@@ -19,7 +19,7 @@ All in `.cedarloom/` of the worktree. Commit none.
 - **Closing lines:** each one your brief names, on a line of its own.
 - **Done when:** one list row per item of the issue, never a table, in its order: met, not met or not checked, with the evidence or the reason. Not checked holds the merge. An item that a named test proves which only CI runs, in a check of this pull request, is `met, CI runs "<test name>" in <file>`; one that asks for a full suite names the CI job that runs it, as ``the CI job `<name>` ``. Keep the item's words. A check that is skipped here, or a file or test that is not in the pull request's head, proves nothing and holds the merge; name a test with its file. An issue without items: one row per thing you took done to mean. A batch: the items of every issue, in the order the brief names the issues.
 - **Merge risk:** its lines, as the command prints them.
-- **Check:** `node <this file's folder>/../skills/workflow/scripts/text.mts pr <fields file> <out file> --issue <issue body file>`, without `--issue` for a batch or a task without an issue.
+- **Check:** `node <this file's folder>/../skills/workflow/scripts/text.mts pr .cedarloom/pull-request.json <out file> --issue <issue body file>`, with an `<out file>` outside the worktree, without `--issue` for a batch or a task without an issue.
 
 ## screenshots/
 
