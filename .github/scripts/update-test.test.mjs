@@ -1,0 +1,47 @@
+// The update test (update-test.mjs) on copies of this checkout in place of the published release and the new one, without npm, Claude Code
+// or the network.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { USER_KEYS } from '../../packages/config/src/setting-keys.mts';
+import { copyPlugin } from '../../packages/shared/test/bundled.mts';
+import { testFolder } from '../../packages/shared/test/temp.mts';
+import { CONFIGS, updated } from './update-test.mjs';
+
+const CLI = new URL('../../cli/', import.meta.url);
+const { version } = JSON.parse(readFileSync(new URL('package.json', CLI), 'utf8'));
+
+// An installer of a copy of this checkout's plugin with edits: a file in packages/, a text in it and what takes its place.
+const copy = (...edits) => home => {
+  const folder = testFolder('update-test-copy-'), plugin = copyPlugin(folder);
+  for (const [file, from, to] of edits) {
+    const path = join(folder, 'packages', file), text = readFileSync(path, 'utf8');
+    assert.ok(text.includes(from), `${file} holds no ${from}`);
+    writeFileSync(path, text.replace(from, to));
+  }
+  mkdirSync(join(home, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: plugin, version }] } }));
+  return [process.execPath, new URL('src/cedarloom.mts', CLI).pathname];
+};
+const update = next => updated(testFolder('update-test-home-'), { old: copy(), next, configs: [{ maxNeedsOwner: 8 }] });
+
+test('each key of the user config has a value that the update test writes', () => {
+  const written = new Set(CONFIGS.flatMap(Object.keys));
+  assert.deepEqual(USER_KEYS.filter(key => key !== '$schema' && !written.has(key)), []);
+});
+
+test('an update holds only where the new version reads the config and the task the old one wrote', async () => {
+  const [same, removed, changed] = await Promise.allSettled([
+    update(copy()),
+    update(copy(['config/src/setting-keys.mts', "'maxNeedsOwner', ", ''])),
+    update(copy(['config/src/settings-watch.mts', "(user['maxNeedsOwner'] as number | undefined) ?? ", ''], ['watcher/src/tasks.mts', "'open', 'closed', 'reverted'", "'open', 'reverted'"])),
+  ]);
+  assert.deepEqual(same.value?.lost, [], same.reason);
+  // A key removed without a migration.
+  assert.match(String(removed.reason), /refused and not migrated:[^]*maxNeedsOwner/);
+  // A setting that is read no more, and a record of the task.
+  assert.equal(changed.value?.lost.length, 2, changed.reason);
+  assert.equal(changed.value.lost[0], 'maxNeedsOwner: was 8, now 10');
+  assert.match(changed.value.lost[1], /^tasks: .*"outcome":"merged".* is gone, now .*"outcome":null/);
+});

@@ -7,7 +7,8 @@ name: CI
 # nor a test: the next push runs them. The merge queue tests what reaches main on Linux, Node.js 26 and
 # Chromium, so a push to main runs CodeQL, which keeps the default branch's code scanning current, and browser-cache. What depends on
 # another system, browser or Node.js version runs on the release pull request (its branch starts with release-please--), also when it is
-# light, whatever it changes: plugin-tests on Node.js 22, plugin-tests-macos, app-platforms, app-e2e-firefox and cli-windows. The app's
+# light, whatever it changes: plugin-tests on Node.js 22, plugin-tests-macos, app-platforms, app-e2e-firefox and cli-windows. So does
+# update-test, which compares with the last published release. The app's
 # jobs never run inside the plugin's jobs.
 # base-change.yml runs it again when a pull request's base branch changes. It does not listen to `edited`, as a change of title or text
 # would start a run that skips every job, which leaves a green pull request blocked until the next push.
@@ -291,6 +292,26 @@ jobs:
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - name: Plugin tests
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/3
+
+  # The update from the last published release (update-test.mjs, docs/development.md#update-test), on the release pull request, also when it
+  # is light: a config or a task record that the new version no longer reads holds the release. No model, account or secret. Claude Code
+  # as `static` pins it.
+  update-test:
+    if: startsWith(github.head_ref, 'release-please--') && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - name: Install Claude Code
+        working-directory: .github/claude-code
+        run: pnpm install --frozen-lockfile --ignore-scripts && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
+      - name: Update from the last published release
+        run: node .github/scripts/update-test.mjs
 
   # The live srt tests on Linux, which no other job runs: srt pinned by `ci/srt/pnpm-lock.yaml`, which Dependabot moves, at
   # SRT_VERSION of srt.mts, which follows by hand in the same pull request; bubblewrap, socat and ripgrep from apt, Claude Code as
@@ -668,7 +689,7 @@ jobs:
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; app-e2e, where no
   # spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; plugin-tests in the merge queue, and
-  # plugin-tests-queue off it; cli-windows, plugin-tests-macos and app-e2e-firefox off the release pull request, and app-platforms off both
+  # plugin-tests-queue off it; cli-windows, plugin-tests-macos, update-test and app-e2e-firefox off the release pull request, and app-platforms off both
   # it and the weekly run; release-pr, on every other pull request and event; pictures, off a pull request.
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A skipped job never
   # reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
@@ -678,7 +699,7 @@ jobs:
   required:
     name: ${{ github.event.pull_request.draft && 'draft (mark ready to start the full run)' || 'check' }}
     if: ${{ !cancelled() && github.event_name != 'push' && !github.event.pull_request.draft }}
-    needs: [release-pr, gates, static, pictures, plugin-tests, plugin-tests-queue, plugin-tests-macos, cli, cli-windows, srt-linux, changes, devcontainer, devcontainer-image, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
+    needs: [release-pr, gates, static, pictures, plugin-tests, plugin-tests-queue, plugin-tests-macos, update-test, cli, cli-windows, srt-linux, changes, devcontainer, devcontainer-image, site, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -700,7 +721,7 @@ jobs:
           skips=release-pr
           if [ "$EVENT" = merge_group ]; then skips="$skips,plugin-tests"; else skips="$skips,plugin-tests-queue"; fi
           if [ "$RELEASE_PR" != true ]; then
-            skips="$skips,cli-windows,plugin-tests-macos,app-e2e-firefox"
+            skips="$skips,cli-windows,plugin-tests-macos,update-test,app-e2e-firefox"
             [ "$EVENT" = schedule ] || skips="$skips,app-platforms"
           fi
           [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && [ "$PLUGIN" = false ] && skips="$skips,plugin-tests"

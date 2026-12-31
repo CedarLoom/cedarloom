@@ -66,7 +66,7 @@ const jobsOf = (r) => r.ran.filter((id) => !ALWAYS.includes(id)).sort();
 // The jobs of a ready pull request whose change reaches all, and of a draft; then those only the release pull request runs before a release.
 const ready = ['app', 'app-e2e', 'cli', 'devcontainer', 'devcontainer-image', 'plugin-tests', 'site', 'srt-linux'];
 const drafted = ['app', 'cli', 'devcontainer', 'devcontainer-image', 'plugin-tests', 'site'];
-const releaseOnly = ['app-e2e-firefox', 'app-platforms', 'cli-windows', 'plugin-tests', 'plugin-tests-macos'];
+const releaseOnly = ['app-e2e-firefox', 'app-platforms', 'cli-windows', 'plugin-tests', 'plugin-tests-macos', 'update-test'];
 
 test('ci.yml: a draft never reports `check`, whatever its jobs did', () => {
   for (const c of [{}, { reached: everything }, { failed: ['static'] }, { cancelled: ['changes'] }, { branch: 'release-please--main' }]) assert.equal(run({ draft: true, ...c }).check, 'not reported', JSON.stringify(c));
