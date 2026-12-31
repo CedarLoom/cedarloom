@@ -167,10 +167,12 @@ const PAIR_MINUTES = 10;
 // Letters and digits that read alike on no screen.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
-// Connects the account that sends the bot a one-time code in a private chat, and gives its id. show gets what the owner does.
-export async function pair(service: ChatService, token: string, show: (line: string) => void, dir = CHAT, code = newCode(), time = AbortSignal.timeout(PAIR_MINUTES * MINUTE)): Promise<string> {
+// What the owner needs to send the one-time code: reach: how to get to the bot's chat, where its name alone does not say.
+export type PairingCode = { code: string; bot: string; reach: string | null };
+// Connects the account that sends the bot a one-time code in a private chat, and gives its id. show gets what the owner does, also as data.
+export async function pair(service: ChatService, token: string, show: (line: string, said: PairingCode) => void, dir = CHAT, code = newCode(), time = AbortSignal.timeout(PAIR_MINUTES * MINUTE)): Promise<string> {
   const bot = await service.bot(token), reach = bot.reach?.(code);
-  show(`Within ${PAIR_MINUTES} minutes, send this code to ${bot.name} in ${service.title}: ${code}${reach === undefined ? '' : `\n${reach}`}`);
+  show(`Within ${PAIR_MINUTES} minutes, send this code to ${bot.name} in ${service.title}: ${code}${reach === undefined ? '' : `\n${reach}`}`, { code, bot: bot.name, reach: reach ?? null });
   const paired = new AbortController(), signal = AbortSignal.any([time, paired.signal]);
   try {
     for (let cursor: string | null = null; !time.aborted;) {

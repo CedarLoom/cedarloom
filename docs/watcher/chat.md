@@ -2,7 +2,7 @@
 
 A question of a worker reaches you in Telegram, Discord or Slack with its options as buttons, and a tap answers it. The steps to set it up: [Answer from Telegram](https://cedarloom.github.io/cedarloom/guides/answer-from-telegram), [Answer from Discord](https://cedarloom.github.io/cedarloom/guides/answer-from-discord), [Answer from Slack](https://cedarloom.github.io/cedarloom/guides/answer-from-slack). Why a chat may do this and nothing more: [0026](../decisions/0026-answers-from-a-chat.md).
 
-[`cedarloom chat connect`](../cli/chat.md) connects your own bot and your account, in one service or in several. In the user config:
+[`cedarloom chat connect`](../cli/chat.md) connects your own bot and your account, in one service or in several. So does [Settings in the app](https://cedarloom.github.io/cedarloom/app/web-ui), under Connections and extensions. In the user config:
 
 ```json
 {

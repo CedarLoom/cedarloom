@@ -368,6 +368,27 @@ export const MESSAGE_IDS = [
   'ui.chart.numbers',
   'ui.chart.point',
   'ui.chart.week',
+  'ui.chat.connect',
+  'ui.chat.connect-service',
+  'ui.chat.connected',
+  'ui.chat.disconnect',
+  'ui.chat.disconnect-ask',
+  'ui.chat.disconnect-service',
+  'ui.chat.discord-bot',
+  'ui.chat.file',
+  'ui.chat.files',
+  'ui.chat.not-connected',
+  'ui.chat.path',
+  'ui.chat.path-step',
+  'ui.chat.path-wrong',
+  'ui.chat.seen',
+  'ui.chat.send-code',
+  'ui.chat.slack-app',
+  'ui.chat.slack-tokens',
+  'ui.chat.starting',
+  'ui.chat.telegram-bot',
+  'ui.chat.title',
+  'ui.chat.waiting',
   'ui.check.many',
   'ui.check.name',
   'ui.checks',
@@ -2904,6 +2925,27 @@ export interface MessagePlaceholders {
   'ui.chart.numbers': never;
   'ui.chart.point': never;
   'ui.chart.week': 'week';
+  'ui.chat.connect': never;
+  'ui.chat.connect-service': 'service';
+  'ui.chat.connected': never;
+  'ui.chat.disconnect': never;
+  'ui.chat.disconnect-ask': 'service';
+  'ui.chat.disconnect-service': 'service';
+  'ui.chat.discord-bot': never;
+  'ui.chat.file': never;
+  'ui.chat.files': never;
+  'ui.chat.not-connected': never;
+  'ui.chat.path': never;
+  'ui.chat.path-step': never;
+  'ui.chat.path-wrong': never;
+  'ui.chat.seen': 'service';
+  'ui.chat.send-code': 'bot' | 'service';
+  'ui.chat.slack-app': never;
+  'ui.chat.slack-tokens': never;
+  'ui.chat.starting': never;
+  'ui.chat.telegram-bot': never;
+  'ui.chat.title': never;
+  'ui.chat.waiting': never;
   'ui.check.many': 'count' | 'name';
   'ui.check.name': 'id' | 'key';
   'ui.checks': 'checks';
