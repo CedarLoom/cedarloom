@@ -47,7 +47,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - with Jira or Linear as an issue provider, a `note` line that the host's own limits on deleting work items and on the agents' key are not read;
   - with Jira Cloud as an issue provider, a `WARN` line for each email in `trustedAuthors`, as [Jira Cloud names an account by its ID](../providers/index.md#jira), with the ID to use where Jira shows the account's email to your login, and none once that ID is listed too;
   - on GitHub, in each of those repositories with `alerts.enabled` on, each kind of security alert (Dependabot, code scanning, secret scanning) the watcher cannot see: a `note` line for one that is switched off, a `WARN` line for one it cannot read, with the reason. GitLab and Azure DevOps answer such a read with no alert, so it is not named there.
-  - the watcher: it fails while it is not running; with no watched project, a `note` line in place of that says so, with `cedarloom watch add <owner/repo> <path>`;
+  - the watcher: it fails while it is not running; with no watched project, a `note` line in place of that says so, with `cedarloom watch add <owner/repo>`;
   - a `note` line for each entry of `owners` and `repos` with [`whoseWork`](../watcher/config.md#several-watchers-on-one-repository) `mine` where the watcher works, as nobody then does the work for the whole repository unless a teammate's watcher does, with the command that has yours do it;
   - the hooks of each agent with the plugin that the user config's `agents` lists, and of the plugin agent; another agent's hooks get a `skip` line.
 - It runs these reads at once, and prints its lines in a fixed order once all are read.

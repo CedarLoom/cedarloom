@@ -5,6 +5,7 @@
  * @public a catalog lists every id, whether its package reads the list or not.
  */
 export const MESSAGE_IDS = [
+  'agent.missing',
   'api.bad-fields',
   'api.bad-request',
   'api.internal',
@@ -73,8 +74,10 @@ export const MESSAGE_IDS = [
   'flow.invalid',
   'flow.size',
   'flow.unknown',
+  'folder.not-a-clone',
   'history.not-found',
   'history.not-revertable',
+  'host.unknown',
   'journal.unreadable',
   'kaizen.running',
   'login.missing',
@@ -82,6 +85,7 @@ export const MESSAGE_IDS = [
   'node.version-unsupported',
   'plugin.missing',
   'project.clone-unknown',
+  'repository.unknown',
   'rule-text.unknown',
   'rule-text.unopened',
   'run.streams-busy',
@@ -106,6 +110,7 @@ export const MESSAGE_IDS = [
  * @public a catalog lists every id's arguments, whether its package reads the map or not.
  */
 export interface MessagePlaceholders {
+  'agent.missing': never;
   'api.bad-fields': 'issues';
   'api.bad-request': never;
   'api.internal': never;
@@ -174,8 +179,10 @@ export interface MessagePlaceholders {
   'flow.invalid': 'reason';
   'flow.size': 'max';
   'flow.unknown': 'id';
+  'folder.not-a-clone': 'path';
   'history.not-found': 'at' | 'target';
   'history.not-revertable': 'target';
+  'host.unknown': never;
   'journal.unreadable': 'count';
   'kaizen.running': 'kind';
   'login.missing': 'command';
@@ -183,6 +190,7 @@ export interface MessagePlaceholders {
   'node.version-unsupported': 'found' | 'required';
   'plugin.missing': never;
   'project.clone-unknown': 'clone';
+  'repository.unknown': 'repo';
   'rule-text.unknown': 'name';
   'rule-text.unopened': 'file';
   'run.streams-busy': 'limit';

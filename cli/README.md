@@ -63,6 +63,11 @@ A command given `--json` that fails without printing its document prints one lin
 | `usage` | `reason` | The arguments, or the draft trigger they name, are wrong; `reason` says why or what the command takes. |
 | `failed` | none | Any failure without a code of its own, some wrong arguments that only the plugin's script checks included, such as a wrong `--since` of `tasks` or `logs`; stderr says why. |
 | `plugin.missing` | none | No agent has the plugin: `cedarloom setup` installs it. |
+| `folder.not-a-clone` | `path` | `setup`: the folder is not the top folder of a git clone, or has no origin. |
+| `host.unknown` | none | `setup`, `watch add`: the origin or the address is on no host CedarLoom knows. |
+| `login.missing` | `command` | `setup`, `watch add`: the host's CLI (`gh`, `glab` or `az`) has no login; `command` logs in. |
+| `agent.missing` | none | `setup`: no agent is on PATH. |
+| `repository.unknown` | `repo` | `watch add`: the host has no such repository, or your login cannot see it. |
 | `flow.unknown` | `id` | No flow template has this id. |
 | `flow.conflict` | `id`, `expected`, `actual` | The saved template is not the one `--expect` names; each is a `planHash`, or `none` for no template. |
 | `flow.invalid` | `reason`, `step` | A template, or a write of one, is refused; `step` is the id of the step the reason names, absent without one. |
