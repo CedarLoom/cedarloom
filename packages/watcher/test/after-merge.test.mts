@@ -14,7 +14,10 @@ test('a fix counts for the merge that wrote at least half of the code lines it r
   const clone = clonedRepo(root);
   const git = gitAt(clone);
   const file = (name: string) => ({ name, lines: Array.from({ length: 20 }, (_, i) => `${name} ${i + 1}`) });
-  const code = file('src/shared é.ts'), test = file('test/shared.ts'), doc = file('docs/shared.md'), texts = file('src/locales/de.json');
+  const code = file('src/shared "é".ts'), test = file('test/shared.ts'), doc = file('docs/shared.md'), texts = file('src/locales/de.json');
+  // Main's merge and its fix also move a submodule, which blame cannot read.
+  mkdirSync(join(clone, 'vendor/lib'), { recursive: true });
+  const submodule = (at: string) => git('update-index', '--add', '--cacheinfo', `160000,${at.repeat(40)},vendor/lib`);
   const commit = (message: string, edit?: () => void) => {
     edit?.();
     for (const { name, lines } of [code, test, doc, texts]) {
@@ -26,7 +29,7 @@ test('a fix counts for the merge that wrote at least half of the code lines it r
     return git('rev-parse', 'HEAD').toString().trim();
   };
   commit('the files');
-  const main = commit('merge 1', () => { code.lines[4] = 'by merge 1'; });
+  const main = commit('merge 1', () => { code.lines[4] = 'by merge 1'; submodule('1'); });
   const small = commit('merge 2', () => { code.lines[14] = 'by merge 2'; });
   const tested = commit('merge 3', () => { for (const { lines } of [test, doc, texts]) lines[4] = 'by merge 3'; code.lines[18] = 'by merge 3'; });
   // One of the three code lines it replaces is merge 2's; the line it adds right after replaces none.
@@ -34,7 +37,7 @@ test('a fix counts for the merge that wrote at least half of the code lines it r
   // All of merge 3's lines but its code line.
   commit('fix: a test and texts', () => { for (const { lines } of [test, doc, texts]) lines[4] = 'fixed'; });
   // The merge's one code line and another one; the changed test lines do not count.
-  const fix = commit('fix: the main cause', () => { code.lines[4] = 'fixed'; code.lines[0] = 'elsewhere'; for (let i = 9; i < 19; i++) test.lines[i] = 'fixed'; });
+  const fix = commit('fix: the main cause', () => { submodule('2'); code.lines[4] = 'fixed'; code.lines[0] = 'elsewhere'; for (let i = 9; i < 19; i++) test.lines[i] = 'fixed'; });
   git('push', '-q', 'origin', 'main');
   const at = new Date().toISOString();
   const closed = (mergeCommit: string, i: number) => ({ event: 'closed', at, repo: 'acme/after', issue: null, pr: i + 1, state: 'merged', mergeCommit, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });

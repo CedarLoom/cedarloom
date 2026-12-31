@@ -69,15 +69,15 @@ export function pollAfterMerge(repo: string, clone: () => string, base: string) 
   }
   if (!unfixed.length) return;
   // Each first-parent commit with the code files it changed against its first parent and the lines it replaced in each, newest first; a day
-  // before the oldest merge, as a squash merge's commit time may come a little before GitHub's merge time. Without -z git quotes a file
-  // name holding a control character, so no name can hold the record mark, a tab or a line break; the quotes go, so a test's name still
-  // ends its path, and such a file matches no change. A rename lists both names.
+  // before the oldest merge, as a squash merge's commit time may come a little before GitHub's merge time. A \x1e inside a file name
+  // follows no NUL, so it starts no commit. A rename lists both names. A submodule and a path that changed its type
+  // are left out: blame fails on a submodule.
   const from = new Date(Date.parse(oldest) - 24 * HOUR).toISOString();
-  const changed = git('-c', 'core.quotePath=false', 'log', '--first-parent', '--diff-merges=first-parent', '--no-ext-diff', '--no-textconv', '--no-renames', '--numstat', '--format=%x1e%H%x1f%cI%x1f%s%x1f%b%x1f', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
+  const changed = git('log', '-z', '--first-parent', '--diff-merges=first-parent', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=all', '--diff-filter=t', '--numstat', '--format=%x1e%H%x1f%cI%x1f%s%x1f%b%x1f', `--since=${from}`, `refs/remotes/origin/${base}`).split(/(?:^|\0)\x1e/).filter(Boolean).map((c) => {
     const [oid = '', at = '', subject = '', body = '', files = ''] = c.split('\x1f');
-    return { oid, at, title: titleOf(subject, body), files: new Map(files.split('\n').filter(Boolean).flatMap((row) => {
-      const [, removed, name = ''] = row.split('\t');
-      const file = name.startsWith('"') ? name.slice(1, -1) : name;
+    return { oid, at, title: titleOf(subject, body), files: new Map(files.split('\0').filter(Boolean).flatMap((row) => {
+      const [, removed, ...name] = row.split('\t');
+      const file = name.join('\t');
       return isCode(file) ? [[file, Number(removed) || 0] as const] : [];
     })) };
   });
@@ -86,7 +86,8 @@ export function pollAfterMerge(repo: string, clone: () => string, base: string) 
     return titleOf(subject, body);
   });
   for (const e of fixesAfter(unfixed, changed, (oid, file) => replaced(git, oid, file, from), fixTitle(recent))) {
-    record(e, `${repo}#${e.pr}`);
+    // A failed write throws, so the earlier marks below stay for the next read.
+    task(e);
     log(`${repo}#${e.pr}: fixed within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
   }
   if (again.size) edited(TASKS, () => writeFileAtomic(TASKS, readTasks(TASKS).filter((e) => !(sameRepo(e.repo, repo) && unshared(e))).map((e) => `${JSON.stringify(e)}\n`).join('')));
