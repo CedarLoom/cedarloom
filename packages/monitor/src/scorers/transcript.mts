@@ -29,7 +29,7 @@ export function events(transcripts: string[]): Event[] {
   }));
 }
 
-const COMMIT = /(?:^|[;&|(\n]\s*)git\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*commit(?![\w-])/;
+const COMMIT = /(?:^|[;&|(\n]\s*)git\s+(?:-[Cc]\s+\S+\s+|-(?:[^\sCc]|[Cc]\S)\S*\s+)*commit(?![\w-])/;
 // A command of a call that cannot be the edit a commit holds: git's own, a change of folder or an assignment.
 const NO_WRITE = /^\s*(?:\w+=\S*(?:\s+|$))*(?:(?:git|cd)\s|$)/;
 
