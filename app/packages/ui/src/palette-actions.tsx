@@ -11,9 +11,10 @@ import {
   WorkMode,
 } from '@cedarloom/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { FolderGit2, Play, RefreshCw, Square, Stethoscope, ToggleLeft, UserCheck } from 'lucide-react';
+import { FolderGit2, Play, RefreshCw, RotateCw, Square, Stethoscope, ToggleLeft, UserCheck } from 'lucide-react';
 import { type Outcome, outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
+import { useReadOnly } from './client-context.ts';
 import type { PaletteCommand } from './command-palette.ts';
 import { configKey } from './config-clone.ts';
 import { useFeatureSwitch } from './feature-notice.tsx';
@@ -32,6 +33,31 @@ export const REREAD_MS = 60_000;
 const LEVEL = 'autonomy.level';
 
 const groupOf = (group: 'actions' | 'modes' | 'features' | 'settings'): string => text('ui.palette.group', { group });
+
+// Restart keeps the workers running, so it asks nothing. A read-only app offers none.
+const restartAction = (client: Api, runs: WatcherRuns | null, queries: QueryClient): PaletteCommand[] =>
+  runs?.running !== true
+    ? []
+    : [
+        {
+          id: 'action:watcher-restart',
+          label: text('ui.palette.action', { action: 'restart' }),
+          group: groupOf('actions'),
+          kind: 'action',
+          icon: <RotateCw size={16} aria-hidden />,
+          send: {
+            ask: null,
+            run: async (): Promise<Outcome> => {
+              const outcome = await outcomeOf(
+                () => client.POST('/api/fix', { body: { kind: 'watcher-restart' } }),
+                ({ output }) => `${text('ui.watcher.restart', { done: 'true' })}\n${output}`,
+              );
+              await queries.invalidateQueries({ queryKey: ['runs'] });
+              return outcome;
+            },
+          },
+        },
+      ];
 
 // Stop asks first: it ends the running workers too.
 const startStopAction = (client: Api, runs: WatcherRuns | null, queries: QueryClient): PaletteCommand[] => {
@@ -230,6 +256,7 @@ export const usePaletteActions = (
   path: string,
 ): { actions: PaletteCommand[]; fitting: PaletteCommand[] } => {
   const queries = useQueryClient();
+  const readOnly = useReadOnly();
   const switchFeature = useFeatureSwitch(client);
   const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered);
   const features = dataOf(
@@ -240,6 +267,7 @@ export const usePaletteActions = (
   );
   const actions = [
     ...startStopAction(client, runs, queries),
+    ...(readOnly ? [] : restartAction(client, runs, queries)),
     ...watcherActions(client, queries),
     ...repoActions(client, watched),
     ...featureActions(features, switchFeature),

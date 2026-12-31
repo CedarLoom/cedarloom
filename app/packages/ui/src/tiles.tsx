@@ -2,8 +2,8 @@ import { Paper, SimpleGrid, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 
-/** A key number: its name, its value and, if given, a line on what it holds. */
-export type Tile = { name: string; value: ReactNode; detail?: string };
+/** A key number: its name, its value and, if given, a line on what it holds and what acts on it. */
+export type Tile = { name: string; value: ReactNode; detail?: string; actions?: ReactNode };
 
 // A row takes as many of the `count` tiles as its own box has room for: all, half of them, two or one.
 const colsOf = (count: number): Record<string, number> => {
@@ -19,7 +19,7 @@ const colsOf = (count: number): Record<string, number> => {
 /** Key numbers side by side, all in one row where the page has room, as a list. */
 export const Tiles = ({ tiles }: { tiles: readonly Tile[] }): ReactNode => (
   <SimpleGrid type="container" role="list" aria-label={text('ui.tiles')} cols={colsOf(tiles.length)}>
-    {tiles.map(({ name, value, detail }, index) => (
+    {tiles.map(({ name, value, detail, actions }, index) => (
       <Paper key={index} role="listitem" withBorder radius="md" p="md">
         <Text size="sm" c="dimmed" style={{ overflowWrap: 'break-word', hyphens: 'auto', hyphenateLimitChars: '12' }}>
           {name}
@@ -32,6 +32,7 @@ export const Tiles = ({ tiles }: { tiles: readonly Tile[] }): ReactNode => (
             {detail}
           </Text>
         )}
+        {actions}
       </Paper>
     ))}
   </SimpleGrid>

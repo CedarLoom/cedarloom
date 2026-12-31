@@ -8244,6 +8244,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/clean': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CleanPlan'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/export': {
     parameters: {
       query?: never;
@@ -10977,6 +11030,18 @@ export interface components {
         /** Format: date-time */
         since: string;
         fix: string | null;
+      }[];
+    };
+    CleanPlanInput: {
+      rows: {
+        job: string;
+        repo: string | null;
+        pr: number | null;
+        age: number;
+        bytes: number | null;
+        /** @enum {string} */
+        verdict: 'remove' | 'salvage' | 'prune dependencies' | 'keep';
+        reason: string;
       }[];
     };
     TaskListInput: {
@@ -13899,6 +13964,14 @@ export interface components {
       | {
           /** @constant */
           kind: 'watcher-poll';
+        }
+      | {
+          /** @constant */
+          kind: 'watcher-restart';
+        }
+      | {
+          /** @constant */
+          kind: 'clean';
         }
       | {
           /** @constant */
@@ -17391,6 +17464,18 @@ export interface components {
         fix: string | null;
       }[];
     };
+    CleanPlan: {
+      rows: {
+        job: string;
+        repo: string | null;
+        pr: number | null;
+        age: number;
+        bytes: number | null;
+        /** @enum {string} */
+        verdict: 'remove' | 'salvage' | 'prune dependencies' | 'keep';
+        reason: string;
+      }[];
+    };
     TaskList: {
       tasks: {
         repo: string;
@@ -20325,6 +20410,14 @@ export interface components {
       | {
           /** @constant */
           kind: 'watcher-poll';
+        }
+      | {
+          /** @constant */
+          kind: 'watcher-restart';
+        }
+      | {
+          /** @constant */
+          kind: 'clean';
         }
       | {
           /** @constant */

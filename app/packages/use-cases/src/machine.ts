@@ -3,7 +3,8 @@ import {
   type CliCompat,
   cliCompat,
   type AutonomyFull,
-  type CliFix,
+  CleanPlan,
+  CliFix,
   ChoiceQuery,
   ChoicesDocument,
   ChoicesMade,
@@ -34,6 +35,10 @@ export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>
 /** Each check of how CedarLoom performs, from `cedarloom health --json`, which reads local files and makes no model call. */
 export const healthReport = (exec: Exec): Promise<Opened<HealthReport>> =>
   whole(exec, 'cedarloom', ['health', '--json'], HealthReport);
+
+/** What the cleanup would remove and keep, from `cedarloom clean --dry-run --json`, which changes nothing. */
+export const cleanPlan = (exec: Exec): Promise<Opened<CleanPlan>> =>
+  whole(exec, 'cedarloom', ['clean', '--dry-run', '--json'], CleanPlan);
 
 /** How CedarLoom ran on this machine in the last 30 days without a name, path or text of the user's, from `cedarloom export --json`. */
 export const anonymousReport = (exec: Exec): Promise<Opened<AnonymousReport>> =>
@@ -116,6 +121,8 @@ const cliFixArgs = (fix: CliFix): readonly string[] => {
   if (fix.kind === 'watcher-start') return ['start'];
   if (fix.kind === 'watcher-stop') return ['stop'];
   if (fix.kind === 'watcher-poll') return ['poll'];
+  if (fix.kind === 'watcher-restart') return ['restart'];
+  if (fix.kind === 'clean') return ['clean'];
   if (fix.kind === 'config-set') return ['config', 'set', fix.key, fix.value];
   return ['cap', fix.task, 'x2'];
 };

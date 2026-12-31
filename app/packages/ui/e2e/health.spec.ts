@@ -459,3 +459,68 @@ test('the first log line is in sight at 1024 x 768', async ({ page }) => {
   await withLogLines(page, '/health?tab=logs');
   await expect(page.getByRole('main').locator('tbody tr').first()).toBeInViewport();
 });
+
+test('health restarts the watcher at once and stops it only after a yes, which says how many workers it ends', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...overviewWith(),
+      'POST /api/fix': (request) => {
+        sent.push(request.postDataJSON());
+        return [200, { output: 'done\n' }];
+      },
+    },
+    '/health',
+  );
+  const tiles = page.getByRole('list', { name: 'Key numbers' }).first();
+  await tiles.getByRole('button', { name: 'Stop' }).click();
+  const question = page.getByRole('complementary', { name: 'Stop the watcher' });
+  await expect(question).toContainText('ends 1 worker, whose job ends where it is');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await tiles.getByRole('button', { name: 'Restart' }).click();
+  await expect(tiles).toContainText('The watcher restarted. Its workers go on.');
+  await tiles.getByRole('button', { name: 'Stop' }).click();
+  await question.getByRole('button', { name: 'Stop' }).click();
+  await expect(question).toHaveCount(0);
+  expect(sent).toEqual([{ kind: 'watcher-restart' }, { kind: 'watcher-stop' }]);
+});
+
+test('health cleans up only after a yes to the listed folders, then says what was freed', async ({ page }) => {
+  const row = { repo: 'acme/app', age: 9, reason: 'its pull request is merged' };
+  const gone = { ...row, job: 'merged-job', pr: 14, bytes: 3 * 2 ** 30, verdict: 'remove' };
+  const held = { ...row, job: 'open-job', pr: 20, bytes: 2 ** 30, verdict: 'keep', reason: 'its pull request is open' };
+  let rows = [gone, held];
+  const sent: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...overviewWith(),
+      'GET /api/setup': () => [200, setup],
+      'GET /api/clean': () => [200, { rows }],
+      'POST /api/fix': (request) => {
+        sent.push(request.postDataJSON());
+        rows = [held];
+        return [200, { output: 'cleanup requested\n' }];
+      },
+    },
+    '/health',
+  );
+  const open = page.getByRole('main').getByRole('button', { name: 'Clean up' });
+  const pane = page.getByRole('complementary', { name: 'Clean up' });
+  await open.click();
+  await expect(pane.getByRole('list', { name: 'To be cleared' })).toContainText('acme/app#14');
+  await expect(pane.getByRole('list', { name: 'Kept' })).toContainText('its pull request is open');
+  await accessibleInBoth(page);
+  await pane.getByRole('button', { name: 'Cancel' }).click();
+  await expect(pane).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await open.click();
+  await pane.getByRole('button', { name: 'Clean up' }).click();
+  await expect(pane).toContainText('Freed 3 GiB from the listed folders.', { timeout: 10_000 });
+  expect(sent).toEqual([{ kind: 'clean' }]);
+});

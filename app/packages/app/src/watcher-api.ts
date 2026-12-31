@@ -177,7 +177,7 @@ const newVersion = (stored: Machine['stored']): ((compat: CliCompat) => boolean)
 
 // GET /api/cli/compat: the installed command's version against the app's, whose change calls `renewed`. POST /api/cli/update and /api/fix: the CLI's
 // update, the only route that runs it, and its allowlisted fix actions; a successful update drops the kept answers that name
-// what is installed (`installed`), a watcher start or stop every one and a config fix those `stale` drops, so the next read is fresh.
+// what is installed (`installed`), a watcher start, stop or restart every one and a config fix those `stale` drops, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
   { exec, version, restart, stored }: Machine,
@@ -224,7 +224,7 @@ const cliRoutes = (
   routes.post('/api/fix', fix, async ({ body }, reply) => {
     const done = await runCliFix(exec, body);
     // A refused stop may have ended the watcher too, where only its model servers could not be read.
-    if (body.kind === 'watcher-start' || body.kind === 'watcher-stop') forgetAnswers();
+    if (['watcher-start', 'watcher-stop', 'watcher-restart'].includes(body.kind)) forgetAnswers();
     if (done.ok && body.kind === 'config-set') stale();
     return output(reply, done);
   });

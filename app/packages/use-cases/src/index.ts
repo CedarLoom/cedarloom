@@ -45,6 +45,7 @@ export {
   resourcesPast,
   runCliFix,
   healthReport,
+  cleanPlan,
   setupChecks,
   accountsReport,
 } from './machine.ts';

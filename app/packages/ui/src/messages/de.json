@@ -1914,6 +1914,28 @@
         }
       ]
     ],
+    "ui.clean.ask": [
+      "Jetzt aufräumen? Neben den Ordnern unten werden auch ungenutzte Container, Images, Arbeitsordner von Sitzungen und gemergte Branches entfernt."
+    ],
+    "ui.clean.freed": [
+      [
+        "done",
+        "select",
+        {
+          "true": [["size"], " aus den aufgeführten Ordnern freigegeben."],
+          "other": ["Der Watcher räumt auf. Bisher freigegeben: ", ["size"], "."]
+        }
+      ]
+    ],
+    "ui.clean.list": [
+      [
+        "list",
+        "select",
+        { "going": ["Wird entfernt"], "cleared": ["Entfernt"], "kept": ["Bleibt"], "other": [["list"]] }
+      ]
+    ],
+    "ui.clean.none": ["Keine."],
+    "ui.clean.title": ["Aufräumen"],
     "ui.cli.report": ["Dieses Problem melden"],
     "ui.cli.restart-failed": ["CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: ", ["step"]],
     "ui.cli.restart-manual": [
@@ -4652,7 +4674,16 @@
     "ui.owner-score.was-wrong": ["Laut Ihnen war das Urteil falsch"],
     "ui.owner-score.wrong": ["Das Urteil war falsch"],
     "ui.palette.action": [
-      ["action", "select", { "doctor": ["Doctor ausführen"], "stop": ["Watcher stoppen"], "other": [["action"]] }]
+      [
+        "action",
+        "select",
+        {
+          "doctor": ["Doctor ausführen"],
+          "stop": ["Watcher stoppen"],
+          "restart": ["Watcher neu starten"],
+          "other": [["action"]]
+        }
+      ]
     ],
     "ui.palette.back": ["Zurück zu den Befehlen"],
     "ui.palette.close": ["Befehlspalette schließen"],
@@ -8756,6 +8787,32 @@
           "other": ["Unter dieser Adresse gibt es keine Seite. Vielleicht ist sie vertippt."]
         }
       ]
+    ],
+    "ui.watcher.action": [
+      ["action", "select", { "restart": ["Neu starten"], "stop": ["Stoppen"], "other": [["action"]] }]
+    ],
+    "ui.watcher.restart": [
+      [
+        "done",
+        "select",
+        {
+          "true": ["Der Watcher wurde neu gestartet. Seine Worker laufen weiter."],
+          "other": ["Der Watcher wird neu gestartet. Seine Worker laufen weiter."]
+        }
+      ]
+    ],
+    "ui.watcher.stop-ask": [
+      "Das stoppt den Watcher und beendet ",
+      [
+        "workers",
+        "plural",
+        {
+          "0": ["keinen Worker, da keiner läuft"],
+          "one": ["#", " Worker, dessen Job dort endet, wo er ist"],
+          "other": ["#", " Worker, deren Jobs dort enden, wo sie sind"]
+        }
+      ],
+      "."
     ],
     "ui.ways": ["Wartet auf Sie"],
     "ui.ways.critical": [", ", ["count"], " kritisch"],
