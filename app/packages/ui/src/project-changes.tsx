@@ -338,7 +338,7 @@ const Move = ({ client, repo, close }: { client: Api; repo: string; close: () =>
 };
 
 /** Change folder: sets the path of a project whose folder moved or is not set. */
-export const ChangeFolder = ({ client, repo }: { client: Api; repo: string }): ReactNode => (
+const ChangeFolder = ({ client, repo }: { client: Api; repo: string }): ReactNode => (
   <Asking
     label={text('ui.add.move')}
     name={text('ui.add.move-name', { repo })}

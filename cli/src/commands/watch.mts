@@ -154,7 +154,7 @@ async function labelAll(target: string) {
 }
 
 type Add = { name: 'watch add'; target: string; path?: string; mode?: Mode; labels?: true };
-type Watch = Add | { name: 'watch remove' | 'watch restore'; target: string } | { name: 'watch list'; json: boolean }
+type Watch = Add | { name: 'watch remove'; target: string } | { name: 'watch restore'; target: string } | { name: 'watch list'; json: boolean }
   | { name: 'watch plan'; target?: string; folder?: string; json: boolean };
 const PLAN = 'watch plan <owner | owner/repo | address> | --folder <path> [--json]';
 export default command({
