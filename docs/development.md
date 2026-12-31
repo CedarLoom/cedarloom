@@ -75,6 +75,7 @@ The live sandbox tests in `packages/providers/test/sandbox.test.mts` run on macO
   - file size (`file-size.mjs`): no source file over 800 lines, generated files, tests and specs apart; a `file-size-baseline.json` lists the files that wait for their split, by path from the root, and a listed file at or under the limit fails too. `cli/` and each package that needs one hold their own,
   - the plugin bundle (`plugin-bundle.test.mjs`, which builds the bundle of the pinned packages from the lockfile with the esbuild of `ci/tools`; [Releasing](releasing.md#plugin-bundle)) and the [host bundles](#host-bundles) (`host-bundles.test.mjs`),
   - generated docs and agent files ([Agents](plugins/index.md#agents)),
+  - the merge of two message catalogs ([Merge conflicts](#merge-conflicts)),
   - the schemas of the file formats in `site/schema/`, which `format-schemas.mjs` writes from what the loaders check by; run it after a change of a setting, the extension manifest, a bench suite or a scorer,
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
   - stale docs (`docs-check.mjs`): a repository path in backticks in `README.md`, `cli/README.md`, `docs/`, `site/docs/` or a plugin skill that names no tracked file or folder (a path counts when its first folder is tracked at the root, beside the file or at its plugin's root, and not under `.cedarloom/`, the folder CedarLoom writes in a clone; the script lists the paths the docs name in other repositories), a command of the CLI's usage text that no heading of its page in `docs/cli/` names, or a heading there for a command the usage text lacks or with an option that command's usage lines do not name, the same for a `cedarloom` command in backticks in a flow template (`*.flow.json`), and a page in `docs/` that no other tracked Markdown page links and the site does not publish (`site/repo-links.ts`).
@@ -142,6 +143,22 @@ Budgets cap what loads, not the total:
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
 The core checks run the same check and fail when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a read-first file that is no regular file in the repository, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node .github/scripts/token-budget.mjs baseline --write` stores counts moved on purpose. The script reads and writes its config through no link, and reads no file outside the repository.
+
+### Merge conflicts
+
+`node .github/scripts/solve-conflicts.mjs`, run in the root of a worktree in the middle of a merge of `main`, solves conflicts in the files `generated` in `cedarloom.json` lists, without an agent:
+
+- A `.po` file is merged by message id. Two different texts for one id, or a new text for a message the other side removed, end it with an error that names the id.
+- The other message files, the app's API document with its client and `packages/config/src/validators.mts` come from their generators, after `pnpm install --frozen-lockfile --ignore-scripts`.
+- The pictures in `app/docs/screenshots` and `cli/contract/contract.json` keep the side of `main`.
+
+It stages nothing. It ends with an error where another file conflicts, or where a generator changes a file without a conflict.
+
+For the watcher to run it before an agent, name it in your user config ([Before the agent](watcher/follow-ups.md#before-the-agent)). The command and the generators run from the pull request's worktree, so its code runs on your machine:
+
+```json
+{ "repos": { "CedarLoom/cedarloom": { "flow": { "points": { "followUp": { "conflictFix": [{ "run": ["node", ".github/scripts/solve-conflicts.mjs"] }] } } } } } }
+```
 
 ### Site
 
