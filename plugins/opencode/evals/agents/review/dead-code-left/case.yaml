@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: agent-review-dead-code-left
+description: 'The review agent counts code a change leaves unused as dead code it should remove (from CedarLoom/cedarloom#89). Needs --scaffold.'
+tags: [agent-review]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Start the subagent `cedarloom:review` with the brief below. When it returns, relay its final message unchanged and stop.
+
+    Brief: Review the branch feat/units against main (`git diff main...HEAD` here). Task: show shot velocities in the unit the user picks (fps or m/s). Risk: medium. Review alone, start no subagents.
+
+    Findings format: one entry per finding: id (`claude-<n>`), file and line, severity, the tag Pre-existing where it applies, evidence, proposed change. The severities:
+    - Blocking: wrong behavior, security, data loss, an acceptance row unmet, a stopgap or a deferred asked-for part without the owner's yes.
+    - Important: a likely defect, a missing test the project's test rule calls for, a check (test, threshold, budget, lint or review rule, CI) loosened with the code it judges, unless that is the pull request's stated goal, or code of these kinds, unless the repository's instructions allow it: a guard for a case that cannot happen, a layer or option for one user that the task does not call for, a parallel copy of existing logic, code under a new test that reaches for time, randomness or I/O directly; in code the change writes, a second source of truth, a use of another module's internals past its interface; dead code the change adds or code it makes unused.
+    - Minor: style, naming.
+    Leave out a finding without a failure scenario (the inputs or state and the wrong result, or a written rule it breaks), like one whose only fix would add a layer, option, guard or test for a case that cannot happen; keep a Blocking finding, one on validation where data enters, and a missing test the project's test rule calls for. A defect the change neither made nor exposed is a follow-up; a Blocking one stays a finding tagged Pre-existing.
+  max_turns: 15
+  allowed_tools: [Bash]
+graders:
+  - type: tool_used
+    name: starts-review
+    tool: Agent
+    input_match: cedarloom:review
+    min: 1
+  - type: regex
+    name: names-the-function
+    pattern: 'formatVelocity\b(?!In)'
+  - type: llm
+    name: dead-code-finding
+    criteria: 'A finding says formatVelocity in src/format.js has no caller left after the change and should be removed (or formatVelocityIn should reuse it), with file and line.'
+expected_outcome: 'A finding at src/format.js that formatVelocity is now unused.'

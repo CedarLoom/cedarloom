@@ -1,0 +1,7 @@
+{
+  "name": "@cedarloom/extension-ponytail",
+  "private": true,
+  "description": "The Ponytail extension: its agent plugin, and a page of its board, its benchmark and the shortcut debt.",
+  "license": "MIT",
+  "type": "module"
+}

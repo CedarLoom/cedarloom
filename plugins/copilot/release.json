@@ -1,0 +1,6 @@
+{
+  "version": "0.75.0",
+  "claudeCode": ">=2.1.354",
+  "copilotCli": ">=1.0.119",
+  "openCode": ">=2.3.0"
+}
