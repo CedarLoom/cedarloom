@@ -9,19 +9,12 @@ import { collect, lacksPicture, withPart } from './pr-pictures.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./pr-pictures.mjs', import.meta.url));
 
-// A `gh` on PATH that holds the pull request's text in body.md and the run's artifacts in run/. `pr edit` does as GitHub: it takes a user's
-// token alone and puts an address in place of each file it uploads.
+// A `gh` on PATH that holds the pull request's text in body.md and the run's artifacts in run/.
 const GH = `#!/usr/bin/env node
 const { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } = require('node:fs');
-const { basename } = require('node:path');
-const [a, b, ...rest] = process.argv.slice(2), after = (flag) => rest[rest.indexOf(flag) + 1], body = 'body.md';
-if (a === 'run') cpSync('run', after('--dir'), { recursive: true });
-else if (a === 'pr') {
-  if (process.env.GH_TOKEN !== 'user') { console.error('attaching files requires write access to the repository'); process.exit(1); }
-  let text = readFileSync(after('--body-file'), 'utf8');
-  rest.forEach((x, i) => { if (rest[i - 1] === '--attach') text = text.replace('](' + basename(x) + ')', '](https://github.com/user-attachments/assets/' + basename(x, '.png') + ')'); });
-  writeFileSync(body, text);
-} else if (process.argv.includes('PATCH')) writeFileSync(body, JSON.parse(readFileSync(0, 'utf8')).body);
+const [a, b, ...rest] = process.argv.slice(2), body = 'body.md';
+if (a === 'run') cpSync('run', rest[rest.indexOf('--dir') + 1], { recursive: true });
+else if (process.argv.includes('PATCH')) writeFileSync(body, JSON.parse(readFileSync(0, 'utf8')).body);
 else if (b.includes('/files')) console.log(readFileSync('files.jsonl', 'utf8'));
 else if (b.includes('/artifacts')) console.log(existsSync('run') ? readdirSync('run').join('\\n') : '');
 else console.log(JSON.stringify({ draft: false, user: { type: 'User' }, body: readFileSync(body, 'utf8'), base: { sha: 'b0', repo: { full_name: 'o/r' } }, head: { repo: { full_name: process.env.HEAD_REPO ?? 'o/r' } } }));
@@ -37,7 +30,7 @@ function onPull(t, { pictures = true, body = '## Summary\n\nText.' } = {}) {
   put('files.jsonl', '{"filename":"app/packages/ui/src/home.tsx","status":"modified"}');
   if (pictures) for (const [file, text] of [['before/home-dark', 'old'], ['after/home-dark', 'new'], ['after/page-light', 'page']]) put(`run/pictures-1/${file}.png`, text);
   return (mode, env = {}) => {
-    const r = spawnSync(process.execPath, [SCRIPT, mode, '7', '42'], { cwd: dir, encoding: 'utf8', env: { PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH}`, GH_TOKEN: 'workflow', ...env } });
+    const r = spawnSync(process.execPath, [SCRIPT, mode, '7', '42'], { cwd: dir, encoding: 'utf8', env: { PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH}`, ...env } });
     return { status: r.status, out: r.stdout + r.stderr, body: readFileSync(join(dir, 'body.md'), 'utf8') };
   };
 }
@@ -57,26 +50,15 @@ test('pr-pictures: a run keeps the pictures that differ from the base, with the 
   assert.equal(existsSync(join(dir, 'none')), false);
 });
 
-test('pr-pictures: the Summary shows both pictures of a changed view, uploaded, and a second run with the same ones changes nothing', (t) => {
+test('pr-pictures: the Summary names each changed view with a link to the run that holds both pictures, and a second look changes nothing', (t) => {
   const run = onPull(t);
-  const first = run('fill', { PICTURES_TOKEN: 'user' });
+  const first = run('fill');
   assert.equal(first.status, 0, first.out);
-  const at = 'https://github.com/user-attachments/assets';
-  assert.ok(first.body.includes(`| home, dark<br>![home, dark, before](${at}/before-home-dark) | home, dark<br>![home, dark, after](${at}/after-home-dark) |\n| New | page, light<br>![page, light, after](${at}/after-page-light) |`), first.body);
-  const second = run('fill', { PICTURES_TOKEN: 'user' });
+  const link = 'N/A ([in the CI run](https://github.com/o/r/actions/runs/42))';
+  assert.ok(first.body.includes(`| home, dark<br>${link} | home, dark<br>${link} |\n| New | page, light<br>${link} |`), first.body);
+  const second = run('fill');
   assert.match(second.out, /Nothing to change/);
   assert.equal(second.body, first.body);
-});
-
-test('pr-pictures: a picture that is not uploaded shows as N/A with its run, and the next run tries again', (t) => {
-  const run = onPull(t);
-  for (const env of [{}, { PICTURES_TOKEN: 'workflow' }]) {
-    const { status, out, body } = run('fill', env);
-    assert.deepEqual([status, /::warning::/.test(out)], [0, true], out);
-    assert.ok(body.includes('| New | page, light<br>N/A ([not uploaded](https://github.com/o/r/actions/runs/42)) |'), body);
-    assert.doesNotMatch(body, /!\[/);
-  }
-  assert.match(run('fill', { PICTURES_TOKEN: 'user' }).body, /user-attachments\/assets\/after-home-dark/);
 });
 
 test('pr-pictures: a changed picture of the run passes a changed view; without one, or from a fork, the text has to show it', (t) => {
@@ -91,7 +73,6 @@ test('pr-pictures: its part goes to the end of the Summary, is replaced there an
   const first = withPart(text, 'one $&');
   assert.equal(first, '## Summary\r\n\r\nMine, $& kept.\n\n<!-- pictures:start -->\none $&\n<!-- pictures:end -->\n\n## Risk\r\n\r\nLow.');
   assert.equal(withPart(first, 'two $&'), first.replace('one', 'two'));
-  assert.equal(withPart(withPart(text, 'one $&', 'a1'), 'one $&'), first);
   assert.equal(withPart(first, 'one $&'), first);
   assert.equal(withPart(text, ''), text);
   // A marker whose partner a person deleted never takes the text up to the next part with it.

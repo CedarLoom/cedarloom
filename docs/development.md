@@ -97,13 +97,8 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 The pictures of the README and the docs in `app/docs/screenshots` are the views of the app, which CI renders on Linux ([UI tests](../app/docs/agents/ui-tests.md)). A pull request neither commits nor compares them, apart from one that a page links for the first time.
 
-- **On a pull request:** each shard of `app-e2e` renders the views of the base, then those of the pull request, and keeps each picture that differs, before and after, in the artifact `pictures-<shard>`. A view that does not render fails the job, a changed picture does not. Once the CI run passed, the workflow `pr-pictures.yml` (`.github/scripts/pr-pictures.mjs`) writes them into the Summary, between two marker comments, with the default branch's script. It uploads them with `gh pr edit --attach`, as the watcher does ([Pictures](watcher/follow-ups.md#pictures)); one that it could not upload shows as `N/A` with a link to the run, which holds the artifact for 7 days.
+- **On a pull request:** each shard of `app-e2e` renders the views of the base, then those of the pull request, and keeps each picture that differs, before and after, in the artifact `pictures-<shard>`. A view that does not render fails the job, a changed picture does not. Once the CI run passed, the workflow `pr-pictures.yml` (`.github/scripts/pr-pictures.mjs`) names them in a table in the Summary, between two marker comments, with the default branch's script. Each cell shows `N/A` with a link to the run, which holds the artifact for 7 days: GitHub takes an upload from a user's token alone and [refuses a workflow's](https://github.com/cli/cli/issues/14309).
 - **After a merge:** the workflow `pictures.yml` renders all views on `main` and brings the changed and new pictures in as one pull request from the branch `chore/app-pictures`, with a token of the [release App](releasing.md#release-app). A later run writes that branch again when the pictures differ from it, and deletes it, which closes the pull request, when `main` needs none of them. A merge that changes pictures alone starts no run. Nothing merges that pull request by itself.
-
-GitHub takes an upload from a user's token alone and [refuses a workflow's](https://github.com/cli/cli/issues/14309). One-time setup by an admin:
-
-1. Settings, Environments: create the environment `pictures`, set its deployment branches to the branch `main` only, and add no required reviewers.
-2. Add the secret `PICTURES_TOKEN` to that environment: a fine-grained personal access token of a user with write access, for this repository alone, with read and write access to contents and pull requests.
 
 ### Packages
 

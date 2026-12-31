@@ -161,8 +161,8 @@ jobs:
           node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
 
   # A ready pull request that changes a view of the app changes a picture app-e2e renders, shows one in its text or says why not
-  # (pr-pictures.mjs). It reads the text from the API, so "Re-run failed jobs" after an edit checks the new one. pr-pictures.yml writes the
-  # rendered pictures into the text. Skipped where app-e2e failed, which `check` holds anyway.
+  # (pr-pictures.mjs). It reads the text from the API, so "Re-run failed jobs" after an edit checks the new one. pr-pictures.yml names
+  # the changed ones in the text. Skipped where app-e2e failed, which `check` holds anyway.
   pictures:
     needs: app-e2e
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.app-e2e.result != 'failure' }}
@@ -534,7 +534,7 @@ jobs:
           browser: ${{ matrix.browser }}
 
   # The app's UI: Playwright and axe tests in Chromium, and the views of the showcase, against the built app; no draft runs it. A view that
-  # does not render fails it, a picture that changed does not: pr-pictures.yml shows it, and pictures.yml brings it in on main. Firefox
+  # does not render fails it, a picture that changed does not: pr-pictures.yml links it, and pictures.yml brings it in on main. Firefox
   # runs on the release pull request (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, changes]
@@ -584,7 +584,7 @@ jobs:
         run: |
           git status --porcelain --untracked-files=all -- app/packages/ui/e2e
           test -z "$(git status --porcelain --untracked-files=all -- app/packages/ui/e2e)"
-      # The pictures this shard changed, before and after, which pr-pictures.yml shows in the pull request's text.
+      # The pictures this shard changed, before and after, which pr-pictures.yml links in the pull request's text.
       - if: ${{ steps.base.outcome == 'success' }}
         name: Collect the changed pictures
         run: node .github/scripts/pr-pictures.mjs collect "$RUNNER_TEMP/base/app/docs/screenshots" app/docs/screenshots "$RUNNER_TEMP/pictures"
