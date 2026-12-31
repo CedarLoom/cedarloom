@@ -474,6 +474,26 @@ export type JobTell = z.infer<typeof JobTell>;
 export const TaskRetry = z.strictObject({ task: IssueRef, fresh: z.boolean(), note: Note.optional() });
 export type TaskRetry = z.infer<typeof TaskRetry>;
 
+/** Takes a task's running job from the watcher (`cedarloom take`); the task is the job's issue or pull request. */
+export const TaskTake = z.strictObject({ task: IssueRef });
+export type TaskTake = z.infer<typeof TaskTake>;
+/** Where the taken work lies, and the shell command that opens its agent's session; each null where none is named. */
+export const TaskTaken = z.object({
+  worktree: z.string().nullable(),
+  session: z.object({ open: z.string() }).nullable(),
+});
+export type TaskTaken = z.infer<typeof TaskTaken>;
+/**
+ * Gives a taken task back (`cedarloom handback`): the user's changes stay as they are, are pushed or are discarded; without
+ * a `stage` the watcher goes on from where the job stood.
+ */
+export const TaskHandback = TaskTake.extend({
+  changes: z.enum(['keep', 'push', 'discard']),
+  stage: z.enum(['build', 'review', 'merge']).optional(),
+  summary: Note.optional(),
+});
+export type TaskHandback = z.infer<typeof TaskHandback>;
+
 /** Holds an issue's start (`cedarloom hold`) or lifts the hold (`cedarloom release`). */
 export const HoldChange = z.strictObject({ issue: IssueRef, hold: z.boolean() });
 export type HoldChange = z.infer<typeof HoldChange>;

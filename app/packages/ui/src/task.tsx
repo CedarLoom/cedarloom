@@ -49,6 +49,7 @@ import { type OpenedRead, useRecentTasks } from './task-reads.ts';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { TellAgent } from './tell-agent.tsx';
+import { TakenNotice, TakeTask } from './take-task.tsx';
 import { TryChange } from './try-change.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 import { Answer, LastOutput } from './task-verdict.tsx';
@@ -361,7 +362,7 @@ export const agentOf = (task: Task, card: MatrixTask | undefined, { stopped }: A
 };
 
 // What can be done with the task: its token limit and next step where the matrix holds it, its scores, its retry, a note to
-// its agent and the stop of it.
+// its agent, its take over or give back, and the stop of it.
 const HeaderActions = ({
   task,
   card,
@@ -391,6 +392,7 @@ const HeaderActions = ({
         home={stop.home}
       />
       <TellAgent job={card?.running ?? null} client={client} home={stop.home} />
+      <TakeTask task={task} client={client} home={stop.home} />
       <StopAgent job={agentOf(task, card, stop)} stop={stop} />
     </Group>
   </>
@@ -430,6 +432,7 @@ const TaskHeader = ({
       </Button>
       <TaskTitle task={task} title={card?.title ?? task.title} heading={stop.home} />
       <Answer task={task} state={<TaskState task={task} matrix={matrix} />} />
+      <TakenNotice task={task} client={client} />
       <HeaderActions task={task} card={card} client={client} stop={stop} />
       {task.issue !== null && task.end === null && (
         <Box mih={56}>
