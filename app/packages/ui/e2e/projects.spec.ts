@@ -591,6 +591,26 @@ for (const path of [
   });
 }
 
+test('projects: on a laptop screen a row without a state is at most two lines, in English and German', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await viewOrganization(page, organization().answers);
+  const main = page.getByRole('main');
+  for (const language of ['de', 'en']) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
+    await reloadIn(page, language);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await main.getByRole('button', { name: /^1 (more project|weiteres Projekt)/ }).click();
+    const row = main.locator('.projects-project').filter({ has: page.getByRole('link', { name: 'zebra' }) });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect((await boxOf(row)).height, language).toBeLessThanOrEqual(110);
+    const cells = row.locator('th, td');
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(await cells.evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).length)).toBe(0);
+  }
+});
+
 test('a phone on its side shows the first project under the bar, in English and German', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await viewWith(page, projectAnswers, '/projects');
