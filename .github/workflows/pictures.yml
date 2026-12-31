@@ -76,6 +76,7 @@ jobs:
           ENABLE: >-
             mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id,
             mergeMethod: SQUASH, expectedHeadOid: $head}) { clientMutationId } }
+          QUEUED: 'query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue } } }'
         run: |
           # Right after a push GitHub may still know the pull request's former head, and refuses: asked again for 30 seconds.
           enable() {
@@ -102,8 +103,7 @@ jobs:
             echo "The open pull request holds these pictures."
             # A run that failed to turn auto-merge on left it off. In the merge queue it shows as off too, and GitHub would refuse to add it again.
             id=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --json id,autoMergeRequest,isCrossRepository --jq '.[] | select(.autoMergeRequest == null and (.isCrossRepository | not)) | .id')
-            queued='query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue } } }'
-            [ -z "$id" ] || [ "$(gh api graphql -f id="$id" -f query="$queued" --jq .data.node.isInMergeQueue)" = true ] || enable "$id" "$tip"
+            [ -z "$id" ] || [ "$(gh api graphql -f id="$id" -f query="$QUEUED" --jq .data.node.isInMergeQueue)" = true ] || enable "$id" "$tip"
             exit 0
           fi
           while IFS= read -r file; do
