@@ -141,7 +141,7 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
   // Before the start, so a conflict follow-up decided beside it sees it.
   if (merges) poll.merging.add(key(repo, pr.number));
   const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
-  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
+  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk), redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
     if (merges) poll.merging.delete(key(repo, pr.number));
     throw e;
   }
