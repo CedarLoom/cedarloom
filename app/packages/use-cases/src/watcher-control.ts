@@ -5,6 +5,9 @@ import {
   HoldDone,
   type JobStop,
   type JobTell,
+  type TaskTake,
+  TaskTaken,
+  type TaskHandback,
   type TaskRetry,
   type ModelChange,
   ModelChoices,
@@ -235,6 +238,20 @@ export const stopJob = (exec: Exec, { task, job }: JobStop): Promise<Opened<stri
 /** Stops one job of a task with `cedarloom tell`, whose worker the watcher continues with the note; a note may start with a dash. */
 export const tellJob = (exec: Exec, { task, job, note }: JobTell): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['tell', '--job', job, '--', task, note]);
+
+/** Takes a task's running job from the watcher with `cedarloom take`, which stops its worker. */
+export const takeTask = (exec: Exec, { task }: TaskTake): Promise<Opened<TaskTaken>> =>
+  whole(exec, 'cedarloom', ['take', task, '--json'], TaskTaken);
+
+/** Gives a taken task back with `cedarloom handback`; a summary may start with a dash. */
+export const handBackTask = (exec: Exec, { task, changes, stage, summary }: TaskHandback): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', [
+    'handback',
+    task,
+    ...(changes === 'keep' ? [] : [`--${changes}`]),
+    ...(stage === undefined ? [] : ['--stage', stage]),
+    ...(summary === undefined ? [] : ['--summary', summary]),
+  ]);
 
 /** Has the watcher go on with a failed ticket or a stopped pull request with `cedarloom retry`; a note may start with a dash. */
 export const retryTask = (exec: Exec, { task, fresh, note }: TaskRetry): Promise<Opened<string>> =>

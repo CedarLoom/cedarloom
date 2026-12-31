@@ -4868,6 +4868,22 @@ msgid "ui.triage.ran"
 msgstr "{by, select, trigger {Triaged by its trigger} hand {Triaged by hand} other {{by}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.triage.run"
+msgstr "Run triage"
+
+#. js-lingui-explicit-id
+msgid "ui.triage.question"
+msgstr "A model reads the open tickets of {repo} without a risk or priority label, which costs usage, and each gets the label it lacks. A ticket too thin to build from gets none and is listed. No label that is there changes."
+
+#. js-lingui-explicit-id
+msgid "ui.triage.running"
+msgstr "Triage is running. This can take a while; you can leave this page."
+
+#. js-lingui-explicit-id
+msgid "ui.triage.again"
+msgstr "Fix what it names, then run triage again. Labels already set stay."
+
+#. js-lingui-explicit-id
 msgid "ui.triage.empty"
 msgstr "{ran, select, yes {No open ticket lacked a risk or priority label.} no {No triage ran yet. Switch on the trigger triage, or run cedarloom triage.} other {{ran}}}"
 
@@ -9886,3 +9902,75 @@ msgstr "{list, select, going {To be cleared} cleared {Cleared} kept {Kept} other
 #. js-lingui-explicit-id
 msgid "ui.clean.freed"
 msgstr "{done, select, true {Freed {size} from the listed folders.} other {The watcher is cleaning up. Freed so far: {size}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.take.action"
+msgstr "Take over"
+
+#. js-lingui-explicit-id
+msgid "ui.take.action-task"
+msgstr "Take over {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.take.ask"
+msgstr "Take over this task?"
+
+#. js-lingui-explicit-id
+msgid "ui.take.about"
+msgstr "The agent of {task} stops. Its files are yours until you give the task back."
+
+#. js-lingui-explicit-id
+msgid "ui.take.folder"
+msgstr "{named, select, true {The work is in this folder:} other {The session provider names no folder of the work.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.take.session"
+msgstr "This command opens the agent''s session:"
+
+#. js-lingui-explicit-id
+msgid "ui.take.waits"
+msgstr "Taken over: the watcher waits until the task is given back, and the task holds a place."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.action"
+msgstr "Give back"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.action-task"
+msgstr "Give back {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.about"
+msgstr "The watcher goes on with {task}."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.changes"
+msgstr "Your changes"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.change"
+msgstr "{changes, select, keep {Leave as they are} push {Push} other {Discard}}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage"
+msgstr "Goes on at"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage-about"
+msgstr "Review and merge need a pull request; without one, the task comes to you."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage-option"
+msgstr "{stage, select, build {Build} review {Review} merge {Merge} other {Where it stood}}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.summary"
+msgstr "What you did (optional)"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.discard"
+msgstr "Discard and give back"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.discard-ask"
+msgstr "Your changes and new files in the folder are dropped and cannot be brought back. It goes back to the pushed state of the task''s branch."

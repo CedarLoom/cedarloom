@@ -81,6 +81,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/choices': () => [200, { choices: [] }],
     'GET /api/bench/runs': () => [200, { runs: [], changed: null, regressions: [] }],
     'GET /api/autonomy-full': () => [200, { full: false }],
+    'GET /api/triage-run': () => [200, { running: false }],
     'GET /api/proposals': () => [200, { proposals: [] }],
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/held': () => [200, { answers: [] }],

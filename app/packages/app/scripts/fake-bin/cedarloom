@@ -68,6 +68,9 @@ const answers = {
   // tell --job <id> -- <task> <note>.
   tell: () => `${args[4]}: job ${args[2]} stopped\n`,
   retry: () => `${args[1]}: starts again\n`,
+  // take <task> --json, and handback <task> with its choices.
+  take: () => JSON.stringify({ task: args[1], job: 'w-1', state: 'taken', worktree: '/work/acme-site', generation: 1, session: null }),
+  handback: () => `${args[1]}: handed back\n`,
   poll: () => 'watcher: woken\n',
   start: () => 'watcher: started\n',
   stop: () => 'watcher: stopped\n',
@@ -362,7 +365,7 @@ const answer =
   (args[0] === 'kaizen' && args[1] === 'improve' && args[2] === 'find' ? kaizenFind : undefined) ??
   (args[0] === 'proposals' && args[1] === 'dismiss' && args.length === 6 && args[3] === '--type' ? answers['proposals dismiss'] : undefined) ??
   (args[0] === 'attention' && args.length >= 4 && args.at(-1) === '--json' ? answers.attention : undefined) ??
-  (args.length === 2 || ['ready', 'hold', 'release', 'cap', 'retry', 'mode', 'tell'].includes(args[0]) ? answers[args[0]] : undefined) ??
+  (args.length === 2 || ['ready', 'hold', 'release', 'cap', 'retry', 'mode', 'tell', 'take', 'handback'].includes(args[0]) ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
 if (answer === undefined) notRecorded('cedarloom', args, 2);

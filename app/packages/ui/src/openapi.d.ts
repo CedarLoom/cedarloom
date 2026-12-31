@@ -3677,6 +3677,120 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/watcher/take': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TaskTakeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TaskTaken'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/watcher/handback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TaskHandbackInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/watcher/retry': {
     parameters: {
       query?: never;
@@ -8669,6 +8783,102 @@ export interface paths {
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/triage-run': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriageRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TriageQueryInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TriageRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;
@@ -13882,6 +14092,23 @@ export interface components {
       fresh: boolean;
       note?: string;
     };
+    TaskTakeInput: {
+      task: string;
+    };
+    TaskTakenInput: {
+      worktree: string | null;
+      session: {
+        open: string;
+      } | null;
+    };
+    TaskHandbackInput: {
+      task: string;
+      /** @enum {string} */
+      changes: 'keep' | 'push' | 'discard';
+      /** @enum {string} */
+      stage?: 'build' | 'review' | 'merge';
+      summary?: string;
+    };
     ModelOverridesInput: {
       grades: {
         [key: string]: {
@@ -14448,6 +14675,117 @@ export interface components {
           problem: string | null;
         }[];
       } | null;
+    };
+    TriageQueryInput: {
+      repo: string;
+    };
+    TriageRunStateInput: {
+      running: boolean;
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'agent.missing'
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.agent-stuck'
+          | 'attention.bench-regression'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.kaizen-waits'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.not-running'
+          | 'bench.running'
+          | 'bench.use-changed'
+          | 'bench.use-partial'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'folder.not-a-clone'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'host.unknown'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'login.missing'
+          | 'mode.partial'
+          | 'node.version-unsupported'
+          | 'plugin.missing'
+          | 'project.clone-unknown'
+          | 'repository.unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.agent'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
     };
     AutonomyFullInput: {
       full: boolean;
@@ -20328,6 +20666,23 @@ export interface components {
       fresh: boolean;
       note?: string;
     };
+    TaskTake: {
+      task: string;
+    };
+    TaskTaken: {
+      worktree: string | null;
+      session: {
+        open: string;
+      } | null;
+    };
+    TaskHandback: {
+      task: string;
+      /** @enum {string} */
+      changes: 'keep' | 'push' | 'discard';
+      /** @enum {string} */
+      stage?: 'build' | 'review' | 'merge';
+      summary?: string;
+    };
     ModelOverrides: {
       grades: {
         [key: string]: {
@@ -20894,6 +21249,117 @@ export interface components {
           problem: string | null;
         }[];
       } | null;
+    };
+    TriageQuery: {
+      repo: string;
+    };
+    TriageRunState: {
+      running: boolean;
+      refusal?: {
+        /** @enum {string} */
+        code:
+          | 'agent.missing'
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.agent-stuck'
+          | 'attention.bench-regression'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.kaizen-waits'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.not-running'
+          | 'bench.running'
+          | 'bench.use-changed'
+          | 'bench.use-partial'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'folder.not-a-clone'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'host.unknown'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'login.missing'
+          | 'mode.partial'
+          | 'node.version-unsupported'
+          | 'plugin.missing'
+          | 'project.clone-unknown'
+          | 'repository.unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.agent'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      };
     };
     AutonomyFull: {
       full: boolean;

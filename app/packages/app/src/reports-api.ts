@@ -31,6 +31,7 @@ import {
   choicesReplayed,
   oneAtATime,
   lastTriage,
+  triageRuns,
   autonomyFull,
   report,
   resources,
@@ -52,6 +53,7 @@ import { writes } from './session.ts';
 // GET /api/choices: the defaults CedarLoom took in place of asking the owner in a window of the fixed list, newest first.
 // GET /api/choices/as: the decisions of the last 30 days another level of autonomy would have answered otherwise, one replay at a time.
 // GET /api/triage: the last triage of a repository's open tickets.
+// POST /api/triage-run: triages a repository's open tickets, one run per repository at a time; GET reads its latest.
 // GET /api/autonomy-full: whether the level of autonomy is full, under which the watcher asks the owner nothing.
 export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
@@ -69,6 +71,14 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   });
   const triage = { schema: { querystring: TriageQuery, response: { 200: BODIES.triage, ...ERRORS } } };
   routes.get('/api/triage', triage, async ({ query }, reply) => answer(reply, await lastTriage(exec, query)));
+  const triaging = triageRuns(exec);
+  const run = { 200: BODIES.triageRun, ...ERRORS };
+  routes.get('/api/triage-run', { schema: { querystring: TriageQuery, response: run } }, async ({ query }, reply) =>
+    answer(reply, { ok: true, value: triaging.read(query) }),
+  );
+  routes.post('/api/triage-run', { schema: { body: BODIES.triageStart, response: run } }, async ({ body }, reply) =>
+    answer(reply, { ok: true, value: triaging.start(body) }),
+  );
   routes.get('/api/autonomy-full', read(BODIES.autonomyFull), async (_req, reply) =>
     answer(reply, await autonomyFull(exec)),
   );

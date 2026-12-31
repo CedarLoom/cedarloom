@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Refusal } from './finding.ts';
 import { RunList } from './runs.ts';
 import { RepoName } from './watcher-control.ts';
 
@@ -36,3 +37,7 @@ export type TriageQuery = z.infer<typeof TriageQuery>;
 /** A repository's last triage, null where none ran. */
 export const TriageRead = z.strictObject({ last: LastTriage });
 export type TriageRead = z.infer<typeof TriageRead>;
+
+/** The repository's latest triage run the app started: whether it still goes, and why it failed. */
+export const TriageRunState = z.strictObject({ running: z.boolean(), refusal: Refusal.optional() });
+export type TriageRunState = z.infer<typeof TriageRunState>;

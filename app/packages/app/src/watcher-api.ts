@@ -23,6 +23,8 @@ import {
   ticketUnready,
   stopJob,
   tellJob,
+  takeTask,
+  handBackTask,
   retryTask,
   cliCompatibility,
   cliUpdate,
@@ -96,11 +98,12 @@ const shown = ({ repos, owners, pages, findings }: WatchedClones): WatchedRepos 
 });
 
 // POST /api/watcher/stop: ends one job of a task; /api/watcher/tell ends it too, and the watcher continues it with the note.
-// `ended` then drops the answers that show it at work. POST /api/watcher/retry: has the watcher go on with a failed ticket or a
+// `ended` then drops the answers that show it at work. POST /api/watcher/take stops a task's worker for the user and /api/watcher/handback
+// gives the task back. POST /api/watcher/retry: has the watcher go on with a failed ticket or a
 // stopped pull request, whose old state `ended` drops too.
 const taskWorkRoutes = (app: FastifyInstance, { exec, version }: Machine, ended: () => void): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { output } = replies(version);
+  const { answer, output } = replies(version);
   // A stopped step is lost: only a checked task and job id reach the command line, and the command ends that job or none.
   const stop = { schema: { body: BODIES.stop, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/stop', stop, async ({ body }, reply) => {
@@ -113,6 +116,18 @@ const taskWorkRoutes = (app: FastifyInstance, { exec, version }: Machine, ended:
   routes.post('/api/watcher/tell', tell, async ({ body }, reply) => {
     const done = await tellJob(exec, body);
     ended();
+    return output(reply, done);
+  });
+  const take = { schema: { body: BODIES.take, response: { 200: BODIES.taken, ...ERRORS } } };
+  routes.post('/api/watcher/take', take, async ({ body }, reply) => {
+    // A stop that failed leaves the task taken too.
+    const done = await takeTask(exec, body).finally(ended);
+    return answer(reply, done);
+  });
+  // A push or a discard changes the work: only a checked task, choice, stage and summary reach the command line.
+  const handback = { schema: { body: BODIES.handback, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/handback', handback, async ({ body }, reply) => {
+    const done = await handBackTask(exec, body).finally(ended);
     return output(reply, done);
   });
   const retry = { schema: { body: BODIES.retry, response: { 200: BODIES.output, ...ERRORS } } };
@@ -484,7 +499,8 @@ const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
  * GET /api/tickets, /api/tickets/view and POST /api/tickets/idea, /api/tickets/ready and /api/tickets/unready: the open tickets,
  * one of them, a new one from a rough idea, and the ready label on and off (ticketRoutes).
  * POST /api/watcher/stop: ends one job of a task, whose running step is lost. POST /api/watcher/tell: stops one and has the
- * watcher continue it with the user's note. POST /api/watcher/retry: starts a failed ticket again or gives a stopped pull
+ * watcher continue it with the user's note. POST /api/watcher/take takes a task from its worker, /api/watcher/handback gives it
+ * back. POST /api/watcher/retry: starts a failed ticket again or gives a stopped pull
  * request one more follow-up.
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/add, move and remove: the commands that change only
  * the local watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
