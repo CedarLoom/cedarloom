@@ -192,7 +192,14 @@ export const FirstSteps = ({
   const running = dataOf(answers.runs.answered)?.running ?? null;
   return (
     <Stack align="flex-start" gap="xs">
-      <List type="ordered" size="sm" spacing="sm">
+      {/* An item shrinks to the page, else the mode slider's width holds it wider than a phone. */}
+      <List
+        type="ordered"
+        size="sm"
+        spacing="sm"
+        w="100%"
+        styles={{ itemWrapper: { maxWidth: '100%' }, itemLabel: { maxWidth: '100%' } }}
+      >
         <Step step="install" done={!missing}>
           {missing && <InstallLine />}
         </Step>

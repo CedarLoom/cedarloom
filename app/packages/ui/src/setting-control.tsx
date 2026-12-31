@@ -1,4 +1,4 @@
-import { autonomyLevels, type JsonValue, type SettingField } from '@cedarloom/core';
+import { autonomyLevels, type JsonValue, type SettingField, WorkMode } from '@cedarloom/core';
 import type { ReactNode } from 'react';
 import { isNumber, type OffOr, valueField } from './off-or-value.ts';
 import { OffOrNumber, OffOrValue } from './off-or-value.tsx';
@@ -13,6 +13,7 @@ import { FieldsControl } from './setting-fields-control.tsx';
 import { TableControl } from './setting-table-control.tsx';
 import { type Ending, type Entered, naming, SimpleControl } from './setting-simple-control.tsx';
 import type { TokenDraft, TokenForms } from './token-source.ts';
+import { ModeSlider } from './work-mode.tsx';
 import { TokenControl } from './token-source.tsx';
 
 /**
@@ -77,6 +78,38 @@ const LevelControl = ({
   );
 };
 
+const modeIn = (value: JsonValue | undefined): WorkMode | null => WorkMode.safeParse(value).data ?? null;
+
+// The work mode of an owners or repos entry.
+const ModeControl = ({
+  field: { node },
+  headedBy,
+  draft,
+  asked,
+  disabled,
+  onChange,
+}: Pick<SettingControlProps, 'field' | 'asked' | 'disabled'> & {
+  headedBy: string;
+  draft: SimpleDraft;
+  onChange: (next: SimpleDraft) => void;
+}): ReactNode => {
+  const value = simpleValue(node, draft);
+  return (
+    <ModeSlider
+      byHand
+      headedBy={headedBy}
+      mode={modeIn(value)}
+      asked={modeIn(asked)}
+      disabled={disabled}
+      pick={(mode) => mode !== value && onChange(simpleDraft(node, mode))}
+    />
+  );
+};
+
+// The path of a row of an entry is the key alone.
+const isWorkMode = ({ path, node }: Pick<SettingField, 'path' | 'node'>): boolean =>
+  path.at(-1) === 'workMode' && node.enum?.every((mode) => modeIn(mode) !== null) === true;
+
 // The switch or choice of a setting that is off or a value, around the control of its value.
 const OffOrControl = ({
   draft,
@@ -108,6 +141,22 @@ const OffOrControl = ({
   );
 };
 
+// The control of one value: a level of autonomy and a work mode under a row's heading are sliders, the rest one input.
+const OneControl = ({
+  draft,
+  levels,
+  asked,
+  ...control
+}: Omit<SettingControlProps, 'draft'> & { draft: SimpleDraft }): ReactNode => {
+  const { field, disabled, onChange } = control;
+  const { headedBy } = field;
+  if (headedBy !== undefined && isLevel(field))
+    return <LevelControl {...{ field, draft, levels, asked, disabled, onChange, headedBy }} />;
+  if (headedBy !== undefined && isWorkMode(field))
+    return <ModeControl {...{ field, draft, asked, disabled, onChange, headedBy }} />;
+  return <SimpleControl draft={draft} {...control} />;
+};
+
 /** Dispatches a `SettingField` to the control matching its schema kind. */
 export const SettingControl = ({ draft, levels, asked, ...control }: SettingControlProps): ReactNode => {
   if (draft.kind === 'map') return <MapControl draft={draft} {...control} />;
@@ -127,7 +176,5 @@ export const SettingControl = ({ draft, levels, asked, ...control }: SettingCont
         edit={(source) => onChange({ ...draft, source, touched: true })}
       />
     );
-  if (isLevel(field) && field.headedBy !== undefined)
-    return <LevelControl {...{ field, draft, levels, asked, disabled, onChange }} headedBy={field.headedBy} />;
-  return <SimpleControl draft={draft} {...control} />;
+  return <OneControl {...{ draft, levels, asked }} {...control} />;
 };

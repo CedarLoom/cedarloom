@@ -10427,7 +10427,7 @@ export interface components {
           target: string;
           path: string | null;
           /** @enum {string} */
-          workMode: 'maintain' | 'active';
+          workMode: 'off' | 'maintain' | 'active';
         }
       | {
           /** @constant */
@@ -17063,7 +17063,7 @@ export interface components {
           target: string;
           path: string | null;
           /** @enum {string} */
-          workMode: 'maintain' | 'active';
+          workMode: 'off' | 'maintain' | 'active';
         }
       | {
           /** @constant */

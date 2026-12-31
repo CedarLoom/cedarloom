@@ -1,8 +1,8 @@
-import { WorkMode } from '@cedarloom/core';
+import type { WorkMode } from '@cedarloom/core';
 import { Anchor, Text, VisuallyHidden } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, CircleX } from 'lucide-react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ProjectTools } from './project-changes.tsx';
 import type { MatrixTask } from './project-matrix.ts';
 import { TASK_STATES, type TaskState } from './factory-map.ts';
@@ -11,7 +11,7 @@ import { None } from './listing.tsx';
 import { text } from './message.ts';
 import { type Organization, ownersOwn, type Project, stuckOf, tasksOf } from './projects-model.ts';
 import { TaskSquare } from './task-square.tsx';
-import { repoMade, type useWorkModes } from './work-mode.tsx';
+import { ModeSlider, repoMade, type useWorkModes } from './work-mode.tsx';
 
 export type Send = ReturnType<typeof useWorkModes>['send'];
 
@@ -77,47 +77,6 @@ const Numbers = ({
     </td>
   ));
 
-const arrows = (event: KeyboardEvent<HTMLButtonElement>): void => {
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-  event.preventDefault();
-  const next =
-    event.key === 'ArrowLeft' ? event.currentTarget.previousElementSibling : event.currentTarget.nextElementSibling;
-  if (next instanceof HTMLElement) next.focus();
-};
-
-// Three buttons, not three radios: the arrow keys move between them and only Enter or Space switches, so no mode is set in
-// passing.
-const Switch = ({
-  name,
-  mode,
-  set,
-  pick,
-}: {
-  name: string;
-  mode: WorkMode;
-  /** Set on this row rather than followed. */
-  set: boolean;
-  pick: (next: WorkMode) => void;
-}): ReactNode => (
-  <div className="projects-switch" data-set={set || undefined} role="toolbar" aria-label={name}>
-    {WorkMode.options.map((option) => (
-      <button
-        key={option}
-        type="button"
-        data-mode={option}
-        aria-pressed={option === mode}
-        aria-describedby={`projects-mode-${option}`}
-        title={text('ui.work-mode.does', { mode: option })}
-        tabIndex={option === mode ? 0 : -1}
-        onClick={() => pick(option)}
-        onKeyDown={arrows}
-      >
-        {text('ui.work-mode', { mode: option })}
-      </button>
-    ))}
-  </div>
-);
-
 const Failing = ({ count }: { count: number }): ReactNode => (
   <span className="projects-bad">
     <CircleX size={12} aria-hidden />
@@ -125,7 +84,30 @@ const Failing = ({ count }: { count: number }): ReactNode => (
   </span>
 );
 
-// The switch of a project, with Follow where it has a setting of its own.
+// What a setting of its own says, with the button that drops it.
+const Own = ({
+  repo,
+  owner,
+  follow,
+}: {
+  repo: string;
+  owner: string;
+  follow: (button: HTMLElement) => void;
+}): ReactNode => (
+  <span className="projects-slot">
+    <b>{text('ui.projects.own')}</b>
+    <button
+      type="button"
+      className="projects-follow"
+      aria-label={text('ui.projects.follow-name', { repo, owner })}
+      onClick={(event) => follow(event.currentTarget)}
+    >
+      {text('ui.projects.follow')}
+    </button>
+  </span>
+);
+
+// The slider of a project, with Follow where it has a setting of its own.
 const ProjectMode = ({
   project: { repo, mode, modeFrom },
   organization,
@@ -146,8 +128,8 @@ const ProjectMode = ({
     send({ repo, workMode: next }, (before) => repoMade(repo, next, before, !lone && back !== null));
   };
   const follow = (button: HTMLElement, to: WorkMode): void => {
-    // The button goes with the own setting, so the switch takes the focus.
-    button.closest('td')?.querySelector<HTMLElement>(`[data-mode="${to}"]`)?.focus();
+    // The button goes with the own setting, so the slider takes the focus.
+    button.closest('td')?.querySelector<HTMLElement>(`input[value="${to}"]`)?.focus();
     send({ repo, workMode: 'follow' }, (before) => ({
       name: text('ui.work-mode.name', { repo }),
       words: `${text('ui.work-mode.followed', { repo: short, owner, mode: to })}. ${text('ui.work-mode.does', { mode: to })}.`,
@@ -156,25 +138,20 @@ const ProjectMode = ({
   };
   return (
     <div className="projects-modebox">
-      <Switch name={text('ui.work-mode.name', { repo })} mode={mode} set={modeFrom === 'own' || lone} pick={set} />
-      {own && (
-        <span className="projects-slot">
-          <b>{text('ui.projects.own')}</b>
-          <button
-            type="button"
-            className="projects-follow"
-            aria-label={text('ui.projects.follow-name', { repo: short, owner })}
-            onClick={(event) => follow(event.currentTarget, back)}
-          >
-            {text('ui.projects.follow')}
-          </button>
-        </span>
-      )}
+      <ModeSlider
+        narrow
+        byHand
+        name={text('ui.work-mode.name', { repo })}
+        mode={mode}
+        quiet={modeFrom !== 'own' && !lone}
+        pick={set}
+      />
+      {own && <Own repo={short} owner={owner} follow={(button) => follow(button, back)} />}
     </div>
   );
 };
 
-/** A project's row: its name, which opens its page, its state, its numbers and its switch. */
+/** A project's row: its name, which opens its page, its state, its numbers and its slider. */
 export const ProjectRow = ({
   project,
   organization,
@@ -255,7 +232,7 @@ const OrganizationName = ({
   </th>
 );
 
-/** An organization's row: the sums of its projects' numbers and, where it is watched as a whole, its switch. */
+/** An organization's row: the sums of its projects' numbers and, where it is watched as a whole, its slider. */
 export const OrganizationRow = ({
   organization,
   shown,
@@ -289,7 +266,7 @@ export const OrganizationRow = ({
       <td role="cell" className="projects-mode">
         {mode !== null && (
           <div className="projects-modebox">
-            <Switch name={text('ui.projects.switch-name', { owner })} mode={mode} set pick={setMode} />
+            <ModeSlider narrow byHand name={text('ui.projects.switch-name', { owner })} mode={mode} pick={setMode} />
             {keep > 0 && <span className="projects-slot">{text('ui.projects.keeps', { count: keep })}</span>}
           </div>
         )}

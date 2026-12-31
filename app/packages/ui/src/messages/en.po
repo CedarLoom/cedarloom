@@ -3340,10 +3340,6 @@ msgid "ui.work-mode.does"
 msgstr "{mode, select, off {Shows it, starts and merges nothing; a running agent finishes its task} maintain {Fixes open pull requests and a red default branch, merges where the level of autonomy allows it, and fixes security alerts only with the trigger alerts} other {Builds new tickets too}}"
 
 #. js-lingui-explicit-id
-msgid "ui.work-mode.button"
-msgstr "{mode, select, off {Off} maintain {Maintain} other {Active}}: work mode of {repo}"
-
-#. js-lingui-explicit-id
 msgid "ui.work-mode.name"
 msgstr "Work mode of {repo}"
 

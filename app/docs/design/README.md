@@ -59,7 +59,7 @@ Open `projects-design.html` in a browser. "Example data" switches between two or
 - **Three work modes:** Off starts and merges nothing, and a running agent finishes its task. Maintain starts no new ticket and finishes open work. Active starts new tickets too.
 - **An organization's switch** moves the projects without a setting of their own, and says beside it how many keep theirs. "Own setting" marks a project that does not move with its organization, also when both have the same mode; "Follow" lets it move again.
 - **One question,** before a whole organization becomes Active: how many projects change, how many tickets wait, how many start at once and which projects keep their own. Everything else has Undo.
-- **The switch is three buttons,** no radio group: the arrow keys move, Enter or Space switches, so no mode is set in passing.
+- **A work mode is one slider** everywhere, narrow in the rows of Projects with the line on what it does as a tooltip. Where a change is saved at once, the arrow keys move and Enter or Space picks, so no mode is set in passing.
 - **A project with only zeros and no problem** is folded into one line under its organization. That is decided when the page opens; later the line only says that some have work now.
 - **A single project** gets no row for its organization.
 
