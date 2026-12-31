@@ -130,6 +130,31 @@ test('pictures.yml: a merge renders the pictures, the merge of the pictures alon
   assert.deepEqual([render.environment, render.permissions, /secrets\./.test(JSON.stringify(render))], [undefined, { contents: 'read' }, false]);
 });
 
+test('pictures.yml: auto-merge ends up on after a push and for pictures the pull request holds already, and another error fails the run', () => {
+  const { env, run: script } = parse(readFileSync(new URL('../workflows/pictures.yml', import.meta.url), 'utf8')).jobs.bring.steps.at(-1);
+  // `held`: the open pull request has the rendered pictures. GitHub refuses `stale` times with `error`.
+  const bring = (held, stale, error = 'gh: expected head oid does not match the current head oid', queued = false) => {
+    const stubs = `
+      sleep() { left=$((left - 1)); }; base64() { :; }; jq() { cat >/dev/null 2>&1 || :; }; left=${stale}
+      git() { case "$*" in *--name-only*) echo app/docs/screenshots/a.png ;; *"--quiet tip"*) ${held} ;; esac; }
+      gh() { case "$*" in
+        *matching-refs*) echo tip ;;
+        *'--json number'*) echo 1 ;;
+        *'pr list'*) echo id ;;
+        *isInMergeQueue*) echo ${queued} ;;
+        *graphql*) if ((left > 0)); then echo '${error}' >&2; return 1; fi; echo on >&3 ;;
+      esac; }
+    `;
+    const result = spawnSync('bash', ['-e', '-c', stubs + script], { env: { PATH: process.env.PATH, RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'pictures-')), ...env, GH_TOKEN: '' }, stdio: ['ignore', 'ignore', 'ignore', 'pipe'], encoding: 'utf8' });
+    return [result.status, result.output[3]];
+  };
+  for (const held of [false, true]) {
+    assert.deepEqual(bring(held, 2), [0, 'on\n'], `held: ${held}`);
+    assert.deepEqual(bring(held, 1, 'gh: Resource not accessible by integration'), [1, ''], `held: ${held}`);
+  }
+  assert.deepEqual(bring(true, 1, 'gh: already in the queue', true), [0, ''], 'in the merge queue');
+});
+
 test('ci.yml: Schemathesis runs in the weekly run alone', () => {
   const step = jobs.app.steps.find((one) => one.name === 'Schemathesis');
   for (const event_name of ['pull_request', 'merge_group', 'schedule']) assert.equal(value(step.if, { github: { event_name } }), event_name === 'schedule', event_name);
