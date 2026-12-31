@@ -19,7 +19,8 @@ test('analyze skips: a known cause is left out, and a fourth, unready, private o
   const causes = [
     { slug: 'guard-refuses-heredoc', status: 'new' }, { slug: 'worker-ends-failed', status: 'proposed' }, { slug: 'ci-red', status: 'accepted' },
     { slug: 'slow-start', status: 'declined' }, { slug: 'held-other', status: 'done' }, { slug: 'stale-branch', status: 'new' }, { slug: 'lost-label', status: 'new' },
-  ];
+    { slug: 'came-back', status: 'done', returned: true },
+  ].map((c) => ({ returned: false, ...c }));
   const skip = skipped(causes, [{ number: 12, title: 'Fix the stale-branch cleanup', body: '' }, { number: 13, title: 'x', body: 'Mishap cause: `lost-label-twice`' }]);
   assert.deepEqual([...skip], [['ci-red', 'status accepted'], ['slow-start', 'status declined'], ['held-other', 'status done'], ['stale-branch', 'open issue #12 names it']]);
   const slugs = causes.map((c) => c.slug);

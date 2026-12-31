@@ -4022,6 +4022,7 @@
     "ui.kaizen.project-new": [["repo"], " (", ["count"], " new)"],
     "ui.kaizen.proposals": ["Show the proposals"],
     "ui.kaizen.result": [["result", "select", { "passed": ["Passed"], "partly": ["Partly"], "other": ["Failed"] }]],
+    "ui.kaizen.returned": ["Done on ", ["date"], ", returned"],
     "ui.kaizen.scored": [
       [
         "graded",

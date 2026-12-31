@@ -21,6 +21,7 @@ import { answering, fakeCli } from './fake-cli.mjs';
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SKILL_DIR = join(ROOT, 'skills/kaizen');
 const MISHAP = join(SKILL_DIR, 'scripts/mishap.mts');
+const { version: VERSION } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const HOOK = join(ROOT, 'hooks/mishap-hook.mts');
 
 function standaloneEnv(root, extra = {}) {
@@ -103,7 +104,7 @@ test('mishap.mts add/list/top/status work standalone without cedarloom on PATH',
     const date = new Date().toISOString().slice(0, 10);
     assert.equal(
       readFileSync(join(folder, 'guard-refuses-heredoc.md'), 'utf8'),
-      `# Guard refuses heredoc\n\n- When: ${date}\n- Who: builder in repo a\n- Kind: rule blocked work\n- Cost: 3 retries\n- Status: new\n\nThe guard refused a heredoc.\n\nIdea: Allow quoted heredocs in tests.\n\n## Seen\n- ${date} builder in repo a: 3 retries\n- ${date} reviewer in repo b: 10 minutes\n`,
+      `# Guard refuses heredoc\n\n- When: ${date}\n- Who: builder in repo a\n- Kind: rule blocked work\n- Cost: 3 retries\n- Status: new\n\nThe guard refused a heredoc.\n\nIdea: Allow quoted heredocs in tests.\n\n## Seen\n- ${date} (${VERSION}) builder in repo a: 3 retries\n- ${date} (${VERSION}) reviewer in repo b: 10 minutes\n`,
     );
 
     // Add a second cause with explicit --repo (independent of external git binary).
@@ -162,9 +163,10 @@ test('mishap.mts add/list/top/status work standalone without cedarloom on PATH',
 
     assert.equal(run(root, 'status', 'flaky-test', 'accepted').status, 0);
     assert.match(readFileSync(join(folder, 'flaky-test.md'), 'utf8'), new RegExp(`^- Status: accepted ${date}$`, 'm'));
-    assert.equal(run(root, 'status', 'flaky-test', 'done').status, 0);
-    assert.match(readFileSync(join(folder, 'flaky-test.md'), 'utf8'), new RegExp(`^- Status: done ${date}$`, 'm'));
-    assert.equal(run(root, 'status', 'guard-refuses-heredoc', 'done').status, 1);
+    assert.equal(run(root, 'status', 'flaky-test', 'done').status, 1);
+    assert.equal(run(root, 'status', 'flaky-test', 'done', '0.77.0').status, 0);
+    assert.match(readFileSync(join(folder, 'flaky-test.md'), 'utf8'), new RegExp(`^- Status: done ${date} 0\\.77\\.0$`, 'm'));
+    assert.equal(run(root, 'status', 'guard-refuses-heredoc', 'done', '0.77.0').status, 1);
     assert.equal(run(root, 'status', 'missing-cause', 'accepted').status, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -198,7 +200,7 @@ test('mishap.mts add --date back-dates a Seen line and --once skips an identical
     assert.equal(run('--date', '2026-01-03', '--once').stdout.split(':')[0], 'seen again');
     assert.equal(
       readFileSync(file, 'utf8'),
-      '# Late cause\n\n- When: 2026-01-02\n- Who: watcher\n- Kind: failure\n- Cost: 2 retries\n- Status: new\n\nIt failed.\n\n## Seen\n- 2026-01-02 watcher: 2 retries\n- 2026-01-02 watcher: 2 retries\n- 2026-01-03 watcher: 2 retries\n',
+      `# Late cause\n\n- When: 2026-01-02\n- Who: watcher\n- Kind: failure\n- Cost: 2 retries\n- Status: new\n\nIt failed.\n\n## Seen\n- 2026-01-02 (${VERSION}) watcher: 2 retries\n- 2026-01-02 (${VERSION}) watcher: 2 retries\n- 2026-01-03 (${VERSION}) watcher: 2 retries\n`,
     );
 
     assert.equal(run('--cost', '2 retries ', '--date', '2026-01-04', '--once').stdout.split(':')[0], 'seen again');
@@ -247,6 +249,7 @@ test('mishap.mts list --json enforces privacy allowlist and computes before/afte
           kind: 'rule blocked work',
           status: 'accepted',
           status_date: ago(40),
+          returned: false,
           seen: [ago(67), ago(60), ago(50), ago(40)],
           places: [67, 60, 50, 40].map((d) => ({ date: ago(d), repo: null })),
           seen_per_week_before: 1,
@@ -257,6 +260,7 @@ test('mishap.mts list --json enforces privacy allowlist and computes before/afte
           kind: 'failure',
           status: 'new',
           status_date: null,
+          returned: false,
           seen: [ago(3)],
           places: [{ date: ago(3), repo: null }],
         },
@@ -295,7 +299,7 @@ test('mishap.mts lock waits for an active lock and takes over a stale lock', asy
     const today = new Date().toISOString().slice(0, 10);
     assert.equal(
       readFileSync(file, 'utf8'),
-      `${before.replace('- Status: new\n', `- Status: accepted ${today}\n`)}- ${today} reviewer: 2 retries\n`,
+      `${before.replace('- Status: new\n', `- Status: accepted ${today}\n`)}- ${today} (${VERSION}) reviewer: 2 retries\n`,
     );
     assert.equal(lstatSync(`${file}.lock`, { throwIfNoEntry: false }), undefined);
 

@@ -4219,6 +4219,7 @@
     "ui.kaizen.result": [
       ["result", "select", { "passed": ["Bestanden"], "partly": ["Teilweise"], "other": ["Nicht bestanden"] }]
     ],
+    "ui.kaizen.returned": ["Erledigt am ", ["date"], ", wieder aufgetreten"],
     "ui.kaizen.scored": [
       [
         "graded",

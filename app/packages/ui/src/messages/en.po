@@ -2672,6 +2672,10 @@ msgid "ui.kaizen.kind"
 msgstr "{kind, select, failure {Failure} correction {Correction} rule_blocked_work {Rule blocked work} waste {Waste} other {Other}}"
 
 #. js-lingui-explicit-id
+msgid "ui.kaizen.returned"
+msgstr "Done on {date}, returned"
+
+#. js-lingui-explicit-id
 msgid "ui.kaizen.status"
 msgstr "{status, select, new {New} proposed {Proposed} accepted {Accepted} declined {Declined} done {Done} other {Other}}"
 

@@ -537,6 +537,7 @@ export const mishaps = {
       kind: 'failure',
       status: 'new',
       status_date: null,
+      returned: false,
       places: [
         place('2026-12-07', APP),
         place('2026-12-08', TIDE),
@@ -552,6 +553,7 @@ export const mishaps = {
       kind: 'waste',
       status: 'proposed',
       status_date: '2026-12-09',
+      returned: false,
       places: [
         place('2026-12-02', FIELD),
         place('2026-12-05', CLI),
@@ -564,6 +566,7 @@ export const mishaps = {
       kind: 'failure',
       status: 'accepted',
       status_date: '2026-12-04',
+      returned: false,
       places: [place('2026-11-26', TIDE), place('2026-12-01', FIELD), place('2026-12-08', CLI)],
     },
     {
@@ -571,6 +574,7 @@ export const mishaps = {
       kind: 'failure',
       status: 'done',
       status_date: '2026-11-18',
+      returned: false,
       places: [
         place('2026-11-02', APP),
         place('2026-11-08', TIDE),
@@ -584,6 +588,7 @@ export const mishaps = {
       kind: 'correction',
       status: 'declined',
       status_date: '2026-12-01',
+      returned: false,
       places: [place('2026-11-29', null), place('2026-12-03', null)],
     },
   ],
