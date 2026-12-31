@@ -415,6 +415,7 @@ test('github repositorySettings: a 404 is a switch that is off for an admin alon
     immutableReleases: null, autoMerge: null, deleteMergedBranches: null, dependencyAlerts: null, dependencyUpdates: null, secretScanning: null, pushProtection: null, pinnedActions: null,
   });
   assert.throws(() => settings(admin, { 'orgs/o': 'gh: Server Error (HTTP 500)' }), /gh failed/);
+  assert.throws(() => github(() => '\n').repositorySettings('o/r'), /^Error: GitHub gave an empty answer for the repository o\/r$/);
 });
 
 test('github openPullRequests: each listed pull request has the paths of its first files and their count', () => {
