@@ -83,17 +83,19 @@ export const stoppedEarly = (error: unknown): boolean =>
 const isTrial = (command: string, args: readonly string[]): boolean =>
   command === 'cedarloom' && args[0] === 'scorer' && args[1] === 'try' && !args.includes('--dry-run');
 
-// Reads, and creates, the labels of each repository of an owner.
-const readsLabels = (command: string, args: readonly string[]): boolean =>
-  command === 'cedarloom' && args[0] === 'watch' && (args[1] === 'plan' || args[1] === 'add');
-
 // A restart waits for the watcher's poll, and a stop for its step and each worker: cut off, either leaves a part done.
 const LONG = new Map([
   ['report', 300_000],
   ['update', 300_000],
+  ['setup --machine --yes', 300_000],
   ['restart', 1_800_000],
   ['stop', 1_800_000],
+  // Reads, and creates, the labels of each repository of an owner.
+  ['watch plan', 600_000],
+  ['watch add', 600_000],
 ]);
+const longOf = (args: readonly string[]): number | undefined =>
+  LONG.get(args[0] ?? '') ?? LONG.get(args.slice(0, 2).join(' ')) ?? LONG.get(args.join(' '));
 
 // It asks the model once per 20 tickets, of up to 1000 tickets per tracker.
 const isTriageRun = (command: string, args: readonly string[]): boolean =>
@@ -110,8 +112,7 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
   if (isTriageRun(command, args)) return 3_600_000;
   // A trial asks the judge once per job of ten tasks.
   if (isTrial(command, args)) return 1_800_000;
-  if (readsLabels(command, args)) return 600_000;
-  return (command === 'cedarloom' ? LONG.get(args[0] ?? '') : undefined) ?? 120_000;
+  return (command === 'cedarloom' ? longOf(args) : undefined) ?? 120_000;
 };
 
 /**
@@ -190,12 +191,12 @@ const POLL_MS = 100;
 const awaited = new Set<() => void>();
 
 // The commands no closing app stops: between two of their steps the plugin is gone, or the watcher ended or its workers run on.
-const UNSTOPPABLE = new Set(['update', 'restart', 'stop']);
+const UNSTOPPABLE = new Set(['update', 'setup --machine --yes', 'restart', 'stop']);
 const unstoppable = new Set<Promise<void>>();
 
 let closing = false;
 
-/** Stops each command that runs to its end and starts no other, so that the app can close; resolves once a running update, restart or stop ended. */
+/** Stops each command that runs to its end and starts no other, so that the app can close; resolves once a running update, install, restart or stop ended. */
 export const stopCommands = async (): Promise<void> => {
   closing = true;
   for (const stop of awaited) stop();
@@ -254,7 +255,8 @@ const stoppable = (
   const timer = setTimeout(abort, timeoutFor(command, args));
   signal?.addEventListener('abort', abort);
   const ended = Promise.withResolvers<void>();
-  if (command === 'cedarloom' && UNSTOPPABLE.has(args[0] ?? '')) unstoppable.add(ended.promise);
+  if (command === 'cedarloom' && (UNSTOPPABLE.has(args[0] ?? '') || UNSTOPPABLE.has(args.join(' '))))
+    unstoppable.add(ended.promise);
   else awaited.add(abort);
   const settle = () => {
     ended.resolve();
@@ -387,7 +389,11 @@ const READS = new Set([
   'triggers events',
   'triggers list',
 ]);
-const reads = (args: readonly string[]): boolean => READS.has(args[0] ?? '') || READS.has(args.slice(0, 2).join(' '));
+const reads = (args: readonly string[]): boolean =>
+  READS.has(args[0] ?? '') ||
+  READS.has(args.slice(0, 2).join(' ')) ||
+  // `setup --machine` with `--yes` installs.
+  args.join(' ') === 'setup --machine --json';
 
 /**
  * `execIn` whose equal cedarloom reads in one folder share the run that is under way. Any other cedarloom command may change what

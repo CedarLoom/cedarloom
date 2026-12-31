@@ -3632,6 +3632,7 @@
         "select",
         {
           "install": ["Install the cedarloom command"],
+          "agents": ["Set up your agents"],
           "login": ["Log in to the repository host"],
           "setup": ["Set up the first project in its folder"],
           "build": ["Let CedarLoom build there"],
@@ -4229,7 +4230,15 @@
         { "1h": ["Last hour"], "6h": ["Last 6 hours"], "24h": ["Last 24 hours"], "other": ["Last 7 days"] }
       ]
     ],
+    "ui.machine.ask": [
+      "Install the CedarLoom plugin in ",
+      ["agents"],
+      "? This also sets the agents and model roles your user config lacks."
+    ],
+    "ui.machine.codex-hooks": ["Codex hooks: ", ["fix"]],
     "ui.machine.gate": [["id", "select", { "cpu": ["CPU"], "memory": ["Memory"], "other": ["Disk"] }]],
+    "ui.machine.get": ["Install ", ["agent"]],
+    "ui.machine.install": ["Install the plugin"],
     "ui.machine.limit": [
       [
         "state",
@@ -4248,9 +4257,23 @@
         }
       ]
     ],
+    "ui.machine.none": ["No agent found on this computer. Install one:"],
     "ui.machine.room": [
       "Room for about ",
       ["more", "plural", { "one": ["#", " more task"], "other": ["#", " more tasks"] }]
+    ],
+    "ui.machine.state": [
+      [
+        "state",
+        "select",
+        {
+          "ready": ["ready"],
+          "no_plugin": ["without the plugin"],
+          "old_plugin": ["plugin to update"],
+          "signed_out": ["signed out"],
+          "other": ["plugin not checked"]
+        }
+      ]
     ],
     "ui.machine.title": ["This computer"],
     "ui.merge-state": [

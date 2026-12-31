@@ -339,7 +339,7 @@ test('cli: setup --machine outside a clone names what is missing, installs the p
 
   // Before any agent has the plugin, and without a terminal: nothing applied.
   const plan = JSON.parse(run('--json').stdout);
-  assert.deepEqual([plan.agents, plan.repository.login, plan.hosts], [[{ agent: 'antigravity', plugin: null, signedIn: null }], false, ['antigravity']]);
+  assert.deepEqual([plan.agents, plan.repository.login, plan.hosts], [[{ agent: 'antigravity', plugin: null, signedIn: null, signIn: 'agy' }], false, ['antigravity']]);
   assert.ok(plan.steps.includes('log in to GitHub: gh auth login'), JSON.stringify(plan.steps));
   assert.match(run().stdout, /nothing applied: no terminal to ask/);
   assert.ok(!existsSync(installed));
@@ -356,4 +356,9 @@ test('cli: setup --machine outside a clone names what is missing, installs the p
   assert.equal(questions, 2, out);
   assert.ok(existsSync(installed), out);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).agents, ['antigravity'], out);
+
+  // Models that cannot be proposed fail a run with --yes, which would else look done.
+  const failed = spawnSync(process.execPath, [CLI, 'setup', '--machine', '--yes'], { cwd: home, env: { ...env, PATH: bin, TMPDIR: join(home, 'none') }, encoding: 'utf8' });
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.match(failed.stderr, /models: not proposed/);
 });

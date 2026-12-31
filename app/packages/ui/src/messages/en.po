@@ -6029,7 +6029,7 @@ msgstr "Task"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, install {Install the cedarloom command} login {Log in to the repository host} setup {Set up the first project in its folder} build {Let CedarLoom build there} start {Start the watcher} other {Mark the first ticket ready}}"
+msgstr "{step, select, install {Install the cedarloom command} agents {Set up your agents} login {Log in to the repository host} setup {Set up the first project in its folder} build {Let CedarLoom build there} start {Start the watcher} other {Mark the first ticket ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"
@@ -9870,6 +9870,30 @@ msgstr "Open Tickets"
 #. js-lingui-explicit-id
 msgid "ui.home.hide-steps"
 msgstr "Hide the first steps"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.ask"
+msgstr "Install the CedarLoom plugin in {agents}? This also sets the agents and model roles your user config lacks."
+
+#. js-lingui-explicit-id
+msgid "ui.machine.codex-hooks"
+msgstr "Codex hooks: {fix}"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.get"
+msgstr "Install {agent}"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.install"
+msgstr "Install the plugin"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.none"
+msgstr "No agent found on this computer. Install one:"
+
+#. js-lingui-explicit-id
+msgid "ui.machine.state"
+msgstr "{state, select, ready {ready} no_plugin {without the plugin} old_plugin {plugin to update} signed_out {signed out} other {plugin not checked}}"
 
 #. js-lingui-explicit-id
 msgid "ui.add.action"

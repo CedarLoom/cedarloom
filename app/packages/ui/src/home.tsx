@@ -18,6 +18,7 @@ import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
 import { FirstSteps, useFirstTaskDue } from './first-steps.tsx';
+import { machineDue, useMachineSetup } from './machine-step.tsx';
 import { AddProject } from './project-changes.tsx';
 import type { components } from './openapi.d.ts';
 import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
@@ -232,13 +233,19 @@ const refsOf = (watched: Watched, ended: readonly Task[] | null, at: { now: numb
   [...factoryTasks(watched, { ...at, stuckMinutes: null }), ...(ended ?? [])].map(({ repo }) => repo);
 
 // The first steps as the whole page while no project is watched or no read answers, else null.
-const stepsAlone = (client: Api, repos: WatchedRepos, answers: ReturnType<typeof useAttentionAnswers>): ReactNode => {
-  const steps = <FirstSteps client={client} watched={repos} answers={answers} />;
+const stepsAlone = (
+  client: Api,
+  repos: WatchedRepos,
+  machine: ReturnType<typeof useMachineSetup>,
+  answers: ReturnType<typeof useAttentionAnswers>,
+): ReactNode => {
+  const steps = <FirstSteps client={client} watched={repos} machine={machine} answers={answers} />;
   // Without the command or the plugin no read answers, the login's among them, so the steps stand without their errors.
   if (commandMissing(repos) || refusalOf(repos.answered)?.code === 'plugin.missing') return steps;
   if (!watchesNone(repos)) return null;
-  // The list waits for the owner steps and the watcher, so no mark or command pushes the steps down.
-  if (answers.steps.answered === null || answers.runs.answered === null) return <Pending reads={undefined} />;
+  // The list waits for the owner steps, the watcher and the agents, so no mark or command pushes the steps down.
+  if (answers.steps.answered === null || answers.runs.answered === null || machine.answered === null)
+    return <Pending reads={undefined} />;
   return (
     <Stack>
       <Text>{text('ui.projects.none')}</Text>
@@ -269,17 +276,22 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   const journal = dataOf(journalRead.answered);
   const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;
   const first = useFirstTaskDue(client, ended);
+  const machine = useMachineSetup(client, machineDue(repos, first.due));
+  const machineRead = useOnceTrue(machine.answered !== null);
   // Whether a project is watched decides the whole page, so it waits for that list rather than change under the reader.
   if (repos.answered === null) return <Pending reads="repos" />;
-  const alone = stepsAlone(client, repos, answers);
+  const alone = stepsAlone(client, repos, machine, answers);
   if (alone !== null) return alone;
-  if (first.reading) return <Pending reads={undefined} />;
+  // The steps wait for the agents too, so these push nothing down.
+  if (first.reading || (first.due && !machineRead)) return <Pending reads={undefined} />;
   const watched = dataOf(overview.answered);
   const refs = watched === null ? null : refsOf(watched, ended, { now, links });
   return (
     <Stack>
       <AttentionFailures asked={[answers.tasks, journalRead, reportRead]} />
-      {first.due && <FirstSteps client={client} watched={repos} answers={answers} hide={first.hide} />}
+      {first.due && (
+        <FirstSteps client={client} watched={repos} machine={machine} answers={answers} hide={first.hide} />
+      )}
       <Scoped refs={refs}>
         {(keep) => (
           <Watching

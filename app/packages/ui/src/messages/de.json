@@ -3814,6 +3814,7 @@
         "select",
         {
           "install": ["Installieren Sie den Befehl cedarloom"],
+          "agents": ["Richten Sie Ihre Agenten ein"],
           "login": ["Melden Sie sich beim Repository-Host an"],
           "setup": ["Richten Sie das erste Projekt in seinem Ordner ein"],
           "build": ["Lassen Sie CedarLoom dort bauen"],
@@ -4452,7 +4453,15 @@
         }
       ]
     ],
+    "ui.machine.ask": [
+      "Das CedarLoom-Plugin in ",
+      ["agents"],
+      " installieren? Das setzt auch die Agenten und Modellrollen, die Ihrer Benutzerkonfiguration fehlen."
+    ],
+    "ui.machine.codex-hooks": ["Codex-Hooks: ", ["fix"]],
     "ui.machine.gate": [["id", "select", { "cpu": ["CPU"], "memory": ["Speicher"], "other": ["Festplatte"] }]],
+    "ui.machine.get": [["agent"], " installieren"],
+    "ui.machine.install": ["Plugin installieren"],
     "ui.machine.limit": [
       [
         "state",
@@ -4471,9 +4480,23 @@
         }
       ]
     ],
+    "ui.machine.none": ["Auf diesem Rechner wurde kein Agent gefunden. Installieren Sie einen:"],
     "ui.machine.room": [
       "Platz für etwa ",
       ["more", "plural", { "one": ["#", " weitere Aufgabe"], "other": ["#", " weitere Aufgaben"] }]
+    ],
+    "ui.machine.state": [
+      [
+        "state",
+        "select",
+        {
+          "ready": ["bereit"],
+          "no_plugin": ["ohne das Plugin"],
+          "old_plugin": ["Plugin zu aktualisieren"],
+          "signed_out": ["abgemeldet"],
+          "other": ["Plugin nicht geprüft"]
+        }
+      ]
     ],
     "ui.machine.title": ["Dieser Computer"],
     "ui.merge-state": [

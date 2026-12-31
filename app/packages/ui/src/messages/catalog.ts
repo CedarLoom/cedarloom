@@ -1054,9 +1054,15 @@ export const MESSAGE_IDS = [
   'ui.logs.lines',
   'ui.logs.none',
   'ui.logs.since',
+  'ui.machine.ask',
+  'ui.machine.codex-hooks',
   'ui.machine.gate',
+  'ui.machine.get',
+  'ui.machine.install',
   'ui.machine.limit',
+  'ui.machine.none',
   'ui.machine.room',
+  'ui.machine.state',
   'ui.machine.title',
   'ui.merge-state',
   'ui.message.close',
@@ -3575,9 +3581,15 @@ export interface MessagePlaceholders {
   'ui.logs.lines': never;
   'ui.logs.none': 'filtered';
   'ui.logs.since': 'since';
+  'ui.machine.ask': 'agents';
+  'ui.machine.codex-hooks': 'fix';
   'ui.machine.gate': 'id';
+  'ui.machine.get': 'agent';
+  'ui.machine.install': never;
   'ui.machine.limit': 'limit' | 'state';
+  'ui.machine.none': never;
   'ui.machine.room': 'more';
+  'ui.machine.state': 'state';
   'ui.machine.title': never;
   'ui.merge-state': 'state';
   'ui.message.close': never;

@@ -1,6 +1,7 @@
 {
   "specs": {
     "accounts.spec.ts": ["accounts.tsx"],
+    "setup.spec.ts": ["home.tsx"],
     "bench.spec.ts": ["bench-show.tsx", "bench-start.tsx", "bench-try.tsx", "bench.tsx", "settings.tsx", "tasks.tsx"],
     "queue.spec.ts": ["projects.tsx", "tickets-page.tsx"],
     "cost.spec.ts": [

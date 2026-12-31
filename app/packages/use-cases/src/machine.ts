@@ -19,6 +19,7 @@ import {
   ResourcesPast,
   HealthReport,
   SetupChecks,
+  MachineSetup,
   UsageResult,
   type ReplayQuery,
   type TriageQuery,
@@ -145,6 +146,14 @@ export const autonomyFull = (exec: Exec): Promise<Opened<AutonomyFull>> =>
 export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {
   return cliCompat(await capabilities(exec), app);
 };
+
+/** The agents on the computer with their plugin and sign-in, from `cedarloom setup --machine --json`, which changes nothing. */
+export const machineSetup = (exec: Exec): Promise<Opened<MachineSetup>> =>
+  whole(exec, 'cedarloom', ['setup', '--machine', '--json'], MachineSetup);
+
+/** Installs the plugin in the agents that lack it and sets the models the user config lacks: the owner said yes. */
+export const machineInstall = (exec: Exec): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['setup', '--machine', '--yes']);
 
 /** Runs `cedarloom update`, updating the plugin and CLI and restarting a running watcher. */
 export const cliUpdate = (exec: Exec): Promise<Opened<string>> => printed(exec, 'cedarloom', ['update']);

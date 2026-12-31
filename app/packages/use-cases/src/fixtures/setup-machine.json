@@ -1,0 +1,27 @@
+{
+  "agents": [
+    {
+      "agent": "claude",
+      "plugin": "0.75.0",
+      "signedIn": true,
+      "signIn": "claude auth login"
+    },
+    {
+      "agent": "codex",
+      "plugin": null,
+      "signedIn": false,
+      "signIn": "codex login"
+    }
+  ],
+  "git": true,
+  "repository": {
+    "provider": "github",
+    "program": "gh",
+    "found": true,
+    "login": true
+  },
+  "hosts": ["codex"],
+  "codexHooks": "after this install, trust the CedarLoom hooks in Codex: /hooks",
+  "items": [],
+  "steps": []
+}

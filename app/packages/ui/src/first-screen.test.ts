@@ -58,6 +58,7 @@ const home = (
     [['overview'], okAnswer(overview)],
     [['runs'], okAnswer({ running: false, scopes: [], runs: [] })],
     [['cli-compat'], okAnswer({ status: 'ok', version: '1.2.3', app: '1.2.3' })],
+    [['accounts', 'machine'], okAnswer({ agents: [], hosts: [], codexHooks: null })],
     [['tasks', { since: '336h' }], okAnswer({ tasks })],
     [['tasks'], okAnswer({ tasks })],
   ]);
@@ -67,7 +68,7 @@ it('shows only the first steps while no project is watched', async () => {
   const none = await home([]);
   expect(none).toContain('cedarloom setup');
   expect(none).toContain('href="/tickets"');
-  expect(none.match(/<li\b/g)).toHaveLength(6);
+  expect(none.match(/<li\b/g)).toHaveLength(7);
   expect(none).not.toContain('overview-facts');
   // Neither page shows before the list is read, so none changes into the other.
   const unread = await home(null);

@@ -55,6 +55,7 @@ const documents: [string, string, () => unknown][] = [
     'run-log',
     'run-show',
     'scores',
+    'setup-machine',
     'status',
     'tasks',
     'tickets',

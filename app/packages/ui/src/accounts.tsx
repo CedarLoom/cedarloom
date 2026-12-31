@@ -462,7 +462,7 @@ const AgentAccounts = ({
   return (
     <>
       <Section title={agent.agent} aside={aside}>
-        {agent.signIn !== null && <SignInState signIn={agent.signIn} />}
+        {agent.signIn !== null && <SignInState agent={agent.agent} signIn={agent.signIn} />}
         {agent.state === 'read' && agent.signIn?.state !== 'not-installed' && <Reading parts={parts} {...shown} />}
         {agent.state === 'unknown' && ownWhy(agent) && (
           <Text size="sm">{text('ui.accounts.unknown', { why: agent.why ?? '' })}</Text>

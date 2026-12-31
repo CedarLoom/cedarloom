@@ -9845,6 +9845,30 @@
         "required": ["output", "restart"],
         "additionalProperties": false
       },
+      "MachineSetupInput": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
+                "plugin": { "type": ["string", "null"] },
+                "signedIn": { "type": ["boolean", "null"] },
+                "signIn": { "type": "string" }
+              },
+              "required": ["agent", "plugin", "signedIn", "signIn"]
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] }
+          },
+          "codexHooks": { "type": ["string", "null"] }
+        },
+        "required": ["agents", "hosts", "codexHooks"]
+      },
       "CliFixInput": {
         "oneOf": [
           {
@@ -23485,6 +23509,32 @@
         "required": ["output", "restart"],
         "additionalProperties": false
       },
+      "MachineSetup": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] },
+                "plugin": { "type": ["string", "null"] },
+                "signedIn": { "type": ["boolean", "null"] },
+                "signIn": { "type": "string" }
+              },
+              "required": ["agent", "plugin", "signedIn", "signIn"],
+              "additionalProperties": false
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode", "copilot"] }
+          },
+          "codexHooks": { "type": ["string", "null"] }
+        },
+        "required": ["agents", "hosts", "codexHooks"],
+        "additionalProperties": false
+      },
       "CliFix": {
         "oneOf": [
           {
@@ -28777,6 +28827,40 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CliUpdated" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/setup/machine": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MachineSetup" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      },
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",
