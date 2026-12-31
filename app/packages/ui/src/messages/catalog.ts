@@ -1076,6 +1076,12 @@ export const MESSAGE_IDS = [
   'ui.machine.title',
   'ui.merge-state',
   'ui.message.close',
+  'ui.migrate.backups',
+  'ui.migrate.changes',
+  'ui.migrate.no',
+  'ui.migrate.refused',
+  'ui.migrate.update',
+  'ui.migrate.yes',
   'ui.model.class',
   'ui.model.clear',
   'ui.model.current',
@@ -3613,6 +3619,12 @@ export interface MessagePlaceholders {
   'ui.machine.title': never;
   'ui.merge-state': 'state';
   'ui.message.close': never;
+  'ui.migrate.backups': 'files';
+  'ui.migrate.changes': never;
+  'ui.migrate.no': never;
+  'ui.migrate.refused': never;
+  'ui.migrate.update': never;
+  'ui.migrate.yes': never;
   'ui.model.class': never;
   'ui.model.clear': never;
   'ui.model.current': 'from' | 'texts';

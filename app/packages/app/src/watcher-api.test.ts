@@ -380,7 +380,7 @@ describe('the answer stored before a start', () => {
 
   it('a CLI update drops the stored answers that name what is installed, a watcher start every one', async () => {
     const kept = new Map<string, unknown>(['setup', 'todo', 'overview', 'report 7d'].map((name) => [name, {}]));
-    const done = { 'cedarloom update': 'updated\n', 'cedarloom start': 'watcher: started\n' };
+    const done = { 'cedarloom update --json': 'updated\n', 'cedarloom start': 'watcher: started\n' };
     const { send } = await served(done, {}, undefined, storeOf(kept));
     expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
     expect([...kept.keys()]).toEqual(['overview', 'report 7d']);
@@ -414,7 +414,7 @@ describe('CLI compatibility routes', () => {
     const { send, post, ran } = await served({
       'cedarloom config show --json --local': JSON.stringify({ models: { build: { layer: 'user' } } }),
       'cedarloom capabilities --json': '{"version": "0.8.0"}',
-      'cedarloom update': 'updated cedarloom\n',
+      'cedarloom update --json': 'updated cedarloom\n',
     });
     expect(await send('GET', '/api/cli/compat')).toEqual([200, { status: 'mismatch', version: '0.8.0', app: '0.9.0' }]);
     expect(await send('GET', '/api/agents')).toEqual([
@@ -422,9 +422,9 @@ describe('CLI compatibility routes', () => {
       { code: 'cli.mismatch', params: { version: '0.8.0', app: '0.9.0' } },
     ]);
     expect(await post('/api/cli/update', {}, READER)).toEqual([403, { code: 'session.csrf', params: {} }]);
-    expect(ran).not.toContain('cedarloom update');
+    expect(ran).not.toContain('cedarloom update --json');
     expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n', restart: null }]);
-    expect(ran).toContain('cedarloom update');
+    expect(ran).toContain('cedarloom update --json');
   });
 });
 
@@ -441,7 +441,7 @@ describe('CLI update and the app restart', () => {
     const asked: string[] = [];
     let handedOver = false;
     const { send } = await served(
-      { 'cedarloom capabilities --json': '{"version": "cedarloom 1.0.0"}', 'cedarloom update': 'updated\n' },
+      { 'cedarloom capabilities --json': '{"version": "cedarloom 1.0.0"}', 'cedarloom update --json': 'updated\n' },
       {},
       async (version) => {
         asked.push(version);
@@ -460,7 +460,7 @@ describe('CLI update and the app restart', () => {
   it('an update that leaves the command at the app version restarts nothing', async () => {
     const asked: string[] = [];
     const { send } = await served(
-      { 'cedarloom capabilities --json': '{"version": "0.9.0"}', 'cedarloom update': 'updated\n' },
+      { 'cedarloom capabilities --json': '{"version": "0.9.0"}', 'cedarloom update --json': 'updated\n' },
       {},
       async (version) => {
         asked.push(version);
@@ -476,7 +476,7 @@ describe('CLI update cache reset under in-flight reads and deferred errors', () 
   it('answers the first read after a successful CLI update with a fresh read', async () => {
     const answers: Record<string, string> = {
       [DOCTOR]: JSON.stringify(checks('pass')),
-      'cedarloom update': 'updated\n',
+      'cedarloom update --json': 'updated\n',
     };
     const { send } = await served(answers);
     expect(await send('GET', '/api/setup')).toEqual([200, checks('pass')]);

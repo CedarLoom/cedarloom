@@ -1,4 +1,5 @@
 import {
+  ConfigMigration,
   AnonymousReport,
   type CliCompat,
   cliCompat,
@@ -155,8 +156,16 @@ export const machineSetup = (exec: Exec): Promise<Opened<MachineSetup>> =>
 export const machineInstall = (exec: Exec): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['setup', '--machine', '--yes']);
 
-/** Runs `cedarloom update`, updating the plugin and CLI and restarting a running watcher. */
-export const cliUpdate = (exec: Exec): Promise<Opened<string>> => printed(exec, 'cedarloom', ['update']);
+/** Runs `cedarloom update`, updating the plugin and CLI and restarting a running watcher; `rewrite` says yes to the rewrite of the config. */
+export const cliUpdate = (exec: Exec, rewrite = false): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['update', '--json', ...(rewrite ? ['--migrate-config'] : [])]);
+
+/** What `cedarloom config migrate` would change, from its dry run, which writes nothing. */
+export const configMigration = (exec: Exec): Promise<Opened<ConfigMigration>> =>
+  whole(exec, 'cedarloom', ['config', 'migrate', '--dry-run', '--json'], ConfigMigration);
+
+/** Rewrites the config of an earlier form: the owner said yes. */
+export const configMigrate = (exec: Exec): Promise<Opened<string>> => printed(exec, 'cedarloom', ['config', 'migrate']);
 
 const cliFixArgs = (fix: CliFix): readonly string[] => {
   if (fix.kind === 'watcher-start') return ['start'];

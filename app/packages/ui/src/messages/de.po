@@ -68,6 +68,30 @@ msgid "ui.message.close"
 msgstr "Diese Meldung schließen"
 
 #. js-lingui-explicit-id
+msgid "ui.migrate.backups"
+msgstr "Kopien der alten Dateien: {files}"
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.changes"
+msgstr "Die Neufassung ändert diese Schlüssel. Die geltenden Einstellungen bleiben gleich."
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.no"
+msgstr "Jetzt nicht"
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.refused"
+msgstr "Das behebt keine Neufassung. Bitte von Hand korrigieren:"
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.update"
+msgstr "Konfiguration neu schreiben und aktualisieren"
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.yes"
+msgstr "Konfiguration neu schreiben"
+
+#. js-lingui-explicit-id
 msgid "ui.note.kaizen"
 msgstr "{tab, select, checks {Worauf jede fertige Aufgabe geprüft wird.} mishaps {Was schiefging, und wie oft.} proposals {Was CedarLoom ändern würde. Sie entscheiden.} choices {Was CedarLoom ohne Rückfrage entschieden hat.} triage {Wie offene Tickets ihr Risiko und ihre Priorität bekamen.} other {Wie gut die beendeten Aufgaben waren.}}"
 

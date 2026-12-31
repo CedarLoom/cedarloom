@@ -1,13 +1,14 @@
-import { type AppRestart, issueUrl, Refusal } from '@cedarloom/core';
+import { type AppRestart, ConfigMigration, issueUrl, Refusal } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Loader, Stack, Text } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useMatches } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { useOptionalClient } from './client-context.ts';
+import { useOptionalClient, useReadOnly } from './client-context.ts';
 import { CopyLine } from './copy-line.tsx';
 import { detectOs } from './github-page.ts';
 import { text } from './message.ts';
+import { RewriteChanges } from './rewrite-changes.tsx';
 
 const refusalActionKind = (refusal: Refusal): 'update' | 'report' | 'login' | null => {
   if (refusal.code === 'cli.mismatch') return 'update';
@@ -16,8 +17,12 @@ const refusalActionKind = (refusal: Refusal): 'update' | 'report' | 'login' | nu
   return null;
 };
 
-/** What an update came to: its output, the restart that follows it, or why it failed. */
-export type Updated = { output: string } | { failed: string } | { output: string; restart: AppRestart };
+const Rewrite = ConfigMigration.pick({ changes: true, backups: true });
+type Rewrite = Pick<ConfigMigration, 'changes' | 'backups'>;
+
+/** What an update came to: its output, the restart that follows it, or why it failed, with the rewrite it waits for a yes to. */
+export type Updated =
+  { output: string } | { failed: string; rewrite?: Rewrite } | { output: string; restart: AppRestart };
 
 type UpdateState = 'idle' | 'running' | Updated;
 
@@ -66,21 +71,30 @@ const RestartNote = ({ restart }: { restart: AppRestart }): ReactNode =>
     <Text size="sm">{restartText(restart)}</Text>
   );
 
+const refusedUpdate = (error: unknown): Updated => {
+  const parsed = Refusal.safeParse(error);
+  if (!parsed.success) return { failed: text('ui.unreachable') };
+  const { code, params } = parsed.data;
+  const failed = text(code, params);
+  return code === 'config.rewrite' ? { failed, rewrite: Rewrite.parse(params) } : { failed };
+};
+
 /**
  * Runs `cedarloom update` through the app server, the only route that runs it, and gives `shown` its answer at once. When the
  * app stays, it then refreshes the views; when the update left the app at another version, the answer holds the restart,
- * and for one under way it waits for the restarted app and signs the page in there, which reloads it.
+ * and for one under way it waits for the restarted app and signs the page in there, which reloads it. `rewrite` says yes to
+ * the rewrite of the config that a refused update named.
  */
 export const updateCli = async (
   client: Api,
   queries: QueryClient,
   shown: (updated: Updated) => void,
+  rewrite = false,
 ): Promise<Updated> => {
   try {
-    const answer = await client.POST('/api/cli/update');
+    const answer = await client.POST(rewrite ? '/api/cli/update/rewrite' : '/api/cli/update');
     if (!answer.response.ok || answer.data === undefined) {
-      const parsed = Refusal.safeParse(answer.error);
-      return { failed: parsed.success ? text(parsed.data.code, parsed.data.params) : text('ui.unreachable') };
+      return refusedUpdate(answer.error);
     }
     const { output, restart } = answer.data;
     if (restart === null) {
@@ -118,11 +132,13 @@ const UpdateResult = ({ state }: { state: Exclude<UpdateState, string> }): React
 /** Button that runs the update with `updateCli` and shows its output, the restart that follows it, or its refusal. */
 export const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
   const queries = useQueryClient();
+  const readOnly = useReadOnly();
   const [state, setState] = useState<UpdateState>('idle');
-  const run = async (): Promise<void> => {
+  const run = async (rewrite = false): Promise<void> => {
     setState('running');
-    setState(await updateCli(client, queries, setState));
+    setState(await updateCli(client, queries, setState, rewrite));
   };
+  const rewrite = typeof state === 'object' && 'rewrite' in state ? state.rewrite : undefined;
   return (
     <Stack gap="xs" align="flex-start">
       <Button
@@ -135,6 +151,21 @@ export const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
         {text('ui.cli.update')}
       </Button>
       {typeof state === 'object' && <UpdateResult state={state} />}
+      {rewrite !== undefined && (
+        <>
+          <RewriteChanges {...rewrite} />
+          {!readOnly && (
+            <Group gap="xs">
+              <Button size="xs" onClick={() => void run(true)}>
+                {text('ui.migrate.update')}
+              </Button>
+              <Button size="xs" variant="default" onClick={() => setState('idle')}>
+                {text('ui.migrate.no')}
+              </Button>
+            </Group>
+          )}
+        </>
+      )}
     </Stack>
   );
 };

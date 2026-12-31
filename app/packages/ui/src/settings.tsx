@@ -18,6 +18,7 @@ import type { Api } from './api.ts';
 import { AutonomyBlock } from './autonomy.tsx';
 import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
+import { ConfigRepair } from './config-repair.tsx';
 import { NotifyTest, RemoveLine, Webhooks } from './deliveries.tsx';
 import { Display, DISPLAY_KEYS, useChangedDisplay } from './display.tsx';
 import { EntryActions } from './entry-actions.tsx';
@@ -27,7 +28,7 @@ import { FeatureGroups, heldByUser } from './features.tsx';
 import { WithFindings } from './findings.tsx';
 import { GuardRules } from './guards.tsx';
 import { HostSection } from './host-settings.tsx';
-import { Answers, dataOf, FailedAnswer, useAnswer } from './load.tsx';
+import { Answers, dataOf, FailedAnswer, refusalOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { OverridesContext } from './overridden.tsx';
 import { PlaceRead } from './place-settings.tsx';
@@ -585,6 +586,7 @@ const Read = ({ client, ...shown }: PageProps): ReactNode => {
     <OverridesContext value={set?.overrides ?? []}>
       <Answers asked={[settings, features]}>
         <FailedAnswer {...overrides} />
+        {refusalOf(settings.answered) !== null && <ConfigRepair client={client} />}
         <WithFindings findings={set?.findings ?? []}>
           {read !== null && states !== null && (
             <Shown

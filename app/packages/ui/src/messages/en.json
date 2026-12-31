@@ -4304,6 +4304,12 @@
       ]
     ],
     "ui.message.close": ["Close this message"],
+    "ui.migrate.backups": ["Copies of the old files: ", ["files"]],
+    "ui.migrate.changes": ["The rewrite changes these keys. The settings in force stay as they are."],
+    "ui.migrate.no": ["Not now"],
+    "ui.migrate.refused": ["No rewrite mends this. Fix it by hand:"],
+    "ui.migrate.update": ["Rewrite the config and update"],
+    "ui.migrate.yes": ["Rewrite the config"],
     "ui.model.class": ["Risk class models"],
     "ui.model.clear": ["Clear"],
     "ui.model.current": [

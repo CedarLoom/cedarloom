@@ -68,6 +68,30 @@ msgid "ui.message.close"
 msgstr "Close this message"
 
 #. js-lingui-explicit-id
+msgid "ui.migrate.backups"
+msgstr "Copies of the old files: {files}"
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.changes"
+msgstr "The rewrite changes these keys. The settings in force stay as they are."
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.no"
+msgstr "Not now"
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.refused"
+msgstr "No rewrite mends this. Fix it by hand:"
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.update"
+msgstr "Rewrite the config and update"
+
+#. js-lingui-explicit-id
+msgid "ui.migrate.yes"
+msgstr "Rewrite the config"
+
+#. js-lingui-explicit-id
 msgid "ui.note.kaizen"
 msgstr "{tab, select, checks {What each finished task is checked for.} mishaps {What went wrong, and how often.} proposals {What CedarLoom suggests to change. You decide.} choices {What CedarLoom decided without asking you.} triage {How open tickets got their risk and their priority.} other {How good the finished tasks were.}}"
 

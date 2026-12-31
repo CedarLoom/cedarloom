@@ -309,6 +309,7 @@ export {
   PrintedVersion,
   CliCompat,
   CliUpdated,
+  ConfigMigration,
   classifyShapeRefusal,
   cliCompat,
   compatRefusal,
