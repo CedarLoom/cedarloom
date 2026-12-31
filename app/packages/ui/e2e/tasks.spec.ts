@@ -501,6 +501,11 @@ const runningView = async (page: Page, answers: Answers = {}, path = RUNNING_PAT
 };
 const STOP = 'Stop the agent of acme/app#12';
 const TELL = 'Send a note to the agent of acme/app#12';
+// The answer of a command that failed with `message`.
+const failedCommand = (command: string, message: string): Reply => [
+  502,
+  { code: 'command.failed', params: { command, exitCode: 1, message } },
+];
 const refusedStop: Reply = [
   502,
   {
@@ -553,7 +558,7 @@ test('the task page sends a note to the agent, keeps a refused one in its field,
   let running = true;
   const refusal = 'acme/app#12: its session provider terminal cannot continue a worker: nothing stopped, no note sent';
   const command = 'cedarloom tell --job coordinator-acme-app-12 -- acme/app#12';
-  const refused: Reply = [502, { code: 'command.failed', params: { command, exitCode: 1, message: refusal } }];
+  const refused = failedCommand(command, refusal);
   const replies: Reply[] = [refused, [200, { output: 'acme/app#12: job coordinator-acme-app-12 stopped' }]];
   const panel = await runningView(page, {
     'GET /api/overview': () => [200, running ? withJob('running') : { ...overview, inProgress: [] }],
@@ -592,6 +597,125 @@ test('the task page sends a note to the agent, keeps a refused one in its field,
   ]);
 });
 
+const TAKE = 'Take over acme/app#12';
+const GIVE_BACK = 'Give back acme/app#12';
+
+test('the task page takes a running task over and shows where its work lies, and a no takes nothing', async ({
+  page,
+}) => {
+  let status = 'running';
+  const panel = await runningView(page, {
+    'GET /api/overview': () => [200, withJob(status)],
+    'POST /api/watcher/take': () => {
+      status = 'taken';
+      return [200, { worktree: '/work/app-12', session: { open: 'claude --resume 1a2b' } }];
+    },
+  });
+  const sent = postsOf(page);
+  const take = panel.getByRole('button', { name: TAKE });
+  const pane = page.getByRole('complementary', { name: 'Take over this task?' });
+  await take.press('Enter');
+  await expect(pane).toContainText('The agent of acme/app#12 stops.');
+  await expect(pane.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(pane).toHaveCount(0);
+  expect(sent).toEqual([]);
+  await take.press('Enter');
+  await accessibleInBoth(page);
+  await pane.getByRole('button', { name: 'Take over' }).press('Enter');
+  await expect(pane.getByText('/work/app-12')).toBeVisible();
+  await expect(pane.getByText('claude --resume 1a2b')).toBeVisible();
+  await expect(panel.getByText('the watcher waits')).toBeVisible();
+  await expect(panel.getByRole('button', { name: GIVE_BACK })).toBeVisible();
+  await expect(take).toHaveCount(0);
+  expect(sent).toEqual([['/api/watcher/take', { task: 'acme/app#12' }]]);
+});
+
+// The page of a taken acme/app#12, whose handbacks answer `replies` in turn, then as handed back.
+const takenView = async (page: Page, replies: Reply[] = []) => {
+  const panel = await runningView(page, {
+    'GET /api/overview': () => [200, withJob('taken')],
+    'POST /api/watcher/handback': () => replies.shift() ?? [200, { output: 'acme/app#12: handed back' }],
+  });
+  const pane = page.getByRole('complementary', { name: 'Give back' });
+  return {
+    sent: postsOf(page),
+    pane,
+    send: pane.getByRole('button', { name: 'Give back', exact: true }),
+    open: () => panel.getByRole('button', { name: GIVE_BACK }).press('Enter'),
+  };
+};
+
+test('the task page gives a taken task back with each choice and keeps a refused one', async ({ page }) => {
+  const refusal = 'acme/app#12: a push git refused: nothing handed back';
+  const refused = failedCommand('cedarloom handback acme/app#12', refusal);
+  const replies: Reply[] = [refused];
+  const { sent, pane, send, open } = await takenView(page, replies);
+  const stage = pane.getByLabel('Goes on at');
+  const answered = async () => {
+    await expect(pane.getByText('acme/app#12: handed back')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(pane).toHaveCount(0);
+  };
+
+  await open();
+  await accessibleInBoth(page);
+  await pane.getByRole('radio', { name: 'Push' }).check();
+  await stage.selectOption({ label: 'Review' });
+  await pane.getByLabel('What you did (optional)').fill('Fixed the parser.');
+  await send.press('Enter');
+  await expect(pane.getByRole('alert')).toContainText('nothing handed back');
+  await expect(pane.getByRole('radio', { name: 'Push' })).toBeChecked();
+  await send.press('Enter');
+  await answered();
+
+  await open();
+  await send.press('Enter');
+  await answered();
+
+  await open();
+  await stage.selectOption({ label: 'Merge' });
+  await send.press('Enter');
+  await answered();
+
+  const task = 'acme/app#12';
+  const pushed = { task, changes: 'push', stage: 'review', summary: 'Fixed the parser.' };
+  const bodies = [pushed, pushed, { task, changes: 'keep' }, { task, changes: 'keep', stage: 'merge' }];
+  expect(sent).toEqual(bodies.map((body) => ['/api/watcher/handback', body]));
+});
+
+test('giving a task back asks once more before a discard, and a no sends nothing', async ({ page }) => {
+  const { sent, pane, send, open } = await takenView(page);
+  await open();
+  await pane.getByRole('radio', { name: 'Discard' }).check();
+  await pane.getByLabel('Goes on at').selectOption({ label: 'Build' });
+  await send.press('Enter');
+  await expect(pane).toContainText('cannot be brought back');
+  await expect(pane.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(pane.getByRole('radio', { name: 'Discard' })).toBeChecked();
+  expect(sent).toEqual([]);
+  await send.press('Enter');
+  await pane.getByRole('button', { name: 'Discard and give back' }).press('Enter');
+  await expect(pane.getByText('acme/app#12: handed back')).toBeFocused();
+  const body = { task: 'acme/app#12', changes: 'discard', stage: 'build' };
+  expect(sent).toEqual([['/api/watcher/handback', body]]);
+});
+
+test('an app that only reads has no Take over and no Give back', async ({ page }) => {
+  for (const status of ['running', 'taken']) {
+    // oxlint-disable-next-line no-await-in-loop -- one page shows the answers in turn
+    const panel = await runningView(page, {
+      'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }],
+      'GET /api/overview': () => [200, withJob(status)],
+    });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('heading', { name: 'Add the export' })).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('button', { name: /^(Take over|Give back)/ })).toHaveCount(0);
+  }
+});
+
 // acme/app#12, whose last job failed, on its page.
 const FAILED = { ...RUNNING, outcome: 'failed', end: '2026-11-19T05:40:00.000Z' };
 const RETRY = 'Retry acme/app#12';
@@ -604,10 +728,7 @@ test('the task page retries a failed task with a note, from its commits or fresh
   page,
 }) => {
   const refusal = 'acme/app#12: nothing pushed: push the kept branch yourself';
-  const refused: Reply = [
-    502,
-    { code: 'command.failed', params: { command: 'cedarloom retry acme/app#12', exitCode: 1, message: refusal } },
-  ];
+  const refused = failedCommand('cedarloom retry acme/app#12', refusal);
   const replies: Reply[] = [refused, [200, { output: 'acme/app#12: starts again from the start' }]];
   const panel = await runningView(page, {
     ...failedView(),

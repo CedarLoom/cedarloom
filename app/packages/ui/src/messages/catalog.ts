@@ -816,6 +816,17 @@ export const MESSAGE_IDS = [
   'ui.gates.open',
   'ui.gates.refused',
   'ui.gates.title',
+  'ui.give-back.about',
+  'ui.give-back.action',
+  'ui.give-back.action-task',
+  'ui.give-back.change',
+  'ui.give-back.changes',
+  'ui.give-back.discard',
+  'ui.give-back.discard-ask',
+  'ui.give-back.stage',
+  'ui.give-back.stage-about',
+  'ui.give-back.stage-option',
+  'ui.give-back.summary',
   'ui.guards.action',
   'ui.guards.add',
   'ui.guards.count',
@@ -2197,6 +2208,13 @@ export const MESSAGE_IDS = [
   'ui.stop.ask',
   'ui.stop.confirm',
   'ui.stop.lost',
+  'ui.take.about',
+  'ui.take.action',
+  'ui.take.action-task',
+  'ui.take.ask',
+  'ui.take.folder',
+  'ui.take.session',
+  'ui.take.waits',
   'ui.task.events.filter',
   'ui.task.events.gone',
   'ui.task.events.kept',
@@ -3311,6 +3329,17 @@ export interface MessagePlaceholders {
   'ui.gates.open': never;
   'ui.gates.refused': never;
   'ui.gates.title': never;
+  'ui.give-back.about': 'task';
+  'ui.give-back.action': never;
+  'ui.give-back.action-task': 'task';
+  'ui.give-back.change': 'changes';
+  'ui.give-back.changes': never;
+  'ui.give-back.discard': never;
+  'ui.give-back.discard-ask': never;
+  'ui.give-back.stage': never;
+  'ui.give-back.stage-about': never;
+  'ui.give-back.stage-option': 'stage';
+  'ui.give-back.summary': never;
   'ui.guards.action': 'action';
   'ui.guards.add': never;
   'ui.guards.count': 'count';
@@ -4692,6 +4721,13 @@ export interface MessagePlaceholders {
   'ui.stop.ask': never;
   'ui.stop.confirm': never;
   'ui.stop.lost': 'task';
+  'ui.take.about': 'task';
+  'ui.take.action': never;
+  'ui.take.action-task': 'task';
+  'ui.take.ask': never;
+  'ui.take.folder': 'named';
+  'ui.take.session': never;
+  'ui.take.waits': never;
   'ui.task.events.filter': never;
   'ui.task.events.gone': 'time';
   'ui.task.events.kept': 'time';

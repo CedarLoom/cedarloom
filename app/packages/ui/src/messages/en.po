@@ -9954,3 +9954,75 @@ msgstr "The folder of {repo} becomes {path}."
 #. js-lingui-explicit-id
 msgid "ui.add.other"
 msgstr "This folder holds {target}, not {repo}."
+
+#. js-lingui-explicit-id
+msgid "ui.take.action"
+msgstr "Take over"
+
+#. js-lingui-explicit-id
+msgid "ui.take.action-task"
+msgstr "Take over {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.take.ask"
+msgstr "Take over this task?"
+
+#. js-lingui-explicit-id
+msgid "ui.take.about"
+msgstr "The agent of {task} stops. Its files are yours until you give the task back."
+
+#. js-lingui-explicit-id
+msgid "ui.take.folder"
+msgstr "{named, select, true {The work is in this folder:} other {The session provider names no folder of the work.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.take.session"
+msgstr "This command opens the agent''s session:"
+
+#. js-lingui-explicit-id
+msgid "ui.take.waits"
+msgstr "Taken over: the watcher waits until the task is given back, and the task holds a place."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.action"
+msgstr "Give back"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.action-task"
+msgstr "Give back {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.about"
+msgstr "The watcher goes on with {task}."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.changes"
+msgstr "Your changes"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.change"
+msgstr "{changes, select, keep {Leave as they are} push {Push} other {Discard}}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage"
+msgstr "Goes on at"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage-about"
+msgstr "Review and merge need a pull request; without one, the task comes to you."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage-option"
+msgstr "{stage, select, build {Build} review {Review} merge {Merge} other {Where it stood}}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.summary"
+msgstr "What you did (optional)"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.discard"
+msgstr "Discard and give back"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.discard-ask"
+msgstr "Your changes and new files in the folder are dropped and cannot be brought back. It goes back to the pushed state of the task''s branch."

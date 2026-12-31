@@ -9954,3 +9954,75 @@ msgstr "Der Ordner von {repo} wird {path}."
 #. js-lingui-explicit-id
 msgid "ui.add.other"
 msgstr "Dieser Ordner enthält {target}, nicht {repo}."
+
+#. js-lingui-explicit-id
+msgid "ui.take.action"
+msgstr "Übernehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.take.action-task"
+msgstr "{task} übernehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.take.ask"
+msgstr "Diese Aufgabe übernehmen?"
+
+#. js-lingui-explicit-id
+msgid "ui.take.about"
+msgstr "Der Agent von {task} wird angehalten. Seine Dateien gehören Ihnen, bis Sie die Aufgabe zurückgeben."
+
+#. js-lingui-explicit-id
+msgid "ui.take.folder"
+msgstr "{named, select, true {Die Arbeit liegt in diesem Ordner:} other {Der Session-Provider nennt keinen Ordner der Arbeit.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.take.session"
+msgstr "Dieser Befehl öffnet die Sitzung des Agenten:"
+
+#. js-lingui-explicit-id
+msgid "ui.take.waits"
+msgstr "Übernommen: Der Watcher wartet, bis die Aufgabe zurückgegeben ist, und die Aufgabe belegt einen Platz."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.action"
+msgstr "Zurückgeben"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.action-task"
+msgstr "{task} zurückgeben"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.about"
+msgstr "Der Watcher arbeitet an {task} weiter."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.changes"
+msgstr "Ihre Änderungen"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.change"
+msgstr "{changes, select, keep {So lassen} push {Pushen} other {Verwerfen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage"
+msgstr "Macht weiter bei"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage-about"
+msgstr "Review und Merge brauchen einen Pull Request; ohne ihn kommt die Aufgabe zu Ihnen."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage-option"
+msgstr "{stage, select, build {Bauen} review {Review} merge {Mergen} other {Wo sie stand}}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.summary"
+msgstr "Was Sie getan haben (optional)"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.discard"
+msgstr "Verwerfen und zurückgeben"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.discard-ask"
+msgstr "Ihre Änderungen und neuen Dateien im Ordner werden gelöscht und lassen sich nicht zurückholen. Er geht auf den gepushten Stand des Aufgaben-Branches zurück."

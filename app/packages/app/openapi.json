@@ -9633,6 +9633,48 @@
         "required": ["task", "fresh"],
         "additionalProperties": false
       },
+      "TaskTakeInput": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}#[1-9][0-9]{0,9}$"
+          }
+        },
+        "required": ["task"],
+        "additionalProperties": false
+      },
+      "TaskTakenInput": {
+        "type": "object",
+        "properties": {
+          "worktree": { "type": ["string", "null"] },
+          "session": {
+            "anyOf": [
+              { "type": "object", "properties": { "open": { "type": "string" } }, "required": ["open"] },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["worktree", "session"]
+      },
+      "TaskHandbackInput": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}#[1-9][0-9]{0,9}$"
+          },
+          "changes": { "type": "string", "enum": ["keep", "push", "discard"] },
+          "stage": { "type": "string", "enum": ["build", "review", "merge"] },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$"
+          }
+        },
+        "required": ["task", "changes"],
+        "additionalProperties": false
+      },
       "ModelOverridesInput": {
         "type": "object",
         "properties": {
@@ -23175,6 +23217,54 @@
         "required": ["task", "fresh"],
         "additionalProperties": false
       },
+      "TaskTake": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}#[1-9][0-9]{0,9}$"
+          }
+        },
+        "required": ["task"],
+        "additionalProperties": false
+      },
+      "TaskTaken": {
+        "type": "object",
+        "properties": {
+          "worktree": { "type": ["string", "null"] },
+          "session": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": { "open": { "type": "string" } },
+                "required": ["open"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["worktree", "session"],
+        "additionalProperties": false
+      },
+      "TaskHandback": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}#[1-9][0-9]{0,9}$"
+          },
+          "changes": { "type": "string", "enum": ["keep", "push", "discard"] },
+          "stage": { "type": "string", "enum": ["build", "review", "merge"] },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$"
+          }
+        },
+        "required": ["task", "changes"],
+        "additionalProperties": false
+      },
       "ModelOverrides": {
         "type": "object",
         "properties": {
@@ -28490,6 +28580,50 @@
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobTellInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/watcher/take": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskTakeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskTaken" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/watcher/handback": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskHandbackInput" } } }
         },
         "responses": {
           "200": {

@@ -3790,6 +3790,120 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/watcher/take': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TaskTakeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TaskTaken'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/watcher/handback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TaskHandbackInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/watcher/retry': {
     parameters: {
       query?: never;
@@ -14073,6 +14187,23 @@ export interface components {
       fresh: boolean;
       note?: string;
     };
+    TaskTakeInput: {
+      task: string;
+    };
+    TaskTakenInput: {
+      worktree: string | null;
+      session: {
+        open: string;
+      } | null;
+    };
+    TaskHandbackInput: {
+      task: string;
+      /** @enum {string} */
+      changes: 'keep' | 'push' | 'discard';
+      /** @enum {string} */
+      stage?: 'build' | 'review' | 'merge';
+      summary?: string;
+    };
     ModelOverridesInput: {
       grades: {
         [key: string]: {
@@ -20656,6 +20787,23 @@ export interface components {
       task: string;
       fresh: boolean;
       note?: string;
+    };
+    TaskTake: {
+      task: string;
+    };
+    TaskTaken: {
+      worktree: string | null;
+      session: {
+        open: string;
+      } | null;
+    };
+    TaskHandback: {
+      task: string;
+      /** @enum {string} */
+      changes: 'keep' | 'push' | 'discard';
+      /** @enum {string} */
+      stage?: 'build' | 'review' | 'merge';
+      summary?: string;
     };
     ModelOverrides: {
       grades: {

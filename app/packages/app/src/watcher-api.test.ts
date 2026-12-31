@@ -3027,6 +3027,45 @@ describe('the note route', () => {
   });
 });
 
+describe('the take over and give back routes', () => {
+  it('runs cedarloom take, and handback with a flag only for the choice made, the summary as one word', async () => {
+    const take = 'cedarloom take acme/site#12 --json';
+    const keep = 'cedarloom handback acme/site#12';
+    const push = 'cedarloom handback acme/site#12 --push --stage review --summary --discard it was not';
+    const discard = 'cedarloom handback acme/site#12 --discard';
+    const taken = { task: 'acme/site#12', job: 'w-1', state: 'taken', worktree: '/work/site', generation: 1 };
+    const { send, ran } = await served({
+      [take]: JSON.stringify({ ...taken, session: { id: 's-1', open: 'claude --resume s-1' } }),
+      [keep]: 'handed back\n',
+      [push]: 'handed back\n',
+      [discard]: 'handed back\n',
+    });
+    const task = 'acme/site#12';
+    expect(await send('POST', '/api/watcher/take', { task })).toEqual([
+      200,
+      { worktree: '/work/site', session: { open: 'claude --resume s-1' } },
+    ]);
+    const given = [
+      { task, changes: 'keep' },
+      { task, changes: 'push', stage: 'review', summary: '--discard it was not' },
+      { task, changes: 'discard' },
+    ];
+    for (const body of given) {
+      // oxlint-disable-next-line no-await-in-loop -- the commands run in the order compared
+      expect(await send('POST', '/api/watcher/handback', body)).toEqual([200, { output: 'handed back\n' }]);
+    }
+    const bad = [
+      { task },
+      { task, changes: 'reset' },
+      { task, changes: 'keep', stage: 'ship' },
+      { task: '--push/x#1', changes: 'keep' },
+    ];
+    const answers = await Promise.all(bad.map((body) => send('POST', '/api/watcher/handback', body)));
+    expect(answers.map(([status]) => status)).toEqual(bad.map(() => 400));
+    expect(ran.filter((line) => /^cedarloom (take|handback)/.test(line))).toEqual([take, keep, push, discard]);
+  });
+});
+
 describe('the idea route', () => {
   const idea = { repo: 'acme/site', text: '--plan is what I want\nmaybe', plan: false };
 

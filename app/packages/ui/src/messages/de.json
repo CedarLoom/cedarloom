@@ -3223,6 +3223,23 @@
     "ui.gates.open": ["Pull Request öffnen"],
     "ui.gates.refused": ["CedarLoom nimmt hier keine Antwort an, weil ein Worker ohne Sandbox gelaufen sein kann."],
     "ui.gates.title": ["Freigaben des Owners"],
+    "ui.give-back.about": ["Der Watcher arbeitet an ", ["task"], " weiter."],
+    "ui.give-back.action": ["Zurückgeben"],
+    "ui.give-back.action-task": [["task"], " zurückgeben"],
+    "ui.give-back.change": [
+      ["changes", "select", { "keep": ["So lassen"], "push": ["Pushen"], "other": ["Verwerfen"] }]
+    ],
+    "ui.give-back.changes": ["Ihre Änderungen"],
+    "ui.give-back.discard": ["Verwerfen und zurückgeben"],
+    "ui.give-back.discard-ask": [
+      "Ihre Änderungen und neuen Dateien im Ordner werden gelöscht und lassen sich nicht zurückholen. Er geht auf den gepushten Stand des Aufgaben-Branches zurück."
+    ],
+    "ui.give-back.stage": ["Macht weiter bei"],
+    "ui.give-back.stage-about": ["Review und Merge brauchen einen Pull Request; ohne ihn kommt die Aufgabe zu Ihnen."],
+    "ui.give-back.stage-option": [
+      ["stage", "select", { "build": ["Bauen"], "review": ["Review"], "merge": ["Mergen"], "other": ["Wo sie stand"] }]
+    ],
+    "ui.give-back.summary": ["Was Sie getan haben (optional)"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
     ],
@@ -7733,6 +7750,28 @@
       "Sein laufender Schritt an ",
       ["task"],
       " geht verloren und lässt sich nicht zurückholen. Die anderen Agenten arbeiten weiter."
+    ],
+    "ui.take.about": [
+      "Der Agent von ",
+      ["task"],
+      " wird angehalten. Seine Dateien gehören Ihnen, bis Sie die Aufgabe zurückgeben."
+    ],
+    "ui.take.action": ["Übernehmen"],
+    "ui.take.action-task": [["task"], " übernehmen"],
+    "ui.take.ask": ["Diese Aufgabe übernehmen?"],
+    "ui.take.folder": [
+      [
+        "named",
+        "select",
+        {
+          "true": ["Die Arbeit liegt in diesem Ordner:"],
+          "other": ["Der Session-Provider nennt keinen Ordner der Arbeit."]
+        }
+      ]
+    ],
+    "ui.take.session": ["Dieser Befehl öffnet die Sitzung des Agenten:"],
+    "ui.take.waits": [
+      "Übernommen: Der Watcher wartet, bis die Aufgabe zurückgegeben ist, und die Aufgabe belegt einen Platz."
     ],
     "ui.task.events.filter": ["Ereignisse nach Art"],
     "ui.task.events.gone": ["Details vor ", ["time"], " können gelöscht sein."],
