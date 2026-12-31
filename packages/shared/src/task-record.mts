@@ -45,8 +45,8 @@ export type RoundGate = { wouldStart: number; wouldSkip: number };
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; modelMismatch: its own sessions ran on another model than its pin (modelMismatch); maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
 // of the watcher that started it; inventory: the hash of what was active in its first session (docs/monitor.md#inventory); flow, step and risk: the flow it ran in, its step there and the run's risk class; causes: what made a follow-up or fix start, the one its tokens count against first; reviews: the verdicts its reviewers gave; tracker: the outside tracker whose issue the job built, where repo is the build repository; roundGate: a second or later follow-up's round gate shadow counts, roundGate; references: the skills' reference files its sessions read, as <skill>/<file>.md, absent where the scan could not read them); open: its open pull request with what GitHub holds of it so far, the last one counts until it closes; closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
 // made; a line before it has none; bots: a merged one's review bot threads, botThreads); reverted: a default-branch commit, at its time,
-// reverts the merge commit of a merged task; fixed-after: a later default-branch commit that fixes or reverts, at its time, changes a line
-// the merge of a merged task wrote (fixesAfter); title: that commit's title; dequeued: the held issue left the queue before the watcher built it, at that time: closed, where closedBy
+// reverts the merge commit of a merged task; fixed-after: a later default-branch commit that fixes or reverts, at its time, has
+// its main cause in the merge of a merged task (fixesAfter); share: the share of the code lines it replaced that the merge wrote; title: that commit's title; dequeued: the held issue left the queue before the watcher built it, at that time: closed, where closedBy
 // is the pull request that closed it, no pr of the task's own, or stopped, open and no longer ready, or its repository unwatched or gone (packages/watcher/src/dequeue.mts).
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
@@ -54,7 +54,7 @@ export type Event = { at: string; repo: string; issue: number | null; pr: number
   | ({ event: 'open' } & PullTimes)
   | ({ event: 'closed'; state: 'merged' | 'closed'; mergeCommit?: string | null; bots?: BotThread[] } & PullTimes)
   | { event: 'reverted'; merge: string; commit: string; title: string }
-  | { event: 'fixed-after'; merge: string; commit: string; title: string }
+  | { event: 'fixed-after'; merge: string; commit: string; title: string; share: number }
   | { event: 'dequeued'; state: 'closed' | 'stopped'; closedBy: number | null }
 );
 // step: the flow's step it ran, else its kind; causedBy: for a job with a cause, the step whose output its tokens count against
@@ -66,7 +66,7 @@ export type AuthorGroup = 'team' | 'outside' | 'bot';
 // What the tracker says of a task's issue or pull request (packages/watcher/src/records/origin.mts): author null for a deleted account; risk:
 // the class its risk label names; priority: its cl:p label without the cl:, as p1; size: the one its Size line names; each null without one.
 export type TaskOrigin = { title: string; author: string | null; authorGroup: AuthorGroup; risk: Risk | null; priority: string | null; size: (typeof SIZES)[number] | null };
-// reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later fix or revert changed one of its lines, within
+// reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later fix or revert had its main cause in it (fixesAfter), within
 // FIX_DAYS of it; null for none. flow: the last flow its jobs ran in; risk: the highest class they ran at, else its origin's. title, author, authorGroup, priority and size: its origin's (TaskOrigin), null until the
 // tracker is read. tracker: the outside tracker that holds its issue, null for the repository's own. bots: its review bot threads, none before they were recorded.
 export type Task = {
