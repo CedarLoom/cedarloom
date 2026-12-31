@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.76.0](https://github.com/CedarLoom/cedarloom/compare/v0.75.0...v0.76.0) (2026-12-31)
+
+
+### Features
+
+* **app:** add, move and remove projects in the app, each shown before it is written ([#3974](https://github.com/CedarLoom/cedarloom/issues/3974)) ([d15f70a](https://github.com/CedarLoom/cedarloom/commit/d15f70a5692ded269875c2485b5cad7aca894ca6))
+* **app:** connect Telegram, Discord and Slack from Settings ([#3998](https://github.com/CedarLoom/cedarloom/issues/3998)) ([6fee39d](https://github.com/CedarLoom/cedarloom/commit/6fee39d1fe28c9634ed266cde8cb29ef3c574392))
+* **app:** Home installs the plugin and names a missing agent ([#3987](https://github.com/CedarLoom/cedarloom/issues/3987)) ([fbb80ca](https://github.com/CedarLoom/cedarloom/commit/fbb80ca5b8a7ecdf4302129e5aeaa2d2e0df5cca))
+* **app:** Home names the install of the cedarloom command where it is missing ([#3966](https://github.com/CedarLoom/cedarloom/issues/3966)) ([5bb4621](https://github.com/CedarLoom/cedarloom/commit/5bb46211609ad528debcef0cf83b2b86296fdcb3))
+* **app:** keep the first steps on Home until the first task ran ([#3973](https://github.com/CedarLoom/cedarloom/issues/3973)) ([c768401](https://github.com/CedarLoom/cedarloom/commit/c768401320db39c26e803acb8f72e9d2f7d17a3b))
+* **app:** restart, stop and clean up from Health ([#3984](https://github.com/CedarLoom/cedarloom/issues/3984)) ([58d3469](https://github.com/CedarLoom/cedarloom/commit/58d3469655033d201c0ac2e136aceb8b54874260))
+* **app:** run triage from the Triage view ([#3983](https://github.com/CedarLoom/cedarloom/issues/3983)) ([18a450a](https://github.com/CedarLoom/cedarloom/commit/18a450a76ab3596d5679c5f4f65f0828c0fe5adc))
+* **app:** take over a task by hand and give it back from its page ([#3985](https://github.com/CedarLoom/cedarloom/issues/3985)) ([7db5c7d](https://github.com/CedarLoom/cedarloom/commit/7db5c7dfb3389d5c95739da60905e4c97a59d0cc))
+* **app:** test notices and incoming webhooks from Settings ([#3991](https://github.com/CedarLoom/cedarloom/issues/3991)) ([5e67b40](https://github.com/CedarLoom/cedarloom/commit/5e67b4009b63b537c2f6eebb8b7c7a2c7dde05c8))
+* **app:** the work mode looked different in each place, now one slider everywhere ([#3992](https://github.com/CedarLoom/cedarloom/issues/3992)) ([f469edf](https://github.com/CedarLoom/cedarloom/commit/f469edf6c2f02be323af485fbcce2b909cf2cc36))
+* **cli:** setup --machine makes a computer ready before the first project ([#3975](https://github.com/CedarLoom/cedarloom/issues/3975)) ([22d89d3](https://github.com/CedarLoom/cedarloom/commit/22d89d35258d96058bf3146ac5693a9164caef9a))
+* **cli:** the command shows what adding a project will change ([#3972](https://github.com/CedarLoom/cedarloom/issues/3972)) ([1b19747](https://github.com/CedarLoom/cedarloom/commit/1b19747469f72860258fdfb66b8d5681cd7b64ed))
+
+
+### Bug fixes
+
+* **app:** show a project of Projects in two lines on a laptop screen ([#3997](https://github.com/CedarLoom/cedarloom/issues/3997)) ([2f82a1f](https://github.com/CedarLoom/cedarloom/commit/2f82a1faf6b40403fe6cfce494c5f3898f70176c))
+* **watcher:** keep a finished build whose pull request text is refused ([#3986](https://github.com/CedarLoom/cedarloom/issues/3986)) ([fadd6a5](https://github.com/CedarLoom/cedarloom/commit/fadd6a518cb1f8a35964512b5c471e2a476a9a33))
+
+
+### Documentation
+
+* **app:** the pictures show the views as they are on main ([#3988](https://github.com/CedarLoom/cedarloom/issues/3988)) ([2d9c9e1](https://github.com/CedarLoom/cedarloom/commit/2d9c9e1cacbd7eadc9b755c33e38d403a9f90ec8))
+
 ## [0.75.0](https://github.com/CedarLoom/cedarloom/compare/v0.74.0...v0.75.0) (2026-12-31)
 
 
