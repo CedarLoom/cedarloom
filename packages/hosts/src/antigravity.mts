@@ -36,7 +36,8 @@ export const antigravity = {
       UserPromptSubmit: { lacks: 'Antigravity\'s hooks have no prompt-submit event (PreInvocation may fire at each model step); the question switch reads the away state at each ask_question call' },
     },
     tools: {
-      'hooks/guard/guard.mts Bash|Monitor|PowerShell': 'run_command',
+      // With the tool that acts on a running command and the one that runs a script, which Claude Code's hooks have no group for.
+      'hooks/guard/guard.mts Bash|Monitor|PowerShell': ['run_command', 'manage_task', 'run_workflow'],
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['write_file', 'edit_file'],
       // One tool for every server, or with eager loading one per MCP tool (https://antigravity.google/docs/hooks).
       'hooks/guard/guard.mts mcp__.*': ['call_mcp_tool', 'mcp_.*'],
