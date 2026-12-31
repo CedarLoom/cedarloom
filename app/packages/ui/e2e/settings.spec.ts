@@ -1080,7 +1080,7 @@ test('settings: a token source and a secret list are each saved whole by their S
   await accessible(page);
   await github.getByRole('button', { name: 'Save' }).click();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByRole('status')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   const value = { app: { client: 'Iv1.example', key: { file: '/keys/app.pem' } } };
   expect(sent).toEqual([{ path: ['workers', 'tokens', 'github'], scope: 'user', value }]);
   await page.goto(new URL('/settings/computer', target.url).href);
@@ -1091,7 +1091,7 @@ test('settings: a token source and a secret list are each saved whole by their S
   await item.fill('-d');
   await item.press('Enter');
   await command.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   expect(sent[1]).toEqual({ path: ['notify', 'command'], scope: 'user', value: ['/usr/bin/curl', '-d'] });
 });
 

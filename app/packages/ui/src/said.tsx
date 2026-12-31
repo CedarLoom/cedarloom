@@ -179,7 +179,11 @@ export type CallResult = { tone: 'ok' | 'bad' | 'info'; message: string } | null
 export const ResultLine = ({ result }: { result: CallResult }): ReactNode => (
   <div className="result-line" role="status">
     {result !== null && (
-      <Text size="xs" c={result.tone === 'bad' ? 'var(--cl-danger-text)' : 'dimmed'}>
+      <Text
+        size="xs"
+        c={result.tone === 'bad' ? 'var(--cl-danger-text)' : 'dimmed'}
+        style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+      >
         {result.message}
       </Text>
     )}

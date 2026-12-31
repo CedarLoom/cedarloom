@@ -1,13 +1,19 @@
 import type { SettingsRead } from '@cedarloom/core';
 import { Button, Group, Stack, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { outcomeOf, SentAnswer } from './action.tsx';
+import { outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
 import { useReadOnly } from './client-context.ts';
 import { CopyLine } from './copy-line.tsx';
 import { Answers, dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { useRequest } from './request.ts';
+import { type CallResult, ResultLine } from './said.tsx';
+
+const resultOf = (answered: Awaited<ReturnType<typeof outcomeOf>> | undefined): CallResult => {
+  if (answered === undefined) return null;
+  return 'failed' in answered ? { tone: 'bad', message: answered.failed } : { tone: 'info', message: answered.shown };
+};
 
 // The button of a test and what it answered.
 const Test = ({
@@ -25,9 +31,7 @@ const Test = ({
       <Button size="xs" variant="default" loading={sending} aria-label={name} onClick={() => void send()}>
         {label}
       </Button>
-      <div role="status">
-        <SentAnswer {...data} {...(error === null ? {} : { failed: error })} />
-      </div>
+      <ResultLine result={resultOf(error === null ? data : { failed: error })} />
     </Stack>
   );
 };
