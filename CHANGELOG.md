@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.75.0](https://github.com/CedarLoom/cedarloom/compare/v0.74.0...v0.75.0) (2026-12-31)
+
+
+### Features
+
+* **antigravity:** the guard judges the task and the workflow tool ([#3942](https://github.com/CedarLoom/cedarloom/issues/3942)) ([77ec064](https://github.com/CedarLoom/cedarloom/commit/77ec064d662608c4d1c409c46eb9d9f5af00bf25))
+* **app:** first steps start with cedarloom setup, so a new user gets labels, models and the plugin ([#3949](https://github.com/CedarLoom/cedarloom/issues/3949)) ([361dae4](https://github.com/CedarLoom/cedarloom/commit/361dae42361b74f944d2784b106efbdc4bdcdb23))
+* **guard:** a worker writes no plugin that Claude Code loads without an install ([#3948](https://github.com/CedarLoom/cedarloom/issues/3948)) ([c03579f](https://github.com/CedarLoom/cedarloom/commit/c03579ff53fea7a7b89b1c79692c4bc0cc6cc03f))
+* **guard:** the guard reads where a git push goes ([#3945](https://github.com/CedarLoom/cedarloom/issues/3945)) ([6a3cdd2](https://github.com/CedarLoom/cedarloom/commit/6a3cdd2f6ce18c74744a767aa03fc5c8ac0a0b9a))
+* **watcher:** a follow-up worker checks a review bot's text against the code ([#3943](https://github.com/CedarLoom/cedarloom/issues/3943)) ([d73e125](https://github.com/CedarLoom/cedarloom/commit/d73e12585aea11ab37462afa33622b94170bf852))
+* **watcher:** a worker that repairs a red browser test runs it once before its push ([#3961](https://github.com/CedarLoom/cedarloom/issues/3961)) ([0b45afd](https://github.com/CedarLoom/cedarloom/commit/0b45afd083c82aa112a23dee4340409cfb746dd4))
+* **watcher:** a worker waits for the owner where its branch changed hook files ([#3957](https://github.com/CedarLoom/cedarloom/issues/3957)) ([f941d66](https://github.com/CedarLoom/cedarloom/commit/f941d662ddd4c5360b46539494bb0ec920ac09f8))
+* **watcher:** the code scanning alerts of one tool share one ticket ([#3929](https://github.com/CedarLoom/cedarloom/issues/3929)) ([4754632](https://github.com/CedarLoom/cedarloom/commit/47546327db7a57b095165f8284f76dc622cd0309))
+
+
+### Bug fixes
+
+* **cli:** an unsupported Node.js version is named instead of ending in silence ([#3950](https://github.com/CedarLoom/cedarloom/issues/3950)) ([96deef5](https://github.com/CedarLoom/cedarloom/commit/96deef568ad0b9403e994feefe3df47feb3b4cc3))
+* **deps:** js-yaml 4.3.3 ([#3944](https://github.com/CedarLoom/cedarloom/issues/3944)) ([b6ffc92](https://github.com/CedarLoom/cedarloom/commit/b6ffc92ba86a19c0a82d883c681db50201dcf6c4))
+* **gitlab:** the watcher sees a new commit or a passed check at once, and GitLab Free is supported ([#3925](https://github.com/CedarLoom/cedarloom/issues/3925)) ([cbbf21c](https://github.com/CedarLoom/cedarloom/commit/cbbf21cc3b86e6b58324ccf073f649eee0fb866a))
+* **watch:** a missing or archived repository no longer gets in the way ([#3930](https://github.com/CedarLoom/cedarloom/issues/3930)) ([3592809](https://github.com/CedarLoom/cedarloom/commit/3592809942f541e9c5d7c8c71ba14baefb1e58e4))
+* **watcher:** a flow run ends when its ticket is closed while a question waits ([#3960](https://github.com/CedarLoom/cedarloom/issues/3960)) ([982be0b](https://github.com/CedarLoom/cedarloom/commit/982be0b46a0a67814b6277f21f5493b17b1ba9fa))
+* **watcher:** a merge counts as fixed after only where it was the main cause of the fix ([#3951](https://github.com/CedarLoom/cedarloom/issues/3951)) ([5eacf36](https://github.com/CedarLoom/cedarloom/commit/5eacf3633af4156ca2381d17cfd70215b2e2b15d))
+* **watcher:** the watcher works at once after a restart ([#3947](https://github.com/CedarLoom/cedarloom/issues/3947)) ([2dbf13d](https://github.com/CedarLoom/cedarloom/commit/2dbf13daa4f647143df9379caa38ba7e25b04c9f))
+
 ## [0.74.0](https://github.com/CedarLoom/cedarloom/compare/v0.73.0...v0.74.0) (2026-12-30)
 
 
