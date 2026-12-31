@@ -523,3 +523,8 @@ test('github previewUrl: the newest deployment of the commit that succeeded with
   assert.equal(read(status('SUCCESS', 'javascript:alert(1)'), status('PENDING', 'https://pending.example.com')), null);
   assert.equal(github(() => '{"data":{"repository":{"object":null}}}').previewUrl('o/r', 'abc'), null);
 });
+
+test('github labelNames: the empty answer of a repository without labels is no label, and an unreadable one names the command and repository', () => {
+  assert.deepEqual(githubIssues(() => '').labelNames('o/r'), []);
+  assert.throws(() => githubIssues(() => '[').labelNames('o/r'), /^Error: gh label list -R o\/r: /);
+});
