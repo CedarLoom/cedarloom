@@ -318,3 +318,42 @@ test('cli: setup names a folder that is no clone, an unknown host, a missing log
   assert.equal(spawnSync('git', ['-C', folder, 'remote', 'set-url', 'origin', 'https://git.example.com/acme/app.git']).status, 0);
   assert.equal(code(folder), 'host.unknown');
 });
+
+test('cli: setup --machine outside a clone names what is missing, installs the plugin and sets the models after its yes', async () => {
+  const { home, file, env } = setup('{}\n');
+  for (const mark of SESSION_MARKS) delete env[mark];
+  rmSync(join(home, 'claude', 'plugins'), { recursive: true });
+  const bin = join(home, 'bin'), installed = join(home, 'agy-installed');
+  mkdirSync(bin);
+  const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', '--machine', ...args], { cwd: home, env: { ...env, PATH: bin }, encoding: 'utf8' });
+
+  // Nothing on PATH: each agent, git and gh with where to get it.
+  const bare = run('--json');
+  assert.equal(bare.status, 0, bare.stderr);
+  const none = JSON.parse(bare.stdout);
+  assert.deepEqual([none.agents, none.git, none.repository.found, none.hosts, none.items], [[], false, false, [], []]);
+  for (const part of ['(claude): https://code.claude.com/docs/en/setup', '(codex): ', 'install git: https://git-scm.com/downloads', '(gh): https://cli.github.com/']) assert.ok(none.steps.some((s: string) => s.includes(part)), bare.stdout);
+
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; elif [ "$1 $2" = "plugin install" ]; then : > '${installed}'; elif [ "$1 $2" = "plugin list" ]; then if [ -f '${installed}' ]; then printf '[{"name":"cedarloom","path":"%s","version":"%s"}]' '${join(PLUGINS, 'cedarloom')}' ${VERSION}; else echo []; fi; else echo 1.0.0; fi\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+
+  // Before any agent has the plugin, and without a terminal: nothing applied.
+  const plan = JSON.parse(run('--json').stdout);
+  assert.deepEqual([plan.agents, plan.repository.login, plan.hosts], [[{ agent: 'antigravity', plugin: null, signedIn: null }], false, ['antigravity']]);
+  assert.ok(plan.steps.includes('log in to GitHub: gh auth login'), JSON.stringify(plan.steps));
+  assert.match(run().stdout, /nothing applied: no terminal to ask/);
+  assert.ok(!existsSync(installed));
+
+  // A yes to the install, then one to the models.
+  const child = spawn(process.execPath, ['--import', terminal(home), CLI, 'setup', '--machine'], { cwd: home, env: { ...env, PATH: bin } });
+  let out = '', questions = 0;
+  child.stdout.on('data', (chunk) => {
+    out += String(chunk);
+    for (const asked = out.split('[y/N] ').length - 1; questions < asked; questions++) child.stdin.write('y\n');
+  });
+  child.stderr.on('data', (chunk) => { out += String(chunk); });
+  assert.equal(await new Promise((done) => child.on('close', done)), 0, out);
+  assert.equal(questions, 2, out);
+  assert.ok(existsSync(installed), out);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).agents, ['antigravity'], out);
+});
