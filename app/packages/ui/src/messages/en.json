@@ -99,7 +99,7 @@
     "ui.add.labels": ["Labels created in ", ["repo"], ": ", ["names"]],
     "ui.add.left-out": ["Left out"],
     "ui.add.move": ["Change folder"],
-    "ui.add.move-name": ["Change the folder of ", ["repo"]],
+    "ui.add.move-name": ["Change folder of ", ["repo"]],
     "ui.add.moves": ["The folder of ", ["repo"], " becomes ", ["path"], "."],
     "ui.add.other": ["This folder holds ", ["target"], ", not ", ["repo"], "."],
     "ui.add.remove": ["Remove"],

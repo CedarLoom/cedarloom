@@ -9925,7 +9925,7 @@ msgstr "Change folder"
 
 #. js-lingui-explicit-id
 msgid "ui.add.move-name"
-msgstr "Change the folder of {repo}"
+msgstr "Change folder of {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.add.moves"

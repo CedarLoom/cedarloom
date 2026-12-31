@@ -251,6 +251,7 @@ const AddForm = ({ client, close }: { client: Api; close: () => void }): ReactNo
       <SegmentedControl
         value={way}
         onChange={setWay}
+        transitionDuration={0}
         data={WAYS.map((value) => ({ value, label: text('ui.add.way', { way: value }) }))}
       />
       <AddWay key={way} client={client} way={way} close={close} />

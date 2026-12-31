@@ -8,7 +8,7 @@ import { useProjectReads } from './project-read.ts';
 import { TASK_STATES } from './factory-map.ts';
 import { WithFindings } from './findings.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
-import { AddProject, RemoveProject, Removals, useRemovals } from './project-changes.tsx';
+import { RemoveProject, Removals, useRemovals } from './project-changes.tsx';
 import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { leadToSteps } from './no-project.tsx';
@@ -30,7 +30,7 @@ import { Head, OrganizationRow, ProjectRow, type Send } from './projects-rows.ts
 import { Scoped } from './repo-scope.tsx';
 import { useAgentStop } from './stop-agent.tsx';
 import { useRecentTasks } from './task-reads.ts';
-import { type WatchedRepos, watchesNone } from './watched-repos.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 import { useWorkModes } from './work-mode.tsx';
 
@@ -411,14 +411,6 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
   </Removals>
 );
 
-// The steps to a first project, and the way to add one while the command answers that none is watched.
-const Led = ({ client, watched, lead }: { client: Api; watched: WatchedRepos; lead: ReactNode }): ReactNode => (
-  <>
-    {watchesNone(watched) && <AddProject client={client} />}
-    {lead}
-  </>
-);
-
 // The page's work modes, with one line and one Undo: those of the last change, a mode or a removal.
 const useLastLine = (client: Api): { send: Send; said: ReactNode } => {
   const { send, said } = useWorkModes(client);
@@ -437,13 +429,12 @@ const ProjectList = ({ client, watched }: { client: Api; watched: WatchedRepos }
   const { send, said } = useLastLine(client);
   // With no project or command, no other read matters: without a login, the pull requests' fails.
   const lead = leadToSteps(watched);
-  if (lead !== null) return <Led client={client} watched={watched} lead={lead} />;
+  if (lead !== null) return lead;
   // The table waits for every read, so no state changes and no project folds under the reader.
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   return (
     <>
       {said}
-      <AddProject client={client} />
       <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
         {(list) => {
           const gone = list.repos.filter(({ problem }) => problem !== undefined);

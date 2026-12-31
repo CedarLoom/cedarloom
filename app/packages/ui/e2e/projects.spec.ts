@@ -695,8 +695,8 @@ test('projects: Remove offers Undo, and Change folder asks before it writes', as
   await expect.poll(() => changed.length).toBe(2);
 
   // The fixture's projects have no clone.
-  await main.getByRole('button', { name: 'Change the folder of acme/app' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Change the folder of acme/app' });
+  await main.getByRole('button', { name: 'Change folder of acme/app' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change folder of acme/app' });
   await dialog.getByRole('textbox', { name: 'Path of the folder' }).fill('/work/app');
   await dialog.getByRole('button', { name: 'Show what changes' }).click();
   await expect(dialog).toContainText('The folder of acme/app becomes /work/app.');
@@ -715,5 +715,5 @@ test('projects: an app that only reads offers no way to add, remove or move a pr
   await viewOrganization(page, answers);
   const main = page.getByRole('main');
   await expect(main.getByRole('link', { name: 'app', exact: true })).toBeVisible();
-  await expect(main.getByRole('button', { name: /^(Add project|Remove |Change the folder)/ })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: /^(Add project|Remove |Change folder)/ })).toHaveCount(0);
 });

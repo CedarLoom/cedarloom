@@ -99,7 +99,7 @@
     "ui.add.labels": ["Labels, die in ", ["repo"], " angelegt werden: ", ["names"]],
     "ui.add.left-out": ["Ausgelassen"],
     "ui.add.move": ["Ordner ändern"],
-    "ui.add.move-name": ["Ordner von ", ["repo"], " ändern"],
+    "ui.add.move-name": ["Ordner ändern: ", ["repo"]],
     "ui.add.moves": ["Der Ordner von ", ["repo"], " wird ", ["path"], "."],
     "ui.add.other": ["Dieser Ordner enthält ", ["target"], ", nicht ", ["repo"], "."],
     "ui.add.remove": ["Entfernen"],

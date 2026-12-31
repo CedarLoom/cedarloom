@@ -8,9 +8,11 @@ import { ViewWithActions } from './extension-view.tsx';
 import { dataOf, Load, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { AddProject } from './project-changes.tsx';
 import { useScopedRepo } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { numberText } from './task-format.ts';
+import { commandMissing } from './watched-repos.ts';
 
 type Listed = components['schemas']['ExtensionList'][number];
 type Slotted = SlottedOf<Listed>;
@@ -190,9 +192,18 @@ export const SectionControls = ({ client, parts }: { client: Api; parts: Slotted
     </Group>
   );
 
-/** The toolbar slot of Projects, `projects.toolbar`, matched against the one repository the filter keeps, if it keeps one. */
+/**
+ * The toolbar of Projects: the slot `projects.toolbar`, matched against the one repository the filter keeps, if it keeps
+ * one, and Add project, once the watch list is read and unless the `cedarloom` command is missing.
+ */
 export const ProjectsToolbar = ({ client }: { client: Api }): ReactNode => {
   const repo = useScopedRepo();
   const parts = useSlotted({ client, slot: 'projects.toolbar', contexts: [repo === undefined ? {} : { repo }] });
-  return <ToolbarParts client={client} parts={parts} />;
+  const watched = useAnswer<components['schemas']['WatchedRepos']>(['watcher', 'repos'], null);
+  return (
+    <Group gap="sm" wrap="nowrap" miw={0}>
+      <ToolbarParts client={client} parts={parts} />
+      {watched.answered !== null && !commandMissing(watched) && <AddProject client={client} />}
+    </Group>
+  );
 };
