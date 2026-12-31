@@ -45,3 +45,23 @@ test('an update holds only where the new version reads the config and the task t
   assert.equal(changed.value.lost[0], 'maxNeedsOwner: was 8, now 10');
   assert.match(changed.value.lost[1], /^tasks: .*"outcome":"merged".* is gone, now .*"outcome":null/);
 });
+
+test('a user-written value printed at another path is compared there', async () => {
+  const [{ rules, autonomy, branchRules, providers }, { accounts }] = CONFIGS;
+  const configs = [{ models: { build: 'frontier' }, accounts, rules, autonomy, branchRules, providers }];
+  const run = next => updated(testFolder('update-test-home-'), { old: copy(), next, configs });
+  const [same, changed] = await Promise.all([
+    run(copy()),
+    run(copy(
+      ['config/src/settings-roles.mts', 'grade: gradeOf(value), ...', "grade: 'standard', ..."],
+      ['config/src/settings-accounts.mts', 'pickAccountsProvider(agent, { [agent]: set })', "'none'"],
+    )),
+  ]);
+  assert.deepEqual(same.lost, []);
+  const paths = same.written.flatMap(({ set }) => [...set.keys()]);
+  for (const path of ['models.build.grade', 'accounts.claude.provider', 'branchRules.add.approvals', 'issueMap.ENG.issues', 'issueMap.ENG.repo', 'instructions.organization.file', 'answers.merge.medium']) {
+    assert.ok(paths.includes(path), `${path} is not compared`);
+  }
+  assert.ok(changed.lost.includes('models.build.grade: was "frontier", now "standard"'), changed.lost.join('\n'));
+  assert.ok(changed.lost.includes('accounts.claude.provider: was "cswap/cswap", now "none"'), changed.lost.join('\n'));
+});

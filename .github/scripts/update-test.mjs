@@ -3,7 +3,7 @@
 // and the network, but no model, account or secret: what runs in that home gets the variables of `isolated` alone. It starts no watcher.
 // Usage: node .github/scripts/update-test.mjs
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,11 +111,29 @@ function leaves(value, path = '', found = new Map()) {
   for (const [key, inner] of Object.entries(value)) leaves(inner, path ? `${path}.${key}` : key, found);
   return found;
 }
+// The values `config show` prints at another path than the config writes them, by the written path. A new such value takes a line.
+const SHOWN = {
+  'models.build': 'models.build.grade',
+  'accounts.claude': 'accounts.claude.provider',
+  'branchRules.approvals': 'branchRules.add.approvals',
+  'providers.issueMap.ENG.issues': 'issueMap.ENG.issues',
+  'providers.issueMap.ENG.repo': 'issueMap.ENG.repo',
+  'rules.extra': 'instructions.organization.file',
+};
+
+// The leaves of what `config show` prints, with the file of the organization's rules out of its list.
+function printed(shown) {
+  const found = leaves(shown), rules = shown.instructions?.find(one => one.name === 'organization');
+  return rules ? found.set('instructions.organization.file', JSON.stringify(rules.file)) : found;
+}
+
 // The settings of config in what `config show` prints, by path: its own values, and each place that names the user config as what sets it.
-// What a release derives from them, such as the models of a grade, may change with an update.
+// What a release derives from them, such as the models of a grade, may change with an update. An action's upTo prints as its answers alone.
+// shortcut: `config show` prints no value of notify.ntfy, so its source alone is compared; compare the value once it is printed.
 function settings(shown, config) {
-  const own = leaves(config);
-  return new Map([...leaves(shown)].filter(([path, value]) => value === '"user"' || own.get(path) === value));
+  const own = new Map([...leaves(config)].map(([path, value]) => [SHOWN[path] ?? path, value]));
+  const answered = Object.keys(config.autonomy?.actions ?? {}).map(action => `answers.${action}.`);
+  return new Map([...printed(shown)].filter(([path, value]) => value === '"user"' || own.get(path) === value || answered.some(start => path.startsWith(start))));
 }
 
 // Runs in the installed plugin of the last release, whose own code writes the records: the job's end through its run journal, then the
@@ -157,9 +175,15 @@ export async function updated(home, { old, next, configs = CONFIGS }) {
   const written = await Promise.all(homes.map(async at => {
     const folder = join(at.env.XDG_CONFIG_HOME, 'cedarloom');
     const known = JSON.parse(await before(at, 'config', 'schema', '--json')).properties;
-    for (const [key, value] of Object.entries(at.config)) if (known[key]) await before(at, 'config', 'set', key, JSON.stringify(value).replaceAll('<config>', folder));
+    const config = JSON.parse(JSON.stringify(at.config).replaceAll('<config>', folder));
+    // `config show` names the organization's rules only where their file is there.
+    if (config.rules) {
+      mkdirSync(dirname(config.rules.extra), { recursive: true });
+      writeFileSync(config.rules.extra, '# Team\n');
+    }
+    for (const [key, value] of Object.entries(config)) if (known[key]) await before(at, 'config', 'set', key, JSON.stringify(value));
     await run(process.execPath, ['--input-type=module', '--eval', FINISHED, ...watcherOf(home)], at);
-    return { ...at, set: settings(await reads(before, at), at.config), tasks: await tasks(before, at) };
+    return { ...at, set: settings(await reads(before, at), config), tasks: await tasks(before, at) };
   }));
 
   const after = command(await next(home));
@@ -168,7 +192,7 @@ export async function updated(home, { old, next, configs = CONFIGS }) {
       await after(at, 'config', 'migrate').catch(error => { throw new Error(`the config of the last release is refused and not migrated:\n${refusal.message}\n${error.message}`); });
       return reads(after, at);
     });
-    const now = leaves(shown);
+    const now = printed(shown);
     await after(at, 'config', 'show');
     // Without --local it asks the hosts for each watched repository's counts, which takes an account.
     await after(at, 'status', '--local');
