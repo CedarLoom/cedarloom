@@ -54,6 +54,7 @@ Not in the file: the factory map on top of Home, German texts, the editors for t
 Open `projects-design.html` in a browser. "Example data" switches between two organizations, one with 60 projects and a single project.
 
 - **One page:** each project stands once, under its organization, with its state, five numbers and its work mode. The Board goes; the start order and the open tickets get a page of their own, Tickets.
+- **A row** is one line on a wide screen and two between a phone and a wide screen: the name beside the five numbers, then the state, the work mode and the buttons.
 - **State** says only what the numbers do not: a main branch that fails, the tickets that wait for Active.
 - **A number** opens its tasks in the side column. A zero is plain text.
 - **Three work modes:** Off starts and merges nothing, and a running agent finishes its task. Maintain starts no new ticket and finishes open work. Active starts new tickets too.
