@@ -5,7 +5,6 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { comment, type Job, key, log, message, note, ownedFor, type Role, sameLabel } from '../common.mts';
 import { conflicted, countLine, reviewLine, startedLine } from '../merge/comments.mts';
 import { buildOf } from '../merge/grade.mts';
-import { conflictHeld } from '../merge/conflicts.mts';
 import { mergeBase, NextPoll } from '../merge/land.mts';
 import type { AnyCandidate } from '../model-servers.mts';
 import type { On, PullAct, PullPoll } from '../poll/pull-poll.mts';
@@ -96,7 +95,7 @@ export function liftHooks({ r, pr }: PullPoll): boolean {
 }
 // Starts the follow-up's worker, or the job that regenerates its conflicted files, where there is room for it.
 async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], conflicts: string[], hold: HoldStart) {
-  const { r: { repo, poll, cfg, names, base, prs, clone, redFixes, signs, mergeMessage, fixMessage }, pr, at, flowRuns, labelledCritical, reviewAfter, noReviews, waiting, all, takenNow, fence } = a;
+  const { r: { repo, poll, cfg, names, base, clone, redFixes, signs, mergeMessage, fixMessage }, pr, at, flowRuns, labelledCritical, reviewAfter, noReviews, waiting, all, takenNow, fence } = a;
   // The start order runs this later in the poll: a take that landed since holds it.
   if (takenNow()) return hold('skip: taken');
   // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
@@ -110,9 +109,6 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
   const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}), ...(hasCapped ? { noModelServer: true as const } : {}) };
   const room = admitted(poll, prRole);
   const merges = conflicted(f.reasons);
-  // Red CI does not wait for another pull request's conflict.
-  const meets = merges && !f.failed.length ? conflictHeld(repo, pr.number, prs, poll.merging, cfg.generated) : null;
-  if (meets) return hold(`follow-up held: ${meets}`);
   // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
   const why = !room.fits ? room.line : f.resume && waiting ? null : scopeHeld(poll, repo, false);
   // A take that landed during the reads above holds the comment, the stop, the label and the start.
@@ -155,13 +151,8 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
     }
     if (takenNow()) return hold('skip: taken');
   }
-  // Before the start, so a conflict follow-up decided beside it sees it.
-  if (merges) poll.merging.add(key(repo, pr.number));
   const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
-  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk), redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
-    if (merges) poll.merging.delete(key(repo, pr.number));
-    throw e;
-  }
+  if (!regenerating && resolvedRoom) await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk), redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
   if (f.resume) pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   poll.running.add(key(repo, pr.number));
   note(poll, at, regenerating ? (merges ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : `follow-up: red CI job ${regenerating.job} started: ${f.reasons.join('; ')}, no worker`) : startedLine(f, conflicts, picturesOnly(logged)));

@@ -541,8 +541,7 @@ const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
 };
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as const;
 // waiting: the workers that wait for an answer, by pull request; aside: the jobs set aside past the wait limit (setAside), by their key
-// (live), which hold their pull request or branch but no slot; merging: the pull requests (live) with a running conflict follow-up, which
-// holds each other there that shares a changed file with it (conflictHeld); redWaits: the repositories whose red default
+// (live), which hold their pull request or branch but no slot; redWaits: the repositories whose red default
 // branch's fix found no room this poll, which holds every start after it (admitted); starts: the starts the repositories' reads queued,
 // at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; unguarded: for
 // each repository whose config this poll read, by its name in lower case, why no worker starts there (unguarded), null where each provider is guarded; started: the starts of this poll per agent, which
@@ -557,7 +556,7 @@ export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // configs: each repository's config as its default branch sets it, by its name in lower case, read once per poll (committedConfig). self: the watcher's login at the repository provider of the repository polled.
 // runFiles: the files the issue of each open flow run without a pull request names, by the key of the slot it holds (flow-runner.mts
 // holdRunSlots), which area limits count. readySteps: the agent steps queueFlowSteps took up this poll; ran: startAll's, for order.json. slotsUnread: the slots of the open flow runs were not read, so no ready issue is read. week: week.mts usesOf.
-export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, Config>; self?: string; runFiles: Map<string, string[]>; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; claimed?: boolean; starts: Queuing[]; readySteps?: Set<string>; slotsUnread?: true; week?: { repo: string; tokens: number; leaves: number }[] | null; ran?: { start: Queuing; held: string | null }[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; serverPools: ServerPools };
+export type Poll = Memory & { begun: number; cfg: Config; configs: Map<string, Config>; self?: string; runFiles: Map<string, string[]>; jobs: Job[]; caps: Caps; takes: TakesSnapshot; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; redWaits: Set<string>; claimed?: boolean; starts: Queuing[]; readySteps?: Set<string>; slotsUnread?: true; week?: { repo: string; tokens: number; leaves: number }[] | null; ran?: { start: Queuing; held: string | null }[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo>; serverPools: ServerPools };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry; head: the queue's
 // first entry starts it; tracker: the outside tracker (providers.issueMap) that holds it, absent for an issue of the repository itself,
 // and key: its entry is KEY-number.
