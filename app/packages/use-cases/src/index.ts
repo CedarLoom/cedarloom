@@ -171,3 +171,4 @@ export {
 export { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 export { type AnswerStore, answerStore, type StoredAnswer } from './answer-store.ts';
 export { changeProject, watchPlan } from './projects.ts';
+export { hookList, hookTest, notifyTest } from './deliveries.ts';

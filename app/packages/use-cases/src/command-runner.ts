@@ -85,6 +85,8 @@ const isTrial = (command: string, args: readonly string[]): boolean =>
 
 // A restart waits for the watcher's poll, and a stop for its step and each worker: cut off, either leaves a part done.
 const LONG = new Map([
+  // `notify test` sends to one place after the other, each request up to 30 s.
+  ['notify', 600_000],
   ['report', 300_000],
   ['update', 300_000],
   ['setup --machine --yes', 300_000],

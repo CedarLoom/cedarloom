@@ -10082,3 +10082,43 @@ msgstr "Discard and give back"
 #. js-lingui-explicit-id
 msgid "ui.give-back.discard-ask"
 msgstr "Your changes and new files in the folder are dropped and cannot be brought back. It goes back to the pushed state of the task''s branch."
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.notify-test"
+msgstr "Send a test notice"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.sent"
+msgstr "{place}: sent"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.not-sent"
+msgstr "{place}: not sent: {why}"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.no-place"
+msgstr "No place is set up: set one above, or install a desktop notifier."
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.webhooks"
+msgstr "Incoming webhooks"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.test"
+msgstr "Test"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.test-sender"
+msgstr "Test {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.passed"
+msgstr "{name}: passed, the watcher listens at this address."
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.failed"
+msgstr "{name}: failed: {why}"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.uninstall"
+msgstr "To remove CedarLoom from this computer, run this in your terminal. Your config, the records and the watcher's clones stay."

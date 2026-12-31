@@ -1,4 +1,7 @@
 import {
+  HookList,
+  HookTest,
+  NotifyTest,
   CausesFind,
   Checks,
   CheckTrial,
@@ -241,6 +244,9 @@ export const BODIES = {
   settings: SettingsRead.meta({ id: 'SettingsRead' }),
   overrides: SettingOverrides.meta({ id: 'SettingOverrides' }),
   sharedFile: SharedFile.meta({ id: 'SharedFile' }),
+  hooks: HookList.meta({ id: 'HookList' }),
+  hookTest: HookTest.meta({ id: 'HookTest' }),
+  notifyTest: NotifyTest.meta({ id: 'NotifyTest' }),
   set: SettingSet.meta({ id: 'SettingSet' }),
   switch: FeatureSwitch.meta({ id: 'FeatureSwitch' }),
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),

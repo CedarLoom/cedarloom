@@ -2248,6 +2248,18 @@
         }
       ]
     ],
+    "ui.delivery.failed": [["name"], ": failed: ", ["why"]],
+    "ui.delivery.no-place": ["No place is set up: set one above, or install a desktop notifier."],
+    "ui.delivery.not-sent": [["place"], ": not sent: ", ["why"]],
+    "ui.delivery.notify-test": ["Send a test notice"],
+    "ui.delivery.passed": [["name"], ": passed, the watcher listens at this address."],
+    "ui.delivery.sent": [["place"], ": sent"],
+    "ui.delivery.test": ["Test"],
+    "ui.delivery.test-sender": ["Test ", ["name"]],
+    "ui.delivery.uninstall": [
+      "To remove CedarLoom from this computer, run this in your terminal. Your config, the records and the watcher's clones stay."
+    ],
+    "ui.delivery.webhooks": ["Incoming webhooks"],
     "ui.details.back": ["Back"],
     "ui.details.github": ["View on GitHub"],
     "ui.details.held.back": ["All held starts"],

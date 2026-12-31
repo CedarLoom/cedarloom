@@ -108,6 +108,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/features': () => [200, { repo: null, user: '', features: {} }],
     // A settings topic also reads these.
     'GET /api/config': () => [200, { rows: [] }],
+    'GET /api/hooks': () => [200, { senders: [] }],
     'GET /api/extensions': () => [200, []],
     ...answers,
   };

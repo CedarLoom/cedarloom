@@ -427,6 +427,7 @@ export {
 } from '@cedarloom/shared/task-filters';
 export { MachineSetup } from './contract/setup-machine.ts';
 export { LastTriage, TriageQuery, TriageRead, TriageRunState } from './triage.ts';
+export { HookList, HookNameParam, HookTest, NotifyTest } from './deliveries.ts';
 export { IssueView } from './contract/issue-view.ts';
 export { Tickets } from './contract/tickets.ts';
 export { TICKET_STATES, type TicketState } from '@cedarloom/shared/ticket-states';

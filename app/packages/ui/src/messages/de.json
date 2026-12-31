@@ -2352,6 +2352,20 @@
         }
       ]
     ],
+    "ui.delivery.failed": [["name"], ": fehlgeschlagen: ", ["why"]],
+    "ui.delivery.no-place": [
+      "Kein Ziel ist eingerichtet: oben eines setzen oder ein Programm für Desktop-Benachrichtigungen installieren."
+    ],
+    "ui.delivery.not-sent": [["place"], ": nicht gesendet: ", ["why"]],
+    "ui.delivery.notify-test": ["Testnachricht senden"],
+    "ui.delivery.passed": [["name"], ": bestanden, der Watcher hört unter dieser Adresse."],
+    "ui.delivery.sent": [["place"], ": gesendet"],
+    "ui.delivery.test": ["Testen"],
+    "ui.delivery.test-sender": [["name"], " testen"],
+    "ui.delivery.uninstall": [
+      "Um CedarLoom von diesem Computer zu entfernen, diesen Befehl im Terminal ausführen. Konfiguration, Aufzeichnungen und die Klone des Watchers bleiben erhalten."
+    ],
+    "ui.delivery.webhooks": ["Eingehende Webhooks"],
     "ui.details.back": ["Zurück"],
     "ui.details.github": ["Auf GitHub öffnen"],
     "ui.details.held.back": ["Alle zurückgestellten Starts"],

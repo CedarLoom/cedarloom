@@ -35,7 +35,7 @@ test('hooks cli: add, list, test and remove manage a sender and never print its 
   // Answers as the intake does a GET for a sender it knows.
   const intake = createServer((req, res) => res.writeHead(req.url === '/hooks/ci' && req.method === 'GET' ? 405 : 404).end());
   await new Promise<void>((done) => { intake.listen(0, '127.0.0.1', done); });
-  t.after(() => intake.close());
+  t.after(() => { if (intake.listening) intake.close(); });
   const { port } = intake.address() as AddressInfo;
   const { home, secret, cli, printed, sources } = makeEnv({ port });
   const added = await cli('add', 'ci', ...FIELDS, '--link', 'event.url', '--hmac-header', 'X-Signature', '--secret-file', secret);
@@ -48,6 +48,12 @@ test('hooks cli: add, list, test and remove manage a sender and never print its 
   const tested = await cli('test', 'ci', payload);
   assert.equal(tested.status, 0, tested.text);
   assert.match(tested.text, /Disk is full[\s\S]*https:\/\/ci\.example\.com\/1/);
+  assert.deepEqual(JSON.parse((await cli('list', '--json')).text), { senders: [{ name: 'ci', url: `http://127.0.0.1:${port}/hooks/ci`, repo: 'acme/app' }] });
+  assert.deepEqual(JSON.parse((await cli('test', 'ci', '--json')).text), { name: 'ci', url: `http://127.0.0.1:${port}/hooks/ci`, failed: null });
+  intake.close();
+  const down = await cli('test', 'ci', '--json');
+  assert.equal(down.status, 1, down.text);
+  assert.match(JSON.parse(down.text).failed, /^not listening for ci /);
   assert.equal((await cli('remove', 'ci')).status, 0);
   assert.deepEqual(sources(), {});
   assert.notEqual((await cli('test', 'ci')).status, 0);

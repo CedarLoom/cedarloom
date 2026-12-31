@@ -43,6 +43,7 @@ const { home, cli: inHome } = setup(JSON.stringify({
   features: { bench: true, judge: true, kaizen: true },
   accounts: { claude: 'pool/acc' },
   repos: { [REPO]: { workMode: 'active' } },
+  hooks: { sources: { ci: { repo: REPO, standard: true, secret: { command: [process.execPath, '-e', '0'] }, title: 'title' } } },
   flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } },
 }));
 const clone = join(home, 'widget');
@@ -92,6 +93,8 @@ writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" ${watched} "*" fet
 // an account to check.
 const accountWindow = { pct: 10, resetsAt: Date.parse(ago(-2)) };
 const reading = { agent: 'claude', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'ok', age: 30, five: accountWindow, seven: accountWindow, models: { fable: { five: null, seven: accountWindow } }, lines: { fiveHour: 95, weekly: 95 } }] };
+// No desktop notice of the contract run reaches this machine.
+for (const name of ['osascript', 'notify-send']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 installSessionProvider(`console.log(${JSON.stringify(JSON.stringify(reading))});\n`, { id: 'pool', provider: 'acc', capability: 'accounts', env: { ...process.env, XDG_STATE_HOME: join(home, 'state') } });
 // Offline: a fetch of CedarLoom's latest release answers v0.0.0, any other fetch fails.
 const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, ...released(home, 'v0.0.0', true) });
@@ -278,6 +281,9 @@ const DOCUMENTS = [
   // Deletes the template flow-save wrote, by the planHash flow show prints for it.
   ['flow-delete', () => ['flow', 'delete', 'fresh', '--scope', 'user', '--expect', JSON.parse(cli('flow', 'show', 'fresh', '--json').stdout).planHash, '--json']],
   ['flow-resolve', () => ['flow', 'resolve', 'triage', '--json']],
+  ['notify-test', () => ['notify', 'test', '--json']],
+  ['hooks-list', () => ['hooks', 'list', '--json']],
+  ['hooks-test', () => ['hooks', 'test', 'ci', '--json'], 1],
   ['triggers-list', () => ['triggers', 'list', '--json']],
   ['triggers-disable', () => ['triggers', 'disable', 'nightly', '--scope', 'user', '--json']],
   ['triggers-enable', () => ['triggers', 'enable', 'nightly', '--scope', 'user', '--json']],

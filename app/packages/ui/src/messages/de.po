@@ -10082,3 +10082,43 @@ msgstr "Verwerfen und zurückgeben"
 #. js-lingui-explicit-id
 msgid "ui.give-back.discard-ask"
 msgstr "Ihre Änderungen und neuen Dateien im Ordner werden gelöscht und lassen sich nicht zurückholen. Er geht auf den gepushten Stand des Aufgaben-Branches zurück."
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.notify-test"
+msgstr "Testnachricht senden"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.sent"
+msgstr "{place}: gesendet"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.not-sent"
+msgstr "{place}: nicht gesendet: {why}"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.no-place"
+msgstr "Kein Ziel ist eingerichtet: oben eines setzen oder ein Programm für Desktop-Benachrichtigungen installieren."
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.webhooks"
+msgstr "Eingehende Webhooks"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.test"
+msgstr "Testen"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.test-sender"
+msgstr "{name} testen"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.passed"
+msgstr "{name}: bestanden, der Watcher hört unter dieser Adresse."
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.failed"
+msgstr "{name}: fehlgeschlagen: {why}"
+
+#. js-lingui-explicit-id
+msgid "ui.delivery.uninstall"
+msgstr "Um CedarLoom von diesem Computer zu entfernen, diesen Befehl im Terminal ausführen. Konfiguration, Aufzeichnungen und die Klone des Watchers bleiben erhalten."
