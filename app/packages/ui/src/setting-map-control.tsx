@@ -148,25 +148,29 @@ export const MapControl = ({ field, draft, disabled, onChange }: RowsProps<MapDr
   const { map } = draft;
   const keyName = field.path.join('.');
   const entries = draft.entries ?? [];
+  // A project or an account is added on Projects, which shows what that writes first.
+  const watches = field.path.length === 1 && (keyName === 'owners' || keyName === 'repos');
   const taken = entries.map(({ key }) => key);
   const edit = (next: MapEntry[], change?: RowChange) => onChange({ ...draft, entries: next }, change);
   return (
     <Stack gap={6}>
       <FieldHeading keyName={keyName} description={field.node.description} headed={field.headedBy !== undefined} />
-      <AddKey
-        label={text('ui.settings.map-key', { key: keyName })}
-        refusal={(key) =>
-          mapKeyFits(map, taken, key)
-            ? null
-            : text('ui.settings.map-refused', { entry: key, key: keyName, taken: String(taken.includes(key)) })
-        }
-        disabled={disabled}
-        add={(key) => {
-          const entry = newEntry(map, key);
-          setAdded(key);
-          edit([...entries, entry], 'row' in entry && entryInputs(map, entry) === null ? 'added' : undefined);
-        }}
-      />
+      {!watches && (
+        <AddKey
+          label={text('ui.settings.map-key', { key: keyName })}
+          refusal={(key) =>
+            mapKeyFits(map, taken, key)
+              ? null
+              : text('ui.settings.map-refused', { entry: key, key: keyName, taken: String(taken.includes(key)) })
+          }
+          disabled={disabled}
+          add={(key) => {
+            const entry = newEntry(map, key);
+            setAdded(key);
+            edit([...entries, entry], 'row' in entry && entryInputs(map, entry) === null ? 'added' : undefined);
+          }}
+        />
+      )}
       {entries.map((entry, at) => (
         <MapRow
           key={entry.key}

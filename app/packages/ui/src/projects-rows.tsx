@@ -3,6 +3,7 @@ import { Anchor, Text, VisuallyHidden } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, CircleX } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { ProjectTools } from './project-changes.tsx';
 import type { MatrixTask } from './project-matrix.ts';
 import { TASK_STATES, type TaskState } from './factory-map.ts';
 import { ownerOf, shortRepoOf } from './github-page.ts';
@@ -218,6 +219,7 @@ export const ProjectRow = ({
       <Numbers who={repo} projects={[project]} picked={picked} pick={pick} />
       <td role="cell" className="projects-mode">
         <ProjectMode project={project} organization={organization} lone={lone} send={send} />
+        <ProjectTools repo={repo} clone={project.clone} />
       </td>
     </tr>
   );

@@ -8,9 +8,11 @@ import { useProjectReads } from './project-read.ts';
 import { TASK_STATES } from './factory-map.ts';
 import { WithFindings } from './findings.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
+import { RemoveProject, Removals, useRemovals } from './project-changes.tsx';
 import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { leadToSteps } from './no-project.tsx';
+import { useReadOnly } from './client-context.ts';
 import type { components } from './openapi.d.ts';
 import { useClosedOwners } from './owner-list.tsx';
 import {
@@ -28,7 +30,7 @@ import { Head, OrganizationRow, ProjectRow, type Send } from './projects-rows.ts
 import { Scoped } from './repo-scope.tsx';
 import { useAgentStop } from './stop-agent.tsx';
 import { useRecentTasks } from './task-reads.ts';
-import { type WatchedRepos } from './watched-repos.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 import { useWorkModes } from './work-mode.tsx';
 
@@ -352,16 +354,25 @@ const findingsOf = (...read: ({ findings: components['schemas']['WatcherOverview
   read.flatMap((one) => one?.findings ?? []);
 
 // Each missing or archived project, once, with the command that stops watching it, in place of a row.
-const Problems = ({ repos }: { repos: readonly components['schemas']['WatchedRepos']['repos'][number][] }): ReactNode =>
-  repos.length > 0 && (
-    <ul className="projects-problems">
-      {repos.map(({ repo, problem = 'missing' }) => (
-        <li key={repo}>
-          {text('ui.projects.problem', { problem, repo })} <code>{`cedarloom watch remove ${repo}`}</code>
-        </li>
-      ))}
-    </ul>
+const Problems = ({
+  repos,
+}: {
+  repos: readonly components['schemas']['WatchedRepos']['repos'][number][];
+}): ReactNode => {
+  const readOnly = useReadOnly();
+  return (
+    repos.length > 0 && (
+      <ul className="projects-problems">
+        {repos.map(({ repo, problem = 'missing' }) => (
+          <li key={repo}>
+            {text('ui.projects.problem', { problem, repo })}{' '}
+            {readOnly ? <code>{`cedarloom watch remove ${repo}`}</code> : <RemoveProject repo={repo} />}
+          </li>
+        ))}
+      </ul>
+    )
   );
+};
 
 // The reads the projects are built from, and their tasks once the overview and the start order are read.
 const useProjects = (client: Api, watched: WatchedRepos) => {
@@ -395,8 +406,39 @@ const useProjects = (client: Api, watched: WatchedRepos) => {
  * says so below.
  */
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+  const modes = useWorkModes(client);
+  return (
+    <Removals client={client} refused={modes.refused} reset={modes.reset}>
+      <ProjectList client={client} watched={watched} modes={modes} />
+    </Removals>
+  );
+};
+
+type Modes = ReturnType<typeof useWorkModes>;
+
+// The page's work modes, with one line and one Undo: those of the last change, a mode or a removal.
+const useLastLine = ({ send, said }: Modes): { send: Send; said: ReactNode } => {
+  const removals = useRemovals();
+  return {
+    // A refused change of a mode keeps the removal's Undo.
+    send: (change, say) =>
+      send(change, (before) => {
+        removals?.clear();
+        return say(before);
+      }),
+    said: removals?.says !== true && said,
+  };
+};
+
+interface ListProps {
+  client: Api;
+  watched: WatchedRepos;
+  modes: Modes;
+}
+
+const ProjectList = ({ client, watched, modes }: ListProps): ReactNode => {
   const { read, matrix, states, findings } = useProjects(client, watched);
-  const { send, said } = useWorkModes(client);
+  const { send, said } = useLastLine(modes);
   // With no project or command, no other read matters: without a login, the pull requests' fails.
   const lead = leadToSteps(watched);
   if (lead !== null) return lead;

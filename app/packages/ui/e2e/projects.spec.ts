@@ -607,3 +607,116 @@ test('a phone on its side shows the first project under the bar, in English and 
     expect(link.y + link.height, language).toBeLessThanOrEqual((await boxOf(page.getByRole('contentinfo'))).y);
   }
 });
+
+const planOf = (name: string, path: string | null) => ({
+  target: name,
+  path,
+  watched: false,
+  workMode: null,
+  repos: name.includes('/') ? [name] : ['other/one'],
+  leftOut: name.includes('/') ? [] : [{ repo: 'other/copy', why: 'fork' }],
+  ownModes: name.includes('/') ? [] : [{ repo: 'other/one', workMode: 'off' }],
+  labels: [{ repo: name.includes('/') ? name : 'other/one', names: ['cl:ready'] }],
+  unread: [],
+});
+
+// The organization with its changes of projects taken and listed in `changed`.
+const changing = (more: Answers = {}) => {
+  const changed: unknown[] = [];
+  const { answers } = organization();
+  return {
+    changed,
+    answers: {
+      ...answers,
+      'GET /api/projects/plan': () => [200, planOf('other/here', '/work/here')],
+      'POST /api/projects/change': (request) => {
+        changed.push(request.postDataJSON());
+        return [200, { output: '' }];
+      },
+      ...more,
+    } satisfies Answers,
+  };
+};
+
+test('projects: Add project shows each way what changes, writes only after a yes, and starts at Maintain', async ({
+  page,
+}) => {
+  const { answers, changed } = changing({
+    'GET /api/projects/plan?name=other/site': () => [200, planOf('other/site', null)],
+    'GET /api/projects/plan?name=other': () => [200, planOf('other', null)],
+  });
+  await viewOrganization(page, answers);
+  const open = page.getByRole('main').getByRole('button', { name: 'Add project' });
+  const dialog = page.getByRole('dialog', { name: 'Add project' });
+
+  await open.click();
+  await expect(dialog).toContainText('Folder: /work/here');
+  await expect(dialog).toContainText('Labels created in other/here: cl:ready');
+  await expect(dialog.getByRole('radio', { name: /^Maintain/ })).toBeChecked();
+  await accessibleInBoth(page);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  expect(changed).toEqual([]);
+
+  await open.click();
+  await dialog.getByRole('button', { name: 'Add project' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await open.click();
+  await dialog.getByText('A repository', { exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Name or address of the repository' }).fill('other/site');
+  await dialog.getByRole('button', { name: 'Show what changes' }).click();
+  await dialog.getByRole('radio', { name: /^Active/ }).check();
+  await dialog.getByRole('button', { name: 'Add project' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await open.click();
+  await dialog.getByText('An account or organization', { exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Name or address of the account' }).fill('other');
+  await dialog.getByRole('button', { name: 'Show what changes' }).click();
+  await expect(dialog).toContainText('Comes in: other/one');
+  await expect(dialog).toContainText('other/one keeps its own work mode: Off');
+  await expect(dialog).toContainText('other/copy: a fork');
+  await dialog.getByRole('button', { name: 'Add project' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  expect(changed).toEqual([
+    { change: 'add', target: 'other/here', path: '/work/here', workMode: 'maintain' },
+    { change: 'add', target: 'other/site', path: null, workMode: 'active' },
+    { change: 'add', target: 'other', path: null, workMode: 'maintain' },
+  ]);
+});
+
+test('projects: Remove offers Undo, and Change folder asks before it writes', async ({ page }) => {
+  const { answers, changed } = changing({
+    'GET /api/projects/plan?folder=/work/app': () => [200, planOf('acme/app', '/work/app')],
+  });
+  await viewOrganization(page, answers);
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Remove acme/app' }).click();
+  await page.getByRole('button', { name: 'Undo: acme/app' }).click();
+  await expect.poll(() => changed.length).toBe(2);
+
+  // The fixture's projects have no clone.
+  await main.getByRole('button', { name: 'Change folder of acme/app' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change folder of acme/app' });
+  await dialog.getByRole('textbox', { name: 'Path of the folder' }).fill('/work/app');
+  await dialog.getByRole('button', { name: 'Show what changes' }).click();
+  await expect(dialog).toContainText('The folder of acme/app becomes /work/app.');
+  expect(changed).toHaveLength(2);
+  await dialog.getByRole('button', { name: 'Change folder' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  expect(changed).toEqual([
+    { change: 'remove', target: 'acme/app' },
+    { change: 'restore', target: 'acme/app' },
+    { change: 'folder', target: 'acme/app', path: '/work/app' },
+  ]);
+});
+
+test('projects: an app that only reads offers no way to add, remove or move a project', async ({ page }) => {
+  const { answers } = changing({ 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] });
+  await viewOrganization(page, answers);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'app', exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: /^(Add project|Remove |Change folder)/ })).toHaveCount(0);
+});

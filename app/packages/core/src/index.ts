@@ -438,3 +438,4 @@ export {
   TicketReady,
   TicketUnready,
 } from './watcher-control.ts';
+export { ProjectChange, ProjectPlanQuery, WatchPlan } from './projects.ts';

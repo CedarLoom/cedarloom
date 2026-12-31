@@ -57,6 +57,26 @@ function follow(doc: Doc, repo: string) {
   if (!Object.keys(entry).length) delete all[at];
   if (!Object.keys(all).length) delete doc['repos'];
 }
+const reposOf = (doc: Doc, owner: string) => Object.keys(isObject(doc['repos']) ? doc['repos'] : {}).filter((r) => same(r.split('/')[0] ?? '', owner));
+// A copy of the named entries of owners or repos, null for one the file lacks, as watch restore takes them back.
+function entriesOf(doc: Doc, key: 'owners' | 'repos', names: string[]): Removed {
+  const all = isObject(doc[key]) ? doc[key] : {};
+  return { [key]: Object.fromEntries(names.map((name) => [keyOf(all, name), structuredClone(all[keyOf(all, name)] ?? null)])) };
+}
+function restore(doc: Doc, saved: Removed): Doc {
+  // Read before any entry is written: a repository of the owner watched again keeps its newer entry.
+  const now = entriesIn(doc);
+  for (const key of ['owners', 'repos'] as const) {
+    for (const [name, value] of Object.entries(saved[key] ?? {})) {
+      if (key === 'repos' && watchesRepo(entryOf(now, name))) continue;
+      const all = section(doc, key);
+      if (value === null) delete all[keyOf(all, name)];
+      else all[keyOf(all, name)] = value;
+      if (!Object.keys(all).length) delete doc[key];
+    }
+  }
+  return doc;
+}
 // Whether the watcher polls target, an owner or a repository, and how to have it do so.
 function watchOf(doc: Doc, target: string) {
   const [owner = ''] = target.split('/'), isOwner = owner === target;
@@ -83,14 +103,20 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
   if (c.name === 'config migrate') return migrate(doc, c);
   const { owner, isOwner, ownerWatched, watched, add } = watchOf(doc, c.target), key = isOwner ? 'owners' : 'repos';
   const entry = () => { const all = section(doc, key); return section(all, keyOf(all, c.target)); };
+  if (c.name === 'watch restore') {
+    // Its entry may hold newer settings.
+    if (watched) throw new Error(`${c.target}: watched again, so nothing is written`);
+    return restore(doc, c.saved);
+  }
   if (c.name === 'watch remove') {
     // One that is no object, which the loader refuses, can go too.
     const all = isObject(doc[key]) ? doc[key] : {}, at = keyOf(all, c.target);
     if (!watched && (!Object.hasOwn(all, at) || isObject(all[at]))) throw new Error(`${c.target}: not watched, so nothing is written`);
+    c.took = { ...entriesOf(doc, key, [c.target]), ...(isOwner && entriesOf(doc, 'repos', reposOf(doc, owner))) };
     if (!isOwner && ownerWatched) { entry()['watched'] = false; return doc; }
     unwatch(doc, key, c.target);
     // Its repositories' entries are the watcher's as its own is.
-    if (isOwner) for (const repo of Object.keys(isObject(doc['repos']) ? doc['repos'] : {}).filter((r) => same(r.split('/')[0] ?? '', owner))) unwatch(doc, 'repos', repo);
+    if (isOwner) for (const repo of reposOf(doc, owner)) unwatch(doc, 'repos', repo);
   } else if (c.name === 'merge') {
     if (!watched) throw new Error(`${c.target}: not watched, so nothing merges there; ${add}`);
     // on leaves a row that merges something. Else it takes the level's, and up to medium where that merges nothing.
@@ -112,7 +138,8 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     const at = entry();
     delete at['watched'];
     if (c.path !== undefined) at['path'] = c.path;
-    if (isOwner) at['workMode'] ??= 'maintain';
+    if (c.mode !== undefined) at['workMode'] = c.mode;
+    else if (isOwner) at['workMode'] ??= 'maintain';
     // Without a clone's path or a watched owner, its work mode alone has the watcher poll it.
     if (!ownerWatched && !isOwner && !watchesRepo(at)) at['workMode'] = 'maintain';
     if (!Object.keys(at).length) unwatch(doc, key, c.target);
@@ -121,6 +148,9 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
 }
 
 export type SetKey = { name: 'config set'; scope: SetScope; key: string[]; value: unknown; present?: true };
-type WatchEdit = { name: 'watch add' | 'watch remove'; target: string; path?: string };
+// What a watch remove took out: the owners and repos entries it changed, as they were.
+export type Removed = { owners?: Record<string, unknown>; repos?: Record<string, unknown> };
+// took: set by the edit of watch remove, for watch restore to put back.
+export type WatchEdit = { name: 'watch add' | 'watch remove'; target: string; path?: string; mode?: Mode; took?: Removed } | { name: 'watch restore'; target: string; saved: Removed };
 // present: the key must be set in the scope's file, else nothing is written.
 export type Edit = SetKey | WatchEdit | { name: 'mode'; target: string; mode: Mode | 'follow'; follow?: string[] } | { name: 'merge'; on: boolean; target: string } | Migration;

@@ -236,6 +236,21 @@ const SessionTopBar = ({
   </ReadOnlyContext>
 );
 
+// The toolbar of the view that has one, once the session opens; it stands outside the views, so it takes the session's read-only too.
+const PageToolbar = ({
+  session: { opened, client },
+  Toolbar,
+}: {
+  session: ReturnType<typeof useSession>;
+  Toolbar: (typeof TOOLBARS)[string];
+}): ReactNode =>
+  Toolbar !== undefined &&
+  client !== null && (
+    <ReadOnlyContext value={dataOf(opened.answered)?.readOnly ?? true}>
+      <Toolbar client={client} />
+    </ReadOnlyContext>
+  );
+
 // The views of an open session, which share its client and the watched repositories.
 const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): ReactNode => (
   <Shown {...opened}>
@@ -656,14 +671,14 @@ const Sidebar = ({
 const Content = ({
   main,
   title,
-  toolbar,
+  Toolbar,
   offer,
   opened,
   lost,
 }: {
   main: RefObject<HTMLElement | null>;
   title: string | null;
-  toolbar: ReactNode;
+  Toolbar: (typeof TOOLBARS)[string];
   offer: (next: Offer | null) => void;
   opened: ReturnType<typeof useSession>;
   /** Since when the app does not answer. */
@@ -677,7 +692,7 @@ const Content = ({
   return (
     <FrameSlots value={slots}>
       <main id="main" tabIndex={-1} ref={main} data-drawing={drawing || undefined}>
-        {title !== null && <PageHeader title={title} toolbar={toolbar} />}
+        {title !== null && <PageHeader title={title} toolbar={<PageToolbar session={opened} Toolbar={Toolbar} />} />}
         <PageNote since={lost} ref={setNote} />
         <OfferContext value={offer}>
           <Carrying>
@@ -704,7 +719,6 @@ const Shell = (): ReactNode => {
   const palette = usePaletteControl(extensions, footer);
   const pages = dataOf(opened.watched.answered)?.pages;
   const links = useMemo(() => linksOf(pages ?? {}), [pages]);
-  const toolbar = Toolbar !== undefined && opened.client !== null ? <Toolbar client={opened.client} /> : null;
   const sideNav = (picked?: () => void): ReactNode => (
     <Nav client={opened.client} extensions={extensions} picked={picked} />
   );
@@ -727,7 +741,7 @@ const Shell = (): ReactNode => {
               {opened.client !== null && <WatcherEvents />}
               <SessionTopBar session={opened} palette={palette} menu={setMenuSlot} />
               {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
-              <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} lost={lost} />
+              <Content main={main} title={title} Toolbar={Toolbar} offer={setOffer} opened={opened} lost={lost} />
             </div>
           </LostContext>
           <ShellPalette session={opened} palette={palette} />

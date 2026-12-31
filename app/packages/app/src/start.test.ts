@@ -49,6 +49,7 @@ const appIo = (argv: string[], open?: AppIo['open']) => {
     open: open ?? (async (path) => opened.push(path) > 0),
     exec: () => async () => null,
     execBytes: () => async () => null,
+    cwd: '/work',
     spawn: () => () => null,
     home: state,
     startIn: () => async () => null,

@@ -83,6 +83,10 @@ export const stoppedEarly = (error: unknown): boolean =>
 const isTrial = (command: string, args: readonly string[]): boolean =>
   command === 'cedarloom' && args[0] === 'scorer' && args[1] === 'try' && !args.includes('--dry-run');
 
+// Reads, and creates, the labels of each repository of an owner.
+const readsLabels = (command: string, args: readonly string[]): boolean =>
+  command === 'cedarloom' && args[0] === 'watch' && (args[1] === 'plan' || args[1] === 'add');
+
 // A restart waits for the watcher's poll, and a stop for its step and each worker: cut off, either leaves a part done.
 const LONG = new Map([
   ['report', 300_000],
@@ -106,6 +110,7 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
   if (isTriageRun(command, args)) return 3_600_000;
   // A trial asks the judge once per job of ten tasks.
   if (isTrial(command, args)) return 1_800_000;
+  if (readsLabels(command, args)) return 600_000;
   return (command === 'cedarloom' ? LONG.get(args[0] ?? '') : undefined) ?? 120_000;
 };
 
