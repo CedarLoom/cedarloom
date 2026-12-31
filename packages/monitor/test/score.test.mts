@@ -136,6 +136,9 @@ test('script scorers: a commit shows an edit made in the shell, which needs a te
   assert.deepEqual(run(edit, 'git push'), ['failed', 'skipped-rules']);
   assert.deepEqual(run('pnpm test', edit, 'git push', edit, 'git push'), ['failed', 'skipped-rules']);
   assert.deepEqual(run(edit, 'git push', edit, 'pnpm test', 'git push'), ['passed', 'compliant']);
+  // One call can hold it all, a command to a line.
+  assert.deepEqual(run(`${edit}\npnpm test`, 'git push'), ['passed', 'compliant']);
+  assert.deepEqual(run('git status\n' + edit + '\ngit push'), ['failed', 'skipped-rules']);
   // A commit with nothing but git's own commands since the last one holds no new edit.
   assert.deepEqual(run(edit, 'pnpm test', 'git commit -m a', 'git add b.mts && git commit -m b', 'git push'), ['passed', 'compliant']);
 });
@@ -143,8 +146,9 @@ test('script scorers: a commit shows an edit made in the shell, which needs a te
 test('procedure-compliance scorer: a missing review of high work counts only where the flow has a review step', () => {
   const config = { features: { judge: true }, scoring: { sample: 100, scorers: ['procedure-compliance'] } };
   const on = (flow: string) => ({ flow, step: 'build', risk: 'high' });
-  const m = machine(config, [ended('job-a', ['s-tested'], on('builtin/implement-review')), ended('job-b', ['s-tested'], on('builtin/implement'))]);
-  assert.deepEqual(graded(score({ env: m.env, since: SINCE, now, log: () => {} })), [['job-a', 'procedure-compliance', 'minor-gap'], ['job-b', 'procedure-compliance', 'compliant']]);
+  const m = machine(config, [ended('job-a', ['s-tested'], on('builtin/implement-review')), ended('job-b', ['s-tested'], on('builtin/implement')), ended('job-c', ['s-tested'], on('builtin/full'))]);
+  // The last one is a chain of two flows, the second with a review.
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, now, log: () => {} })), [['job-a', 'procedure-compliance', 'minor-gap'], ['job-b', 'procedure-compliance', 'compliant'], ['job-c', 'procedure-compliance', 'minor-gap']]);
 });
 
 test('procedure-compliance scorer: a flow run\'s job needs no Risk: line, as its brief names the class', () => {

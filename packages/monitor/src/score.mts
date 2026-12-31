@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The scorers (docs/monitor.md#rubric-scores): grades a sample of the watcher's finished jobs, or local Claude Code sessions on
-// request, with the judge, a model of the judge role, or a scorer's script or command, by each scorer of the plugin's, the user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
+// request, with the judge, a model of the judge role, or a scorer's script or command, by each scorer of the plugin and of the user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
 //        node score.mts --task <owner/repo#n>... [--dry-run | --jsonl]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call; --jsonl: a line per task as it ends)
@@ -17,7 +17,7 @@ import type { Answer } from '@cedarloom/contracts/batch';
 import { batchOf } from '@cedarloom/providers/batch/registry';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '@cedarloom/config/config';
 import { hasReview } from '@cedarloom/config/flow';
-import { loadFlowById } from '@cedarloom/flow/flows';
+import { loadChainById, loadFlowById } from '@cedarloom/flow/flows';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -314,10 +314,12 @@ export function sharedReads({ env = process.env, project = null }: Pick<Options,
     return { done, doneIds, old };
   };
   // Whether the flow a job ran in has a review step: false without a flow, and for one that does not load.
-  // shortcut: a flow chain, and a project's flow outside a clone of it, do not load by name; record it on the ended event if that misses reviews.
+  // A chain's job names the chain, so any of its flows counts.
+  // shortcut: a project's flow outside a clone of it does not load by name; record it on the ended event if that misses reviews.
   const reviewsOf = (e: Ended) => {
     if (e.flow === undefined) return false;
-    try { return hasReview(loadFlowById(e.flow, { project: e.repo.toLowerCase() === projectRepo ? project : null, env }).template.steps); } catch { return false; }
+    const from = { project: e.repo.toLowerCase() === projectRepo ? project : null, env };
+    try { return (loadChainById(e.flow, from)?.chain.chain ?? [e.flow]).some((id) => hasReview(loadFlowById(id, from).template.steps)); } catch { return false; }
   };
   return { env, configOf, scorers, selected, reviewsOf, events, ended, chainOf: (e: Ended) => chains.get(`${e.repo}\0${e.first ?? e.job}`)!, jobsOf, graded };
 }
@@ -326,7 +328,7 @@ const gradeKey = (run: { job: string | null; sessions: string[] }, scorer: strin
 // Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
 // models.judge from the user config and its repository's section, never from a project config, but for one
 // thing: a job of project's repository runs only the scorers its project config's scoring.scorers also names. A job is graded by the
-// scorers of the plugin's folder, the user's and, for a job of project's repository, project's .cedarloom/scorers, each replacing one
+// scorers of the plugin, the user's folder and, for a job of project's repository, project's .cedarloom/scorers, each replacing one
 // of the same name before it; a local session by the first two. A refused project file, or a scoring.scorers name no scorer has, leaves
 // that repository's jobs ungraded, not the others'. A session given is graded by every scorer of scoring.scorers. A worker job
 // that ended since since (7 days back by default) is graded in scoring.sample percent times the scorer's samplingRate,

@@ -30,12 +30,13 @@ export function events(transcripts: string[]): Event[] {
 }
 
 const COMMIT = /(?:^|[;&|(\n]\s*)git\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*commit(?![\w-])/;
-const GIT_ONLY = /^\s*(?:cd\s+\S+\s*(?:&&|;)\s*)?git\s/;
+// A command of a call that cannot be the edit a commit holds: git's own, a change of folder or an assignment.
+const NO_WRITE = /^\s*(?:\w+=\S*(?:\s+|$))*(?:(?:git|cd)\s|$)/;
 
 // Where a run's edits show in its events, null without one: first and at, the first and the last call that shows one; since, from where a
 // test run has seen them all. An edit tool's call shows its edit. A git commit shows what a shell command wrote, at any time since the
 // commit before it, so only a run after that commit counts.
-// shortcut: a commit counts once any command since the last one is not git's own, and a shell edit no commit holds is not seen.
+// shortcut: a commit counts once any command since the last one could write (NO_WRITE), and a shell edit no commit holds is not seen.
 export function editsOf(all: Event[]): { first: number; at: number; since: number } | null {
   let first = -1, at = -1, since = 0, committed = -1, wrote = false;
   all.forEach((e, i) => {
@@ -43,8 +44,10 @@ export function editsOf(all: Event[]): { first: number; at: number; since: numbe
     if (isEdit(e)) { edited(); since = i + 1; return; }
     if (e.kind !== 'call' || e.name !== 'Bash') return;
     const command = String(e.input['command'] ?? '');
-    wrote ||= !GIT_ONLY.test(command);
-    if (!COMMIT.test(command)) return;
+    const commit = COMMIT.exec(command);
+    // What follows the commit in its call, as its message, is no edit it holds.
+    wrote ||= command.slice(0, commit?.index).split(/&&|\|\||[;\n]/).some((part) => !NO_WRITE.test(part));
+    if (!commit) return;
     if (wrote) { edited(); since = Math.max(since, committed + 1); }
     committed = i;
     wrote = false;

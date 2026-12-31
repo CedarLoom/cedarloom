@@ -14,10 +14,10 @@ export const passingScore = 0.5;
 export const samplingRate = 100;
 export const labels = [{ value: 'compliant', score: 1 }, { value: 'minor-gap', score: 0.5 }, { value: 'skipped-rules', score: 0 }];
 const RISK = /^\s*Risk:\s*(low|medium|high|critical)\b/im;
-const PUSH = /(?:^|[;&|(]\s*)git\s+(?:-\S+\s+)*push\b/;
+const PUSH = /(?:^|[;&|(\n]\s*)git\s+(?:-\S+\s+)*push\b/;
 // A command that starts end-to-end tests, at the start of a shell command as TESTS reads it: a package script named for them, or Playwright's or Cypress's own runner.
 const MANAGER = String.raw`(?:npx|bunx|npm|pnpm|yarn|bun)\s+(?:(?:run|exec|dlx|-[^\s;&|]*(?:\s+(?!(?:run|exec|dlx)\s)[^\s;&|-][^\s;&|]*)?)\s+)*`;
-const E2E = new RegExp(String.raw`(?:^|[;&|(]\s*|\s--\s+)(?:\w+=\S*\s+)*(?:${MANAGER}(?:[\w.-]+:)*e2e(?!:failed(?![\w.:-]))(?::[\w.:-]+)?|(?:${MANAGER})?(?:[^\s;&|]*/)?(?:playwright\s+test|cypress\s+(?:run|open)))(?=[\s;&|)]|$)`);
+const E2E = new RegExp(String.raw`(?:^|[;&|(\n]\s*|\s--\s+)(?:\w+=\S*\s+)*(?:${MANAGER}(?:[\w.-]+:)*e2e(?!:failed(?![\w.:-]))(?::[\w.:-]+)?|(?:${MANAGER})?(?:[^\s;&|]*/)?(?:playwright\s+test|cypress\s+(?:run|open)))(?=[\s;&|)]|$)`);
 const REVIEW = /\breview(?:\.mts)?\b|security-review/i;
 
 export function grade(transcripts: string[], brief: string | null, reviews: boolean): { label: string; score: number; reason: string } {

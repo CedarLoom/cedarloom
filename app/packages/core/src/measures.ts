@@ -211,7 +211,7 @@ const MedianHours = z.object({
 
 /**
  * `cedarloom measures --json`: the tune measures of one window, or with `--by day` of each UTC day it touches; firstTryRate
- * is 0 where no task ended, heldByReason counts the held starts by the class of their reason.
+ * is 0 where no task with a worker's pull request ended, heldByReason counts the held starts by the class of their reason.
  */
 export const Measures = z.object({
   merges: z.int(),

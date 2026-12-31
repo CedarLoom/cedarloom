@@ -12,7 +12,7 @@ export const samplingRate = 100;
 // A command that runs a test suite, at the start of a shell command (after `;`, `&&`, `|`, `--` or env assignments): a package manager's test script, a test runner, or the repository's own check script.
 const RUN = String.raw`(?:(?:npx|bunx|uv\s+run|poetry\s+run|pnpm\s+(?:exec|dlx)|python3?\s+-m)\s+)?`;
 export const TESTS = new RegExp(
-  String.raw`(?:^|[;&|(]\s*|\s--\s+)(?:\w+=\S*\s+)*(?:(?:npm|pnpm|yarn|bun)\s+(?:\S+\s+)*?(?:run\s+)?(?:\S+:)?(?:test|t)(?::\S*)?(?=\s|$)|make\s+(?:\S+\s+)*test\S*(?=\s|$)|${RUN}(?:\S*/)?(?:pytest|vitest|jest|mocha|rspec|phpunit|ctest|unittest)(?=\s|$)|go\s+test(?=\s|$)|cargo\s+(?:nextest|test)(?=\s|$)|(?:\S*/)?(?:mvnw?|gradlew?)\s+(?:\S+\s+)*test(?=\s|$)|dotnet\s+test(?=\s|$)|deno\s+test(?=\s|$)|node\s+(?:\S+\s+)*--test(?=\s|$)|node\s+\S*check\.mjs(?=\s|$))`,
+  String.raw`(?:^|[;&|(\n]\s*|\s--\s+)(?:\w+=\S*\s+)*(?:(?:npm|pnpm|yarn|bun)\s+(?:\S+\s+)*?(?:run\s+)?(?:\S+:)?(?:test|t)(?::\S*)?(?=\s|$)|make\s+(?:\S+\s+)*test\S*(?=\s|$)|${RUN}(?:\S*/)?(?:pytest|vitest|jest|mocha|rspec|phpunit|ctest|unittest)(?=\s|$)|go\s+test(?=\s|$)|cargo\s+(?:nextest|test)(?=\s|$)|(?:\S*/)?(?:mvnw?|gradlew?)\s+(?:\S+\s+)*test(?=\s|$)|dotnet\s+test(?=\s|$)|deno\s+test(?=\s|$)|node\s+(?:\S+\s+)*--test(?=\s|$)|node\s+\S*check\.mjs(?=\s|$))`,
 );
 
 // passed: no edit in the transcripts, or a test run after the last one; failed: an edit with no test run after it.

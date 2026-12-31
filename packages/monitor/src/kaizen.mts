@@ -146,7 +146,7 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     revertsByAgent: tally((t) => builder(t)?.agent ?? 'unknown'),
     revertsByModel: tally((t) => builder(t)?.model ?? 'unknown'),
     addressedRate,
-    runs: { tasks: ended.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
+    runs: { tasks: ended.length, built: built.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
     flowPoints: flowPoints(points, from, until),
     footprintThreshold: footprint,
     window: { since: from, until },

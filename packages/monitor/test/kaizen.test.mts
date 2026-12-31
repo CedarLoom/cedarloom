@@ -75,7 +75,7 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     revertsByAgent: {},
     revertsByModel: {},
     addressedRate: {},
-    runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
+    runs: { tasks: 4, built: 2, jobs: 6, tokensUnread: 1, withOwner: 1 },
     footprintThreshold: null,
     flowPoints: {},
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
@@ -93,7 +93,7 @@ test('kaizen: the first-try rate counts only pull requests a worker of the watch
     ended(3, 'f3', 'follow-up', day(14), day(15), null, []),
     merged(3, 12, day(13), day(16), [], 0),
   ]);
-  assert.deepEqual([out.merges, out.firstTryRate], [3, 1]);
+  assert.deepEqual([out.merges, out.runs.built, out.firstTryRate], [3, 1, 1]);
 });
 
 const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
