@@ -22,6 +22,7 @@ import {
   type ReplayQuery,
   type TriageQuery,
   type TriageRead,
+  type TriageRunState,
 } from '@cedarloom/core';
 import { type Exec } from './command-runner.ts';
 import type { Opened } from './opened.ts';
@@ -98,6 +99,37 @@ export const choicesReplayed = (
 export const lastTriage = async (exec: Exec, { repo }: TriageQuery): Promise<Opened<TriageRead>> => {
   const read = await whole(exec, 'cedarloom', ['triage', repo, '--last', '--json'], LastTriage);
   return read.ok ? { ok: true, value: { last: read.value } } : read;
+};
+
+/**
+ * The triage runs the app started, the latest of each repository kept, so a page opened again shows it. A start while the
+ * repository's run goes answers that run and starts no second one.
+ */
+export const triageRuns = (exec: Exec) => {
+  const runs = new Map<string, TriageRunState>();
+  const read = ({ repo }: TriageQuery): TriageRunState => runs.get(repo.toLowerCase()) ?? { running: false };
+  return {
+    read,
+    start: (query: TriageQuery): TriageRunState => {
+      if (read(query).running) return read(query);
+      const run: TriageRunState = { running: true };
+      runs.set(query.repo.toLowerCase(), run);
+      const args = ['triage', query.repo, '--json'];
+      void printed(exec, 'cedarloom', args)
+        .then(
+          (done) => {
+            if (!done.ok) run.refusal = done.refusal;
+          },
+          () => {
+            run.refusal = { code: 'command.stopped', params: { command: ['cedarloom', ...args].join(' ') } };
+          },
+        )
+        .finally(() => {
+          run.running = false;
+        });
+      return run;
+    },
+  };
 };
 
 /** Whether `cedarloom config show --json --local` gives the level of autonomy full. */
