@@ -56,6 +56,20 @@ it('shows only the first steps while no project is watched', async () => {
   });
   expect(bare).toContain('cedarloom setup');
   expect(bare).not.toContain('overview-facts');
+  expect(bare).not.toContain('@cedarloom/cli');
+  // Without the command, its install comes before the setup that needs it.
+  const commandless = await home({
+    answered: {
+      answer: {
+        response: new Response(null, { status: 503 }),
+        error: { code: 'command.missing', params: { command: 'cedarloom' } },
+      },
+      kept: null,
+    },
+  });
+  expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeGreaterThan(-1);
+  expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeLessThan(commandless.indexOf('cedarloom setup'));
+  expect(commandless).not.toContain('overview-facts');
 });
 
 it('filters the Inbox by everything, questions, approvals, steps, problems and dismissed, and nothing else', async () => {

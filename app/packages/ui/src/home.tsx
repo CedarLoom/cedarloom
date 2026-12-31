@@ -197,8 +197,14 @@ const LoginWay = ({ step }: { step: OwnerSteps['steps'][number] }): ReactNode =>
   );
 };
 
-// What to do while no project is watched, in order; the login only while it is missing.
-const FirstSteps = ({ login }: { login: OwnerSteps['steps'][number] | undefined }): ReactNode => (
+// What to do while no project is watched, in order; the login and the command's install only while each is missing.
+const FirstSteps = ({
+  login,
+  install = false,
+}: {
+  login: OwnerSteps['steps'][number] | undefined;
+  install?: boolean;
+}): ReactNode => (
   <Stack align="center">
     <Text>{text('ui.projects.none')}</Text>
     <List type="ordered" size="sm" spacing="sm">
@@ -206,6 +212,12 @@ const FirstSteps = ({ login }: { login: OwnerSteps['steps'][number] | undefined 
         <List.Item>
           {text('ui.home.step', { step: 'login' })}
           <LoginWay step={login} />
+        </List.Item>
+      )}
+      {install && (
+        <List.Item>
+          {text('ui.home.step', { step: 'install' })}
+          <CopyLine line="npm install --global @cedarloom/cli" />
         </List.Item>
       )}
       <List.Item>
@@ -274,7 +286,7 @@ const refsOf = (watched: Watched, ended: readonly Task[] | null, at: { now: numb
   [...factoryTasks(watched, { ...at, stuckMinutes: null }), ...(ended ?? [])].map(({ repo }) => repo);
 
 /**
- * While no project is watched or the plugin is missing, the first steps. Else why a read of its own failed, then, once
+ * While no project is watched or the command or plugin is missing, the first steps. Else why a read of its own failed, then, once
  * the overview answers, the factory map, the counts of what ended and what it cost, a line per agent at work and the
  * tasks that ended.
  */
@@ -293,8 +305,12 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   const journal = dataOf(journalRead.answered);
   // Whether a project is watched decides the whole page, so it waits for that list rather than change under the reader.
   if (repos.answered === null) return <Pending reads="repos" />;
-  // Without the plugin no read answers, the login's among them, so the steps stand without it and without their errors.
-  if (refusalOf(repos.answered)?.code === 'plugin.missing') return <FirstSteps login={undefined} />;
+  // Without the command or the plugin no read answers, the login's among them, so the steps stand without it and without
+  // their errors.
+  const refused = refusalOf(repos.answered)?.code;
+  if (refused === 'command.missing' || refused === 'plugin.missing') {
+    return <FirstSteps login={undefined} install={refused === 'command.missing'} />;
+  }
   if (watchesNone(repos)) {
     // The list waits for the owner steps, so its first one does not push the others down.
     if (answers.steps.answered === null) return <Pending reads={undefined} />;

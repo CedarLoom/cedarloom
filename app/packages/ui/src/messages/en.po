@@ -6013,7 +6013,7 @@ msgstr "Task"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Log in to the repository host} setup {In your project's folder, run} start {Start the watcher} other {Mark a ticket ready}}"
+msgstr "{step, select, login {Log in to the repository host} install {Install the cedarloom command} setup {In your project's folder, run} start {Start the watcher} other {Mark a ticket ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"

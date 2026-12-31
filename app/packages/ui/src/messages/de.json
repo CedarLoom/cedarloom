@@ -3710,6 +3710,7 @@
         "select",
         {
           "login": ["Melden Sie sich beim Repository-Host an"],
+          "install": ["Installieren Sie den Befehl cedarloom"],
           "setup": ["Führen Sie im Ordner Ihres Projekts aus"],
           "start": ["Starten Sie den Watcher"],
           "other": ["Markieren Sie ein Ticket als bereit"]
