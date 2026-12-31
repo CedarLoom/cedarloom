@@ -215,7 +215,7 @@ describe('start, resuming after the app before', () => {
 // A cedarloom that updates to 2.0.0.
 const updating: AppIo['exec'] = () => async (command, args) => {
   const line = [command, ...args].join(' ');
-  if (line === 'cedarloom update --json') return { exitCode: 0, stdout: 'updated\n', stderr: '' };
+  if (line === 'cedarloom update') return { exitCode: 0, stdout: 'updated\n', stderr: '' };
   if (line === 'cedarloom capabilities --json') return { exitCode: 0, stdout: '{"version":"2.0.0"}', stderr: '' };
   return null;
 };

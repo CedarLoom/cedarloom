@@ -1078,6 +1078,7 @@ export const MESSAGE_IDS = [
   'ui.message.close',
   'ui.migrate.backups',
   'ui.migrate.changes',
+  'ui.migrate.elsewhere',
   'ui.migrate.no',
   'ui.migrate.refused',
   'ui.migrate.update',
@@ -3621,6 +3622,7 @@ export interface MessagePlaceholders {
   'ui.message.close': never;
   'ui.migrate.backups': 'files';
   'ui.migrate.changes': never;
+  'ui.migrate.elsewhere': never;
   'ui.migrate.no': never;
   'ui.migrate.refused': never;
   'ui.migrate.update': never;

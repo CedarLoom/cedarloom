@@ -76,6 +76,10 @@ msgid "ui.migrate.changes"
 msgstr "The rewrite changes these keys. The settings in force stay as they are."
 
 #. js-lingui-explicit-id
+msgid "ui.migrate.elsewhere"
+msgstr "Update CedarLoom in the banner or on Health shows the changes and asks for your yes."
+
+#. js-lingui-explicit-id
 msgid "ui.migrate.no"
 msgstr "Not now"
 

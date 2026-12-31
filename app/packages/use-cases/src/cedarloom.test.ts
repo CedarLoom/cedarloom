@@ -356,11 +356,11 @@ describe('cli compatibility use cases', () => {
   it('cli compat mismatch: reads capabilities --json and runs cedarloom update', async () => {
     const { exec, ran } = fake({
       'cedarloom capabilities --json': printed('{"version": "0.11.0", "features": {}}'),
-      'cedarloom update --json': printed('updated to 0.12.0\n'),
+      'cedarloom update': printed('updated to 0.12.0\n'),
     });
     expect(await cliCompatibility(exec, '0.12.0')).toEqual({ status: 'mismatch', version: '0.11.0', app: '0.12.0' });
     expect(await cliUpdate(exec)).toEqual({ ok: true, value: 'updated to 0.12.0\n' });
-    expect(ran).toEqual(['cedarloom capabilities --json', 'cedarloom update --json']);
+    expect(ran).toEqual(['cedarloom capabilities --json', 'cedarloom update']);
   });
 
   it('cli compat status: reports missing, unknown, the --version of a command that refuses capabilities, and an equal version', async () => {

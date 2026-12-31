@@ -110,6 +110,8 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/config': () => [200, { rows: [] }],
     'GET /api/hooks': () => [200, { senders: [] }],
     'GET /api/extensions': () => [200, []],
+    // A refused config also reads what the rewrite would change.
+    'GET /api/config/migration': () => [200, { changes: [], backups: [], refused: [] }],
     ...answers,
   };
   // The page's timing and error reports are answered in the page, so no spec that lists the requests it sent sees them.

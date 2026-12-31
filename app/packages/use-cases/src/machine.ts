@@ -158,7 +158,7 @@ export const machineInstall = (exec: Exec): Promise<Opened<string>> =>
 
 /** Runs `cedarloom update`, updating the plugin and CLI and restarting a running watcher; `rewrite` says yes to the rewrite of the config. */
 export const cliUpdate = (exec: Exec, rewrite = false): Promise<Opened<string>> =>
-  printed(exec, 'cedarloom', ['update', '--json', ...(rewrite ? ['--migrate-config'] : [])]);
+  printed(exec, 'cedarloom', ['update', ...(rewrite ? ['--migrate-config'] : [])]);
 
 /** What `cedarloom config migrate` would change, from its dry run, which writes nothing. */
 export const configMigration = (exec: Exec): Promise<Opened<ConfigMigration>> =>

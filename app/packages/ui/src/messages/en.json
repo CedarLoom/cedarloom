@@ -4306,6 +4306,7 @@
     "ui.message.close": ["Close this message"],
     "ui.migrate.backups": ["Copies of the old files: ", ["files"]],
     "ui.migrate.changes": ["The rewrite changes these keys. The settings in force stay as they are."],
+    "ui.migrate.elsewhere": ["Update CedarLoom in the banner or on Health shows the changes and asks for your yes."],
     "ui.migrate.no": ["Not now"],
     "ui.migrate.refused": ["No rewrite mends this. Fix it by hand:"],
     "ui.migrate.update": ["Rewrite the config and update"],

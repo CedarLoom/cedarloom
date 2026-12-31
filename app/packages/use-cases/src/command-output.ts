@@ -92,7 +92,7 @@ export const printed = async (exec: Exec, command: Command, args: readonly strin
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
   // A command that did a part of its work says on stdout what it did not do.
   if (done.exitCode !== 0) {
-    // With --json the last line of a failure is its error document.
+    // The last line of a failure with a code is its error document.
     const lines = done.stdout.trimEnd().split('\n');
     const error = ErrorDocument.safeParse(parsedJson(lines.at(-1) ?? '')).data?.error;
     if (error !== undefined && isCoded(error.code))

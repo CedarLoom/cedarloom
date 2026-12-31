@@ -46,6 +46,14 @@ export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false, 
   return change;
 }
 let configChange: ConfigChange | undefined;
+// The object in the text of a config file. A refusal names its place only: the parser's message can quote the text, which may hold a
+// secret put there by mistake.
+function parsed(file: string, text: string): Doc {
+  let doc: unknown;
+  try { doc = JSON.parse(text); } catch (e) { throw new Error(`${file}: not valid JSON${/ at position \d+(?: \(line \d+ column \d+\))?/.exec((e as Error).message)?.[0] ?? ''}, fix it first`); }
+  if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
+  return doc;
+}
 function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefined, quiet: boolean, first?: () => void) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one && 'scope' in one ? one.scope : 'user';
@@ -72,10 +80,7 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   }
   // Another write since the plan may have set what it plans, which the plan did not show: a new one decides.
   if (planned !== undefined && !(old && planned ? old.bytes.equals(planned) : !old && !planned)) throw new Error(`nothing written: ${file} changed since the plan; run the command again`);
-  let doc: unknown;
-  // Its place only: the parser's message can quote the text, which may hold a secret put there by mistake.
-  try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON${/ at position \d+(?: \(line \d+ column \d+\))?/.exec((e as Error).message)?.[0] ?? ''}, fix it first`); }
-  if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
+  const doc = parsed(file, old?.bytes.toString('utf8') ?? '{}');
   // The local scope writes the repository's repos section, the owner scope its owner's owners section, each found ignoring case.
   const sectionOf = (name: 'repos' | 'owners', key: string) => [name, keyOf(isObject(doc[name]) ? doc[name] : {}, key)];
   const section = repo && scope === 'local' ? sectionOf('repos', repo) : repo && scope === 'owner' ? sectionOf('owners', repo.split('/')[0]!) : [];
@@ -146,7 +151,7 @@ export function migrationPlan(scope: Migration['scope'], byRow?: boolean) {
   if (scope === 'project' ? (readJson(project) as Doc | undefined)?.['merge'] === undefined : !migrates(byRow)) return { changes, backups };
   for (const c of rewrites(scope, byRow)) {
     const file = c.scope === 'project' ? project : c.scope === 'host' ? hostFile() : userFile();
-    const doc = readJson(file), before = isObject(doc) ? doc : {};
+    const before = existsSync(file) ? parsed(file, readFileSync(file, 'utf8')) : {};
     let after: Doc;
     try { after = edit(structuredClone(before), c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
     const [was, now] = [values(before), values(after)];

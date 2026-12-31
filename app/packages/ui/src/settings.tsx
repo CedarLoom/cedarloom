@@ -586,7 +586,10 @@ const Read = ({ client, ...shown }: PageProps): ReactNode => {
     <OverridesContext value={set?.overrides ?? []}>
       <Answers asked={[settings, features]}>
         <FailedAnswer {...overrides} />
-        {refusalOf(settings.answered) !== null && <ConfigRepair client={client} />}
+        {/* The loader refused the user config, or this computer's file has a fault. */}
+        {(refusalOf(settings.answered)?.code === 'command.failed' || Boolean(read?.host.error)) && (
+          <ConfigRepair client={client} />
+        )}
         <WithFindings findings={set?.findings ?? []}>
           {read !== null && states !== null && (
             <Shown

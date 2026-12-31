@@ -127,8 +127,8 @@ test('cli: update rewrites a config of an earlier form after a yes in a terminal
     assert.match(stopped.stderr, /nothing was changed/);
     assert.deepEqual([updates(), readFileSync(file, 'utf8'), pid()], [[], earlier, before]);
   }
-  // With --json the stop has a code of its own, with what the rewrite would change.
-  const coded = update(null, '--json');
+  // Without a terminal the stop has a code of its own, with what the rewrite would change.
+  const coded = update(null);
   const { error } = JSON.parse(coded.stdout.trim().split('\n').at(-1)!) as { error: { code: string; params: { changes: string[]; backups: string[] } } };
   assert.equal(error.code, 'config.rewrite', coded.stderr);
   assert.ok(error.params.changes.includes('cedarloom.json: autonomy.actions.merge: (not set) → "ask"'), error.params.changes.join('\n'));
