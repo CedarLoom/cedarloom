@@ -34,7 +34,9 @@ const stepTarget = (step: unknown): string | undefined => {
 
 // The checks of one repository hold it after their name, as cedarloom doctor and cedarloom health write their ids.
 const checkRepo = (check: unknown): string | undefined =>
-  typeof check === 'string' ? /^(?:ruleset|branch-red|queue-broken|release-pr|repo-read):(.+)$/.exec(check)?.[1] : undefined;
+  typeof check === 'string'
+    ? /^(?:ruleset|branch-red|queue-broken|release-pr|repo-read):(.+)$/.exec(check)?.[1]
+    : undefined;
 
 const refOf = (row: WarningRow | null, { params }: Finding): { repo: string | null; number: number | null } => {
   const candidates = [

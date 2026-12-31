@@ -550,7 +550,7 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 // handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // A repository the watcher reads, for poll.json: at: when its poll last succeeded; error: why the newest one failed.
-export type RepoRead = { repo: string; at?: number; error?: string };
+type RepoRead = { repo: string; at?: number; error?: string | undefined };
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
 // answers: the host's answers the pages need of it (HostAnswer in contracts/tracker). cut: it has more open pull requests than were read.
 export type PolledEntry = { archived?: true; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: OwnerLists; reviewBots?: string[]; cut?: boolean; answers?: HostAnswers };
