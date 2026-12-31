@@ -4868,6 +4868,22 @@ msgid "ui.triage.ran"
 msgstr "{by, select, trigger {Triage durch ihren Trigger} hand {Triage von Hand} other {{by}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.triage.run"
+msgstr "Triage starten"
+
+#. js-lingui-explicit-id
+msgid "ui.triage.question"
+msgstr "Ein Modell liest die offenen Tickets von {repo} ohne Risiko- oder Prioritäts-Label, was Verbrauch kostet, und jedes erhält das fehlende Label. Ein Ticket, das zu knapp ist, um danach zu bauen, erhält keines und wird aufgeführt. Kein vorhandenes Label ändert sich."
+
+#. js-lingui-explicit-id
+msgid "ui.triage.running"
+msgstr "Die Triage läuft. Das kann eine Weile dauern; Sie können diese Seite verlassen."
+
+#. js-lingui-explicit-id
+msgid "ui.triage.again"
+msgstr "Beheben Sie das Genannte und starten Sie die Triage erneut. Bereits gesetzte Labels bleiben."
+
+#. js-lingui-explicit-id
 msgid "ui.triage.empty"
 msgstr "{ran, select, yes {Keinem offenen Ticket fehlte ein Risiko- oder Prioritäts-Label.} no {Es lief noch keine Triage. Schalten Sie den Trigger triage ein oder führen Sie cedarloom triage aus.} other {{ran}}}"
 
@@ -9878,3 +9894,75 @@ msgstr "Auf diesem Rechner wurde kein Agent gefunden. Installieren Sie einen:"
 #. js-lingui-explicit-id
 msgid "ui.machine.state"
 msgstr "{state, select, ready {bereit} no_plugin {ohne das Plugin} old_plugin {Plugin zu aktualisieren} signed_out {abgemeldet} other {Plugin nicht geprüft}}"
+
+#. js-lingui-explicit-id
+msgid "ui.take.action"
+msgstr "Übernehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.take.action-task"
+msgstr "{task} übernehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.take.ask"
+msgstr "Diese Aufgabe übernehmen?"
+
+#. js-lingui-explicit-id
+msgid "ui.take.about"
+msgstr "Der Agent von {task} wird angehalten. Seine Dateien gehören Ihnen, bis Sie die Aufgabe zurückgeben."
+
+#. js-lingui-explicit-id
+msgid "ui.take.folder"
+msgstr "{named, select, true {Die Arbeit liegt in diesem Ordner:} other {Der Session-Provider nennt keinen Ordner der Arbeit.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.take.session"
+msgstr "Dieser Befehl öffnet die Sitzung des Agenten:"
+
+#. js-lingui-explicit-id
+msgid "ui.take.waits"
+msgstr "Übernommen: Der Watcher wartet, bis die Aufgabe zurückgegeben ist, und die Aufgabe belegt einen Platz."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.action"
+msgstr "Zurückgeben"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.action-task"
+msgstr "{task} zurückgeben"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.about"
+msgstr "Der Watcher arbeitet an {task} weiter."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.changes"
+msgstr "Ihre Änderungen"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.change"
+msgstr "{changes, select, keep {So lassen} push {Pushen} other {Verwerfen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage"
+msgstr "Macht weiter bei"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage-about"
+msgstr "Review und Merge brauchen einen Pull Request; ohne ihn kommt die Aufgabe zu Ihnen."
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.stage-option"
+msgstr "{stage, select, build {Bauen} review {Review} merge {Mergen} other {Wo sie stand}}"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.summary"
+msgstr "Was Sie getan haben (optional)"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.discard"
+msgstr "Verwerfen und zurückgeben"
+
+#. js-lingui-explicit-id
+msgid "ui.give-back.discard-ask"
+msgstr "Ihre Änderungen und neuen Dateien im Ordner werden gelöscht und lassen sich nicht zurückholen. Er geht auf den gepushten Stand des Aufgaben-Branches zurück."

@@ -40,7 +40,7 @@
     "shell.spec.ts": "all",
     "showcase.spec.ts": "all",
     "tasks-measured.spec.ts": "all",
-    "tickets.spec.ts": ["tickets-page.tsx"],
+    "tickets.spec.ts": ["tickets-page.tsx", "kaizen.tsx"],
     "tasks.spec.ts": ["projects.tsx", "history.tsx", "home.tsx", "scored-task-detail.tsx", "tasks.tsx"],
     "triggers.spec.ts": ["triggers.tsx"],
     "update.spec.ts": "all"

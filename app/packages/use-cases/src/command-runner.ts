@@ -87,7 +87,11 @@ const isTrial = (command: string, args: readonly string[]): boolean =>
 const installs = (args: readonly string[]): boolean =>
   args[0] === 'update' || (args[0] === 'setup' && args.includes('--yes'));
 
-/** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
+// It asks the model once per 20 tickets, of up to 1000 tickets per tracker.
+const isTriageRun = (command: string, args: readonly string[]): boolean =>
+  command === 'cedarloom' && args[0] === 'triage' && !args.includes('--last');
+
+/** How long `execIn` waits before stopping a command: score and triage runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
   if (
     command === 'cedarloom' &&
@@ -95,6 +99,7 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
     !['--dry-run', '--mine', '--wrong'].some((flag) => args.includes(flag))
   )
     return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
+  if (isTriageRun(command, args)) return 3_600_000;
   // A trial asks the judge once per job of ten tasks.
   if (isTrial(command, args)) return 1_800_000;
   if (command === 'cedarloom' && (args[0] === 'report' || installs(args))) return 300_000;

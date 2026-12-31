@@ -3017,6 +3017,23 @@
     "ui.gates.open": ["Open pull request"],
     "ui.gates.refused": ["CedarLoom takes no answer here, because a worker may have run without a sandbox."],
     "ui.gates.title": ["Owner gates"],
+    "ui.give-back.about": ["The watcher goes on with ", ["task"], "."],
+    "ui.give-back.action": ["Give back"],
+    "ui.give-back.action-task": ["Give back ", ["task"]],
+    "ui.give-back.change": [
+      ["changes", "select", { "keep": ["Leave as they are"], "push": ["Push"], "other": ["Discard"] }]
+    ],
+    "ui.give-back.changes": ["Your changes"],
+    "ui.give-back.discard": ["Discard and give back"],
+    "ui.give-back.discard-ask": [
+      "Your changes and new files in the folder are dropped and cannot be brought back. It goes back to the pushed state of the task's branch."
+    ],
+    "ui.give-back.stage": ["Goes on at"],
+    "ui.give-back.stage-about": ["Review and merge need a pull request; without one, the task comes to you."],
+    "ui.give-back.stage-option": [
+      ["stage", "select", { "build": ["Build"], "review": ["Review"], "merge": ["Merge"], "other": ["Where it stood"] }]
+    ],
+    "ui.give-back.summary": ["What you did (optional)"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
     ],
@@ -7254,6 +7271,19 @@
     "ui.stop.ask": ["Stop this agent?"],
     "ui.stop.confirm": ["Stop it"],
     "ui.stop.lost": ["The step it is in on ", ["task"], " is lost and cannot be brought back. The other agents go on."],
+    "ui.take.about": ["The agent of ", ["task"], " stops. Its files are yours until you give the task back."],
+    "ui.take.action": ["Take over"],
+    "ui.take.action-task": ["Take over ", ["task"]],
+    "ui.take.ask": ["Take over this task?"],
+    "ui.take.folder": [
+      [
+        "named",
+        "select",
+        { "true": ["The work is in this folder:"], "other": ["The session provider names no folder of the work."] }
+      ]
+    ],
+    "ui.take.session": ["This command opens the agent's session:"],
+    "ui.take.waits": ["Taken over: the watcher waits until the task is given back, and the task holds a place."],
     "ui.task.events.filter": ["Events by kind"],
     "ui.task.events.gone": ["Details before ", ["time"], " may be deleted."],
     "ui.task.events.kept": ["Some details may be deleted from ", ["time"], "."],
@@ -7715,6 +7745,7 @@
         }
       ]
     ],
+    "ui.triage.again": ["Fix what it names, then run triage again. Labels already set stay."],
     "ui.triage.empty": [
       [
         "ran",
@@ -7725,6 +7756,11 @@
           "other": [["ran"]]
         }
       ]
+    ],
+    "ui.triage.question": [
+      "A model reads the open tickets of ",
+      ["repo"],
+      " without a risk or priority label, which costs usage, and each gets the label it lacks. A ticket too thin to build from gets none and is listed. No label that is there changes."
     ],
     "ui.triage.ran": [
       ["by", "select", { "trigger": ["Triaged by its trigger"], "hand": ["Triaged by hand"], "other": [["by"]] }]
@@ -7741,6 +7777,8 @@
         }
       ]
     ],
+    "ui.triage.run": ["Run triage"],
+    "ui.triage.running": ["Triage is running. This can take a while; you can leave this page."],
     "ui.triggers.action.add": ["Add trigger"],
     "ui.triggers.action.delete": ["Delete"],
     "ui.triggers.action.duplicate": ["Duplicate"],
