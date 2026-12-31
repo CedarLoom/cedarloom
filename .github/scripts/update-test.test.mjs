@@ -58,12 +58,13 @@ test('an update holds only where the new watcher keeps the running job, its open
       ['watcher/src/records/restarts.mts', "'restarts.json'", "'restart.json'"],
       ['watcher/src/common.mts', "'reruns.json'", "'rerun.json'"],
       ['watcher/src/common.mts', "'no-tries.json'", "'no-try.json'"],
+      ['providers/src/session/process.mts', "id, 'job.json'", "id, 'worker.json'"],
     )),
   ]);
   assert.deepEqual(same.lost, []);
   assert.equal(same.state.job.length, 1);
   assert.deepEqual(same.state.run, { status: 'open', steps: [{ step: 'follow-up', status: 'running' }] });
-  assert.deepEqual(changed.lost.map(line => line.split(':')[0]), ['job', 'run', 'retry of the issue', 'retry of the pull request', 'restarts', 'reruns', 'quick ends', 'running worker']);
+  assert.deepEqual(changed.lost.map(line => line.split(':')[0]), ['job', 'run', 'retry of the issue', 'retry of the pull request', 'restarts', 'reruns', 'quick ends', 'worker status', 'running worker']);
 });
 
 test('a user-written value printed at another path is compared there', async () => {

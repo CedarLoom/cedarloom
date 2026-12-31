@@ -199,9 +199,13 @@ const load = module => import(folder + '/' + module + extension);
 const { readJobs, rerunsOf, noTriesOf } = await load('common');
 const { retryOf } = await load('records/retries');
 const { restartsOf } = await load('records/restarts');
+const { provider } = await load('starts');
 const { readJournal, reduceRun } = await load('../../flow/src/journal');
 const id = '00000000-0000-4000-8000-000000000001', repo = 'example-org/site';
 const run = reduceRun(id, readJournal(id).events);
+// The round counts a worker whose status it cannot read as running, so the session provider is asked itself.
+let worker;
+try { worker = provider('plain', 'status', id).status; } catch (e) { worker = e.message.split('\\n')[0]; }
 process.stdout.write('\\n' + JSON.stringify({
   job: readJobs().jobs.map(({ job, sessionProvider, repo, branch, issue, pr, followUp, started, agent, model, handled }) => ({ job, sessionProvider, repo, branch, issue, pr, followUp, started, agent, model, handled })),
   run: { status: run.status, steps: run.steps.map(({ step, status }) => ({ step, status })) },
@@ -210,6 +214,7 @@ process.stdout.write('\\n' + JSON.stringify({
   restarts: restartsOf(repo, 10),
   reruns: rerunsOf(repo, 10, 'a'.repeat(40)),
   'quick ends': noTriesOf(repo, 10),
+  'worker status': worker,
 }));
 `;
 
