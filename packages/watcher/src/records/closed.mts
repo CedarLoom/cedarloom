@@ -4,10 +4,12 @@ import { checkStates } from '@cedarloom/config/merge';
 import { BRANCH } from '@cedarloom/config/policy';
 import type { CiRun, ComparedFile } from '@cedarloom/contracts/tracker';
 import type { RunState } from '@cedarloom/flow/journal';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { BotThread, Event } from '@cedarloom/shared/task-record';
-import { cleaned, type Cleaned, DIR, HOUR, isTaken, type Job, key, labelsOf, log, message, missingJob, note, type Poll, readJson, record, repositoryOf, task, TASKS, writeJobs, writeJson } from '../common.mts';
+import { cleaned, type Cleaned, DIR, edited, HOUR, isTaken, type Job, key, labelsOf, log, message, missingJob, note, type Poll, readJson, record, repositoryOf, task, TASKS, writeJobs, writeJson } from '../common.mts';
+import { isCode } from '../footprint.mts';
 import { hostPause } from '../host-pause.mts';
 import { closeOutside, labelEvents, texts } from '../ends.mts';
 import { comparedSince } from '../merge/review-gate.mts';
@@ -19,33 +21,38 @@ import { flowRunsOf, runsOf } from './flow-runs.mts';
 import type { Pr } from './pull-request.mts';
 import { closedTakes, releaseClosed } from './takes.mts';
 
-// The commits that wrote the lines commit changed or removed in file, against its first parent: blame names them, along first parents,
+// How many of the lines commit changed or removed in file, against its first parent, each commit wrote: blame names them, along first parents,
 // so a merge commit stands for its branch. Lines written before since count for the last commit before it. Lines commit only added
 // replace none. Kept for the process, as each read of the branch asks again while a merge waits for its fix.
-const replacedBy = new Map<string, ReadonlySet<string>>();
-function replaced(git: (...args: string[]) => string, commit: string, file: string, since: string): ReadonlySet<string> {
+const replacedBy = new Map<string, ReadonlyMap<string, number>>();
+function replaced(git: (...args: string[]) => string, commit: string, file: string, since: string): ReadonlyMap<string, number> {
   const known = replacedBy.get(`${commit} ${file}`);
   if (known) return known;
   const diff = git('--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--unified=0', `${commit}^1`, commit, '--', file);
   const ranges = [...diff.matchAll(/^@@ -(\d+)(?:,(\d+))? \+/gm)].flatMap(([, line, count = '1']) => (count === '0' ? [] : ['-L', `${line},+${count}`]));
   const blamed = ranges.length ? git('blame', '--no-textconv', '--ignore-revs-file=', '--porcelain', '--first-parent', `--since=${since}`, ...ranges, `${commit}^1`, '--', file) : '';
-  const found = new Set([...blamed.matchAll(/^([0-9a-f]{40,64}) \d+ \d+/gm)].map((m) => m[1]!));
+  const found = new Map<string, number>();
+  for (const [, by] of blamed.matchAll(/^([0-9a-f]{40,64}) \d+ \d+/gm)) found.set(by!, (found.get(by!) ?? 0) + 1);
   replacedBy.set(`${commit} ${file}`, found);
   return found;
 }
 // The reverted events (tasks.mts reverts) of repo's tasks merged in the last REVERT_DAYS days that tasks.jsonl does not mark reverted yet,
-// and the fixed-after events (tasks.mts fixesAfter) of those merged in the last FIX_DAYS days it does not mark fixed yet, appended: the
-// default branch base is fetched into the clone and its commits since the oldest such merge read, only while one waits.
+// and the fixed-after events (tasks.mts fixesAfter) of those it does not mark fixed yet, appended: a fix within FIX_DAYS of its merge is
+// still found where the watcher was off for the days after it. A mark without a share, which one changed line was enough for, is counted
+// again, however old its merge, and goes. The default branch base is fetched into the clone and its commits since the oldest such merge
+// read, only while one waits.
 export function pollAfterMerge(repo: string, clone: () => string, base: string) {
   if (!BRANCH.test(base)) return;
   const events = readTasks(TASKS).filter((e) => sameRepo(e.repo, repo));
-  const waiting = (event: 'reverted' | 'fixed-after', days: number) => {
-    const since = new Date(Date.now() - days * 24 * HOUR).toISOString();
-    const marked = new Set(events.flatMap((e) => (e.event === event ? [e.merge] : [])));
-    return events.filter((e): e is Extract<Event, { event: 'closed' }> & { mergeCommit: string } => e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' && e.at >= since && !marked.has(e.mergeCommit));
+  const unshared = (e: Event): e is Extract<Event, { event: 'fixed-after' }> => e.event === 'fixed-after' && typeof e.share !== 'number';
+  const again = new Set(events.flatMap((e) => (unshared(e) ? [e.merge] : [])));
+  const since = new Date(Date.now() - REVERT_DAYS * 24 * HOUR).toISOString();
+  const waiting = (event: 'reverted' | 'fixed-after') => {
+    const marked = new Set(events.flatMap((e) => (e.event === event && !unshared(e) ? [e.merge] : [])));
+    return events.filter((e): e is Extract<Event, { event: 'closed' }> & { mergeCommit: string } => e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' && (e.at >= since || (event === 'fixed-after' && again.has(e.mergeCommit))) && !marked.has(e.mergeCommit));
   };
-  const merged = waiting('reverted', REVERT_DAYS);
-  const unfixed = waiting('fixed-after', FIX_DAYS);
+  const merged = waiting('reverted');
+  const unfixed = waiting('fixed-after');
   if (!merged.length && !unfixed.length) return;
   const git = hookFreeGit(clone());
   git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
@@ -61,14 +68,18 @@ export function pollAfterMerge(repo: string, clone: () => string, base: string) 
     log(`${repo}#${e.pr}: reverted by ${e.commit.slice(0, 7)}`);
   }
   if (!unfixed.length) return;
-  // Each first-parent commit with the files it changed against its first parent, newest first; a day before the oldest merge, as a squash
-  // merge's commit time may come a little before GitHub's merge time. Without -z git quotes a file name holding a control character, so
-  // no name can hold the record mark or a line break; the quotes go, so a lockfile's name still ends its path, and such a file matches no
-  // change. A rename lists both names.
+  // Each first-parent commit with the code files it changed against its first parent and the lines it replaced in each, newest first; a day
+  // before the oldest merge, as a squash merge's commit time may come a little before GitHub's merge time. Without -z git quotes a file
+  // name holding a control character, so no name can hold the record mark, a tab or a line break; the quotes go, so a test's name still
+  // ends its path, and such a file matches no change. A rename lists both names.
   const from = new Date(Date.parse(oldest) - 24 * HOUR).toISOString();
-  const changed = git('-c', 'core.quotePath=false', 'log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI%x1f%s%x1f%b%x1f', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
+  const changed = git('-c', 'core.quotePath=false', 'log', '--first-parent', '--diff-merges=first-parent', '--no-ext-diff', '--no-textconv', '--no-renames', '--numstat', '--format=%x1e%H%x1f%cI%x1f%s%x1f%b%x1f', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
     const [oid = '', at = '', subject = '', body = '', files = ''] = c.split('\x1f');
-    return { oid, at, title: titleOf(subject, body), files: files.split('\n').filter(Boolean).map((f) => (f.startsWith('"') ? f.slice(1, -1) : f)) };
+    return { oid, at, title: titleOf(subject, body), files: new Map(files.split('\n').filter(Boolean).flatMap((row) => {
+      const [, removed, name = ''] = row.split('\t');
+      const file = name.startsWith('"') ? name.slice(1, -1) : name;
+      return isCode(file) ? [[file, Number(removed) || 0] as const] : [];
+    })) };
   });
   const recent = git('log', '-z', '--first-parent', '-100', '--format=%s%x1f%b', `refs/remotes/origin/${base}`).split('\0').filter(Boolean).map((c) => {
     const [subject = '', body = ''] = c.split('\x1f');
@@ -78,6 +89,7 @@ export function pollAfterMerge(repo: string, clone: () => string, base: string) 
     record(e, `${repo}#${e.pr}`);
     log(`${repo}#${e.pr}: fixed within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
   }
+  if (again.size) edited(TASKS, () => writeFileAtomic(TASKS, readTasks(TASKS).filter((e) => !(sameRepo(e.repo, repo) && unshared(e))).map((e) => `${JSON.stringify(e)}\n`).join('')));
 }
 // What an event of pull request n of repo takes from GitHub (tasks.mts closing, stillOpen): the Actions runs of its commits on its branch,
 // its texts and its label events. unread: told why the runs could not be read; it throws, or the event has no CI rounds.

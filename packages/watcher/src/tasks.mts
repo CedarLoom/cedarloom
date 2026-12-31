@@ -15,7 +15,6 @@ import { scope } from '@cedarloom/config/scope';
 import { HOSTS, isAgent, runsOpenModels } from '@cedarloom/hosts/registry';
 import { QUESTION } from '@cedarloom/shared/question';
 import { stateFolder } from '@cedarloom/shared/state';
-import { isLockfile } from '@cedarloom/config/verdict';
 import { continued, endedInQueue, KINDS, median, total, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type PullTimes, type Review, type Span, type StepTokens, type Task, type TaskOrigin, type Tokens } from '@cedarloom/shared/task-record';
 import { countsOf, type Filter, FILTER_NAMES, pickedBy, type Picks, rounds } from '@cedarloom/shared/task-filters';
 import { RISKS } from '@cedarloom/shared/ranks';
@@ -155,8 +154,10 @@ export function reverts(merged: { closed: Closed & { mergeCommit: string }; subj
   });
 }
 
-// The days after a merge within which a later fix of its lines counts.
-export const FIX_DAYS = 14;
+// The days after a merge within which a later fix of its lines counts, and the share of the code lines a fix replaces that the merge wrote
+// from which on the fix counts.
+export const FIX_DAYS = 3;
+const FIX_SHARE = 0.5;
 // A commit's title: its subject, or the title of the pull request it merged, which the forge writes into the subject (Gitea and Forgejo
 // quoted, Azure DevOps after the number) or as the first line of the body (GitHub, GitLab).
 export function titleOf(subject: string, body: string): string {
@@ -174,19 +175,27 @@ export function fixTitle(recent: string[]): (title: string) => boolean {
   return (title) => says.test(title);
 }
 // The fixed-after events of merged (merged tasks' closed events with their merge commits) that commits (the default branch's first-parent
-// commits, newest first as git log lists them, each with its time, title and the files it changed against its first parent) fix: the first
-// commit listed after the merge, within FIX_DAYS of it, whose title says so (fixes) and that changes or removes a line the merge commit
-// wrote, a lockfile aside. replaced: the
-// commits that wrote the lines a commit changed or removed in a file, asked only where both changed it. The log's order, not the
-// committer clock, says what came after: a merge queue commits before GitHub's merge time. A merge commit missing from commits: none.
-export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits: { oid: string; at: string; title: string; files: string[] }[], replaced: (oid: string, file: string) => ReadonlySet<string>, fixes: (title: string) => boolean): Extract<Event, { event: 'fixed-after' }>[] {
+// commits, newest first as git log lists them, each with its time, title and the code lines it replaced, changed or removed against its
+// first parent, per code file it changed) fix: the first commit listed after the merge, within FIX_DAYS of it, whose title says so (fixes)
+// and that has at least FIX_SHARE of the lines it replaced from the merge commit. replaced: how many of the lines a commit replaced in a
+// file each commit wrote, asked only where both changed it. The log's order, not the committer clock, says what came after: a merge queue
+// commits before GitHub's merge time. A merge commit missing from commits, and a fix that only adds lines: none.
+export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits: { oid: string; at: string; title: string; files: ReadonlyMap<string, number> }[], replaced: (oid: string, file: string) => ReadonlyMap<string, number>, fixes: (title: string) => boolean): Extract<Event, { event: 'fixed-after' }>[] {
   return merged.flatMap((closed) => {
     const index = commits.findIndex((c) => c.oid === closed.mergeCommit);
     if (index < 0) return [];
-    const files = new Set(commits[index]!.files.filter((f) => !isLockfile(f)));
+    const { files } = commits[index]!;
     const at = Date.parse(closed.at);
-    const by = commits.slice(0, index).findLast((c) => Date.parse(c.at) - at <= FIX_DAYS * DAY && fixes(c.title) && c.files.some((f) => files.has(f) && replaced(c.oid, f).has(closed.mergeCommit)));
-    return by ? [{ event: 'fixed-after' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid, title: by.title }] : [];
+    for (const c of commits.slice(0, index).toReversed()) {
+      if (Date.parse(c.at) - at > FIX_DAYS * DAY || !fixes(c.title)) continue;
+      let all = 0, own = 0;
+      for (const [file, lines] of c.files) {
+        all += lines;
+        if (lines && files.has(file)) own += replaced(c.oid, file).get(closed.mergeCommit) ?? 0;
+      }
+      if (own && own / all >= FIX_SHARE) return [{ event: 'fixed-after' as const, at: iso(c.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: c.oid, title: c.title, share: own / all }];
+    }
+    return [];
   });
 }
 

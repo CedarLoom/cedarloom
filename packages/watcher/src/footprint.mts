@@ -19,6 +19,10 @@ const LEFT_OUT = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-s
 // What run.escalated's reason starts with when the diff's footprint raised the run.
 export const FOOTPRINT_REASON = 'its diff footprint is';
 const counted = (path: string) => !LEFT_OUT.test(path);
+// Markdown and translations: by file type, or a data file in a folder of translations.
+const TEXT = /\.(?:mdx?|markdown|po|pot|xlf|xliff|arb|strings)$|(?:^|\/)(?:i18n|l10n|lang|locales?|messages|translations?)\/.*\.(?:json|ya?ml|properties)$/i;
+/** Whether the lines of the file at path are code lines, those a later fix is judged by (tasks.mts fixesAfter). */
+export const isCode = (path: string): boolean => counted(path) && !TEXT.test(path);
 
 // A binary file the footprint counts as no lines: an image, a font, an archive, a document or a media file. Any other counted file git reads as binary (a NUL byte
 // in a source file) counts as Infinity: its lines are hidden.
