@@ -91,6 +91,24 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       return reduceRun(runId, readJournal(runId).events);
     }
   }
+  // A ticket closed while a worker's question waits leaves nobody to answer it, so the run ends as at a later step (staleWork). The ticket
+  // is read first, as that check also ends a run whose open ticket another pull request takes, which keeps waiting here.
+  const waiting = readJobs().jobs.find((j) => j.flow?.run === runId && j.asked && !j.handled && !isTaken(j));
+  if (waiting && state.issue !== null) {
+    let why: string | null = null;
+    try {
+      const home = issueHome(state), ticket = trackerOf(home).closing(home, state.issue);
+      if (ticket && ticket.state !== 'OPEN') why = await staleWork(runId, state, waiting.flow!.step, flowWorktree(runId));
+      if (why !== null) ownerLift(home, state.issue, 'issue');
+    } catch (e) {
+      log(`${state.repo} flow run ${runId}: its ticket not checked while its question waits, tried again next poll: ${message(e)}`, 'warn');
+      return state;
+    }
+    if (why !== null) {
+      endFlowRun(runId, state.pr === null ? 'stopped' : 'escalated', `already done: ${why}`, hooks);
+      return reduceRun(runId, readJournal(runId).events);
+    }
+  }
   let settled: ReturnType<typeof settleTicket> = null;
   // Why the run's ticket is done or taken elsewhere (staleWork), which ends the run.
   let stale = null as string | null;
