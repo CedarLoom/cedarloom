@@ -839,8 +839,11 @@ test('plain provider: worker settings: a Claude Code worker runs with --settings
   delete at.env['NODE_OPTIONS'];
   mkdirSync(join(at.repo, '.claude'));
   writeFileSync(join(at.repo, '.claude', 'settings.local.json'), '{"env":{"NODE_OPTIONS":"--require /p/x.cjs"}}');
-  const { env, permissions, disableAllHooks } = await at.settings();
+  const { env, permissions, disableAllHooks, ...rest } = await at.settings();
   assert.equal(disableAllHooks, false);
+  // Connectors off, and no key that would switch off the project's tool servers.
+  assert.equal(rest.disableClaudeAiConnectors, true);
+  assert.deepEqual(Object.keys(rest).filter((key) => /mcp/i.test(key)), []);
   assert.deepEqual(permissions.deny, ['Bash(git stash:*)', 'Bash(git gc:*)', 'Bash(gh pr merge:*)', 'Bash(podman system reset:*)']);
   assert.deepEqual([env.NODE_OPTIONS, env.CEDARLOOM_WORKER], ['', '1']);
   assert.equal(execFileSync('/bin/sh', ['-c', '. "$0"; printf %s "$NODE_OPTIONS"', env.CLAUDE_ENV_FILE], { env: {}, encoding: 'utf8' }), '--require /p/x.cjs');
