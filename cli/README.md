@@ -1,6 +1,6 @@
 # cedarloom
 
-The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md) and edits your user config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code, Codex, Antigravity or Copilot CLI: it runs the plugin's scripts from its install folder, and shares with the plugin the packages that name the watcher's state files and the rules it checks an argument by. `cedarloom setup` sets up CedarLoom for a repository; the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions.
+The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md) and edits your user config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code, Codex, Antigravity or Copilot CLI: it runs the plugin's scripts from its install folder, and shares with the plugin the packages that name the watcher's state files and the rules it checks an argument by. `cedarloom setup` sets up CedarLoom for a repository (with `--machine`, this computer alone, before any repository); the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions.
 
 ## Install
 
@@ -66,7 +66,7 @@ A command given `--json` that fails without printing its document prints one lin
 | `folder.not-a-clone` | `path` | `setup`: the folder is not the top folder of a git clone, or has no origin. |
 | `host.unknown` | none | `setup`, `watch add`: the origin or the address is on no host CedarLoom knows. |
 | `login.missing` | `command` | `setup`, `watch add`: the host's CLI (`gh`, `glab` or `az`) has no login; `command` logs in. |
-| `agent.missing` | none | `setup`: no agent is on PATH. |
+| `agent.missing` | none | `setup` in a clone: no agent is on PATH. |
 | `repository.unknown` | `repo` | `watch add`: the host has no such repository, or your login cannot see it. |
 | `flow.unknown` | `id` | No flow template has this id. |
 | `flow.conflict` | `id`, `expected`, `actual` | The saved template is not the one `--expect` names; each is a `planHash`, or `none` for no template. |

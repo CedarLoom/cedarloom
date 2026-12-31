@@ -25,6 +25,16 @@ Sets up CedarLoom for this computer and the repository whose top folder is the p
 - In a clone of another host than GitHub whose providers are not set, it plans nothing, exits 1 and names the two commands that set them, `cedarloom config set --scope local providers.repository <provider>` and `cedarloom config set --scope local providers.issues <provider>`; for a host it does not know, also the variables that name one ([Pick the Git host and the tracker](../providers/index.md#pick-the-git-host-and-the-tracker)).
 - A config the loader refuses, a folder without `.git` or an origin that names no supported repository, no such agent on PATH or a failed provider read plans nothing and exits 1. With `--json`, the [error codes](../../cli/README.md#errors) `folder.not-a-clone`, `host.unknown`, `login.missing` and `agent.missing` name those causes.
 
+## `cedarloom setup --machine [--yes] [--models] [--agents <list>] [--json]`
+
+Makes this computer ready before you pick a project: it needs no repository, and takes no path, `--plan`, `--apply` or `--rules`.
+
+- It names the agents on PATH (of all five, or of those `--agents` names), whether each has the plugin (not checked for OpenCode), and whether each is signed in (`claude` and `codex` alone have a command that tells), then `git`, and the repository host your user config's `providers.repository` names (GitHub by default): for GitHub whether `gh` is there and its login works, for another host whether its token variable is set (where it is, the login is not checked).
+- Your steps name what stays with you: where to get an agent, `git` or `gh` that is missing, the host's login, signing in to an agent, [OpenCode's own steps](../plugins/index.md#agents) and the trust in the plugin's hooks in Codex's `/hooks`.
+- After a yes it installs the plugin in the agents found that lack it at the command's version, as in a clone, and sets the `agents` and model roles your user config lacks. Where no agent has the plugin yet, the models come from it, so a second yes sets them after the install. `--yes` asks neither. Without a terminal and without `--yes` it changes nothing.
+- `--json` prints `agents`, `git`, `repository`, `hosts` (where the plugin gets installed), `items` (the user config changes, empty until an agent has the plugin) and `steps`, and applies nothing. It takes no `--yes`.
+- The [guard](../plugins/github.md#guard) refuses `--yes` to an agent's session.
+
 ## Attribution
 
 Claude Code names itself in commits and pull requests. For none, add this to `~/.claude/settings.json` (under `$CLAUDE_CONFIG_DIR` when set) ([its settings](https://code.claude.com/docs/en/settings-reference)):
