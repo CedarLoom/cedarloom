@@ -66,7 +66,7 @@ const namedGenerated = (name: string) => {
 
 // Tells whether a path is a generated file's: a lockfile (LOCKFILES), a *.generated.* file, one in a __screenshots__ or screenshots
 // folder, or one that matches the config's generated globs.
-function generatedFile(globs: string[]): (path: string) => boolean {
+export function generatedFile(globs: string[]): (path: string) => boolean {
   const matchers = globs.map(globMatcher);
   return (path) => {
     const parts = path.split('/');
