@@ -1,7 +1,7 @@
 name: Pictures
 
 # The pictures of README.md and the docs (app/docs/screenshots) follow main: after a merge this renders every view of the app and brings the
-# pictures that changed in as one pull request, whose branch a later run writes again. The merge of that pull request changes pictures
+# pictures that changed in as one pull request, which merges itself when green and whose branch a later run writes again. The merge of that pull request changes pictures
 # alone and starts no run.
 on:
   push:
@@ -73,6 +73,9 @@ jobs:
           REPO: ${{ github.repository }}
           BRANCH: chore/app-pictures
           TITLE: 'docs(app): the pictures show the views as they are on main'
+          ENABLE: >-
+            mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id,
+            mergeMethod: SQUASH, expectedHeadOid: $head}) { clientMutationId } }
         run: |
           git add -- app/docs/screenshots
           git diff --cached --name-only -- app/docs/screenshots > "$RUNNER_TEMP/changed"
@@ -105,3 +108,6 @@ jobs:
 
           The pictures of the README and the docs lag behind the app after a change of a view. This brings each one that changed up to date, as the workflow `Pictures` rendered it on `main`. A later merge that changes a view updates this pull request.
           BODY
+          # Asked for this commit alone: with GITHUB_TOKEN it would never enter the merge queue.
+          id=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --json id --jq '.[0].id')
+          gh api graphql -f id="$id" -f head="$commit" -f query="$ENABLE" --silent
