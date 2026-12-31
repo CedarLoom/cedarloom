@@ -291,7 +291,7 @@ function handOff(npm: string, version: string, step: Step, yes: boolean) {
     // Fetched first, so a failed download names its step.
     fetched([...exec, '--version'], { env, cwd: stateFolder() });
     console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; cedarloom ${version} runs this update from npm's cache. To update the command: npm ${install.join(' ')}`);
-    next = run(npm, [...exec, 'update', ...optionsOf(yes)],{ stdio: 'inherit', env, cwd: stateFolder() });
+    next = run(npm, [...exec, 'update', ...optionsOf(yes)], { stdio: 'inherit', env, cwd: stateFolder() });
   }
   // The run that was handed the update names its own failures; this one reports only a run that did not start.
   if (next.stderr) complain(next.stderr);
