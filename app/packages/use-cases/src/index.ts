@@ -38,6 +38,7 @@ export {
   cliCompatibility,
   cliUpdate,
   lastTriage,
+  triageRuns,
   mishapLog,
   logLines,
   autonomyFull,

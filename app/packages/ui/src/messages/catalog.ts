@@ -2263,9 +2263,13 @@ export const MESSAGE_IDS = [
   'ui.top.watcher',
   'ui.top.what',
   'ui.top.why',
+  'ui.triage.again',
   'ui.triage.empty',
+  'ui.triage.question',
   'ui.triage.ran',
   'ui.triage.result',
+  'ui.triage.run',
+  'ui.triage.running',
   'ui.triggers.action.add',
   'ui.triggers.action.delete',
   'ui.triggers.action.duplicate',
@@ -4733,9 +4737,13 @@ export interface MessagePlaceholders {
   'ui.top.watcher': 'state';
   'ui.top.what': 'light';
   'ui.top.why': 'limitedBy';
+  'ui.triage.again': never;
   'ui.triage.empty': 'ran';
+  'ui.triage.question': 'repo';
   'ui.triage.ran': 'by';
   'ui.triage.result': 'result';
+  'ui.triage.run': never;
+  'ui.triage.running': never;
   'ui.triggers.action.add': never;
   'ui.triggers.action.delete': never;
   'ui.triggers.action.duplicate': never;

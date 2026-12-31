@@ -200,3 +200,41 @@ test('fits from 320 to 1440 px, moves nothing on a tick and passes axe', async (
   await page.getByRole('button', { name: /accents/ }).click();
   await accessibleInBoth(page);
 });
+
+test('Run triage starts nothing on a no, and on a yes shows the run, also after a reload, then its result', async ({
+  page,
+}) => {
+  let running = false;
+  let last: unknown = null;
+  let starts = 0;
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/triage': () => [200, { last }],
+      'GET /api/triage-run': () => [200, { running }],
+      'POST /api/triage-run': () => {
+        starts += 1;
+        running = true;
+        return [200, { running }];
+      },
+    },
+    '/kaizen?tab=triage',
+  );
+  const run = page.getByRole('button', { name: 'Run triage' }).first();
+  await run.click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(run).toBeFocused();
+  expect(starts).toBe(0);
+
+  await run.click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByText('Triage is running.').first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Triage is running.').first()).toBeVisible();
+  last = recorded('triage-last');
+  running = false;
+  await expect(page.getByRole('cell', { name: 'Too thin to build from' }).first()).toBeVisible();
+  expect(starts).toBe(1);
+});
