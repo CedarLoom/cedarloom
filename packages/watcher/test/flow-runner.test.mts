@@ -633,6 +633,25 @@ test('flow runner step question: a step worker\'s question goes to the issue\'s 
   drop(runId, done);
 });
 
+test('flow runner step question closed: a ticket closed while a step worker\'s question waits ends the run stopped, and an unread one keeps it waiting', async () => {
+  const runId = startFlowRun(start('skill-build'));
+  await advanceFlowRun(runId);
+  gh({});
+  await poll();
+  const { job } = jobs().find((j) => j.flow?.run === runId)!;
+  status(job, { status: 'done', result: { summary: null, question: { text: 'Which?', options: { A: { label: 'One' }, B: { label: 'Two' } }, recommended: 'A', why: 'w' }, reason: null } });
+  await poll();
+  const ticket = (answer: unknown) => gh({ answers: [['closedByPullRequestsReferences', answer]] });
+  ticket('OUTAGE');
+  assert.equal((await advanceFlowRun(runId)).status, 'open');
+  ticket({ data: { repository: { issue: { state: 'CLOSED', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } });
+  await advanceFlowRun(runId, { ended: flowEnded });
+  assert.deepEqual([stateOf(runId).outcome, stateOf(runId).reason], ['stopped', 'already done: o/r#1 is closed']);
+  const log = readFileSync(join(root, 'gh.log'), 'utf8');
+  for (const label of ['session', 'needs-human']) assert.ok(log.includes(`DELETE repos/o/r/issues/1/labels/cl%3A${label}`), log);
+  drop(runId);
+});
+
 test('flow runner skill read-only: a read-only skill step whose worker changed the worktree ends with transition fail, naming the change', async () => {
   const runId = startFlowRun(start('skill-look'));
   await advanceFlowRun(runId);
