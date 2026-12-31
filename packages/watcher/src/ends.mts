@@ -1,7 +1,7 @@
 // Ending workers: a flow run's issue closed or retried (closeDone, retryOnce), a usage-limit end and its
 // continue (limitEnd, continueLimited), the owner's cap lifts (uncapped), and the stops of a job out of time or stalled.
 import { createHash, randomUUID } from 'node:crypto';
-import { type Dirent, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { type Dirent, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Issue, LabelHistory } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
@@ -24,7 +24,7 @@ import { TOOK } from './merge/comments.mts';
 import { conflictHeld } from './merge/conflicts.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
-import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, homeOf, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { closeCompleted, tellNotClosed } from './not-closed.mts';
 import { loginAt } from './branch-rules.mts';
 import { issueTrust } from './issue-trust.mts';
@@ -33,6 +33,7 @@ import { noteSection, notesOf } from './records/notes.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { lacksRights } from './token-rights.mts';
 import { accountArgs, admitted, capabilitiesOf, ended, endWaits, faulted, HostFault, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, runningWorkers, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
+import { heldByHooks } from './starts/branch-hooks.mts';
 import type { Limit } from '@cedarloom/contracts/session';
 import { sameRepo } from '@cedarloom/shared/repository';
 
@@ -395,6 +396,10 @@ export function continueLimited(poll: Poll) {
       // A continued worker keeps off every model server, as every role but a low or medium start does.
       const room = admitted({ ...poll, jobs: poll.jobs.filter((j) => !waiting.includes(j)) }, { ...role, noModelServer: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${room.line}`); continue; }
+      let hooks: string | null = null;
+      const place = job.pr !== undefined ? { home: job.repo, n: job.pr, on: 'pull request' as const } : job.issue !== undefined ? { home: homeOf(job), n: job.issue, on: 'issue' as const } : null;
+      if (job.worktree && existsSync(job.worktree)) try { hooks = heldByHooks(poll, { repo: job.repo, clone: job.worktree, agent: room.candidate.agent, tree: job.worktree, place }); } catch (e) { hooks = `the hook files of its branch were not read: ${message(e)}`; }
+      if (hooks) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${hooks}`); continue; }
       if (syncCancelled(job)) continue;
       c = room.candidate;
       const begun = Date.now();

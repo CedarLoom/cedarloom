@@ -719,6 +719,7 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
     'gh issue edit 6 --add-label CL:Uncapped',
     'gh pr edit 6 -R o/r --add-label bug,cl:uncapped',
     'gh pr create -t x -b y -l cl:uncapped',
+    'gh pr edit 6 -R o/r --add-label cl:hooks-ok',
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:uncapped'",
     'gh issue edit 6 --add-label=bug,CL:Plan-Accepted',
     'gh issue create -t x -b y -l cl:plan-accepted',

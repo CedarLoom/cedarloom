@@ -12,16 +12,15 @@ import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { fromOutside } from '@cedarloom/shared/thread';
 import { issueLoginAt } from '../branch-rules.mts';
-import { keysOf } from '../caps.mts';
-import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf } from '../common.mts';
+import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, repositoryOf, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
 import { OUTSIDE, startAnyway } from '../issue-trust.mts';
 import type { AnyCandidate } from '../model-servers.mts';
 import { clearExpired, readOverrides, type Stored, storedOf } from '../overrides.mts';
 import { refOf } from '../queue.mts';
 import type { Holding } from '../ready.mts';
+import { ranAt } from '../records/ran.mts';
 import { issueHome, openFlowRuns } from '../runs/facts.mts';
-import { read as readTasks } from '../tasks.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -92,16 +91,7 @@ export function runModels(home: string, n: number, task: string, labels: string[
       note(poll, at, `not read: ${message(e)}`, 'warn');
       return null;
     }
-    // The task's jobs: the issue's, and those of its pull requests (caps.mts keysOf), as the uncapped label's window takes them.
-    const key = `${home.toLowerCase()}#${n}`;
-    const ends = readTasks(TASKS).flatMap((e) => (e.event === 'ended' ? [e] : []));
-    const ofIssue = (e: { repo: string; tracker?: string | undefined; issue?: number | null | undefined }) => sameRepo(e.tracker ?? e.repo, home) && e.issue === n;
-    const prs = new Set([...ends.filter((e) => ofIssue(e) && e.pr !== null), ...poll.jobs.filter((j) => j.pr !== undefined && keysOf(j, poll.jobs).includes(key))].map((e) => `${e.repo.toLowerCase()}#${e.pr}`));
-    const ran = [
-      ...ends.filter((e) => ofIssue(e) || (e.pr !== null && prs.has(`${e.repo.toLowerCase()}#${e.pr}`))).map((e) => [Date.parse(e.start), Date.parse(e.at)]),
-      ...poll.jobs.filter((j) => !j.handled && keysOf(j, poll.jobs).includes(key)).map((j) => [Date.parse(j.started), Infinity]),
-    ];
-    ({ sources, ignored } = labelSources(labels, labelsOf(home), added, trusted, (time) => ran.some(([from = 0, to = 0]) => Date.parse(time) >= from && Date.parse(time) <= to)));
+    ({ sources, ignored } = labelSources(labels, labelsOf(home), added, trusted, ranAt(home, n, 'issue', poll.jobs)));
   }
   if (!sources.length && !ignored.length) return {};
   const models = resolveClass(sources, cfg, risk);

@@ -6572,6 +6572,8 @@
     "ui.schema.repos.labels.fromImprove.2": ["Der Name des Labels fromImprove."],
     "ui.schema.repos.labels.fromMaintain": ["Aus der Wartung geplant"],
     "ui.schema.repos.labels.fromMaintain.2": ["Der Name des Labels fromMaintain."],
+    "ui.schema.repos.labels.hooksOk": ["Geänderte Hooks dürfen laufen"],
+    "ui.schema.repos.labels.hooksOk.2": ["Der Name des Labels hooksOk."],
     "ui.schema.repos.labels.model": ["Präfix für Modellvorgabe"],
     "ui.schema.repos.labels.model.2": ["Der Name des Labels model."],
     "ui.schema.repos.labels.needsHuman": ["Wartet auf Sie"],

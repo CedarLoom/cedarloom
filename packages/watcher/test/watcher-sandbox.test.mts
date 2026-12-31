@@ -43,6 +43,7 @@ mkdirSync(clone);
 const git = initRepo(clone);
 git('remote', 'add', 'origin', 'https://github.com/o/a.git');
 git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+git('update-ref', 'refs/remotes/origin/feat/5-x', 'HEAD');
 const HEAD = 'c'.repeat(40), RED = git('rev-parse', 'HEAD').toString().trim();
 const agent = (body: string, at: string) => ({ author: 'me', association: 'OWNER', body: `${body}\n\n<!-- cedarloom: agent -->`, at });
 const capStop = agent('The CedarLoom worker on this pull request ran out of time (its usage cap of 1000 tokens) and was stopped, so it waits for you.', '2026-12-09T00:00:02Z');

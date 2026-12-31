@@ -46,6 +46,7 @@ import { flowStepEnded, recordStart } from './runs/step-ends.mts';
 import { recordRead, writeTicket } from './runs/ticket.mts';
 import { atStep, failsAt, forgeHolds, topStep } from './runs/trust.mts';
 import { runTriage } from './runs/triage.mts';
+import { heldByHooks } from './starts/branch-hooks.mts';
 import { lacksRights } from './token-rights.mts';
 import { admitted, capabilitiesOf, endWaits, faulted, HostFault, pluginArgs, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 
@@ -490,6 +491,11 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       // The run's steps hand off on one branch: beside a branch that writes they take turns, so no start pushes over a commit.
       const other = hands ? poll.jobs.find((j) => j.flow?.run === runId && j.flow.handOff !== undefined && beside(j) && j !== asked) : undefined;
       if (other && planStep(runPlan(state).steps, topStep(step.id, place))?.writeAccess !== 'read-only') return hold(`${what} waits for its worker: worker ${other.job} of another branch runs on the run's hand-off branch`);
+      // Before the step's start is recorded: a side worktree is put at the head of the run's own then.
+      const on = state.issue !== null ? { home: issueHome(state), n: state.issue, on: 'issue' as const } : state.pr !== null ? { home: repo, n: state.pr, on: 'pull request' as const } : null;
+      let hooks: string | null;
+      try { hooks = heldByHooks(poll, { repo, clone: from, agent: room.candidate.agent, tree: asked?.worktree ?? (place.target === undefined ? flowWorktree(runId) : tree), place: on }); } catch (e) { return hold(`${what} waits for its worker: the hook files of its branch were not read: ${message(e)}`); }
+      if (hooks) return hold(`${what} ${hooks}`);
       // A top-level step asks its owner where a reply continues it (resumeOnReply, as answered reads it); the cycle takes its question
       // as one only then (flow.asks). An outside tracker's issue takes none, as its comments by the watcher's own account there are not
       // told from others' (ends.mts retryOnce).

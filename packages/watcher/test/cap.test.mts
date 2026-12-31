@@ -22,7 +22,9 @@ const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 // o/a's clone, whose origin names it.
 const clone = join(root, 'a');
 mkdirSync(clone);
-initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
+const git = initRepo(clone);
+git('remote', 'add', 'origin', 'https://github.com/o/a.git');
+for (const n of [5, 6]) git('update-ref', `refs/remotes/origin/feat/${n}-x`, 'HEAD');
 
 const HEAD = 'c'.repeat(40);
 const T0 = '2026-12-09T00:00:00Z';

@@ -90,6 +90,8 @@ test('flow runner review command: a step told to run its agent\'s review command
     // An answer left by an earlier worker is not this review's.
     writeFileSync(join(tree, '.cedarloom', 'review-command.md'), 'No findings.\n');
     if (planted === 'file') {
+      // Ignored, so it holds the review's start as no changed hook file (branch-hooks.mts).
+      appendFileSync(exclude, '/.claude/skills\n');
       mkdirSync(join(tree, '.claude'));
       writeFileSync(join(tree, '.claude', 'skills'), 'x\n');
     }
