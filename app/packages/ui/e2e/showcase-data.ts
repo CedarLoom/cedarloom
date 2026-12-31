@@ -100,6 +100,7 @@ const heldPull = PullView.parse({
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase', readOnly: false },
   'GET /api/flows': { templates: [] },
+  'GET /api/hooks': { senders: [] },
   'GET /api/settings/overrides': { overrides: [{ key: 'daysKept', by: [APP] }], findings: [] },
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
