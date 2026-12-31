@@ -18,6 +18,7 @@ import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
 import { answered, asked, offerRules } from '../host-offers.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
+import { createLabels, missingLabels } from '../labels.mts';
 import { configuredHosts, host, installOf, loaderPath, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, SKILLS_PLUGIN, useAgent, useListedInstall, userFile, VERSION } from '../plugin.mts';
 import { untrustedHooks } from '../plugin-update.mts';
 import { onPath, run } from '../process.mts';
@@ -187,10 +188,7 @@ async function setupCommand(command: Setup) {
 
   for (const check of await extensionFindings(pluginFolder(), cfg.extensions ?? [])) steps.push(check.text);
 
-  const names = JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo));
-  const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: names });
-  if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
-  const labels = missing.stdout.split('\n').filter(Boolean);
+  const labels = await missingLabels(repo);
 
   console.log(`cedarloom setup: ${repo} in ${c.path}\nagents found: ${agents.join(', ')}${c.models ? '' : `; their models: ${again(c)} --models`}`);
   // The agents with their room and both proposals; write strict's lists with config set.
@@ -242,14 +240,7 @@ async function setupCommand(command: Setup) {
     if (hosts.length) {
       install(hosts);
     }
-    if (labels.length) {
-      const created = run(process.execPath, [script('labels.mts'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
-      process.stdout.write(created.stdout);
-      if (created.status !== 0) {
-        console.error(created.stderr || 'the setup labels script failed');
-        process.exitCode = 1;
-      }
-    }
+    createLabels(repo, labels);
     // What failed to apply is planned again.
     if (process.exitCode) next = again(c);
   } else {

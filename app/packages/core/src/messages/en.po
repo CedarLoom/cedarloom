@@ -378,3 +378,83 @@ msgstr "No flow run {run} was found."
 #. js-lingui-explicit-id
 msgid "run.streams-busy"
 msgstr "At most {limit} live log streams can be open at once."
+
+#. js-lingui-explicit-id
+msgid "ui.add.action"
+msgstr "Add project"
+
+#. js-lingui-explicit-id
+msgid "ui.add.way"
+msgstr "{way, select, folder {A folder} repo {A repository} other {An account or organization}}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.input"
+msgstr "{way, select, folder {Path of the folder} repo {Name or address of the repository} other {Name or address of the account}}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.show"
+msgstr "Show what changes"
+
+#. js-lingui-explicit-id
+msgid "ui.add.entry"
+msgstr "Your user config gets an entry for {target}."
+
+#. js-lingui-explicit-id
+msgid "ui.add.at"
+msgstr "Folder: {path}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.comes-in"
+msgstr "{count, plural, =0 {No repository comes in.} one {Comes in: {names}} other {# repositories come in: {names}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.left-out"
+msgstr "Left out"
+
+#. js-lingui-explicit-id
+msgid "ui.add.why"
+msgstr "{repo}: {why, select, archived {archived} fork {a fork} excluded {left alone by your settings} other {no write access}}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.labels"
+msgstr "Labels created in {repo}: {names}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.unread"
+msgstr "Labels could not be read in: {names}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.watched"
+msgstr "{target} is watched already."
+
+#. js-lingui-explicit-id
+msgid "ui.add.remove"
+msgstr "Remove"
+
+#. js-lingui-explicit-id
+msgid "ui.add.remove-name"
+msgstr "Remove {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.removed"
+msgstr "{target} is removed."
+
+#. js-lingui-explicit-id
+msgid "ui.add.restored"
+msgstr "{target} is back with its settings."
+
+#. js-lingui-explicit-id
+msgid "ui.add.move"
+msgstr "Change folder"
+
+#. js-lingui-explicit-id
+msgid "ui.add.move-name"
+msgstr "Change the folder of {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.add.moves"
+msgstr "The folder of {repo} becomes {path}."
+
+#. js-lingui-explicit-id
+msgid "ui.add.other"
+msgstr "This folder holds {target}, not {repo}."

@@ -8,9 +8,11 @@ import { useProjectReads } from './project-read.ts';
 import { TASK_STATES } from './factory-map.ts';
 import { WithFindings } from './findings.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
+import { AddProject, RemoveProject, Removals } from './project-changes.tsx';
 import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { leadToSteps } from './no-project.tsx';
+import { useReadOnly } from './client-context.ts';
 import type { components } from './openapi.d.ts';
 import { useClosedOwners } from './owner-list.tsx';
 import {
@@ -28,7 +30,7 @@ import { Head, OrganizationRow, ProjectRow, type Send } from './projects-rows.ts
 import { Scoped } from './repo-scope.tsx';
 import { useAgentStop } from './stop-agent.tsx';
 import { useRecentTasks } from './task-reads.ts';
-import { type WatchedRepos } from './watched-repos.ts';
+import { type WatchedRepos, watchesNone } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 import { useWorkModes } from './work-mode.tsx';
 
@@ -352,16 +354,25 @@ const findingsOf = (...read: ({ findings: components['schemas']['WatcherOverview
   read.flatMap((one) => one?.findings ?? []);
 
 // Each missing or archived project, once, with the command that stops watching it, in place of a row.
-const Problems = ({ repos }: { repos: readonly components['schemas']['WatchedRepos']['repos'][number][] }): ReactNode =>
-  repos.length > 0 && (
-    <ul className="projects-problems">
-      {repos.map(({ repo, problem = 'missing' }) => (
-        <li key={repo}>
-          {text('ui.projects.problem', { problem, repo })} <code>{`cedarloom watch remove ${repo}`}</code>
-        </li>
-      ))}
-    </ul>
+const Problems = ({
+  repos,
+}: {
+  repos: readonly components['schemas']['WatchedRepos']['repos'][number][];
+}): ReactNode => {
+  const readOnly = useReadOnly();
+  return (
+    repos.length > 0 && (
+      <ul className="projects-problems">
+        {repos.map(({ repo, problem = 'missing' }) => (
+          <li key={repo}>
+            {text('ui.projects.problem', { problem, repo })}{' '}
+            {readOnly ? <code>{`cedarloom watch remove ${repo}`}</code> : <RemoveProject repo={repo} />}
+          </li>
+        ))}
+      </ul>
+    )
   );
+};
 
 // The reads the projects are built from, and their tasks once the overview and the start order are read.
 const useProjects = (client: Api, watched: WatchedRepos) => {
@@ -394,17 +405,32 @@ const useProjects = (client: Api, watched: WatchedRepos) => {
  * switch of its work mode; an organization's switch moves the projects without a setting of their own. A read that fails
  * says so below.
  */
-export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
+  <Removals client={client}>
+    <ProjectList client={client} watched={watched} />
+  </Removals>
+);
+
+// The steps to a first project, and the way to add one while the command answers that none is watched.
+const Led = ({ client, watched, lead }: { client: Api; watched: WatchedRepos; lead: ReactNode }): ReactNode => (
+  <>
+    {watchesNone(watched) && <AddProject client={client} />}
+    {lead}
+  </>
+);
+
+const ProjectList = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { read, matrix, states, findings } = useProjects(client, watched);
   const { send, said } = useWorkModes(client);
   // With no project or command, no other read matters: without a login, the pull requests' fails.
   const lead = leadToSteps(watched);
-  if (lead !== null) return lead;
+  if (lead !== null) return <Led client={client} watched={watched} lead={lead} />;
   // The table waits for every read, so no state changes and no project folds under the reader.
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   return (
     <>
       {said}
+      <AddProject client={client} />
       <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
         {(list) => {
           const gone = list.repos.filter(({ problem }) => problem !== undefined);

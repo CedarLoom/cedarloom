@@ -132,3 +132,14 @@ test('cli: watch list names a missing and an archived repository with the comman
     'o/r     maintain  merges up to high risk',
   ]);
 });
+
+test('cli: watch restore puts back what the last watch remove took out, with all its settings', () => {
+  const user = { owners: { acme: { workMode: 'active', priority: 'high' } }, repos: { 'acme/site': { path: '/srv/site', stacks: false }, 'o/r': { workMode: 'off' } } };
+  const { file, cli } = setup(JSON.stringify(user));
+  const watch = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('watch', ...args);
+  assert.equal(watch('remove', 'acme').status, 0);
+  assert.equal(watch('add', 'o/new', '--mode', 'maintain').status, 0);
+  assert.equal(watch('restore', 'acme').status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: user.owners, repos: { ...user.repos, 'o/new': { workMode: 'maintain' } } });
+  assert.match(watch('restore', 'acme').stderr, /no watch remove of it/);
+});

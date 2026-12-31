@@ -714,20 +714,9 @@ test('settings: an entry of a map is added and undone, and a watched repository 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(new URL('/settings/connect', target.url).href);
   const repos = page.getByRole('group', { name: 'repos', exact: true });
-  await repos.getByRole('textbox', { name: 'New key for repos' }).fill('acme/site.io');
-  await repos.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(repos.getByRole('textbox', { name: 'path' })).toBeFocused();
-  await repos.getByRole('textbox', { name: 'path' }).fill('/work/site.io');
-  await repos.getByRole('button', { name: 'Save' }).click();
-  await question(page).getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByRole('group', { name: 'repos.acme/site.io.path' })).toBeVisible();
-  await repos.getByRole('button', { name: 'Remove acme/site.io from repos' }).click();
-  await expect(page.getByRole('group', { name: 'repos.acme/site.io.path' })).toHaveCount(0);
-  const repoPath = ['repos', 'acme/site.io'];
-  expect(sent.slice(3)).toEqual([
-    { path: repoPath, scope: 'user', value: { path: '/work/site.io' } },
-    { path: repoPath, scope: 'user', value: null },
-  ]);
+  // A project is added on Projects, which shows what that writes first.
+  await expect(repos).toBeVisible();
+  await expect(repos.getByRole('textbox', { name: 'New key for repos' })).toHaveCount(0);
 });
 
 test('settings: a row of a table is added by its kind, a rule moves by keyboard, and both are saved', async ({

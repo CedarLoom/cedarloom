@@ -95,6 +95,7 @@ const served = async (
     exec,
     execIn,
     execBytes: bytesOf(exec),
+    started: '/work',
     ...readsIn(files),
     now: () => time,
     version: '0.9.0',

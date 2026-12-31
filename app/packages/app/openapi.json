@@ -120,7 +120,27 @@
               "setting.size",
               "setting.unknown",
               "trigger.refused",
-              "trigger.unknown"
+              "trigger.unknown",
+              "ui.add.action",
+              "ui.add.at",
+              "ui.add.comes-in",
+              "ui.add.entry",
+              "ui.add.input",
+              "ui.add.labels",
+              "ui.add.left-out",
+              "ui.add.move",
+              "ui.add.move-name",
+              "ui.add.moves",
+              "ui.add.other",
+              "ui.add.remove",
+              "ui.add.remove-name",
+              "ui.add.removed",
+              "ui.add.restored",
+              "ui.add.show",
+              "ui.add.unread",
+              "ui.add.watched",
+              "ui.add.way",
+              "ui.add.why"
             ]
           },
           "params": {
@@ -524,7 +544,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -703,7 +743,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -923,7 +983,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -999,6 +1079,91 @@
               }
             },
             "required": ["owner", "workMode"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "WatchPlanInput": {
+        "type": "object",
+        "properties": {
+          "target": { "type": "string" },
+          "path": { "type": ["string", "null"] },
+          "watched": { "type": "boolean" },
+          "workMode": { "anyOf": [{ "type": "string", "enum": ["off", "maintain", "active"] }, { "type": "null" }] },
+          "repos": { "type": "array", "items": { "type": "string" } },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "why": { "type": "string", "enum": ["archived", "fork", "excluded", "readonly"] }
+              },
+              "required": ["repo", "why"]
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "names": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["repo", "names"]
+            }
+          },
+          "unread": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["target", "path", "watched", "workMode", "repos", "leftOut", "labels", "unread"]
+      },
+      "ProjectChangeInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "change": { "type": "string", "const": "add" },
+              "target": { "type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_.-]+)*$" },
+              "path": {
+                "anyOf": [
+                  { "type": "string", "maxLength": 4096, "pattern": "^(~|\\/|[A-Za-z]:[\\\\/])" },
+                  { "type": "null" }
+                ]
+              },
+              "workMode": { "type": "string", "enum": ["maintain", "active"] }
+            },
+            "required": ["change", "target", "path", "workMode"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "change": { "type": "string", "const": "remove" },
+              "target": { "type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_.-]+)*$" }
+            },
+            "required": ["change", "target"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "change": { "type": "string", "const": "restore" },
+              "target": { "type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_.-]+)*$" }
+            },
+            "required": ["change", "target"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "change": { "type": "string", "const": "folder" },
+              "target": {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}$"
+              },
+              "path": { "type": "string", "maxLength": 4096, "pattern": "^(~|\\/|[A-Za-z]:[\\\\/])" }
+            },
+            "required": ["change", "target", "path"],
             "additionalProperties": false
           }
         ]
@@ -1929,7 +2094,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -2234,7 +2419,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -2774,7 +2979,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -2956,7 +3181,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -5258,7 +5503,27 @@
                   "setting.size",
                   "setting.unknown",
                   "trigger.refused",
-                  "trigger.unknown"
+                  "trigger.unknown",
+                  "ui.add.action",
+                  "ui.add.at",
+                  "ui.add.comes-in",
+                  "ui.add.entry",
+                  "ui.add.input",
+                  "ui.add.labels",
+                  "ui.add.left-out",
+                  "ui.add.move",
+                  "ui.add.move-name",
+                  "ui.add.moves",
+                  "ui.add.other",
+                  "ui.add.remove",
+                  "ui.add.remove-name",
+                  "ui.add.removed",
+                  "ui.add.restored",
+                  "ui.add.show",
+                  "ui.add.unread",
+                  "ui.add.watched",
+                  "ui.add.way",
+                  "ui.add.why"
                 ]
               },
               "params": {
@@ -5688,7 +5953,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -5926,7 +6211,27 @@
                             "setting.size",
                             "setting.unknown",
                             "trigger.refused",
-                            "trigger.unknown"
+                            "trigger.unknown",
+                            "ui.add.action",
+                            "ui.add.at",
+                            "ui.add.comes-in",
+                            "ui.add.entry",
+                            "ui.add.input",
+                            "ui.add.labels",
+                            "ui.add.left-out",
+                            "ui.add.move",
+                            "ui.add.move-name",
+                            "ui.add.moves",
+                            "ui.add.other",
+                            "ui.add.remove",
+                            "ui.add.remove-name",
+                            "ui.add.removed",
+                            "ui.add.restored",
+                            "ui.add.show",
+                            "ui.add.unread",
+                            "ui.add.watched",
+                            "ui.add.way",
+                            "ui.add.why"
                           ]
                         },
                         "params": {
@@ -6320,7 +6625,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -8603,7 +8928,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -8909,7 +9254,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -9137,7 +9502,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -9321,7 +9706,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -10105,7 +10510,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -11121,7 +11546,27 @@
                   "setting.size",
                   "setting.unknown",
                   "trigger.refused",
-                  "trigger.unknown"
+                  "trigger.unknown",
+                  "ui.add.action",
+                  "ui.add.at",
+                  "ui.add.comes-in",
+                  "ui.add.entry",
+                  "ui.add.input",
+                  "ui.add.labels",
+                  "ui.add.left-out",
+                  "ui.add.move",
+                  "ui.add.move-name",
+                  "ui.add.moves",
+                  "ui.add.other",
+                  "ui.add.remove",
+                  "ui.add.remove-name",
+                  "ui.add.removed",
+                  "ui.add.restored",
+                  "ui.add.show",
+                  "ui.add.unread",
+                  "ui.add.watched",
+                  "ui.add.way",
+                  "ui.add.why"
                 ]
               },
               "params": {
@@ -12456,7 +12901,27 @@
                       "setting.size",
                       "setting.unknown",
                       "trigger.refused",
-                      "trigger.unknown"
+                      "trigger.unknown",
+                      "ui.add.action",
+                      "ui.add.at",
+                      "ui.add.comes-in",
+                      "ui.add.entry",
+                      "ui.add.input",
+                      "ui.add.labels",
+                      "ui.add.left-out",
+                      "ui.add.move",
+                      "ui.add.move-name",
+                      "ui.add.moves",
+                      "ui.add.other",
+                      "ui.add.remove",
+                      "ui.add.remove-name",
+                      "ui.add.removed",
+                      "ui.add.restored",
+                      "ui.add.show",
+                      "ui.add.unread",
+                      "ui.add.watched",
+                      "ui.add.way",
+                      "ui.add.why"
                     ]
                   },
                   "params": {
@@ -12978,7 +13443,27 @@
               "setting.size",
               "setting.unknown",
               "trigger.refused",
-              "trigger.unknown"
+              "trigger.unknown",
+              "ui.add.action",
+              "ui.add.at",
+              "ui.add.comes-in",
+              "ui.add.entry",
+              "ui.add.input",
+              "ui.add.labels",
+              "ui.add.left-out",
+              "ui.add.move",
+              "ui.add.move-name",
+              "ui.add.moves",
+              "ui.add.other",
+              "ui.add.remove",
+              "ui.add.remove-name",
+              "ui.add.removed",
+              "ui.add.restored",
+              "ui.add.show",
+              "ui.add.unread",
+              "ui.add.watched",
+              "ui.add.way",
+              "ui.add.why"
             ]
           },
           "params": {
@@ -13392,7 +13877,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -13572,7 +14077,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -13795,7 +14320,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -13872,6 +14417,94 @@
               }
             },
             "required": ["owner", "workMode"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "WatchPlan": {
+        "type": "object",
+        "properties": {
+          "target": { "type": "string" },
+          "path": { "type": ["string", "null"] },
+          "watched": { "type": "boolean" },
+          "workMode": { "anyOf": [{ "type": "string", "enum": ["off", "maintain", "active"] }, { "type": "null" }] },
+          "repos": { "type": "array", "items": { "type": "string" } },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "why": { "type": "string", "enum": ["archived", "fork", "excluded", "readonly"] }
+              },
+              "required": ["repo", "why"],
+              "additionalProperties": false
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "names": { "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["repo", "names"],
+              "additionalProperties": false
+            }
+          },
+          "unread": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["target", "path", "watched", "workMode", "repos", "leftOut", "labels", "unread"],
+        "additionalProperties": false
+      },
+      "ProjectChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "change": { "type": "string", "const": "add" },
+              "target": { "type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_.-]+)*$" },
+              "path": {
+                "anyOf": [
+                  { "type": "string", "maxLength": 4096, "pattern": "^(~|\\/|[A-Za-z]:[\\\\/])" },
+                  { "type": "null" }
+                ]
+              },
+              "workMode": { "type": "string", "enum": ["maintain", "active"] }
+            },
+            "required": ["change", "target", "path", "workMode"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "change": { "type": "string", "const": "remove" },
+              "target": { "type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_.-]+)*$" }
+            },
+            "required": ["change", "target"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "change": { "type": "string", "const": "restore" },
+              "target": { "type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_.-]+)*$" }
+            },
+            "required": ["change", "target"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "change": { "type": "string", "const": "folder" },
+              "target": {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}$"
+              },
+              "path": { "type": "string", "maxLength": 4096, "pattern": "^(~|\\/|[A-Za-z]:[\\\\/])" }
+            },
+            "required": ["change", "target", "path"],
             "additionalProperties": false
           }
         ]
@@ -14839,7 +15472,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -15151,7 +15804,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -15710,7 +16383,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -15894,7 +16587,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -18296,7 +19009,27 @@
                   "setting.size",
                   "setting.unknown",
                   "trigger.refused",
-                  "trigger.unknown"
+                  "trigger.unknown",
+                  "ui.add.action",
+                  "ui.add.at",
+                  "ui.add.comes-in",
+                  "ui.add.entry",
+                  "ui.add.input",
+                  "ui.add.labels",
+                  "ui.add.left-out",
+                  "ui.add.move",
+                  "ui.add.move-name",
+                  "ui.add.moves",
+                  "ui.add.other",
+                  "ui.add.remove",
+                  "ui.add.remove-name",
+                  "ui.add.removed",
+                  "ui.add.restored",
+                  "ui.add.show",
+                  "ui.add.unread",
+                  "ui.add.watched",
+                  "ui.add.way",
+                  "ui.add.why"
                 ]
               },
               "params": {
@@ -18740,7 +19473,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -18979,7 +19732,27 @@
                             "setting.size",
                             "setting.unknown",
                             "trigger.refused",
-                            "trigger.unknown"
+                            "trigger.unknown",
+                            "ui.add.action",
+                            "ui.add.at",
+                            "ui.add.comes-in",
+                            "ui.add.entry",
+                            "ui.add.input",
+                            "ui.add.labels",
+                            "ui.add.left-out",
+                            "ui.add.move",
+                            "ui.add.move-name",
+                            "ui.add.moves",
+                            "ui.add.other",
+                            "ui.add.remove",
+                            "ui.add.remove-name",
+                            "ui.add.removed",
+                            "ui.add.restored",
+                            "ui.add.show",
+                            "ui.add.unread",
+                            "ui.add.watched",
+                            "ui.add.way",
+                            "ui.add.why"
                           ]
                         },
                         "params": {
@@ -19391,7 +20164,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -21787,7 +22580,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -22113,7 +22926,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -22355,7 +23188,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -22541,7 +23394,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -23351,7 +24224,27 @@
                     "setting.size",
                     "setting.unknown",
                     "trigger.refused",
-                    "trigger.unknown"
+                    "trigger.unknown",
+                    "ui.add.action",
+                    "ui.add.at",
+                    "ui.add.comes-in",
+                    "ui.add.entry",
+                    "ui.add.input",
+                    "ui.add.labels",
+                    "ui.add.left-out",
+                    "ui.add.move",
+                    "ui.add.move-name",
+                    "ui.add.moves",
+                    "ui.add.other",
+                    "ui.add.remove",
+                    "ui.add.remove-name",
+                    "ui.add.removed",
+                    "ui.add.restored",
+                    "ui.add.show",
+                    "ui.add.unread",
+                    "ui.add.watched",
+                    "ui.add.way",
+                    "ui.add.why"
                   ]
                 },
                 "severity": { "type": "string", "enum": ["error", "warning", "info"] },
@@ -24404,7 +25297,27 @@
                   "setting.size",
                   "setting.unknown",
                   "trigger.refused",
-                  "trigger.unknown"
+                  "trigger.unknown",
+                  "ui.add.action",
+                  "ui.add.at",
+                  "ui.add.comes-in",
+                  "ui.add.entry",
+                  "ui.add.input",
+                  "ui.add.labels",
+                  "ui.add.left-out",
+                  "ui.add.move",
+                  "ui.add.move-name",
+                  "ui.add.moves",
+                  "ui.add.other",
+                  "ui.add.remove",
+                  "ui.add.remove-name",
+                  "ui.add.removed",
+                  "ui.add.restored",
+                  "ui.add.show",
+                  "ui.add.unread",
+                  "ui.add.watched",
+                  "ui.add.way",
+                  "ui.add.why"
                 ]
               },
               "params": {
@@ -25795,7 +26708,27 @@
                       "setting.size",
                       "setting.unknown",
                       "trigger.refused",
-                      "trigger.unknown"
+                      "trigger.unknown",
+                      "ui.add.action",
+                      "ui.add.at",
+                      "ui.add.comes-in",
+                      "ui.add.entry",
+                      "ui.add.input",
+                      "ui.add.labels",
+                      "ui.add.left-out",
+                      "ui.add.move",
+                      "ui.add.move-name",
+                      "ui.add.moves",
+                      "ui.add.other",
+                      "ui.add.remove",
+                      "ui.add.remove-name",
+                      "ui.add.removed",
+                      "ui.add.restored",
+                      "ui.add.show",
+                      "ui.add.unread",
+                      "ui.add.watched",
+                      "ui.add.way",
+                      "ui.add.why"
                     ]
                   },
                   "params": {
@@ -27340,6 +28273,55 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Saved" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/projects/plan": {
+      "get": {
+        "parameters": [
+          { "schema": { "type": "string", "maxLength": 4096 }, "in": "query", "name": "folder", "required": false },
+          {
+            "schema": { "type": "string", "maxLength": 300, "pattern": "^[^-]" },
+            "in": "query",
+            "name": "name",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatchPlan" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/projects/change": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectChangeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",

@@ -83,6 +83,10 @@ export const stoppedEarly = (error: unknown): boolean =>
 const isTrial = (command: string, args: readonly string[]): boolean =>
   command === 'cedarloom' && args[0] === 'scorer' && args[1] === 'try' && !args.includes('--dry-run');
 
+// Reads, and creates, the labels of each repository of an owner.
+const readsLabels = (command: string, args: readonly string[]): boolean =>
+  command === 'cedarloom' && args[0] === 'watch' && (args[1] === 'plan' || args[1] === 'add');
+
 /** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
   if (
@@ -93,6 +97,7 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
     return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
   // A trial asks the judge once per job of ten tasks.
   if (isTrial(command, args)) return 1_800_000;
+  if (readsLabels(command, args)) return 600_000;
   if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
   return 120_000;
 };

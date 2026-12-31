@@ -12,11 +12,24 @@ Watches a repository, in its entry in `repos`, with the path of its clone, which
 
 Both forms of `watch add` print the [work mode](mode.md) the owner or repository starts in and, unless it is `active`, the command that lets the watcher build there: `cedarloom mode <owner | owner/repo> active`.
 
+Two options of both forms:
+
+- `--mode <off|maintain|active>` sets the [work mode](mode.md) in the entry, so a repository can be added by name alone, without a path.
+- `--labels` then creates the CedarLoom labels the repository lacks, or each repository of the owner that comes in. A label that cannot be created exits 1; the entry stays written.
+
+## `cedarloom watch plan <owner | owner/repo | address>` and `cedarloom watch plan --folder <path>`
+
+Prints what `watch add` would bring in, and writes nothing: the owner or repository (of a folder, by its `origin`; the folder must be the top folder of a Git repository), whether it is watched already, the repositories that come in and those left out (archived, a fork, no write access, or left alone by `"watched": false`), and the labels missing. `--json` prints `{"target", "path", "watched", "workMode", "repos", "leftOut": [{"repo", "why"}], "labels": [{"repo", "names"}], "unread"}`; `unread` holds the repositories of an owner whose labels could not be read.
+
 ## `cedarloom watch remove <owner | owner/repo>`
 
 Stops watching an owner with its repositories' entries, or a repository: its entry goes, or, when its owner is watched, gets `"watched": false`, which [leaves it alone](../watcher/config.md#which-repositories), and keeps its other keys.
 
 - It refuses with exit 1 and writes nothing where the owner or repository is not watched. For a repository of a watched owner that the user config does not name, it asks the watcher's last poll, else the host, whether the watcher finds it there.
+
+## `cedarloom watch restore <owner | owner/repo>`
+
+Puts back what the last `watch remove` of it took out: each entry it changed, with all its settings. Without one it exits 1 and writes nothing.
 
 ## `cedarloom watch list [--json]`
 

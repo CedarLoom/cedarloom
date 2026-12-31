@@ -21,7 +21,7 @@ export const ownerRepositories = (owner: string) => host<Listed[]>('repository',
 
 const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether discovery takes r of a watched owner (watchable in the plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to.
-const discovered = (r: Listed) => !r.isArchived && !r.isFork && PUSH.includes(r.viewerPermission ?? '');
+export const discovered = (r: Listed) => !r.isArchived && !r.isFork && PUSH.includes(r.viewerPermission ?? '');
 // Whether the watcher polls r: one its own entry watches, else one of a watched owner it discovers and that is not left alone.
 const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
   || (Object.keys(cfg.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && discovered(r) && !isLeftAlone(cfg, r.nameWithOwner));

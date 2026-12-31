@@ -99,6 +99,26 @@ export const MESSAGE_IDS = [
   'setting.unknown',
   'trigger.refused',
   'trigger.unknown',
+  'ui.add.action',
+  'ui.add.at',
+  'ui.add.comes-in',
+  'ui.add.entry',
+  'ui.add.input',
+  'ui.add.labels',
+  'ui.add.left-out',
+  'ui.add.move',
+  'ui.add.move-name',
+  'ui.add.moves',
+  'ui.add.other',
+  'ui.add.remove',
+  'ui.add.remove-name',
+  'ui.add.removed',
+  'ui.add.restored',
+  'ui.add.show',
+  'ui.add.unread',
+  'ui.add.watched',
+  'ui.add.way',
+  'ui.add.why',
 ] as const;
 
 /**
@@ -200,4 +220,24 @@ export interface MessagePlaceholders {
   'setting.unknown': 'key';
   'trigger.refused': 'name' | 'reason';
   'trigger.unknown': 'name';
+  'ui.add.action': never;
+  'ui.add.at': 'path';
+  'ui.add.comes-in': 'count' | 'names';
+  'ui.add.entry': 'target';
+  'ui.add.input': 'way';
+  'ui.add.labels': 'names' | 'repo';
+  'ui.add.left-out': never;
+  'ui.add.move': never;
+  'ui.add.move-name': 'repo';
+  'ui.add.moves': 'path' | 'repo';
+  'ui.add.other': 'repo' | 'target';
+  'ui.add.remove': never;
+  'ui.add.remove-name': 'repo';
+  'ui.add.removed': 'target';
+  'ui.add.restored': 'target';
+  'ui.add.show': never;
+  'ui.add.unread': 'names';
+  'ui.add.watched': 'target';
+  'ui.add.way': 'way';
+  'ui.add.why': 'repo' | 'why';
 }

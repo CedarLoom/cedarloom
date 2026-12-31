@@ -2569,6 +2569,119 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          folder?: string;
+          name?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['WatchPlan'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/change': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ProjectChangeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue': {
     parameters: {
       query?: never;
@@ -9243,7 +9356,27 @@ export interface components {
         | 'setting.size'
         | 'setting.unknown'
         | 'trigger.refused'
-        | 'trigger.unknown';
+        | 'trigger.unknown'
+        | 'ui.add.action'
+        | 'ui.add.at'
+        | 'ui.add.comes-in'
+        | 'ui.add.entry'
+        | 'ui.add.input'
+        | 'ui.add.labels'
+        | 'ui.add.left-out'
+        | 'ui.add.move'
+        | 'ui.add.move-name'
+        | 'ui.add.moves'
+        | 'ui.add.other'
+        | 'ui.add.remove'
+        | 'ui.add.remove-name'
+        | 'ui.add.removed'
+        | 'ui.add.restored'
+        | 'ui.add.show'
+        | 'ui.add.unread'
+        | 'ui.add.watched'
+        | 'ui.add.way'
+        | 'ui.add.why';
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
@@ -9468,7 +9601,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -9599,7 +9752,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -9727,7 +9900,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -9754,6 +9947,48 @@ export interface components {
             /** @enum {string} */
             workMode: 'off' | 'maintain' | 'active';
           }[];
+        };
+    WatchPlanInput: {
+      target: string;
+      path: string | null;
+      watched: boolean;
+      workMode: ('off' | 'maintain' | 'active') | null;
+      repos: string[];
+      leftOut: {
+        repo: string;
+        /** @enum {string} */
+        why: 'archived' | 'fork' | 'excluded' | 'readonly';
+      }[];
+      labels: {
+        repo: string;
+        names: string[];
+      }[];
+      unread: string[];
+    };
+    ProjectChangeInput:
+      | {
+          /** @constant */
+          change: 'add';
+          target: string;
+          path: string | null;
+          /** @enum {string} */
+          workMode: 'maintain' | 'active';
+        }
+      | {
+          /** @constant */
+          change: 'remove';
+          target: string;
+        }
+      | {
+          /** @constant */
+          change: 'restore';
+          target: string;
+        }
+      | {
+          /** @constant */
+          change: 'folder';
+          target: string;
+          path: string;
         };
     ModeChangedInput: {
       output: string;
@@ -10175,7 +10410,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -10336,7 +10591,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -10600,7 +10875,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -10717,7 +11012,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -11649,7 +11964,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -11867,7 +12202,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -12026,7 +12381,27 @@ export interface components {
             | 'setting.size'
             | 'setting.unknown'
             | 'trigger.refused'
-            | 'trigger.unknown';
+            | 'trigger.unknown'
+            | 'ui.add.action'
+            | 'ui.add.at'
+            | 'ui.add.comes-in'
+            | 'ui.add.entry'
+            | 'ui.add.input'
+            | 'ui.add.labels'
+            | 'ui.add.left-out'
+            | 'ui.add.move'
+            | 'ui.add.move-name'
+            | 'ui.add.moves'
+            | 'ui.add.other'
+            | 'ui.add.remove'
+            | 'ui.add.remove-name'
+            | 'ui.add.removed'
+            | 'ui.add.restored'
+            | 'ui.add.show'
+            | 'ui.add.unread'
+            | 'ui.add.watched'
+            | 'ui.add.way'
+            | 'ui.add.why';
           params: {
             [key: string]: string | number | boolean | null | string[];
           };
@@ -12231,7 +12606,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -13250,7 +13645,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -13430,7 +13845,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -13577,7 +14012,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -13707,7 +14162,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -14051,7 +14526,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -14589,7 +15084,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -15269,7 +15784,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -15579,7 +16114,27 @@ export interface components {
         | 'setting.size'
         | 'setting.unknown'
         | 'trigger.refused'
-        | 'trigger.unknown';
+        | 'trigger.unknown'
+        | 'ui.add.action'
+        | 'ui.add.at'
+        | 'ui.add.comes-in'
+        | 'ui.add.entry'
+        | 'ui.add.input'
+        | 'ui.add.labels'
+        | 'ui.add.left-out'
+        | 'ui.add.move'
+        | 'ui.add.move-name'
+        | 'ui.add.moves'
+        | 'ui.add.other'
+        | 'ui.add.remove'
+        | 'ui.add.remove-name'
+        | 'ui.add.removed'
+        | 'ui.add.restored'
+        | 'ui.add.show'
+        | 'ui.add.unread'
+        | 'ui.add.watched'
+        | 'ui.add.way'
+        | 'ui.add.why';
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
@@ -15804,7 +16359,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -15935,7 +16510,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -16063,7 +16658,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -16090,6 +16705,48 @@ export interface components {
             /** @enum {string} */
             workMode: 'off' | 'maintain' | 'active';
           }[];
+        };
+    WatchPlan: {
+      target: string;
+      path: string | null;
+      watched: boolean;
+      workMode: ('off' | 'maintain' | 'active') | null;
+      repos: string[];
+      leftOut: {
+        repo: string;
+        /** @enum {string} */
+        why: 'archived' | 'fork' | 'excluded' | 'readonly';
+      }[];
+      labels: {
+        repo: string;
+        names: string[];
+      }[];
+      unread: string[];
+    };
+    ProjectChange:
+      | {
+          /** @constant */
+          change: 'add';
+          target: string;
+          path: string | null;
+          /** @enum {string} */
+          workMode: 'maintain' | 'active';
+        }
+      | {
+          /** @constant */
+          change: 'remove';
+          target: string;
+        }
+      | {
+          /** @constant */
+          change: 'restore';
+          target: string;
+        }
+      | {
+          /** @constant */
+          change: 'folder';
+          target: string;
+          path: string;
         };
     ModeChanged: {
       output: string;
@@ -16511,7 +17168,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -16672,7 +17349,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -16936,7 +17633,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -17053,7 +17770,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -17985,7 +18722,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -18203,7 +18960,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -18362,7 +19139,27 @@ export interface components {
             | 'setting.size'
             | 'setting.unknown'
             | 'trigger.refused'
-            | 'trigger.unknown';
+            | 'trigger.unknown'
+            | 'ui.add.action'
+            | 'ui.add.at'
+            | 'ui.add.comes-in'
+            | 'ui.add.entry'
+            | 'ui.add.input'
+            | 'ui.add.labels'
+            | 'ui.add.left-out'
+            | 'ui.add.move'
+            | 'ui.add.move-name'
+            | 'ui.add.moves'
+            | 'ui.add.other'
+            | 'ui.add.remove'
+            | 'ui.add.remove-name'
+            | 'ui.add.removed'
+            | 'ui.add.restored'
+            | 'ui.add.show'
+            | 'ui.add.unread'
+            | 'ui.add.watched'
+            | 'ui.add.way'
+            | 'ui.add.why';
           params: {
             [key: string]: string | number | boolean | null | string[];
           };
@@ -18567,7 +19364,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -19586,7 +20403,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -19776,7 +20613,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -19927,7 +20784,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -20057,7 +20934,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -20401,7 +21298,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         /** @enum {string} */
         severity: 'error' | 'warning' | 'info';
         params: {
@@ -20939,7 +21856,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };
@@ -21619,7 +22556,27 @@ export interface components {
           | 'setting.size'
           | 'setting.unknown'
           | 'trigger.refused'
-          | 'trigger.unknown';
+          | 'trigger.unknown'
+          | 'ui.add.action'
+          | 'ui.add.at'
+          | 'ui.add.comes-in'
+          | 'ui.add.entry'
+          | 'ui.add.input'
+          | 'ui.add.labels'
+          | 'ui.add.left-out'
+          | 'ui.add.move'
+          | 'ui.add.move-name'
+          | 'ui.add.moves'
+          | 'ui.add.other'
+          | 'ui.add.remove'
+          | 'ui.add.remove-name'
+          | 'ui.add.removed'
+          | 'ui.add.restored'
+          | 'ui.add.show'
+          | 'ui.add.unread'
+          | 'ui.add.watched'
+          | 'ui.add.way'
+          | 'ui.add.why';
         params: {
           [key: string]: string | number | boolean | null | string[];
         };

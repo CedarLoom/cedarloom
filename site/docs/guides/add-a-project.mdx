@@ -19,21 +19,15 @@ You need:
 
 ## Step 1: Add the project
 
-Adding a project happens in a terminal. Go to its folder and run the setup:
+Open **Projects** in the sidebar and click **Add project**. While no project is watched, **Home** has the button too. Pick one of three ways:
 
-```sh
-cedarloom setup
-```
+- **A folder:** the folder the app was started in comes first, if it is a Git repository. For another one, paste its path and click **Show what changes**.
+- **A repository:** its name, such as `you/trail-notes`, or its address.
+- **An account or organization:** its name or address. You see which repositories come in and which are left out: archived ones, forks, ones you cannot push to and ones your settings leave alone.
 
-It asks whether CedarLoom may build tickets there, shows a plan, and changes nothing until you agree. [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets#step-2-set-up-the-repository) explains the plan. The setup also creates the labels that the work on tickets needs.
+The dialog shows what changes, the labels that will be created among it. Nothing is written until you click **Add project** there. Before that, keep **Maintain**, in which CedarLoom works on open pull requests and a red default branch, or pick **Active**, in which it builds new tickets too. Before you pick **Active**, read the [warning about what a worker can reach](/guides/let-cedarloom-build-your-tickets#before-you-start).
 
-If you only want to see the project in the app, use these two commands together instead:
-
-```sh
-cedarloom watch add you/trail-notes /home/you/trail-notes && cedarloom mode you/trail-notes off
-```
-
-The first one is the command that the app shows while it has no project. Alone, it adds a new project in the mode **Maintain**, in which CedarLoom already works on open pull requests and a red default branch. The second one sets the mode **Off**, in which nothing starts. Step 3 explains the modes.
+An app that an agent's session started only reads and has no such button. In a terminal, `cedarloom setup` in the project's folder [sets it up](/guides/let-cedarloom-build-your-tickets#step-2-set-up-the-repository) too.
 
 ## Step 2: Find it in the app
 
@@ -57,7 +51,7 @@ For a project you are not sure about, start with **Off**. Before you pick **Acti
 
 :::note
 
-**Off** keeps the project in this list. `cedarloom watch remove you/trail-notes` in a terminal takes it out, and `cedarloom watch add you/trail-notes` brings it back.
+**Off** keeps the project in this list. **Remove** in its row takes it out, and **Undo** puts it back with all its settings. In a terminal these are `cedarloom watch remove you/trail-notes` and `cedarloom watch restore you/trail-notes`.
 
 :::
 
@@ -86,7 +80,7 @@ A project's own setting goes before your general ones. The link **Settings for a
 ## If it does not work
 
 - **The project is missing on the page.** Run `cedarloom watch list`. If it is missing there too, repeat step 1. If the list has it, look whether a **Filter** is set in the sidebar.
-- **The tab Settings says that the project has no local copy.** Only a few settings show then. Run `cedarloom watch add` again with the path of the folder.
+- **The tab Settings says that the project has no local copy.** Only a few settings show then. On **Projects**, click **Change folder** in its row and paste the path of the folder.
 - **The mode is Active and nothing starts.** Open **Tickets**, tab **Start order**: it says why each ticket waits.
 
 ## Next

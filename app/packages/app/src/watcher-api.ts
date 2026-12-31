@@ -64,6 +64,7 @@ import { benchAddRoutes, benchRoutes, benchRunRoutes } from './bench-api.ts';
 import { heldAnswerRoutes } from './held-answers.ts';
 import { flowRoutes } from './flows-api.ts';
 import { branchRulesRoutes } from './branch-rules-api.ts';
+import { projectChangeRoutes } from './projects-api.ts';
 import { guardRulesRoutes } from './guard-rules-api.ts';
 import { ruleTextRoutes } from './rule-texts-api.ts';
 import { inClones, agentRoutes, featureRoutes, settingsRoutes, sharedFileRoute } from './settings-api.ts';
@@ -518,6 +519,7 @@ export const watcherRoutes = (
   const projects = projectRoute(app, machine, repos, () => staleRepos());
   // The projects are read from the watch list.
   const staleRepos = dropping(log, [repos, projects]);
+  projectChangeRoutes(app, machine, () => staleRepos());
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   const setup = setupRoutes(app, machine, log);
   taskRoutes(app, machine);

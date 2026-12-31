@@ -101,6 +101,7 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   exec: makeExec(null),
   execIn: makeExec,
   execBytes: async () => null,
+  started: '/work',
   config: async () => ({ ok: true, value: null }),
   open: async () => true,
   now: () => 0,

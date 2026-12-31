@@ -1,18 +1,24 @@
 // cedarloom watch: the repositories and owners the watcher works in.
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { levelOf, MERGES } from '@cedarloom/config/action-rows';
-import { entriesIn, entryOf, modeOf, ownerOf } from '@cedarloom/shared/order';
-import { exactly, LOGIN, repoArg, Usage } from '../arguments.mts';
+import { originRepo } from '@cedarloom/config/origin';
+import { originOf } from '@cedarloom/contracts/names';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { entriesIn, entryOf, isLeftAlone, type Mode, modeOf, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
+import { exactly, LOGIN, repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { type WatchEdit } from '../config-edit.mts';
+import { type Removed, type WatchEdit } from '../config-edit.mts';
 import { write } from '../config-write.mts';
-import { configIn, configsOf, type Labels, resolved, watcherAsync } from '../plugin.mts';
+import { createLabels, labelName, missingLabels } from '../labels.mts';
+import { configIn, configsOf, type Labels, resolved, stateFolder, watcherAsync } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
 import { readyBoard } from '../ready-board.mts';
-import { cedarloomFiles, problemLine, problems, refuseUndiscovered, watchedRepos } from '../repositories.mts';
+import { cedarloomFiles, discovered, type Listed, ownerRepositories, problemLine, problems, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, takeStored } from '../stored.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, same, warn } from '../values.mts';
+import { isObject, readJson, same, warn } from '../values.mts';
 
 // How many ready issues of each repository, by name in lower case, would start in the mode active, by the watcher's last read of them:
 // those no label and no blocker holds; null for a repository it has not read, or one with unread blockers.
@@ -75,39 +81,154 @@ function startMode(target: string) {
   if (mode !== 'active') console.log(`to let it build: cedarloom mode ${target} active`);
 }
 
-type Watch = WatchEdit | { name: 'watch list'; json: boolean };
+// Why a repository of a watched owner is left out.
+const whyLeftOut = (r: Listed) => (r.isArchived ? 'archived' : r.isFork ? 'fork' : discovered(r) ? 'excluded' : 'readonly');
+// The repositories watching owner brings in, and those it leaves out.
+async function ownerParts(owner: string) {
+  const cfg = resolved(), listed = await ownerRepositories(owner);
+  const takes = (r: Listed) => discovered(r) && !isLeftAlone(cfg, r.nameWithOwner);
+  return { repos: listed.filter(takes).map((r) => r.nameWithOwner), leftOut: listed.filter((r) => !takes(r)).map((r) => ({ repo: r.nameWithOwner, why: whyLeftOut(r) })) };
+}
+
+// An owner or a repository by its name or its address on the host.
+function named(value: string): string {
+  const name = originOf(value)?.repo ?? value.replace(/^https?:\/\/[^/]+\//, '').replace(/\/+$/, '');
+  return LOGIN.test(name) ? name : repoArg(name);
+}
+
+// watch plan: what watch add of a folder's repository, a repository or an owner would bring. It writes nothing.
+async function watchPlan({ target, folder, json }: { target?: string; folder?: string; json: boolean }) {
+  if (folder !== undefined && !existsSync(join(folder, '.git'))) throw new Error(`${folder}: not the top folder of a git repository`);
+  const name = folder === undefined ? target! : originRepo(folder);
+  if (name === undefined) throw new Error(`${folder}: no origin names a supported repository`);
+  const owner = !name.includes('/'), watch = entriesIn(userDoc()), key = owner ? `${name}/*` : name;
+  const ownerWatched = watchesOwner(ownerOf(watch, key));
+  const watched = owner ? ownerWatched : watchesRepo(entryOf(watch, name)) || (ownerWatched && !isLeftAlone(watch, name));
+  const parts = owner ? await ownerParts(name) : { repos: [name], leftOut: [] };
+  const labels: { repo: string; names: string[] }[] = [], unread: string[] = [];
+  for (const repo of parts.repos) {
+    try {
+      const names = (await missingLabels(repo)).map(labelName);
+      if (names.length) labels.push({ repo, names });
+    } catch (e) {
+      // A repository named alone that is not read does not exist, or this login cannot see it.
+      if (!owner) throw e;
+      // Not warn: the plan names it, and an exit 1 would take the whole plan from its reader.
+      console.error(`warning: ${repo}: labels not read: ${(e as Error).message}`);
+      unread.push(repo);
+    }
+  }
+  const plan = { target: name, path: folder ?? null, watched, workMode: watched ? modeOf(watch, key) : null, ...parts, labels, unread };
+  if (json) return console.log(JSON.stringify(plan, null, 2));
+  console.log(watched ? `${name}: watched already, in work mode ${plan.workMode}` : name);
+  if (owner) console.log(`comes in: ${plan.repos.join(', ') || 'none'}`);
+  for (const { repo, why } of plan.leftOut) console.log(`left out: ${repo} (${why})`);
+  for (const { repo, names } of labels) console.log(`labels missing in ${repo}: ${names.join(', ')}`);
+}
+
+// What each watch remove took out, by target in lower case, for watch restore.
+const removedFile = () => join(stateFolder(), 'watcher', 'watch-removed.json');
+const removed = (): Record<string, Removed> => {
+  const doc = readJson(removedFile());
+  return isObject(doc) ? (doc as Record<string, Removed>) : {};
+};
+function keep(target: string, took: Removed | undefined) {
+  const all = removed();
+  if (took) all[target.toLowerCase()] = took;
+  else delete all[target.toLowerCase()];
+  mkdirSync(dirname(removedFile()), { recursive: true, mode: 0o700 });
+  writeFileAtomic(removedFile(), `${JSON.stringify(all, null, 2)}\n`, { mode: 0o600 });
+}
+
+// The labels watch add --labels creates: of the repository, or of each the owner brings in.
+async function labelAll(target: string) {
+  for (const repo of target.includes('/') ? [target] : (await ownerParts(target)).repos) {
+    try {
+      createLabels(repo, await missingLabels(repo));
+    } catch (e) {
+      console.error(`${repo}: labels not created: ${(e as Error).message}`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+type Add = { name: 'watch add'; target: string; path?: string; mode?: Mode; labels?: true };
+type Watch = Add | { name: 'watch remove' | 'watch restore'; target: string } | { name: 'watch list'; json: boolean }
+  | { name: 'watch plan'; target?: string; folder?: string; json: boolean };
+const PLAN = 'watch plan <owner | owner/repo | address> | --folder <path> [--json]';
 export default command({
-  help: { order: 210, text: `  watch add <owner>                watch every repository of a user or organization on the host
-  watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
+  help: { order: 210, text: `  watch add <owner> [--mode <mode>] [--labels]
+                                   watch every repository of a user or organization on the host
+  watch add <owner/repo> [<path>] [--mode <mode>] [--labels]
+                                   watch a repository: its clone's path, or none when its owner is watched; --mode: off, maintain or
+                                   active; --labels: create the CedarLoom labels it lacks
+  watch plan <owner | owner/repo | address> | --folder <path> [--json]
+                                   what watch add would bring in and leave out, and the labels missing; writes nothing
   watch remove <owner | owner/repo>
+  watch restore <owner | owner/repo>
+                                   put back what the last watch remove of it took out, with all its settings
   watch list [--json]              the repositories the watcher polls, each with its work mode and what merges there by itself` },
   parse(args): Watch {
-    const [verb, target, path] = args;
-    if (verb === 'list' && (args.length === 1 || (args.length === 2 && target === '--json'))) return { name: 'watch list', json: target === '--json' };
-    if (verb !== 'add' && verb !== 'remove') throw new Usage('watch add | remove <owner or owner/repo> | watch list [--json]');
+    if (args[0] === 'plan') {
+      const flags = scan(args.slice(1), { json: {}, folder: { value: 'plain' } }, PLAN, { max: 1 });
+      const [value] = flags.positionals, folder = flags.one('folder');
+      if ((value === undefined) === (folder === undefined) || folder === '') throw new Usage(PLAN);
+      const of = folder === undefined ? { target: named(value!) } : { folder: resolve(folder.replace(/^~(?=$|\/)/, homedir())) };
+      return { name: 'watch plan', json: flags.has('json'), ...of };
+    }
+    // watch add's own options, taken out before its arguments are counted.
+    const rest = [...args], add: Pick<Add, 'mode' | 'labels'> = {};
+    if (rest[0] === 'add') {
+      const at = rest.indexOf('--mode');
+      if (at >= 0) {
+        const [, mode] = rest.splice(at, 2);
+        if (mode !== 'off' && mode !== 'maintain' && mode !== 'active') throw new Usage(`watch add --mode: off, maintain or active, not ${mode ?? '(none)'}`);
+        add.mode = mode;
+      }
+      if (rest.includes('--labels')) {
+        rest.splice(rest.indexOf('--labels'), 1);
+        add.labels = true;
+      }
+    }
+    const [verb, target, path] = rest;
+    if (verb === 'list' && (rest.length === 1 || (rest.length === 2 && target === '--json'))) return { name: 'watch list', json: target === '--json' };
+    if (verb !== 'add' && verb !== 'remove' && verb !== 'restore') throw new Usage(`watch add | remove | restore <owner or owner/repo> | ${PLAN} | watch list [--json]`);
     const name = `watch ${verb}` as const;
     if (target !== undefined && LOGIN.test(target)) {
-      exactly(args, 2, 'watch');
-      return { name, target };
+      exactly(rest, 2, 'watch');
+      return { ...add, name, target };
     }
     const repo = repoArg(target);
-    if (verb === 'remove' || path === undefined) {
-      exactly(args, 2, 'watch');
-      return { name, target: repo };
+    if (verb !== 'add' || path === undefined) {
+      exactly(rest, 2, 'watch');
+      return { ...add, name, target: repo };
     }
     if (!path) throw new Usage('watch add: the clone path is empty');
-    exactly(args, 3, 'watch');
-    return { name, target: repo, path: resolve(path) };
+    exactly(rest, 3, 'watch');
+    return { ...add, name: 'watch add', target: repo, path: resolve(path) };
   },
   async run(c) {
     if (c.name === 'watch list') return watchList(c.json);
-    if (c.name === 'watch remove' && c.target.includes('/')) await refuseUnknown(c.target);
-    write(c);
-    if (c.name !== 'watch add') return;
+    if (c.name === 'watch plan') return watchPlan(c);
+    if (c.name === 'watch restore') {
+      const saved = removed()[c.target.toLowerCase()];
+      if (!saved) throw new Error(`${c.target}: no watch remove of it to take back, so nothing is written`);
+      write({ name: c.name, target: c.target, saved });
+      return keep(c.target, undefined);
+    }
+    if (c.name === 'watch remove') {
+      if (c.target.includes('/')) await refuseUnknown(c.target);
+      const remove: WatchEdit = { name: c.name, target: c.target };
+      write(remove);
+      return keep(c.target, remove.took);
+    }
+    const { labels, ...add } = c;
+    write(add);
     startMode(c.target);
+    if (labels) await labelAll(c.target);
     if (c.path !== undefined && !(await watcherAsync<Record<string, { cloned: boolean }>>('clones', JSON.stringify([c.target])))[c.target]?.cloned) {
       console.log(`${c.path} is no clone of ${c.target} yet: no worker starts there until it is`);
     }
   },
-  action: (c) => (c.name === 'watch list' ? undefined : { command: c.name, target: c.target }),
+  action: (c) => (c.name === 'watch list' || c.name === 'watch plan' ? undefined : { command: c.name, target: c.target }),
 });

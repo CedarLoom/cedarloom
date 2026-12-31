@@ -6,6 +6,7 @@ export const idleMachine: Machine = {
   exec: async () => null,
   execIn: () => async () => null,
   execBytes: async () => null,
+  started: '.',
   spawn: () => null,
   startIn: () => async () => null,
   watcher: '',
