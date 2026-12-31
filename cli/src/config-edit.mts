@@ -98,9 +98,13 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     return doc;
   }
   if (c.name === 'config migrate') return migrate(doc, c);
-  if (c.name === 'watch restore') return restore(doc, c.saved);
   const { owner, isOwner, ownerWatched, watched, add } = watchOf(doc, c.target), key = isOwner ? 'owners' : 'repos';
   const entry = () => { const all = section(doc, key); return section(all, keyOf(all, c.target)); };
+  if (c.name === 'watch restore') {
+    // Its entry may hold newer settings.
+    if (watched) throw new Error(`${c.target}: watched again, so nothing is written`);
+    return restore(doc, c.saved);
+  }
   if (c.name === 'watch remove') {
     // One that is no object, which the loader refuses, can go too.
     const all = isObject(doc[key]) ? doc[key] : {}, at = keyOf(all, c.target);

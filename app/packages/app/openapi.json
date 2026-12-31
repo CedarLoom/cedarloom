@@ -1046,7 +1046,7 @@
               "target": { "type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_.-]+)*$" },
               "path": {
                 "anyOf": [
-                  { "type": "string", "maxLength": 4096, "pattern": "^(~|\\/|[A-Za-z]:[\\\\/])" },
+                  { "type": "string", "maxLength": 4096, "pattern": "^(\\/|[A-Za-z]:[\\\\/])" },
                   { "type": "null" }
                 ]
               },
@@ -1081,7 +1081,7 @@
                 "type": "string",
                 "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}$"
               },
-              "path": { "type": "string", "maxLength": 4096, "pattern": "^(~|\\/|[A-Za-z]:[\\\\/])" }
+              "path": { "type": "string", "maxLength": 4096, "pattern": "^(\\/|[A-Za-z]:[\\\\/])" }
             },
             "required": ["change", "target", "path"],
             "additionalProperties": false
@@ -14007,7 +14007,7 @@
               "target": { "type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\\/[A-Za-z0-9_.-]+)*$" },
               "path": {
                 "anyOf": [
-                  { "type": "string", "maxLength": 4096, "pattern": "^(~|\\/|[A-Za-z]:[\\\\/])" },
+                  { "type": "string", "maxLength": 4096, "pattern": "^(\\/|[A-Za-z]:[\\\\/])" },
                   { "type": "null" }
                 ]
               },
@@ -14042,7 +14042,7 @@
                 "type": "string",
                 "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}$"
               },
-              "path": { "type": "string", "maxLength": 4096, "pattern": "^(~|\\/|[A-Za-z]:[\\\\/])" }
+              "path": { "type": "string", "maxLength": 4096, "pattern": "^(\\/|[A-Za-z]:[\\\\/])" }
             },
             "required": ["change", "target", "path"],
             "additionalProperties": false

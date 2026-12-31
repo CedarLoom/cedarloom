@@ -19,7 +19,7 @@ Two options of both forms:
 
 ## `cedarloom watch plan <owner | owner/repo | address>` and `cedarloom watch plan --folder <path>`
 
-Prints what `watch add` would bring in, and writes nothing: the owner or repository (of a folder, by its `origin`; the folder must be the top folder of a Git repository), whether it is watched already, the repositories that come in and those left out (archived, a fork, no write access, or left alone by `"watched": false`), and the labels missing. `--json` prints `{"target", "path", "watched", "workMode", "repos", "leftOut": [{"repo", "why"}], "labels": [{"repo", "names"}], "unread"}`; `unread` holds the repositories of an owner whose labels could not be read.
+Prints what `watch add` would bring in, and writes nothing. An address must be on a supported host. It names the owner or repository (of a folder, by its `origin`; the folder must be the top folder of a Git repository), whether it is watched already, the repositories that come in and those left out (archived, a fork, no write access, or left alone by `"watched": false`), and the labels missing. `--json` prints `{"target", "path", "watched", "workMode", "repos", "leftOut": [{"repo", "why"}], "labels": [{"repo", "names"}], "unread"}`; `unread` holds the repositories of an owner whose labels could not be read.
 
 ## `cedarloom watch remove <owner | owner/repo>`
 
@@ -29,7 +29,7 @@ Stops watching an owner with its repositories' entries, or a repository: its ent
 
 ## `cedarloom watch restore <owner | owner/repo>`
 
-Puts back what the last `watch remove` of it took out: each entry it changed, with all its settings. Without one it exits 1 and writes nothing.
+Puts back what the last `watch remove` of it took out: each entry it changed, with all its settings. Without one, or where the owner or repository is watched again, it exits 1 and writes nothing.
 
 ## `cedarloom watch list [--json]`
 

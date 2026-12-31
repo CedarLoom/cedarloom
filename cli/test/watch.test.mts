@@ -142,6 +142,11 @@ test('cli: watch restore puts back what the last watch remove took out, with all
   assert.equal(watch('restore', 'acme').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: user.owners, repos: { ...user.repos, 'o/new': { workMode: 'maintain' } } });
   assert.match(watch('restore', 'acme').stderr, /no watch remove of it/);
+  // One added again keeps its newer entry.
+  assert.equal(watch('remove', 'o/new').status, 0);
+  assert.equal(watch('add', 'o/new', '--mode', 'active').status, 0);
+  assert.match(watch('restore', 'o/new').stderr, /o\/new: watched again/);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).repos['o/new'].workMode, 'active');
 });
 
 test('cli: watch plan of an owner not yet watched leaves out what discovery skips and what the user left alone, and writes nothing', () => {
@@ -153,4 +158,18 @@ test('cli: watch plan of an owner not yet watched leaves out what discovery skip
   const { repos, leftOut } = JSON.parse(out.stdout);
   assert.deepEqual({ repos, leftOut }, { repos: [], leftOut: [{ repo: 'acme/old', why: 'excluded' }, { repo: 'acme/copy', why: 'fork' }] });
   assert.equal(readFileSync(file, 'utf8'), user);
+});
+
+test('cli: watch plan takes an address on a supported host alone, and a fork of a watched owner as not watched', () => {
+  const { home, cli } = setup(JSON.stringify({ owners: { acme: { workMode: 'maintain' } } }));
+  fakeHost(home, (_capability: string, operation: string) => (operation === 'ownerRepositories' ? [{ nameWithOwner: 'acme/site', isArchived: false, isFork: false, viewerPermission: 'WRITE' }, { nameWithOwner: 'acme/copy', isArchived: false, isFork: true, viewerPermission: 'WRITE' }] : []));
+  const plan = (value: string) => cli.env({ PATH: '/usr/bin:/bin' })('watch', 'plan', value, '--json');
+  for (const [value, target, watched] of [['https://github.com/acme/site/', 'acme/site', true], ['github.com/acme/copy', 'acme/copy', false], ['https://github.com/acme', 'acme', true], ['git@github.com:o/r.git', 'o/r', false]] as const) {
+    const out = plan(value);
+    assert.equal(out.status, 0, out.stderr);
+    const read = JSON.parse(out.stdout);
+    assert.deepEqual([read.target, read.watched], [target, watched], value);
+  }
+  // Read as a name, it would add the repository of that name on GitHub.
+  assert.match(plan('https://git.example.com/acme/site').stderr, /not a repository/);
 });

@@ -43,18 +43,30 @@ const useLastChange = (client: Api) => {
           words: text(last.removed ? 'ui.add.removed' : 'ui.add.restored', { target: last.target }),
           undo: last.removed ? () => void request.send({ change: 'restore', target: last.target }) : null,
         };
-  return { request, said };
+  const clear = (): void => {
+    request.reset();
+    setLast(null);
+  };
+  return { request, said, clear };
 };
 
-const Removal = createContext<{ client: Api; remove: (target: string) => void } | null>(null);
+const Removal = createContext<{
+  client: Api;
+  remove: (target: string) => void;
+  /** Whether the page's line is that of a removal, and what takes it away, as before a change of another kind. */
+  says: boolean;
+  clear: () => void;
+} | null>(null);
+
+/** The removals of the page, null outside them. */
+export const useRemovals = () => use(Removal);
 
 /** Removes projects with `cedarloom watch remove`: `said` is the line of the last one, with its Undo. */
 export const Removals = ({ client, children }: { client: Api; children: ReactNode }): ReactNode => {
-  const { request, said } = useLastChange(client);
+  const { request, said, clear } = useLastChange(client);
+  const remove = (target: string): void => void (request.sending || request.send({ change: 'remove', target }));
   return (
-    <Removal
-      value={{ client, remove: (target) => void (request.sending || request.send({ change: 'remove', target })) }}
-    >
+    <Removal value={{ client, remove, says: said !== null || request.error !== null, clear }}>
       <SaidLine said={said} failed={request.error} />
       {children}
     </Removal>

@@ -16,10 +16,11 @@ export type WatchPlan = z.infer<typeof WatchPlan>;
 
 // An owner or a repository; never an option of the command line.
 const Target = z.string().regex(/^[A-Za-z0-9_.][A-Za-z0-9_.-]*(\/[A-Za-z0-9_.-]+)*$/);
+// As the plan gives it: an absolute path, so no `~`, which `cedarloom watch add` takes for a folder's name.
 const Folder = z
   .string()
   .max(4096)
-  .regex(/^(~|\/|[A-Za-z]:[\\/])/);
+  .regex(/^(\/|[A-Za-z]:[\\/])/);
 
 /** What to plan: a repository or an owner by `name`, or the repository of `folder`; without both, the start folder. */
 export const ProjectPlanQuery = z.strictObject({

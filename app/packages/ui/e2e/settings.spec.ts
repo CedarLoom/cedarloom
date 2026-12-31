@@ -685,7 +685,7 @@ test.describe('in German', () => {
   });
 });
 
-test('settings: an entry of a map is added and undone, and a watched repository is added and removed', async ({
+test('settings: an entry of a map is added and undone, and a repository to watch is not added here', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });

@@ -6,6 +6,7 @@ import { levelOf, MERGES } from '@cedarloom/config/action-rows';
 import { originRepo } from '@cedarloom/config/origin';
 import { originOf } from '@cedarloom/contracts/names';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { withLock } from '@cedarloom/shared/lock';
 import { entriesIn, entryOf, isLeftAlone, type Mode, modeOf, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
 import { exactly, LOGIN, repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
@@ -91,9 +92,12 @@ async function ownerParts(owner: string) {
   return { repos: listed.filter(takes).map((r) => r.nameWithOwner), leftOut: listed.filter((r) => !takes(r)).map((r) => ({ repo: r.nameWithOwner, why: whyLeftOut(r) })) };
 }
 
-// An owner or a repository by its name or its address on the host.
+// An owner or a repository by its name or its address, also one without https://, on a supported host: on another one the same name is
+// somebody else's.
 function named(value: string): string {
-  const name = originOf(value)?.repo ?? value.replace(/^https?:\/\/[^/]+\//, '').replace(/\/+$/, '');
+  const at = value.replace(/\/+$/, '');
+  // An owner's address is that of a repository without its last part.
+  const name = [at, `https://${at}`].map((url) => originOf(url)?.repo ?? originOf(`${url}/x`)?.repo.slice(0, -2)).find(Boolean) ?? at;
   return LOGIN.test(name) ? name : repoArg(name);
 }
 
@@ -104,7 +108,9 @@ async function watchPlan({ target, folder, json }: { target?: string; folder?: s
   if (name === undefined) throw new Error(`${folder}: no origin names a supported repository`);
   const owner = !name.includes('/'), watch = entriesIn(userDoc()), key = owner ? `${name}/*` : name;
   const ownerWatched = watchesOwner(ownerOf(watch, key));
-  const watched = owner ? ownerWatched : watchesRepo(entryOf(watch, name)) || (ownerWatched && !isLeftAlone(watch, name));
+  // Discovery of a watched owner skips some of its repositories, such as a fork, which an entry of its own then watches.
+  const found = async () => (await ownerParts(name.split('/')[0]!)).repos.some((repo) => same(repo, name));
+  const watched = owner ? ownerWatched : watchesRepo(entryOf(watch, name)) || (ownerWatched && await found());
   const parts = owner ? await ownerParts(name) : { repos: [name], leftOut: [] };
   const labels: { repo: string; names: string[] }[] = [], unread: string[] = [];
   for (const repo of parts.repos) {
@@ -134,11 +140,13 @@ const removed = (): Record<string, Removed> => {
   return isObject(doc) ? (doc as Record<string, Removed>) : {};
 };
 function keep(target: string, took: Removed | undefined) {
-  const all = removed();
-  if (took) all[target.toLowerCase()] = took;
-  else delete all[target.toLowerCase()];
   mkdirSync(dirname(removedFile()), { recursive: true, mode: 0o700 });
-  writeFileAtomic(removedFile(), `${JSON.stringify(all, null, 2)}\n`, { mode: 0o600 });
+  withLock(`${removedFile()}.lock`, () => {
+    const all = removed();
+    if (took) all[target.toLowerCase()] = took;
+    else delete all[target.toLowerCase()];
+    writeFileAtomic(removedFile(), `${JSON.stringify(all, null, 2)}\n`, { mode: 0o600 });
+  }, 30_000);
 }
 
 // The labels watch add --labels creates: of the repository, or of each the owner brings in.

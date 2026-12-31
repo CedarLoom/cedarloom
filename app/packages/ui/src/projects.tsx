@@ -8,7 +8,7 @@ import { useProjectReads } from './project-read.ts';
 import { TASK_STATES } from './factory-map.ts';
 import { WithFindings } from './findings.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
-import { AddProject, RemoveProject, Removals } from './project-changes.tsx';
+import { AddProject, RemoveProject, Removals, useRemovals } from './project-changes.tsx';
 import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { leadToSteps } from './no-project.tsx';
@@ -421,7 +421,13 @@ const Led = ({ client, watched, lead }: { client: Api; watched: WatchedRepos; le
 
 const ProjectList = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { read, matrix, states, findings } = useProjects(client, watched);
-  const { send, said } = useWorkModes(client);
+  const modes = useWorkModes(client);
+  const removals = useRemovals();
+  // One line and one Undo: those of the last change, a mode or a removal.
+  const send: Send = (...change) => {
+    removals?.clear();
+    modes.send(...change);
+  };
   // With no project or command, no other read matters: without a login, the pull requests' fails.
   const lead = leadToSteps(watched);
   if (lead !== null) return <Led client={client} watched={watched} lead={lead} />;
@@ -429,7 +435,7 @@ const ProjectList = ({ client, watched }: { client: Api; watched: WatchedRepos }
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   return (
     <>
-      {said}
+      {removals?.says !== true && modes.said}
       <AddProject client={client} />
       <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
         {(list) => {
