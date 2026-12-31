@@ -27,8 +27,9 @@ const RULES_SCRIPT = word(BRANCH_CHECK);
 // A review bot's text without its markup, which hides no finding: HTML comments and tags go, an image leaves its alt text. Code stays as
 // it is, and so do the file and line links a bot keeps in a comment or a tag. No part scans past the next start of its own
 // kind for its end, so a crafted text cannot hang the watcher.
+// The parts give only their source: the first one's own m flag tells CodeQL that its inner ^ matches at a line start.
 const MARKUP = new RegExp([
-  /(?<code>^[ \t>]*(?<fence>`{3,}(?=[^`\n]*\n)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^[ \t>]*\k<fence>[`~]*[ \t]*$|(?![\s\S]))|(?<!`)(?<tick>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<tick>(?!`)|<(?<pre>pre|code)\b[^<>]*>(?:(?!<\k<pre>\b)[\s\S])*?<\/\k<pre>>)/,
+  /(?<code>^[ \t>]*(?<fence>`{3,}(?=[^`\n]*\n)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^[ \t>]*\k<fence>[`~]*[ \t]*$|(?![\s\S]))|(?<!`)(?<tick>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<tick>(?!`)|<(?<pre>pre|code)\b[^<>]*>(?:(?!<\k<pre>\b)[\s\S])*?<\/\k<pre>>)/m,
   /<!--(?<comment>(?:(?!<!--)[\s\S])*?)-->/,
   /!\[(?<image>[^[\]]*)\]\([^()\s]*(?:\s+"[^"]*")?\)/,
   /<\/?(?:a|b|i|em|strong|sub|sup|img|br|hr|p|div|span|details|summary|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6]|blockquote|picture|source|kbd|del|ins)(?=\s*\/?>|\s+[\w:-]+\s*[=>])(?:[^<>"']|"[^"<]*"|'[^'<]*')*>/,
