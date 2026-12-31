@@ -71,7 +71,7 @@ export const ProjectPage = ({
   return (
     <Stack>
       <BackToProjects />
-      <Group gap="md">
+      <Group gap="md" align="flex-start">
         <Title order={1} size="h2">
           {found?.repo ?? repo}
         </Title>

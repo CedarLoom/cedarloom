@@ -1,0 +1,35 @@
+/* The slider of the three work modes; its own width, as the slider is a size container. */
+.mode-slider {
+  width: 18rem;
+  max-width: 100%;
+}
+
+.mode-slider[data-narrow] {
+  width: 13rem;
+}
+
+/* Three words have room side by side, so none goes a line lower. */
+.mode-slider .stop-track .stop:nth-child(n) {
+  height: 3rem;
+  padding-top: 1.75rem;
+}
+
+.mode-slider[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+/* Followed from the organization: marked, but quiet. */
+.mode-slider[data-quiet] .stop-track::after,
+.mode-slider[data-quiet] .stop-track input:checked ~ i {
+  background: var(--cl-ink-2);
+}
+
+.mode-slider[data-quiet] .stop-track [data-in] i {
+  border-color: var(--cl-ink-2);
+}
+
+.mode-slider[data-quiet] .stop-track input:checked ~ i {
+  border-color: var(--cl-page);
+  box-shadow: 0 0 0 1.5px var(--cl-ink-2);
+}

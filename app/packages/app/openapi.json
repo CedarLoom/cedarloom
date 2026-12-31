@@ -1077,7 +1077,7 @@
                   { "type": "null" }
                 ]
               },
-              "workMode": { "type": "string", "enum": ["maintain", "active"] }
+              "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
             },
             "required": ["change", "target", "path", "workMode"],
             "additionalProperties": false
@@ -14378,7 +14378,7 @@
                   { "type": "null" }
                 ]
               },
-              "workMode": { "type": "string", "enum": ["maintain", "active"] }
+              "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
             },
             "required": ["change", "target", "path", "workMode"],
             "additionalProperties": false

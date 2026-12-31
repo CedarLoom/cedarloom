@@ -1,11 +1,13 @@
-import { Button, Group, List, Modal, Radio, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
+import type { WorkMode } from '@cedarloom/core';
+import { Button, Group, List, Modal, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, type ReactNode, use, useState } from 'react';
+import { createContext, type ReactNode, use, useState, useId } from 'react';
 import type { Api } from './api.ts';
 import { useReadOnly } from './client-context.ts';
 import { useLost } from './frame.tsx';
 import { dataOf, FailedAnswer, Pending, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import { ModeSlider } from './work-mode.tsx';
 import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
 import { type Said, SaidLine } from './said.tsx';
@@ -13,11 +15,9 @@ import { type Said, SaidLine } from './said.tsx';
 type Plan = components['schemas']['WatchPlan'];
 type Change = components['schemas']['ProjectChange'];
 type Way = 'folder' | 'repo' | 'owner';
-type Mode = 'maintain' | 'active';
 type PlanQuery = { folder?: string; name?: string };
 
 const WAYS: readonly Way[] = ['folder', 'repo', 'owner'];
-const MODES: readonly Mode[] = ['maintain', 'active'];
 
 // Sends one change, then has every view read anew: the watch list stands behind most of them.
 const useChange = (client: Api, made: (change: Change) => void) => {
@@ -159,24 +159,19 @@ const Brings = ({ plan }: { plan: Plan }): ReactNode => (
 );
 
 const Confirm = ({ client, plan, close }: { client: Api; plan: Plan; close: () => void }): ReactNode => {
-  const [mode, setMode] = useState<Mode>('maintain');
+  const [mode, setMode] = useState<WorkMode>('maintain');
+  const headed = useId();
   const request = useChange(client, close);
   const lost = useLost();
   return (
     <Stack gap="sm">
       <Brings plan={plan} />
-      <Radio.Group label={text('ui.column', { column: 'work_mode' })} value={mode} onChange={setMode}>
-        <Stack gap={4} mt={4}>
-          {MODES.map((one) => (
-            <Radio
-              key={one}
-              value={one}
-              label={text('ui.work-mode', { mode: one })}
-              description={text('ui.work-mode.does', { mode: one })}
-            />
-          ))}
-        </Stack>
-      </Radio.Group>
+      <Stack gap={4}>
+        <Text size="sm" fw={500} id={headed}>
+          {text('ui.column', { column: 'work_mode' })}
+        </Text>
+        <ModeSlider headedBy={headed} mode={mode} pick={setMode} />
+      </Stack>
       {request.error !== null && (
         <Text size="sm" c="red" role="alert">
           {request.error}

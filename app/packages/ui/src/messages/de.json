@@ -8996,11 +8996,6 @@
       ]
     ],
     "ui.work-mode": [["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }]],
-    "ui.work-mode.button": [
-      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
-      ": Arbeitsmodus von ",
-      ["repo"]
-    ],
     "ui.work-mode.does": [
       [
         "mode",

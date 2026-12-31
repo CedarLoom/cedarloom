@@ -8481,11 +8481,6 @@
       ]
     ],
     "ui.work-mode": [["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]],
-    "ui.work-mode.button": [
-      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }],
-      ": work mode of ",
-      ["repo"]
-    ],
     "ui.work-mode.does": [
       [
         "mode",

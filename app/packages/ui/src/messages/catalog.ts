@@ -2516,7 +2516,6 @@ export const MESSAGE_IDS = [
   'ui.ways.title',
   'ui.work',
   'ui.work-mode',
-  'ui.work-mode.button',
   'ui.work-mode.does',
   'ui.work-mode.followed',
   'ui.work-mode.name',
@@ -5043,7 +5042,6 @@ export interface MessagePlaceholders {
   'ui.ways.title': 'at' | 'count' | 'way';
   'ui.work': 'key' | 'work';
   'ui.work-mode': 'mode';
-  'ui.work-mode.button': 'mode' | 'repo';
   'ui.work-mode.does': 'mode';
   'ui.work-mode.followed': 'mode' | 'owner' | 'repo';
   'ui.work-mode.name': 'repo';

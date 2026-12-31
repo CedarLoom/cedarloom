@@ -15,7 +15,7 @@ The CedarLoom app shows your project and CedarLoom's watcher in your browser: th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/projects-dark.png">
-  <img src="docs/screenshots/projects-light.png" alt="Projects: each project under its organization with its state, five numbers and its work mode switch." width="640">
+  <img src="docs/screenshots/projects-light.png" alt="Projects: each project under its organization with its state, five numbers and its work mode slider." width="640">
 </picture>
 
 Follow every issue from ready to merged across your repositories.

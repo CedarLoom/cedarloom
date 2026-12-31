@@ -354,9 +354,9 @@ test('no ticket of a project that is not set to Active says that it starts now',
   await expect(next.getByRole('listitem').filter({ hasText: 'Draw the map' })).toContainText('Starts now');
   await expect(rowOf(page, 'Print the page')).toContainText('Not set to Active');
   await viewLink(page, 'Projects').click();
-  const site = page.getByRole('toolbar', { name: 'Work mode of acme/site' });
-  await site.getByRole('button', { name: 'Maintain' }).click();
-  await expect(site.locator('[aria-pressed="true"]')).toHaveText('Maintain');
+  const site = page.getByRole('radiogroup', { name: 'Work mode of acme/site' });
+  await site.getByRole('radio', { name: 'Maintain' }).click();
+  await expect(site.getByRole('radio', { name: 'Maintain' })).toBeChecked();
   await viewLink(page, 'Tickets').click();
   await expect(rowOf(page, 'Draw the map')).toContainText('Not set to Active');
   await expect(next.getByRole('listitem').filter({ hasText: 'Draw the map' })).toContainText('Not set to Active');

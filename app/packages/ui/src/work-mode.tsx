@@ -1,9 +1,10 @@
 import { WorkMode } from '@cedarloom/core';
-import { Button, Loader, Menu, Stack, Text } from '@mantine/core';
+import { Button, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { Ban, ChevronDown, Hammer, type LucideIcon, Wrench } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
+import './mode-slider.css';
 import { SentAnswer } from './action.tsx';
+import { SteadyLine } from './action-lines.tsx';
 import type { Api } from './api.ts';
 import { inTurn } from './in-turn.ts';
 import type { Received } from './load.tsx';
@@ -14,36 +15,7 @@ import type { components } from './openapi.d.ts';
 import { reread } from './project-reads.ts';
 import { accepted, useRequest } from './request.ts';
 import { type Said, SaidLine } from './said.tsx';
-
-const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, maintain: Wrench, active: Hammer };
-
-// The three modes with what each does, the current one checked.
-const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void }): ReactNode => (
-  <Menu.RadioGroup value={mode}>
-    {WorkMode.options.map((option) => {
-      const Icon = ICONS[option];
-      return (
-        <Menu.RadioItem
-          key={option}
-          value={option}
-          closeMenuOnClick
-          // The menu opens on the current mode: on its first option, a quick Enter would set the repository to Off.
-          data-autofocus={option === mode || undefined}
-          // Not the group's onChange, which skips the checked mode: after a failed reread that can be an outdated one.
-          onClick={() => pick(option)}
-          rightSection={<Icon size={16} aria-hidden />}
-        >
-          <Text size="sm" fw={option === mode ? 700 : 400}>
-            {text('ui.work-mode', { mode: option })}
-          </Text>
-          <Text size="xs" c="dimmed">
-            {text('ui.work-mode.does', { mode: option })}
-          </Text>
-        </Menu.RadioItem>
-      );
-    })}
-  </Menu.RadioGroup>
-);
+import { type Stop, StopSlider } from './stop-slider.tsx';
 
 type Watched = components['schemas']['WatchedRepos'];
 export type Change = components['schemas']['ModeChange'];
@@ -190,7 +162,71 @@ const Line = ({
   );
 };
 
-/** The work mode of a watched repository as an icon and its name, a button that opens the menu of the three modes, each with what it does; calls `done` with a change once made. */
+const does = (mode: WorkMode): string => text('ui.work-mode.does', { mode });
+
+// Each mode as a stop, which holds what it does as a tooltip where the slider has no line for it.
+const stopsOf = (narrow: boolean): Stop[] =>
+  WorkMode.options.map((mode) => ({
+    value: mode,
+    label: text('ui.work-mode', { mode }),
+    // The key below the table says what each does.
+    ...(narrow && { hint: does(mode), describedBy: `projects-mode-${mode}` }),
+  }));
+
+// The line below on what the chosen mode does, as high as the longest of the three.
+const Does = ({ id, mode }: { id: string; mode: WorkMode | null }): ReactNode => (
+  <Text size="xs" c="dimmed" component="div" id={id}>
+    <SteadyLine shown={mode === null ? '' : does(mode)} all={WorkMode.options.map(does)} />
+  </Text>
+);
+
+type SliderProps = Pick<Parameters<typeof StopSlider>[0], 'asked' | 'byHand'> & {
+  mode: WorkMode | null;
+  pick: (next: WorkMode) => void;
+  headedBy?: string;
+  /** Names it where no element does. */
+  name?: string;
+  disabled?: boolean | undefined;
+  narrow?: boolean;
+  /** Followed from the organization. */
+  quiet?: boolean;
+  busy?: boolean;
+};
+
+/**
+ * The one control of a work mode: Off, Maintain and Active as stops of a slider, with what the chosen one does in a line
+ * below. A `narrow` one holds that as a tooltip instead.
+ */
+export const ModeSlider = ({
+  mode,
+  pick,
+  headedBy,
+  name,
+  disabled,
+  narrow = false,
+  quiet,
+  busy,
+  ...slider
+}: SliderProps): ReactNode => {
+  const id = useId();
+  return (
+    <div className="mode-slider" data-narrow={narrow || undefined} data-quiet={quiet || undefined} aria-busy={busy}>
+      {headedBy === undefined && <VisuallyHidden id={`${id}-name`}>{name}</VisuallyHidden>}
+      <StopSlider
+        {...slider}
+        headedBy={headedBy ?? `${id}-name`}
+        describedBy={narrow ? undefined : `${id}-does`}
+        stops={stopsOf(narrow)}
+        value={mode}
+        disabled={disabled === true}
+        pick={(next) => pick(WorkMode.parse(next))}
+      />
+      {!narrow && <Does id={`${id}-does`} mode={mode} />}
+    </div>
+  );
+};
+
+/** The slider of a watched repository's work mode, which saves a pick at once; calls `done` with a change once made. */
 export const WorkModeControl = ({
   client,
   repo,
@@ -212,28 +248,9 @@ export const WorkModeControl = ({
       },
     });
   };
-  const Current = ICONS[mode];
   return (
-    <Stack gap={4} align="flex-start">
-      {/* Mantine's focus placeholder is a focusable child a menu may not hold; the current mode takes the focus. */}
-      <Menu position="bottom-start" withinPortal withInitialFocusPlaceholder={false}>
-        <Menu.Target>
-          <Button
-            size="compact-xs"
-            variant="default"
-            // Not `loading`, which disables the button: the closing menu could not give it the focus back.
-            aria-busy={change.sending}
-            leftSection={change.sending ? <Loader size={12} aria-hidden /> : <Current size={12} aria-hidden />}
-            rightSection={<ChevronDown size={12} aria-hidden />}
-            aria-label={text('ui.work-mode.button', { mode, repo })}
-          >
-            {text('ui.work-mode', { mode })}
-          </Button>
-        </Menu.Target>
-        <Menu.Dropdown maw="calc(100vw - 2rem)">
-          <Modes mode={mode} pick={pick} />
-        </Menu.Dropdown>
-      </Menu>
+    <Stack gap={4} align="flex-start" maw="100%">
+      <ModeSlider name={text('ui.work-mode.name', { repo })} mode={mode} pick={pick} busy={change.sending} byHand />
       <SentAnswer failed={change.error} />
     </Stack>
   );
