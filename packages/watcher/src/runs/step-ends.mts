@@ -30,7 +30,7 @@ import { parseDraft, readDraftFile, RUN_DRAFT, runDraft, seedDraft, writesDraft 
 import { endFlowRun, stopFlowRun } from './end.mts';
 import { checkBodyOf, DRAFT_FLOWS, DRAFTS, type FlowHooks, flowWorktree, ISSUE_BODY, recordJson, RERUN_ASKED, rethrowGit, runSandbox, runStart, TEXT, TEXT_MS, unbuilt, Unread } from './facts.mts';
 import { covers } from './briefs.mts';
-import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, samePlace, stepRuns } from './places.mts';
+import { type AgentStep, agentStepsOf, type MergeTarget, mergeTargetsOf, type Place, placeFields, placeName, placeOf, placeSide, planStep, recordTargetHead, refusedBefore, samePlace, stepRuns } from './places.mts';
 import { authors, looserThan, pickable, pickTemplate, planOf, runPlan } from './plan.mts';
 import { type Pictures, takePictures } from './pictures.mts';
 import { fetched, handedFiles, landHandOff, PR_TEXT } from './push.mts';
@@ -103,25 +103,27 @@ const startName = (step: string, place: Place, occurrence: number) => `start-${p
 // FIFO or file past 5 MiB, and removed once the step's end is recorded (dropFields): the workflow skill's text.mts fills the repository's
 // pull request template in the watcher's clone, which no worker of the run writes, and checks it with the run's issue body, its Done when
 // items. The pictures it names are copied from the same worktree (takePictures). A text other than the run's last is recorded (PR_TEXT). A build step whose worker wrote none, or fields past FIELDS_MAX, that do
-// not parse, that the template check refuses or that fill a body past BODY_MAX, give why it fails; an outage while the owner's templates are read throws Unread, and the next poll judges the end again; a fix step's worker that wrote none
+// not parse, that the template check refuses or that fill a body past BODY_MAX, give why it fails, as refused: the step is asked for the
+// text once more (flowStepEnded), where a missing file is refused too (asked), and fails otherwise; an outage while the owner's templates are read throws Unread, and the next poll judges the end again; a fix step's worker that wrote none
 // leaves the last text.
-function pullRequestText(state: RunState, step: FlowStep, place: Place, occurrence: number, tree: string): string | null {
+function pullRequestText(state: RunState, step: FlowStep, place: Place, occurrence: number, tree: string, asked: boolean): { why: string; refused?: true } | null {
+  const refused = (why: string) => ({ why, refused: true as const }), broke = (why: string) => ({ why });
   const folder = lstatSync(join(tree, '.cedarloom'), { throwIfNoEntry: false });
   const file = folder?.isDirectory() ? lstatSync(join(tree, PR_FIELDS), { throwIfNoEntry: false }) : undefined;
-  if (!file) return step.role === 'build' ? `its worker wrote no ${PR_FIELDS}, the text of the run's pull request` : null;
-  if (!file.isFile()) return `its ${PR_FIELDS} is no regular file`;
+  if (!file) return step.role === 'build' || asked ? refused(`its worker wrote no ${PR_FIELDS}, the text of the run's pull request`) : null;
+  if (!file.isFile()) return broke(`its ${PR_FIELDS} is no regular file`);
   const { clone } = runStart(state), name = `${placeName(step.id, place)}-${occurrence}`;
-  if (clone === null) return "the run recorded no clone to fill its pull request's template in";
+  if (clone === null) return broke("the run recorded no clone to fill its pull request's template in");
   let fields: unknown, title: unknown;
   try {
     const { event } = recordArtifact(state.runId, { sourcePath: join(tree, PR_FIELDS), name: `pull-request-fields-${name}.json`, kind: 'pull-request-fields', step: step.id });
     const bytes = readArtifact(state.runId, event.id);
-    if (bytes.length > FIELDS_MAX) return `its ${PR_FIELDS} holds more than ${FIELDS_MAX} bytes`;
+    if (bytes.length > FIELDS_MAX) return refused(`its ${PR_FIELDS} holds more than ${FIELDS_MAX} bytes`);
     ({ title, fields } = JSON.parse(bytes.toString('utf8')) as { title?: unknown; fields?: unknown });
-  } catch (e) { return `its ${PR_FIELDS} was not read: ${message(e)}`; }
-  if (typeof title !== 'string' || !/^[^\p{Cc}]{1,256}$/u.test(title.trim())) return `its ${PR_FIELDS} names no title of one line up to 256 characters without control characters`;
+  } catch (e) { return (e instanceof SyntaxError ? refused : broke)(`its ${PR_FIELDS} was not read: ${message(e)}`); }
+  if (typeof title !== 'string' || !/^[^\p{Cc}]{1,256}$/u.test(title.trim())) return refused(`its ${PR_FIELDS} names no title of one line up to 256 characters without control characters`);
   // text.mts checks each field by the template or the pr kind, whose fields take lists too.
-  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return `its ${PR_FIELDS} has no fields object`;
+  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return refused(`its ${PR_FIELDS} has no fields object`);
   // An alert fix's task is no issue: its pull request closes none.
   const issue = state.issue === null ? undefined : state.artifacts.findLast((a) => a.kind === ISSUE_BODY);
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
@@ -136,11 +138,12 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
       // Exit 2 alone: a problem line, exit 1, quotes the worker's fields, which could hold the run open.
       const unread = status === 2 ? said.find((l) => l.startsWith('could not read the templates of ')) : undefined;
       if (unread !== undefined && passing(new Error(unread))) throw new Unread(unread);
-      return `its pull request fields fail the template check: ${said.slice(0, 5).join('; ') || message(e)}`;
+      // Templates that cannot be read are no fault of the text.
+      return (unread === undefined ? refused : broke)(`its pull request fields fail the template check: ${said.slice(0, 5).join('; ') || message(e)}`);
     }
     const last = state.artifacts.findLast((a) => a.kind === PR_TEXT), lastText = last && readArtifact(state.runId, last.id).toString('utf8');
     const { body, pictures } = takePictures(state.runId, step.id, tree, readFileSync(join(tmp, 'body.md'), 'utf8'), lastText === undefined ? {} : (JSON.parse(lastText) as { pictures?: Pictures }).pictures ?? {});
-    if (body.length > BODY_MAX) return `its pull request fields fill a body of more than ${BODY_MAX} characters`;
+    if (body.length > BODY_MAX) return refused(`its pull request fields fill a body of more than ${BODY_MAX} characters`);
     const text = JSON.stringify({ title: title.trim(), body, ...(Object.keys(pictures).length ? { pictures } : {}) });
     if (lastText === text) return null;
     writeFileSync(join(tmp, 'text.json'), text);
@@ -148,7 +151,7 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     return null;
   } catch (e) {
     if (e instanceof Unread) throw e;
-    return `the text of the run's pull request was not recorded: ${message(e)}`;
+    return broke(`the text of the run's pull request was not recorded: ${message(e)}`);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
@@ -208,7 +211,7 @@ export function recordStart({ state, step, place, occurrence, tree }: AgentStep)
 // review loop's by its own verdict alone (loopReviewEnd), whose findings (found) it gives too, and ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open. handed: the
 // worktree of a hand-off step's worker (handOff), where its pull request fields and verdicts are read, its verdicts all its own, as it
 // started on a head that tracks no such file (tracksNoWorkerFile).
-function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>, command: { against: string | null } | undefined, handed?: string): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[]; found?: Finding[] } {
+function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>, command: { against: string | null } | undefined, handed?: string): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[]; found?: Finding[]; textRefused?: string } {
   const fail = (reason: string) => ({ transition: 'fail' as const, reason });
   const art = state.artifacts.find((a) => a.name === startName(step.id, place, occurrence));
   let start: StartState;
@@ -233,8 +236,11 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   // A worker that reports its issue done in a run that built nothing writes no pull request text: no pull request opens.
   const files = handed ?? tree;
   if (authors(state, step, tree) && !(typeof r.done === 'string' && unbuilt(state, tree))) {
-    const why = pullRequestText(state, step, place, occurrence, files);
-    if (why) return fail(why);
+    const asked = refusedBefore(state, step.id, place) !== undefined;
+    const text = pullRequestText(state, step, place, occurrence, files, asked);
+    // A step that writes the text is no review: the first refusal leaves it ok, for flowStepEnded to ask once more.
+    if (text?.refused && !asked) return { transition: 'ok', textRefused: text.why };
+    if (text) return fail(text.why);
   }
   if (!REVIEWS.has(step.role ?? '')) return { transition: 'ok' };
   // The agent's own review command left no answer: its worker's verdict rests on no review, so it does not count, a pass least of all.
@@ -318,11 +324,13 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   const step = agentStepsOf(state).find((p) => samePlace(job, p));
   if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
   // The worker's summary goes with its end, untrusted: a later step's text takes it as data ({{steps.<id>.summary}}).
-  const summary = summaryOf(s.result?.summary);
+  // A step that wrote the text alone keeps the summary of the work it did before.
+  const asked = refusedBefore(state, job.flow.step, at);
+  const summary = asked?.summary ?? summaryOf(s.result?.summary);
   // The issues it says it filed go with its end where they are a list checkFiled takes: a chain's next run checks each issue before it
   // starts on it.
   const filed = filedOf(s.result?.filed);
-  const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number; failure?: WorkerFailure }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...(summary === null ? {} : { summary }), ...(filed === undefined ? {} : { filed }), ...placeFields(at) });
+  const ended = (fields: { outcome: 'ok' | 'failed'; textRefused?: true; transition?: TransitionOutcome; reason?: string; selectedIndex?: number; failure?: WorkerFailure }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...(summary === null ? {} : { summary }), ...(filed === undefined ? {} : { filed }), ...placeFields(at) });
   // Read before anything is recorded: a plan that cannot be read now leaves the whole end to the next poll.
   const wrote = !job.flow.handOff && authors(state, step.step, step.tree);
   // A hand-off step's work comes into the run's worktree before it is judged; work that cannot come fails the step.
@@ -401,7 +409,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   // The answers of a fix of the review loop, before anything of it is kept: one that is missing fails the step.
   const round = roundOf(state, job.flow.step);
   let answers: ReturnType<typeof answersIn> = [], headSha = '';
-  if (round !== undefined && step.step.role === 'fix' && !broken && transition !== 'fail') {
+  if (round !== undefined && step.step.role === 'fix' && !asked && !broken && transition !== 'fail') {
     try {
       headSha = hookFreeGit(step.tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
       answers = answersIn(state, round, (handed && handedFiles(job)) || step.tree, headSha);
@@ -436,11 +444,17 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   if (round !== undefined && transition !== 'fail') for (const x of answers) appendEvent(runId, { event: 'finding.answered', round, ...x, headSha });
   // A worker that failed outside its work earns the run's issue its one retry (ended.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
-  ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
-  if (wrote) dropFields(step.tree);
+  // A build raised to the critical model writes the text anew there; any other keeps its refused fields for the worker asked again.
+  const textRefused = transition === 'ok' ? judged.textRefused : undefined;
+  if (textRefused !== undefined) ended({ outcome: 'failed', textRefused: true, reason: textRefused });
+  else {
+    ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
+    if (wrote) dropFields(step.tree);
+  }
   if (broken) {
     endFlowRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
     return `step ${id} of flow run ${runId} ended fail and the run failed: ${reason}`;
   }
+  if (textRefused !== undefined) return `step ${id} of flow run ${runId} is asked once more for the text of its pull request: ${textRefused}`;
   return `step ${id} of flow run ${runId} ended ${transition}${reason ? `: ${reason}` : ''}${escalated ? `; the run escalated: ${escalated}` : ''}`;
 }

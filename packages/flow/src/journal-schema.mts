@@ -348,6 +348,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       }
       if (raw['selectedIndex'] !== undefined && (!isNonNegInt(raw['selectedIndex']) || raw['transition'] === undefined)) throw new Error('step.ended.selectedIndex must be a non-negative safe integer, with a transition');
       if (raw['failure'] !== undefined && (!(WORKER_FAILURES as readonly unknown[]).includes(raw['failure']) || raw['transition'] !== 'fail')) throw new Error(`step.ended.failure must be one of ${WORKER_FAILURES.join(', ')}, with transition fail`);
+      if (raw['textRefused'] !== undefined && (raw['textRefused'] !== true || raw['outcome'] !== 'failed' || raw['transition'] !== undefined)) throw new Error('step.ended.textRefused must be true, with the outcome failed and no transition');
       if (raw['summary'] !== undefined) checkSummary(raw['summary']);
       if (raw['filed'] !== undefined) checkFiled(raw['filed']);
       checkPlace(raw, 'step.ended');
