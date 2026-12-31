@@ -1,13 +1,13 @@
 name: Pull request pictures
 
-# Writes the before and after pictures of the screenshots a pull request changes into its text (.github/scripts/pr-pictures.mjs), when
-# its CI run starts, also the one of a changed base; the job `pictures` of ci.yml fails a changed view without one. It runs the default branch's script alone and reads
-# the pull request through the API. An edit made with the job's token starts no run. A pull request from a fork gets none: its author
+# Writes which views a pull request changes into its text, with a link to the CI run that holds their before and after pictures
+# (.github/scripts/pr-pictures.mjs), when that run passed, also the one of a changed base: app-e2e of ci.yml renders the views of the base and of the pull request and keeps those that
+# differ. It runs the default branch's script alone, and takes the pictures as data. A pull request from a fork gets none: its author
 # adds the pictures. GitHub blocks `pull_request_target` in public repositories by default, so the CI run is the trigger.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] checks out the default branch, never the pull request
     workflows: [CI, Base change]
-    types: [requested]
+    types: [completed]
 
 permissions: {}
 
@@ -17,19 +17,21 @@ concurrency:
 
 jobs:
   fill:
-    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == 'CedarLoom/cedarloom' && github.event.workflow_run.pull_requests[0].number }}
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == 'CedarLoom/cedarloom' && github.event.workflow_run.pull_requests[0].number }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Write the pictures into the text
+      - name: Write the changed pictures into the text
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-        run: node .github/scripts/pr-pictures.mjs fill "$NUMBER"
+          RUN: ${{ github.event.workflow_run.id }}
+        run: node .github/scripts/pr-pictures.mjs fill "$NUMBER" "$RUN"

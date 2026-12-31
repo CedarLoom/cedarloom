@@ -161,13 +161,16 @@ jobs:
           title=$(gh api "repos/$REPO/pulls/$NUMBER" --jq .title)
           node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
 
-  # A ready pull request that changes a view of the app shows a picture in its text or says why not (pr-pictures.mjs). It reads the text
-  # from the API, so "Re-run failed jobs" after an edit checks the new one. pr-pictures.yml writes the pictures the change commits.
+  # A ready pull request that changes a view of the app changes a picture app-e2e renders, shows one in its text or says why not
+  # (pr-pictures.mjs). It reads the text from the API, so "Re-run failed jobs" after an edit checks the new one. pr-pictures.yml names
+  # the changed ones in the text. Skipped where app-e2e failed, which `check` holds anyway.
   pictures:
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    needs: app-e2e
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.app-e2e.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -178,7 +181,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
-        run: node .github/scripts/pr-pictures.mjs check "$NUMBER"
+        run: node .github/scripts/pr-pictures.mjs check "$NUMBER" "$GITHUB_RUN_ID"
 
   # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app. A pull request runs Node.js 26 where
   # its change reaches them (`plugin` of changes.mjs), the release pull request 22.18.0 whatever it changes, also when it is light, since the
@@ -551,12 +554,13 @@ jobs:
         with:
           browser: ${{ matrix.browser }}
 
-  # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app; no draft runs it. Firefox
+  # The app's UI: Playwright and axe tests in Chromium, and the views of the showcase, against the built app; no draft runs it. A view that
+  # does not render fails it, a picture that changed does not: pr-pictures.yml links it, and pictures.yml brings it in on main. Firefox
   # runs on the release pull request (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, changes]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.release-pr.outputs.light != 'true' && needs.changes.outputs.app == 'true' && needs.changes.outputs.specs != 'none' }}
-    # The screenshots' baselines are this image's renders.
+    # pictures.yml renders the committed pictures on this image.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -570,11 +574,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
           browser: chromium
       - run: pnpm --dir app run build
+      # The views of the base, HEAD^1 of a pull request's merge commit, in place of the committed pictures, which lag behind main: what the
+      # tests below then change is this pull request's. Every shard renders them all, as the shards of the two sides can differ. A base that
+      # does not render is no fault of the pull request: its committed pictures stay.
+      - if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.specs == 'all' || contains(needs.changes.outputs.specs, 'showcase')) }}
+        id: base
+        name: Render the views of the base
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          cd "$RUNNER_TEMP/base"
+          { pnpm install --frozen-lockfile --ignore-scripts && pnpm --dir app run build && pnpm --filter @cedarloom/ui exec playwright test --project showcase; } ||
+            echo "::warning::The base does not render every view: the before pictures of those are the committed ones."
+          rm -r "$GITHUB_WORKSPACE/app/docs/screenshots"
+          cp -R app/docs/screenshots "$GITHUB_WORKSPACE/app/docs/screenshots"
       # SPECS holds the spec files the change reaches; `all` runs every spec.
       - env:
           SPECS: ${{ needs.changes.outputs.specs }}
@@ -582,11 +600,22 @@ jobs:
           specs=()
           [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
           pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/2 --pass-with-no-tests "${specs[@]}"
-      # Playwright writes a missing baseline and passes: a screenshot the run wrote fails the job.
-      - name: Refuse new screenshots
+      # Only the showcase takes pictures: Playwright writes one a test of another spec takes, and passes.
+      - name: Refuse other screenshots
         run: |
-          git status --porcelain --untracked-files=all -- app/packages/ui/e2e app/docs/screenshots
-          test -z "$(git status --porcelain --untracked-files=all -- app/packages/ui/e2e app/docs/screenshots)"
+          git status --porcelain --untracked-files=all -- app/packages/ui/e2e
+          test -z "$(git status --porcelain --untracked-files=all -- app/packages/ui/e2e)"
+      # The pictures this shard changed, before and after, which pr-pictures.yml links in the pull request's text.
+      - if: ${{ steps.base.outcome == 'success' }}
+        name: Collect the changed pictures
+        run: node .github/scripts/pr-pictures.mjs collect "$RUNNER_TEMP/base/app/docs/screenshots" app/docs/screenshots "$RUNNER_TEMP/pictures"
+      - if: ${{ steps.base.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.shard }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -601,15 +630,6 @@ jobs:
           path: app/packages/ui/test-results/*/tasks-*.json
           if-no-files-found: ignore
           retention-days: 90
-      # A changed or new screenshot fails the job: the artifacts (one per shard) hold the new ones, which become the committed baselines.
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-screenshots-${{ matrix.shard }}
-          path: |
-            app/packages/ui/test-results
-            app/docs/screenshots
-          retention-days: 7
 
   # The UI's Playwright tests in Firefox, all of them, on the release pull request, also when it is light: a failure holds the release.
   app-e2e-firefox:
