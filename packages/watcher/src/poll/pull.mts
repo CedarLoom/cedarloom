@@ -2,7 +2,7 @@
 import { answerAt, mergesItself } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { keep } from '@cedarloom/config/policy';
-import type { FlowStep } from '@cedarloom/config/flow';
+import { hasReview } from '@cedarloom/config/flow';
 import type { Thread } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { onOf } from '@cedarloom/shared/metrics';
@@ -65,8 +65,6 @@ function noteRelease({ repo, cfg, poll }: RepoPoll, pr: Pr, waiting: Lost | null
     else if (notes.get(releaseAt(repo, pr.number).toLowerCase())?.hold === 'owner' && checkStates(checks).every((c) => c.state === 'green')) note(poll, releaseAt(repo, pr.number), 'green and recent');
   } catch (e) { note(poll, `${releaseAt(repo, pr.number)} checks`, `not read, its note stays: ${message(e)}`, 'warn'); }
 }
-// Whether a flow has a review step, a branch's included.
-const hasReview = (steps: readonly FlowStep[]): boolean => steps.some((s) => s.role === 'review' || s.role === 'securityReview' || (s.kind === 'parallel' && s.branches.some((b) => hasReview(b.steps))));
 function pullOf(r: RepoPoll, pr: Pr): PullPoll {
   const { repo, poll, cfg, base, clone, repoBot } = r;
   const at = `${repo}#${pr.number}`;

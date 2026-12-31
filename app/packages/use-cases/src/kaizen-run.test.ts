@@ -32,13 +32,13 @@ describe('kaizen runs', () => {
     expect(runs.read('score')).toEqual({ running: false, of: [], lines: [] });
     expect(runs.score({ tasks })).toEqual({ ok: true, value: { running: true, of: tasks, lines: [] } });
     started[0]?.say(
-      '{"task":"acme/site#7","rows":[{"scorer":"efficiency","passed":true,"job":"j"}],"unreadable":[],"problems":["j: verbosity not graded"]}',
+      '{"task":"acme/site#7","rows":[{"scorer":"tests-run","passed":true,"job":"j"}],"unreadable":[],"problems":["j: tidy not graded"]}',
     );
     started[0]?.say('a warning of the runtime');
     const first = {
       task: 'acme/site#7',
-      rows: [{ scorer: 'efficiency', passed: true }],
-      problems: ['j: verbosity not graded'],
+      rows: [{ scorer: 'tests-run', passed: true }],
+      problems: ['j: tidy not graded'],
     };
     await expect.poll(() => runs.read('score')).toEqual({ running: true, of: tasks, lines: [first] });
     expect(runs.score({ tasks })).toEqual({

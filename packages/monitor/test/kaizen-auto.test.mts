@@ -23,8 +23,10 @@ function setup(auto?: object, answer = '{"label":"concise","reason":"short"}') {
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
   const models = [{ agent: 'claude', model: 'sonnet', effort: 'medium' }];
-  const configure = (kaizen?: object, more: object = {}) => writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true, judge: true }, scoring: { scorers: ['verbosity'] }, models: { improve: models, judge: models }, repos: { 'acme/widget': { path: clone } }, ...(kaizen ? { kaizen: { auto: kaizen } } : {}), ...more }));
+  const configure = (kaizen?: object, more: object = {}) => writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true, judge: true }, scoring: { scorers: ['short'] }, models: { improve: models, judge: models }, repos: { 'acme/widget': { path: clone } }, ...(kaizen ? { kaizen: { auto: kaizen } } : {}), ...more }));
   configure(auto);
+  mkdirSync(join(home, 'config', 'cedarloom', 'scorers', 'short'), { recursive: true });
+  writeFileSync(join(home, 'config', 'cedarloom', 'scorers', 'short', 'scorer.md'), '---\nschemaVersion: 1\nname: short\nscopeMode: task\nlabels:\n  - value: concise\n    score: 1\n  - value: bloated\n    score: 0\npassingScore: 0.5\n---\nGrade it.\n');
   const ended = (issue: number, outcome: string, sessions: string[]) => ({ event: 'ended', at: new Date(Date.now() - 3_600_000 + issue).toISOString(), repo: 'acme/widget', issue, pr: null, job: `job-${issue}`, kind: 'build', start: new Date(Date.now() - 7_200_000).toISOString(), exitAt: null, outcome, reason: null, agent: 'claude', model: 'sonnet', effort: null, sessions });
   writeFileSync(join(state, 'watcher', 'tasks.jsonl'), [ended(1, 'done', ['s-1']), ended(2, 'done', ['s-2']), ended(3, 'failed', []), ended(4, 'failed', [])].map((e) => `${JSON.stringify(e)}\n`).join(''));
   for (const s of ['s-1', 's-2']) writeFileSync(join(projects, `${s}.jsonl`), `${JSON.stringify({ type: 'user', message: { content: 'Fix the page.' } })}\n`);

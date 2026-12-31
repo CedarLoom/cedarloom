@@ -42,6 +42,7 @@ export {
   nextStep,
   type Actor,
   actorOf,
+  hasReview,
 } from './flow-steps.mts';
 export {
   POINT_STEP_KINDS,

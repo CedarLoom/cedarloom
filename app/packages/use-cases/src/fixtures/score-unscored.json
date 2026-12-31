@@ -2,12 +2,12 @@
   "tasks": [
     {
       "task": "acme/site#7",
-      "jobs": [{ "job": "acme-site-7-1", "scorers": ["verbosity", "redundant-tests"], "tokens": 14200 }],
+      "jobs": [{ "job": "acme-site-7-1", "scorers": ["tests-run", "procedure-compliance"], "tokens": 14200 }],
       "tokens": 14200
     },
     {
       "task": "acme/site#9",
-      "jobs": [{ "job": "acme-site-9-1", "scorers": ["verbosity"], "tokens": 6800 }],
+      "jobs": [{ "job": "acme-site-9-1", "scorers": ["tests-run"], "tokens": 6800 }],
       "unreadable": ["acme-site-9-2"],
       "tokens": 6800
     }

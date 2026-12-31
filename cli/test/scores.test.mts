@@ -7,7 +7,7 @@ import { setup } from './fixtures.mts';
 test('cli: scores of a scope count only the rows of the named repositories or owners, and a local session only without a flag', () => {
   const { home, cli } = setup('{}');
   mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
-  const row = (repo: string | null, passed: boolean, job: string) => ({ at: '2026-11-01T10:00:00.000Z', scorer: 'efficiency', label: passed ? 'good' : 'poor', score: passed ? 1 : 0, passed, reason: `reason ${job}`, repo, issue: 1, pr: null, job });
+  const row = (repo: string | null, passed: boolean, job: string) => ({ at: '2026-11-01T10:00:00.000Z', scorer: 'tests-run', label: passed ? 'good' : 'poor', score: passed ? 1 : 0, passed, reason: `reason ${job}`, repo, issue: 1, pr: null, job });
   const rows = [row('acme/widget', true, 'a1'), row('acme/widget', false, 'a2'), row('acme/site', true, 's1'), row('other/app', false, 'o1'), row(null, true, 'local')];
   writeFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
   const scores = (...flags: string[]) => {

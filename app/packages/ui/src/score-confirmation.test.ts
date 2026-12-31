@@ -5,8 +5,8 @@ const due = {
   task: 'acme/site#7',
   unreadable: [],
   jobs: [
-    { job: 'acme-site-7-1', scorers: ['efficiency', 'procedure-compliance'], tokens: 14_200 },
-    { job: 'acme-site-7-2', scorers: ['efficiency'], tokens: 6_800 },
+    { job: 'acme-site-7-1', scorers: ['tests-run', 'procedure-compliance'], tokens: 14_200 },
+    { job: 'acme-site-7-2', scorers: ['tests-run'], tokens: 6_800 },
   ],
   tokens: 21_000,
 };

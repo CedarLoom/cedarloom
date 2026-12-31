@@ -3,12 +3,12 @@
   "jobs": [
     {
       "job": "acme-site-7-1",
-      "scorers": ["efficiency", "procedure-compliance"],
+      "scorers": ["tests-run", "procedure-compliance"],
       "tokens": 14200
     },
     {
       "job": "acme-site-7-2",
-      "scorers": ["efficiency"],
+      "scorers": ["tests-run"],
       "tokens": 6800
     }
   ],

@@ -11,7 +11,6 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 import { scorerOf } from '../src/scorer-file.mts';
 import type { Judge } from '@cedarloom/watcher/judges';
 import { condense, score, scoreReport } from '../src/score.mts';
-import { grade as efficiency } from '../src/scorers/efficiency.mts';
 import { grade as procedureCompliance } from '../src/scorers/procedure-compliance.mts';
 import { grade as testsRun } from '../src/scorers/tests-run.mts';
 import { SCRIPT_SCORERS, scoreIdOf } from '../src/scorers/scripts.mts';
@@ -33,6 +32,7 @@ function machine(config: object, events: object[]) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
   }
+  write(join(root, 'config', 'cedarloom', 'scorers', 'short', 'scorer.md'), scorer('short', ['concise', 'bloated']));
   return { env, scores: join(root, 'state', 'cedarloom', 'scores.jsonl') };
 }
 
@@ -61,7 +61,7 @@ try {
 `], { env, encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 }
 
-const lockMachine = () => machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
+const lockMachine = () => machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['short'] } }, [ended('job-a', ['s-clean'])]);
 const lockAnswer = () => ({ text: '{"label":"concise"}', tokens: null });
 
 test('scoring lock excludes a second process until the first has written its rows', () => {
@@ -75,7 +75,7 @@ test('scoring lock excludes a second process until the first has written its row
   assert.equal(contender.status, 1, contender.stderr);
   assert.match(contender.stderr, new RegExp(`\\b${process.pid}\\b`));
   assert.equal(scoringProcess(m.env, lockAnswer).status, 0);
-  assert.deepEqual(graded(readFileSync(m.scores, 'utf8').trim().split('\n').map((line) => JSON.parse(line))), [['job-a', 'verbosity', 'concise']]);
+  assert.deepEqual(graded(readFileSync(m.scores, 'utf8').trim().split('\n').map((line) => JSON.parse(line))), [['job-a', 'short', 'concise']]);
 });
 
 test('scoring lock stale holder is replaced after the process dies', () => {
@@ -84,20 +84,20 @@ test('scoring lock stale holder is replaced after the process dies', () => {
   assert.ifError(crashed.error);
   assert.equal(crashed.signal, 'SIGKILL', crashed.stderr);
   assert.ok(existsSync(`${m.scores}.lock`));
-  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: lockAnswer })), [['job-a', 'verbosity', 'concise']]);
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: lockAnswer })), [['job-a', 'short', 'concise']]);
   assert.equal(existsSync(`${m.scores}.lock`), false);
 });
 
 test('scorer selection: scoring.scorers of the local config narrows the run for that repository only, and its project config narrows it further', () => {
-  const config = { models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['efficiency', 'verbosity'] } } } };
+  const config = { models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['tests-run', 'short'] } } } };
   const jobs = [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })];
-  const others = [['job-o', 'tests-run', 'failed'], ['job-o', 'efficiency', 'efficient'], ['job-o', 'procedure-compliance', 'compliant'], ['job-o', 'redundant-tests', 'justified'], ['job-o', 'verbosity', 'concise']];
+  const others = [['job-o', 'tests-run', 'failed'], ['job-o', 'procedure-compliance', 'compliant'], ['job-o', 'short', 'concise']];
   const local = machine(config, jobs);
-  assert.deepEqual(graded(score({ env: local.env, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'efficiency', 'efficient'], ['job-a', 'verbosity', 'concise'], ...others]);
+  assert.deepEqual(graded(score({ env: local.env, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'tests-run', 'failed'], ['job-a', 'short', 'concise'], ...others]);
   // The project config narrows the owner's selection and adds no scorer to it.
   const narrowed = machine(config, jobs);
-  const project = clone('acme/app', { 'cedarloom.json': JSON.stringify({ scoring: { scorers: ['verbosity', 'tidy'] } }), '.cedarloom/scorers/tidy/scorer.md': scorer('tidy', ['tidy', 'messy']) });
-  assert.deepEqual(graded(score({ env: narrowed.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'verbosity', 'concise'], ...others]);
+  const project = clone('acme/app', { 'cedarloom.json': JSON.stringify({ scoring: { scorers: ['short', 'tidy'] } }), '.cedarloom/scorers/tidy/scorer.md': scorer('tidy', ['tidy', 'messy']) });
+  assert.deepEqual(graded(score({ env: narrowed.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'short', 'concise'], ...others]);
   // A refused project config leaves its repository's jobs ungraded, and only those.
   const refused = machine(config, jobs);
   const lines: string[] = [];
@@ -112,7 +112,7 @@ test('tests-run scorer: a transcript that ran tests after its last edit passes, 
   const rows = score({ env: m.env, since: SINCE, judge: noJudge, now, log: () => {} });
   assert.deepEqual(graded(rows), [['job-a', 'tests-run', 'failed'], ['job-b', 'tests-run', 'passed']]);
   assert.deepEqual(rows.map((r) => [r.passed, r.judge, r.tokens]), [[false, null, { input: 0, output: 0, cacheWrite: 0 }], [true, null, { input: 0, output: 0, cacheWrite: 0 }]]);
-  assert.equal(rows[0]!.scoreId, '59f4ed111511d833');
+  assert.equal(rows[0]!.scoreId, 'e1479029a4c769aa');
   assert.deepEqual(score({ env: m.env, since: SINCE, judge: noJudge, now, log: () => {} }), []);
   assert.equal(readFileSync(m.scores, 'utf8').trim().split('\n').length, 2);
 });
@@ -124,9 +124,31 @@ test('script scorers: a write under the run\'s .cedarloom/ folder is no edit', (
   const tested: [string, object][] = [['Edit', { file_path: '/work/a.mts' }], ['Bash', { command: 'pnpm test' }]];
   const handOver: [string, object] = ['Write', { file_path: '/work/.cedarloom/result.json' }];
   assert.equal(testsRun([calls(...tested, handOver)]).label, 'passed');
-  assert.equal(procedureCompliance([calls(...tested, handOver, ['Bash', { command: 'git push' }])], 'medium').label, 'compliant');
-  // An edit would reset what efficiency has seen, so the second read is a repeat.
-  assert.equal(efficiency([calls(['Read', { file_path: '/work/a.mts' }], handOver, ['Read', { file_path: '/work/a.mts' }])]).label, 'some-waste');
+  assert.equal(procedureCompliance([calls(...tested, handOver, ['Bash', { command: 'git push' }])], 'medium', false).label, 'compliant');
+});
+
+test('script scorers: a commit shows an edit made in the shell, which needs a test run after the commit before it', () => {
+  const run = (...commands: string[]) => {
+    const transcript = [calls(...commands.map((command): [string, object] => ['Bash', { command }]))];
+    return [testsRun(transcript).label, procedureCompliance(transcript, 'medium', false).label];
+  };
+  const edit = "sed -i '' s/a/b/ a.mts && git commit -am x";
+  assert.deepEqual(run(edit, 'git push'), ['failed', 'skipped-rules']);
+  assert.deepEqual(run('pnpm test', edit, 'git push', edit, 'git push'), ['failed', 'skipped-rules']);
+  assert.deepEqual(run(edit, 'git push', edit, 'pnpm test', 'git push'), ['passed', 'compliant']);
+  // One call can hold it all, a command to a line.
+  assert.deepEqual(run(`${edit}\npnpm test`, 'git push'), ['passed', 'compliant']);
+  assert.deepEqual(run('git status\n' + edit + '\ngit push'), ['failed', 'skipped-rules']);
+  // A commit with nothing but git's own commands since the last one holds no new edit.
+  assert.deepEqual(run(edit, 'pnpm test', 'git commit -m a', 'git add b.mts && git commit -m b', 'git push'), ['passed', 'compliant']);
+});
+
+test('procedure-compliance scorer: a missing review of high work counts only where the flow has a review step', () => {
+  const config = { features: { judge: true }, scoring: { sample: 100, scorers: ['procedure-compliance'] } };
+  const on = (flow: string) => ({ flow, step: 'build', risk: 'high' });
+  const m = machine(config, [ended('job-a', ['s-tested'], on('builtin/implement-review')), ended('job-b', ['s-tested'], on('builtin/implement')), ended('job-c', ['s-tested'], on('builtin/full'))]);
+  // The last one is a chain of two flows, the second with a review.
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, now, log: () => {} })), [['job-a', 'procedure-compliance', 'minor-gap'], ['job-b', 'procedure-compliance', 'compliant'], ['job-c', 'procedure-compliance', 'minor-gap']]);
 });
 
 test('procedure-compliance scorer: a flow run\'s job needs no Risk: line, as its brief names the class', () => {
@@ -137,7 +159,7 @@ test('procedure-compliance scorer: a flow run\'s job needs no Risk: line, as its
 });
 
 test('procedure-compliance scorer: e2e:failed is no local end-to-end run, a full suite beside it still is', () => {
-  const run = (command: string) => procedureCompliance([calls(['Edit', { file_path: '/work/a.mts' }], ['Bash', { command }])], 'medium').label;
+  const run = (command: string) => procedureCompliance([calls(['Edit', { file_path: '/work/a.mts' }], ['Bash', { command }])], 'medium', false).label;
   assert.equal(run('pnpm --dir app run e2e:failed e2e/a.spec.ts:1'), 'compliant');
   assert.equal(run('cd app && pnpm run e2e:failed e2e/a.spec.ts:1 && pnpm --filter @cedarloom/ui run e2e'), 'minor-gap');
   assert.equal(run('pnpm run e2e:failed-all'), 'minor-gap');
@@ -181,11 +203,11 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
     'README.md +2 -3',
   ].join('\n'));
   // job-d continues job-d0, which stopped at its usage limit: one run by both their sessions.
-  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-errors']), ended('job-d0', ['s-clean'], { outcome: 'limit' }), ended('job-d', ['s-meta'], { first: 'job-d0' })]);
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['short'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-errors']), ended('job-d0', ['s-clean'], { outcome: 'limit' }), ended('job-d', ['s-meta'], { first: 'job-d0' })]);
   // A fake judge: a run with a failed call is wasteful.
   const judge: Judge = (_c, prompt) => ({ text: `Graded.\n{"label": "${/^error /m.test(prompt) ? 'bloated' : 'concise'}", "reason": "Read\\u0007 the calls."}`, tokens: null });
   const rows = score({ env: m.env, since: SINCE, judge, now, log: () => {} });
-  const row = (job: string, sessions: string[], label: string, s: number) => ({ at: '2026-12-12T10:00:00.000Z', scorer: 'verbosity', label, score: s, reason: 'Read  the calls.', passed: s >= 0.5, repo: 'acme/app', issue: 7, pr: 8, job, sessions, judge: CLAUDE, tokens: null });
+  const row = (job: string, sessions: string[], label: string, s: number) => ({ at: '2026-12-12T10:00:00.000Z', scorer: 'short', label, score: s, reason: 'Read  the calls.', passed: s >= 0.5, repo: 'acme/app', issue: 7, pr: 8, job, sessions, judge: CLAUDE, tokens: null });
   const expected = [row('job-a', ['s-clean'], 'concise', 1), row('job-b', ['s-errors'], 'bloated', 0), row('job-d', ['s-clean', 's-meta'], 'bloated', 0)];
   assert.deepEqual(rows, expected);
   assert.deepEqual(readFileSync(m.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), expected);
@@ -193,7 +215,7 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
 });
 
 test('the runner reads a sandboxed job\'s transcripts in its private home, and no project folder there that is a link', () => {
-  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency'] } }, [ended('job-h', ['s-home']), ended('job-l', ['s-linked'])]);
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['short'] } }, [ended('job-h', ['s-home']), ended('job-l', ['s-linked'])]);
   const projects = (job: string) => join(m.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', job, 'home', '.claude', 'projects');
   const transcript = readFileSync(join(FIXTURES, 'projects', '-work-alpha', 's-clean.jsonl'), 'utf8');
   write(join(projects('job-h'), '-w-job-h', 's-home.jsonl'), transcript);
@@ -201,7 +223,7 @@ test('the runner reads a sandboxed job\'s transcripts in its private home, and n
   mkdirSync(projects('job-l'), { recursive: true });
   symlinkSync(join(m.env.HOME, 'outside'), join(projects('job-l'), '-w-job-l'));
   const logged: string[] = [];
-  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: () => ({ text: '{"label": "efficient"}', tokens: null }), now, log: (line) => logged.push(line) })), [['job-h', 'efficiency', 'efficient']]);
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: () => ({ text: '{"label": "concise"}', tokens: null }), now, log: (line) => logged.push(line) })), [['job-h', 'short', 'concise']]);
   assert.deepEqual(logged, ['job-l: a transcript of its sessions cannot be read, not graded']);
 });
 
@@ -211,9 +233,9 @@ test('the judge switch: off grades nothing; on, the judge role\'s other vendor g
   const off = machine({}, jobs);
   assert.deepEqual(score({ env: off.env, since: SINCE, judge: answer, now, log: () => {} }), []);
   assert.equal(existsSync(off.scores), false);
-  const on = machine({ agents: ['claude', 'codex'], models: { judge: [CLAUDE, CODEX] }, features: { judge: true }, scoring: { sample: 50, scorers: ['verbosity'] } }, jobs);
+  const on = machine({ agents: ['claude', 'codex'], models: { judge: [CLAUDE, CODEX] }, features: { judge: true }, scoring: { sample: 50, scorers: ['short'] } }, jobs);
   const rows = score({ env: on.env, since: SINCE, judge: answer, now, log: () => {} });
-  assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.label, r.reason, r.judge]), [['job-2', 'verbosity', 'concise', 'Short {ok}.', CODEX], ['job-4', 'verbosity', 'concise', 'Short {ok}.', CODEX]]);
+  assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.label, r.reason, r.judge]), [['job-2', 'short', 'concise', 'Short {ok}.', CODEX], ['job-4', 'short', 'concise', 'Short {ok}.', CODEX]]);
   // The user config's section of the repository turns the judge off there.
   const local = machine({ features: { judge: true }, repos: { 'acme/app': { features: { judge: false } } } }, jobs);
   assert.deepEqual(score({ env: local.env, since: SINCE, judge: answer, now, log: () => {} }), []);
@@ -222,10 +244,10 @@ test('the judge switch: off grades nothing; on, the judge role\'s other vendor g
 
 test('scoring batch checks every judge agent: the user config and each repository section name their judge agent, and a batch on one agent grades only the jobs it judges', () => {
   const answer = () => ({ text: '{"label": "concise", "reason": "Short."}', tokens: null });
-  const m = machine({ agents: ['claude', 'codex'], models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { judge: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+  const m = machine({ agents: ['claude', 'codex'], models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['short'] }, repos: { 'acme/other': { models: { judge: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   assert.deepEqual(judges(m.env), [CLAUDE, CODEX]);
-  assert.deepEqual(graded(score({ env: m.env, agents: ['codex'], since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
-  assert.deepEqual(graded(score({ env: m.env, agents: ['claude'], since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
+  assert.deepEqual(graded(score({ env: m.env, agents: ['codex'], since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'short', 'concise']]);
+  assert.deepEqual(graded(score({ env: m.env, agents: ['claude'], since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'short', 'concise']]);
 });
 
 test('a batch provider\'s judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', (t) => {
@@ -234,7 +256,7 @@ test('a batch provider\'s judge grades every due prompt of a scoring pass in one
   process.env['XDG_STATE_HOME'] = mkdtempSync(join(tmpdir(), 'score-ext-'));
   installSessionProvider('', { id: 'gpu', provider: 'run', capability: 'batch' });
   const BATCH: Candidate = { agent: 'opencode', model: 'gpu/run/Qwen/Qwen3.6-27B-FP8' };
-  const m = machine({ models: { judge: [BATCH] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'])]);
+  const m = machine({ models: { judge: [BATCH] }, features: { judge: true }, scoring: { sample: 100, scorers: ['short'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'])]);
   const batches: [Candidate, number][] = [];
   const batch = (c: Candidate, prompts: string[]) => {
     batches.push([c, prompts.length]);
@@ -244,13 +266,13 @@ test('a batch provider\'s judge grades every due prompt of a scoring pass in one
   const rows = score({ env: m.env, since: SINCE, judge: () => assert.fail('no single judge call'), batch, now, log: (l) => logged.push(l) });
   assert.deepEqual(batches, [[BATCH, 2]]);
   assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.label, r.judge, r.tokens]), [
-    ['job-a', 'verbosity', 'concise', BATCH, { input: 7, output: 3, cacheWrite: 0 }],
+    ['job-a', 'short', 'concise', BATCH, { input: 7, output: 3, cacheWrite: 0 }],
   ]);
-  assert.deepEqual(logged, ['job-b: verbosity not graded: the batch gave no answer']);
+  assert.deepEqual(logged, ['job-b: short not graded: the batch gave no answer']);
 });
 
 test('judge records tokens: a Claude Code or Codex judge\'s input, output and cache write tokens go on its row', () => {
-  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['short'] } }, [ended('job-a', ['s-clean'])]);
   const bin = mkdtempSync(join(tmpdir(), 'score-bin-'));
   // Claude Code's -p --output-format json answer, with the first label of the prompt.
   writeFileSync(join(bin, 'claude'), `#!${process.execPath}
@@ -261,10 +283,10 @@ console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ label, rea
   const out = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...m.env, PATH: `${bin}:${process.env['PATH']}` }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   const rows = readFileSync(m.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.tokens]), [['job-a', 'verbosity', { input: 1200, output: 80, cacheWrite: 300 }]]);
+  assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.tokens]), [['job-a', 'short', { input: 1200, output: 80, cacheWrite: 300 }]]);
 
   // Codex's exec --json JSONL answer, with cached reads subtracted from input_tokens.
-  const c = machine({ agents: ['claude', 'codex'], models: { judge: [CODEX] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-b', ['s-clean'])]);
+  const c = machine({ agents: ['claude', 'codex'], models: { judge: [CODEX] }, features: { judge: true }, scoring: { sample: 100, scorers: ['short'] } }, [ended('job-b', ['s-clean'])]);
   writeFileSync(join(bin, 'codex'), `#!${process.execPath}
 const prompt = require('node:fs').readFileSync(0, 'utf8');
 const label = /^- (\\S+) \\(score/m.exec(prompt)[1];
@@ -274,10 +296,10 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1500
   const codexOut = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...c.env, PATH: `${bin}:${process.env['PATH']}` }, encoding: 'utf8' });
   assert.equal(codexOut.status, 0, codexOut.stderr);
   const codexRows = readFileSync(c.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  assert.deepEqual(codexRows.map((r) => [r.job, r.scorer, r.tokens]), [['job-b', 'verbosity', { input: 1000, output: 60, cacheWrite: 100 }]]);
+  assert.deepEqual(codexRows.map((r) => [r.job, r.scorer, r.tokens]), [['job-b', 'short', { input: 1000, output: 60, cacheWrite: 100 }]]);
 
   // Antigravity reads the prompt as a stream-json event and answers in its result event.
-  const a = machine({ agents: ['antigravity'], features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-c', ['s-clean'])]);
+  const a = machine({ agents: ['antigravity'], features: { judge: true }, scoring: { sample: 100, scorers: ['short'] } }, [ended('job-c', ['s-clean'])]);
   writeFileSync(join(bin, 'agy'), `#!${process.execPath}
 const { event, message } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 const label = /^- (\\S+) \\(score/m.exec(message.content)[1];
@@ -292,9 +314,9 @@ console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', respo
 });
 
 test('score many: several tasks give each its due jobs, and --unscored picks the tasks no judge scored, one with a script\'s grade alone among them', () => {
-  const m = machine({ features: { judge: true }, models: { judge: [CLAUDE] }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'], { issue: 7 }), ended('job-b', ['s-clean'], { issue: 9 }), ended('job-c', ['s-clean'], { issue: 11 }), ended('job-d', ['s-clean'], { issue: 12 })]);
+  const m = machine({ features: { judge: true }, models: { judge: [CLAUDE] }, scoring: { sample: 100, scorers: ['short'] } }, [ended('job-a', ['s-clean'], { issue: 7 }), ended('job-b', ['s-clean'], { issue: 9 }), ended('job-c', ['s-clean'], { issue: 11 }), ended('job-d', ['s-clean'], { issue: 12 })]);
   const row = (job: string, issue: number, scorer: string, judge: Candidate | null) => `\n${JSON.stringify({ at: SINCE, scorer, label: 'concise', score: 1, passed: true, reason: 'x', repo: 'acme/app', issue, pr: 8, job, sessions: ['s-clean'], judge, tokens: null })}`;
-  writeFileSync(m.scores, row('job-b', 9, 'tests-run', null) + row('job-c', 11, 'verbosity', CLAUDE));
+  writeFileSync(m.scores, row('job-b', 9, 'tests-run', null) + row('job-c', 11, 'short', CLAUDE));
   const run = (...args: string[]) => {
     const out = spawnSync(process.execPath, [SCORE, ...args], { env: m.env, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
@@ -308,7 +330,7 @@ test('score many: several tasks give each its due jobs, and --unscored picks the
 
 test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their own transcripts, and a dry run names the jobs whose transcript cannot be read', () => {
   const on = (agent: string, sessions: string[] | 'unreadable') => ({ ...ended(`job-${agent}`, []), agent, sessions });
-  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'verbosity'] } }, [on('codex', ['c-1']), on('antigravity', ['a-1']), on('opencode', ['o-1']), on('copilot', ['p-1']), { ...on('codex', 'unreadable'), job: 'job-none' }, { ...on('opencode', ['o-2']), job: 'job-gone' }]);
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'short'] } }, [on('codex', ['c-1']), on('antigravity', ['a-1']), on('opencode', ['o-1']), on('copilot', ['p-1']), { ...on('codex', 'unreadable'), job: 'job-none' }, { ...on('opencode', ['o-2']), job: 'job-gone' }]);
   const lines = (...rows: object[]) => rows.map((r) => `${JSON.stringify(r)}\n`).join('');
   const item = (payload: object) => ({ type: 'response_item', payload });
   // Codex names a command and a patch inside a script; the failed script changed nothing.
@@ -351,7 +373,7 @@ test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their
   assert.deepEqual(unreadable, ['job-none', 'job-gone']);
   const stats: string[] = [];
   const rows = score({ env: m.env, since: SINCE, judge: (c, prompt) => { stats.push(/diff stat:\n(.*)/.exec(prompt)![1]!); return first(c, prompt); }, now, log: () => {} });
-  assert.deepEqual(graded(rows), ['codex', 'antigravity', 'opencode', 'copilot'].flatMap((a) => [[`job-${a}`, 'tests-run', 'passed'], [`job-${a}`, 'verbosity', 'concise']]));
+  assert.deepEqual(graded(rows), ['codex', 'antigravity', 'opencode', 'copilot'].flatMap((a) => [[`job-${a}`, 'tests-run', 'passed'], [`job-${a}`, 'short', 'concise']]));
   assert.deepEqual(stats, Array(4).fill('src/app.mts +2 -1'));
 });
 
@@ -425,7 +447,7 @@ test("report: a check's partial passes, tasks, grader and share passed in full i
   const root = mkdtempSync(join(tmpdir(), 'score-report-'));
   const state = join(root, 'state', 'cedarloom');
   mkdirSync(state, { recursive: true });
-  const row = (at: string, job: string, issue: number, value: number) => ({ at, scorer: 'efficiency', label: 'x', score: value, passed: value >= 0.5, reason: 'r', repo: 'acme/app', issue, pr: null, job, sessions: [job], judge: null, tokens: null, scoreId: scoreIdOf({ job, sessions: [job] }, SCRIPT_SCORERS.find((s) => s.name === 'efficiency')!) });
+  const row = (at: string, job: string, issue: number, value: number) => ({ at, scorer: 'tests-run', label: 'x', score: value, passed: value >= 0.5, reason: 'r', repo: 'acme/app', issue, pr: null, job, sessions: [job], judge: null, tokens: null, scoreId: scoreIdOf({ job, sessions: [job] }, SCRIPT_SCORERS.find((s) => s.name === 'tests-run')!) });
   writeFileSync(join(state, 'scores.jsonl'), [
     row('2026-01-02T00:00:00.000Z', 'a', 1, 1),
     row('2026-01-03T00:00:00.000Z', 'b', 1, 0),
@@ -436,8 +458,8 @@ test("report: a check's partial passes, tasks, grader and share passed in full i
   const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
   const [check] = scoreReport({ env, since: '2026-01-08T00:00:00.000Z', until: '2026-01-15T00:00:00.000Z' }).scorers;
   assert.deepEqual(check, {
-    scorer: 'efficiency',
-    description: 'Whether the run reached its result without wasted tool calls.',
+    scorer: 'tests-run',
+    description: "Whether the worker ran the project's tests after its last edit.",
     script: true,
     tasks: 2,
     before: 0.5,

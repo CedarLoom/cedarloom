@@ -12454,10 +12454,6 @@ export interface components {
         threads: number;
         rate: number;
       }[];
-      roundGate: {
-        threads: number;
-        wouldSkipShare: number;
-      };
       days: {
         /** Format: date */
         day: string;
@@ -19245,10 +19241,6 @@ export interface components {
         threads: number;
         rate: number;
       }[];
-      roundGate: {
-        threads: number;
-        wouldSkipShare: number;
-      };
       days: {
         /** Format: date */
         day: string;

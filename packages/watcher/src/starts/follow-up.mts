@@ -16,7 +16,6 @@ import { comment, type Config, DIR, type Job, labelsOf, log, message, note, noTr
 import { chose, defaulted } from '../ends.mts';
 import { conflicted, countLine, moreOf, namedHead } from '../merge/comments.mts';
 import { generatedOnly, mergeConflicts } from '../merge/conflicts.mts';
-import { shadowGate } from '../merge/review-gate.mts';
 import type { AnyCandidate } from '../model-servers.mts';
 import { restarted } from '../records/restarts.mts';
 import type { Decision, Pr } from '../records/pull-request.mts';
@@ -69,11 +68,6 @@ export async function startFollowUp(repo: string, clone: string, pr: Pr, d: Foll
   if (red) recordRedCi(job.job, kindOf(job), red.outputs, warn);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
-  const gate = shadowGate(repo, pr, d);
-  if (gate) {
-    job.roundGate = gate;
-    writeJobs(poll.jobs);
-  }
 }
 // The session providers under which a regenerate job runs in the dev container: it always runs through plain, which places its worktree
 // as theirs.

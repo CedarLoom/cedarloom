@@ -2883,13 +2883,6 @@
       ]
     ],
     "ui.flow.from": ["Ab ", ["day"], ", dem ersten Tag des Zeitraums mit Aktivität."],
-    "ui.flow.round-gate": [
-      "Probelauf der Rundenregel: Von ",
-      ["threads", "plural", { "one": ["#", " Review-Bot-Thread"], "other": ["#", " Review-Bot-Threads"] }],
-      " der zweiten und späteren Nacharbeiten liegen ",
-      ["share"],
-      " abseits des letzten Pushs."
-    ],
     "ui.flow.section": [
       [
         "section",
@@ -4139,10 +4132,7 @@
         "select",
         {
           "tests_run": ["Tests nach der letzten Änderung gelaufen"],
-          "efficiency": ["Keine unnötigen Tool-Aufrufe"],
           "procedure_compliance": ["Arbeitsschritte eingehalten"],
-          "redundant_tests": ["Nur nützliche Tests ergänzt"],
-          "verbosity": ["Knappe Texte"],
           "other": [["id"]]
         }
       ]

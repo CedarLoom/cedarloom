@@ -9,7 +9,7 @@ Load this reference only when `mishap.mts mode --json` reports `"mode": "cedarlo
 3. Propose at most three changes, each one line: the change and where it goes, the measure it should move, how many runs show the problem, and confidence. Each measure uses its own run count:
    - `merges`: per-merge measures, `medianHours.claimToPr` and `claimToMerge`
    - `runs.withOwner`: `prToOwner` and `ownerToMerge`
-   - `runs.tasks`: `firstTryRate`
+   - `runs.built`: `firstTryRate`
    - `runs.jobs`: `ownerStops`
    - `heldStarts`: held starts
    A measure resting on fewer than 5 runs supports no proposal; state that instead.

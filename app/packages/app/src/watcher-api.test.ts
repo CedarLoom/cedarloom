@@ -1278,7 +1278,6 @@ const measuresOf = (since: string, until: string) => ({
   fixedAfterRate: 0,
   footprintThreshold: null,
   addressedRate: {},
-  roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
   runs: { tasks: 1, withOwner: 0 },
   window: { since, until },
 });
@@ -1322,15 +1321,15 @@ it('refuses a score or verdict with a null character, which no command takes', a
   const { send, ran } = await served({});
   const mine = { task: 'acme/site#7', verdict: 'bad', reasons: [], note: 'too\u0000 long' };
   expect(await send('POST', '/api/score/mine', mine)).toEqual(refused('note'));
-  const wrong = { job: 'job-1', scorer: 'verbosity' };
+  const wrong = { job: 'job-1', scorer: 'tidy' };
   expect(await send('POST', '/api/score/wrong', { ...wrong, scorer: 'ver\u0000bosity' })).toEqual(refused('scorer'));
   expect(await send('POST', '/api/score/wrong', { ...wrong, job: 'job\u00001' })).toEqual(refused('job'));
   expect(ran).toEqual([]);
 });
 
 // One scorer of a `cedarloom scores` report.
-const efficiencyScores = {
-  scorer: 'efficiency',
+const testScores = {
+  scorer: 'tests-run',
   description: null,
   script: true,
   tasks: 1,
@@ -1344,7 +1343,7 @@ describe('the kaizen routes', () => {
     const scores = {
       window: { since: '2026-12-07T00:00:00.000Z', until: '2026-12-14T00:00:00.000Z' },
       tokens: { judge: none, kaizen: none },
-      scorers: [efficiencyScores],
+      scorers: [testScores],
       failed: [],
       mine: [],
       judges: [],
@@ -1369,13 +1368,13 @@ describe('the kaizen routes', () => {
     const grade = 'cedarloom score acme/site#7';
     const estimate = {
       task: 'acme/site#7',
-      jobs: [{ job: 'acme-site-7-1', scorers: ['efficiency'], tokens: 14_200 }],
+      jobs: [{ job: 'acme-site-7-1', scorers: ['tests-run'], tokens: 14_200 }],
       unreadable: ['acme-site-7-2'],
       tokens: 14_200,
     };
     const { send, ran } = await served({
       [dryRun]: JSON.stringify(estimate),
-      [grade]: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n',
+      [grade]: 'acme-site-7-1: tests-run passed (1, passed): Clean.\n',
     });
     expect(await send('GET', '/api/score/estimate?task=--help%2Fx%231')).toEqual(refused('task'));
     expect(await send('POST', '/api/score', { tasks: ['--help/x#1'] })).toEqual(refused('tasks.0'));
@@ -1384,7 +1383,7 @@ describe('the kaizen routes', () => {
     expect(commands(ran)).toEqual(['score']);
     expect(await send('POST', '/api/score', { tasks: ['acme/site#7'] })).toEqual([
       200,
-      { output: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' },
+      { output: 'acme-site-7-1: tests-run passed (1, passed): Clean.\n' },
     ]);
     expect(commands(ran)).toEqual(['score', 'score']);
   });
