@@ -155,6 +155,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         ...(event.transition !== undefined ? { transition: event.transition } : {}),
         ...(event.selectedIndex !== undefined ? { selectedIndex: event.selectedIndex } : {}),
         ...(event.failure !== undefined ? { failure: event.failure } : {}),
+        ...(event.textRefused !== undefined ? { textRefused: event.textRefused } : {}),
         ...(event.summary !== undefined ? { summary: event.summary } : {}),
         ...(event.filed !== undefined ? { filed: event.filed } : {}),
       };

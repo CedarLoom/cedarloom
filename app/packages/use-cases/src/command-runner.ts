@@ -83,9 +83,14 @@ export const stoppedEarly = (error: unknown): boolean =>
 const isTrial = (command: string, args: readonly string[]): boolean =>
   command === 'cedarloom' && args[0] === 'scorer' && args[1] === 'try' && !args.includes('--dry-run');
 
-// Whether the command installs the plugin, as an update does.
-const installs = (args: readonly string[]): boolean =>
-  args[0] === 'update' || (args[0] === 'setup' && args.includes('--yes'));
+// A restart waits for the watcher's poll, and a stop for its step and each worker: cut off, either leaves a part done.
+const LONG = new Map([
+  ['report', 300_000],
+  ['update', 300_000],
+  ['setup --machine --yes', 300_000],
+  ['restart', 1_800_000],
+  ['stop', 1_800_000],
+]);
 
 // It asks the model once per 20 tickets, of up to 1000 tickets per tracker.
 const isTriageRun = (command: string, args: readonly string[]): boolean =>
@@ -102,13 +107,13 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
   if (isTriageRun(command, args)) return 3_600_000;
   // A trial asks the judge once per job of ten tasks.
   if (isTrial(command, args)) return 1_800_000;
-  if (command === 'cedarloom' && (args[0] === 'report' || installs(args))) return 300_000;
-  return 120_000;
+  if (command !== 'cedarloom') return 120_000;
+  return LONG.get(args[0] ?? '') ?? LONG.get(args.join(' ')) ?? 120_000;
 };
 
 /**
  * The environment a command runs with over `base`: git fetches nothing by itself, a cedarloom command gets CEDARLOOM_ACTOR=app, which
- * its history records (but not `start` and `update`, whose watcher outlives the app), and `cedarloom update` loses ORCA_PROVIDER_TREE so a restarted watcher from an older CLI outlives the
+ * its history records (but not `start`, `restart` and `update`, whose watcher outlives the app), and `cedarloom update` and `restart` lose ORCA_PROVIDER_TREE so a restarted watcher outlives the
  * Orca session that started the app.
  */
 export const envFor = (
@@ -119,9 +124,9 @@ export const envFor = (
   // A read of a partial clone fetches no object it lacks.
   if (command === 'git') return { ...base, GIT_NO_LAZY_FETCH: '1' };
   const env: NodeJS.ProcessEnv = { ...base, CEDARLOOM_ACTOR: 'app' };
-  if (args[0] === 'update') delete env['ORCA_PROVIDER_TREE'];
+  if (args[0] === 'update' || args[0] === 'restart') delete env['ORCA_PROVIDER_TREE'];
   // The watcher started or updated from here runs workers, whose commands are not the app's.
-  if (args[0] === 'update' || args[0] === 'start') delete env['CEDARLOOM_ACTOR'];
+  if (['update', 'start', 'restart'].includes(args[0] ?? '')) delete env['CEDARLOOM_ACTOR'];
   return env;
 };
 
@@ -181,16 +186,17 @@ const POLL_MS = 100;
 // The stop of each command `run` waits for: no signal of the terminal reaches a process group of its own.
 const awaited = new Set<() => void>();
 
-// The end of each running update, which no closing app stops: between two of its steps the plugin is gone or the watcher ended.
-const updates = new Set<Promise<void>>();
+// The commands no closing app stops: between two of their steps the plugin is gone, or the watcher ended or its workers run on.
+const UNSTOPPABLE = new Set(['update', 'setup --machine --yes', 'restart', 'stop']);
+const unstoppable = new Set<Promise<void>>();
 
 let closing = false;
 
-/** Stops each command that runs to its end and starts no other, so that the app can close; resolves once a running update ended. */
+/** Stops each command that runs to its end and starts no other, so that the app can close; resolves once a running update, install, restart or stop ended. */
 export const stopCommands = async (): Promise<void> => {
   closing = true;
   for (const stop of awaited) stop();
-  await Promise.all(updates);
+  await Promise.all(unstoppable);
 };
 
 // The groups told to stop whose SIGKILL is still due: an app that exits first sends it then, as its timers go with it.
@@ -228,7 +234,7 @@ const stopRun = (child: ChildProcess): void => {
 // Why `run` stopped a command, as the fields `stoppedEarly` reads.
 type Stopped = { signal: 'SIGTERM' } | { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' };
 
-// Stops the command at its time limit, on an abort of `signal` or, but for an install, on `stopCommands`, until `settle`.
+// Stops the command at its time limit, on an abort of `signal` or, but for an unstoppable one, on `stopCommands`, until `settle`.
 const stoppable = (
   child: ChildProcess,
   command: Parameters<Exec>[0],
@@ -245,11 +251,12 @@ const stoppable = (
   const timer = setTimeout(abort, timeoutFor(command, args));
   signal?.addEventListener('abort', abort);
   const ended = Promise.withResolvers<void>();
-  if (command === 'cedarloom' && installs(args)) updates.add(ended.promise);
+  if (command === 'cedarloom' && (UNSTOPPABLE.has(args[0] ?? '') || UNSTOPPABLE.has(args.join(' '))))
+    unstoppable.add(ended.promise);
   else awaited.add(abort);
   const settle = () => {
     ended.resolve();
-    updates.delete(ended.promise);
+    unstoppable.delete(ended.promise);
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);
     awaited.delete(abort);

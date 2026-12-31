@@ -3213,7 +3213,7 @@ msgstr "Type # for pull requests and tickets, > for actions. Up and down arrows 
 
 #. js-lingui-explicit-id
 msgid "ui.palette.action"
-msgstr "{action, select, doctor {Run the doctor} stop {Stop the watcher} other {{action}}}"
+msgstr "{action, select, doctor {Run the doctor} stop {Stop the watcher} restart {Restart the watcher} other {{action}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.feature"
@@ -9894,6 +9894,38 @@ msgstr "No agent found on this computer. Install one:"
 #. js-lingui-explicit-id
 msgid "ui.machine.state"
 msgstr "{state, select, ready {ready} no_plugin {without the plugin} old_plugin {plugin to update} signed_out {signed out} other {plugin not checked}}"
+
+#. js-lingui-explicit-id
+msgid "ui.watcher.action"
+msgstr "{action, select, restart {Restart} stop {Stop} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.watcher.restart"
+msgstr "{done, select, true {The watcher restarted. Its workers go on.} other {Restarting the watcher. Its workers go on.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.watcher.stop-ask"
+msgstr "This stops the watcher and ends {workers, plural, =0 {no worker, as none runs} one {# worker, whose job ends where it is} other {# workers, whose jobs end where they are}}."
+
+#. js-lingui-explicit-id
+msgid "ui.clean.title"
+msgstr "Clean up"
+
+#. js-lingui-explicit-id
+msgid "ui.clean.ask"
+msgstr "Run the cleanup now? Besides the folders below, it also removes unused containers, images, session scratch folders and merged branches."
+
+#. js-lingui-explicit-id
+msgid "ui.clean.none"
+msgstr "None."
+
+#. js-lingui-explicit-id
+msgid "ui.clean.list"
+msgstr "{list, select, going {To be cleared} cleared {Cleared} kept {Kept} other {{list}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.clean.freed"
+msgstr "{done, select, true {Freed {size} from the listed folders.} other {The watcher is cleaning up. Freed so far: {size}.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.take.action"

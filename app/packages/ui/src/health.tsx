@@ -2,14 +2,16 @@ import { neverRan, type WatcherRuns } from '@cedarloom/core';
 import './health.css';
 import { Anchor, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { ExportReport } from './export-report.tsx';
-import { type Links, useLinks } from './github-page.ts';
+import { useLinks } from './github-page.ts';
 import { WithFindings } from './findings.tsx';
 import { checkName } from './check-name.ts';
+import { CleanUp } from './clean-up.tsx';
+import { useReadOnly } from './client-context.ts';
 import {
   adviceGroups,
   type CheckList,
@@ -43,6 +45,7 @@ import { Section } from './section.tsx';
 import { Tiles } from './tiles.tsx';
 import { Uptime } from './uptime.tsx';
 import { UsageLines } from './usage-lines.tsx';
+import { WatcherActions } from './watcher-actions.tsx';
 import { LastPoll, WatcherState } from './watcher-state.tsx';
 import { dayText } from './task-format.ts';
 
@@ -76,15 +79,47 @@ const checksOf = (
     ? null
     : checkList([...(cli === null ? [] : cliChecks(cli)), ...(health === null ? [] : healthChecks(health))]);
 
-const checkRows = (checks: readonly Check[], client: Api, links: Links): [string, ...ReactNode[]][] =>
-  checks.map(({ key, name, status, detail }) => [
-    key,
-    name,
-    <StatusBadge kind="doctor" status={status}>
-      {text('ui.doctor.status', { status })}
+// The checks a cleanup answers.
+const CLEANABLE = new Set(['disk', 'leftovers']);
+
+// Opens the list of the cleanup, which stands above the sections, so it stays as a check moves between them.
+const CleanContext = createContext<() => void>(() => undefined);
+
+const CleanOffer = ({ client, children }: { client: Api; children: ReactNode }): ReactNode => {
+  const [cleaning, setCleaning] = useState(false);
+  return (
+    <CleanContext value={() => setCleaning(true)}>
+      {children}
+      {cleaning && <CleanUp client={client} onClose={() => setCleaning(false)} />}
+    </CleanContext>
+  );
+};
+
+const CheckAction = ({ check: { key, id, status, detail }, client }: { check: Check; client: Api }): ReactNode => {
+  const links = useLinks();
+  const readOnly = useReadOnly();
+  const clean = use(CleanContext);
+  const action = <RowAction client={client} fix={checkFix({ id: key, status, detail }, links)} />;
+  if (readOnly || !CLEANABLE.has(id)) return action;
+  return (
+    <Group gap="xs">
+      {action}
+      <Button size="compact-sm" variant="default" onClick={clean}>
+        {text('ui.clean.title')}
+      </Button>
+    </Group>
+  );
+};
+
+const checkRows = (checks: readonly Check[], client: Api): [string, ...ReactNode[]][] =>
+  checks.map((check) => [
+    check.key,
+    check.name,
+    <StatusBadge kind="doctor" status={check.status}>
+      {text('ui.doctor.status', { status: check.status })}
     </StatusBadge>,
-    detail,
-    <RowAction client={client} fix={checkFix({ id: key, status, detail }, links)} />,
+    check.detail,
+    <CheckAction check={check} client={client} />,
   ]);
 
 // The advice, which stops no work: one line for the same advice in several projects, which names them.
@@ -138,12 +173,23 @@ const WatcherTile = ({
   return <WatcherState running={running} pid={pid} never={!running && runs !== undefined && neverRan(polled, runs)} />;
 };
 
+const watcherActions = (client: Api, watched: Schemas['WatcherOverview']): ReactNode => (
+  <WatcherActions
+    client={client}
+    running={watched.health.running}
+    // A job a person took runs no worker of the watcher, so a stop leaves it.
+    workers={watched.inProgress.filter(({ status }) => status !== 'taken').length}
+  />
+);
+
 // The watcher, its last poll, and how many checks pass with the failed and warning ones counted below.
 const HealthTiles = ({
+  client,
   overview,
   checks,
   pending,
 }: {
+  client: Api;
   overview: Answered<Schemas['WatcherOverview']>;
   checks: CheckList<Check> | null;
   pending: boolean;
@@ -151,7 +197,8 @@ const HealthTiles = ({
   const kept = useKeptNote(overview);
   // The runs the top bar read, without a request of its own.
   const history = useAnswer<WatcherRuns>(['runs'], null).answered;
-  const provider = dataOf(overview)?.health.sessionProvider;
+  const watched = dataOf(overview);
+  const provider = watched?.health.sessionProvider;
   const count = (status: string): number => checks?.problems.filter((check) => check.status === status).length ?? 0;
   return (
     <Tiles
@@ -160,6 +207,7 @@ const HealthTiles = ({
           name: text('ui.overview.health', { item: 'watcher' }),
           value: tileOf(overview, ({ health }) => <WatcherTile {...health} history={history} />),
           ...(provider !== undefined && { detail: text('ui.health.session', { provider }) }),
+          ...(watched !== null && { actions: watcherActions(client, watched) }),
         },
         {
           name: text('ui.overview.health', { item: 'polled' }),
@@ -283,13 +331,12 @@ const Held = ({ flow }: { flow: Renewed<Schemas['Flow']> }): ReactNode => (
 
 // Every check but the failed ones, which stand above: the warning and skipped ones, then the passed ones and the advice.
 const AllChecks = ({ checks: { shown, quiet }, client }: { checks: CheckList<Check>; client: Api }): ReactNode => {
-  const links = useLinks();
   return (
     <Section title={text('ui.health.section', { section: 'checks' })}>
       <Listing
         columns={['check', 'status', 'detail', 'action']}
         empty={text('ui.health.empty', { list: 'checks' })}
-        rows={checkRows([...shown.filter(({ status }) => status !== 'fail'), ...quiet], client, links)}
+        rows={checkRows([...shown.filter(({ status }) => status !== 'fail'), ...quiet], client)}
       />
     </Section>
   );
@@ -351,13 +398,12 @@ const Problems = ({
   failed: readonly Check[];
   client: Api;
 }): ReactNode => {
-  const links = useLinks();
   return (
     <>
       <CheckReads setup={setup} health={health} />
       {failed.length > 0 && (
         <Section title={text('ui.health.section', { section: 'problems' })}>
-          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client, links)} />
+          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client)} />
         </Section>
       )}
     </>
@@ -383,7 +429,7 @@ const Details = ({
   return (
     <>
       {checks !== null && <Advice checks={[...checks.problems, ...checks.quiet]} client={client} />}
-      <HealthTiles overview={overview.answered} checks={checks} pending={pending} />
+      <HealthTiles client={client} overview={overview.answered} checks={checks} pending={pending} />
       <Section title={text('ui.health.section', { section: 'limits' })}>
         <Shown {...overview} reads="pulls">
           {(watched) => (
@@ -412,6 +458,7 @@ const Details = ({
  * watcher, its last poll and the checks that pass; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
  * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check that did not fail, the anonymous report to save, and where the cedarloom plugin lives.
  * The checks are those of `cedarloom doctor` and `cedarloom health`, the failed ones shown as each answers. What stands below them waits for both and the overview.
+ * The watcher's tile offers its restart and stop, the checks of the disk and the leftovers a cleanup; a read-only app neither.
  * A missing login shows once: as the failed login check, else as one step above the rest.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
@@ -456,8 +503,10 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
         />
       )}
       <LoginSaid value={checked || missing !== undefined}>
-        <Problems setup={setup} health={healthRead} failed={failed} client={client} />
-        <Details client={client} overview={overview} checks={checks} pending={pending} flow={flow} />
+        <CleanOffer client={client}>
+          <Problems setup={setup} health={healthRead} failed={failed} client={client} />
+          <Details client={client} overview={overview} checks={checks} pending={pending} flow={flow} />
+        </CleanOffer>
       </LoginSaid>
     </Stack>
   );

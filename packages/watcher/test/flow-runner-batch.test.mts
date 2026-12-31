@@ -36,8 +36,10 @@ test('batch pull request: a batch run\'s pull request closes each issue and hold
   assert.deepEqual([opened.status, opened.pr], ['open', 7]);
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1\nCloses o\/r#2\n\n/);
   assert.equal(opened.batch!.issues.join(), '2');
-  // One row short of the three items fails the step; a diff of 2 files past hardFiles 1 opens no pull request.
-  assert.match((await batched('- It builds: met.\n- It also builds: met.', 100)).steps.at(-1)!.reason!, /fail the template check: done: 2 rows, the issue has 3 Done when items/);
+  // One row short of the three items is refused; a diff of 2 files past hardFiles 1 opens no pull request.
+  const short = await batched('- It builds: met.\n- It also builds: met.', 100);
+  assert.match(short.steps.findLast((x) => x.textRefused)!.reason!, /fail the template check: done: 2 rows, the issue has 3 Done when items/);
+  drop(short.runId);
   const wide = await batched(three, 1);
   assert.deepEqual([wide.pr, wide.outcome], [null, 'failed']);
   assert.match(wide.steps.at(-1)!.reason!, /changed 2 files, more than flow\.batch\.hardFiles 1/);

@@ -289,7 +289,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
   } catch (e) {
     const now = reduceRun(runId, readJournal(runId).events);
     // A step that threw in a parallel branch or as a fanOut target fails its branch or target alone (packages/flow/src/flow-exec.mts).
-    const threw = now.steps.find((s) => s.status === 'failed' && s.transition === undefined && s.branchPath === undefined && s.target === undefined);
+    const threw = now.steps.find((s) => s.status === 'failed' && s.transition === undefined && !s.textRefused && s.branchPath === undefined && s.target === undefined);
     if (now.status === 'ended' || (!(e instanceof FlowValidationError) && !threw)) throw e;
     endFlowRun(runId, 'failed', (e instanceof FlowValidationError ? e.message : `step ${threw!.step} failed: ${threw!.reason ?? message(e)}`).split('\n')[0] ?? '', hooks);
   }

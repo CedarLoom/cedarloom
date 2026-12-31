@@ -26,6 +26,7 @@ const answers = {
   'doctor --json': () => recorded('doctor.json'),
   'setup --machine --json': () => recorded('setup-machine.json'),
   'health --json': () => recorded('health.json'),
+  'clean --dry-run --json': () => recorded('clean.json'),
   'export --json': () => recorded('export.json'),
   // The watch list CEDARLOOM_FAKE_WATCH_LIST holds, as Schemathesis sets it to name its clone, else the recorded one.
   'watch list --json': () => process.env.CEDARLOOM_FAKE_WATCH_LIST ?? recorded('watch-list.json'),
@@ -74,6 +75,8 @@ const answers = {
   poll: () => 'watcher: woken\n',
   start: () => 'watcher: started\n',
   stop: () => 'watcher: stopped\n',
+  restart: () => 'watcher started, process 4242\n',
+  clean: () => 'cleanup requested: the watcher woken\n',
   update: () => 'cedarloom: updated\n',
   mode: () => `mode ${args[2]} ${args[1]}\n`,
   cap: () => `${args[1]}: cap ${args[2]}\n`,

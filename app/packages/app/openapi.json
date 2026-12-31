@@ -3436,6 +3436,38 @@
         },
         "required": ["schema_version", "at", "checks"]
       },
+      "CleanPlanInput": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "job": { "type": "string" },
+                "repo": { "type": ["string", "null"] },
+                "pr": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "age": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "bytes": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "verdict": { "type": "string", "enum": ["remove", "salvage", "prune dependencies", "keep"] },
+                "reason": { "type": "string" }
+              },
+              "required": ["job", "repo", "pr", "age", "bytes", "verdict", "reason"]
+            }
+          }
+        },
+        "required": ["rows"]
+      },
       "TaskListInput": {
         "type": "object",
         "properties": {
@@ -9758,6 +9790,18 @@
           {
             "type": "object",
             "properties": { "kind": { "type": "string", "const": "watcher-poll" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "watcher-restart" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "clean" } },
             "required": ["kind"],
             "additionalProperties": false
           },
@@ -16663,6 +16707,40 @@
         "required": ["schema_version", "at", "checks"],
         "additionalProperties": false
       },
+      "CleanPlan": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "job": { "type": "string" },
+                "repo": { "type": ["string", "null"] },
+                "pr": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "age": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "bytes": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "verdict": { "type": "string", "enum": ["remove", "salvage", "prune dependencies", "keep"] },
+                "reason": { "type": "string" }
+              },
+              "required": ["job", "repo", "pr", "age", "bytes", "verdict", "reason"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["rows"],
+        "additionalProperties": false
+      },
       "TaskList": {
         "type": "object",
         "properties": {
@@ -23278,6 +23356,18 @@
           {
             "type": "object",
             "properties": { "kind": { "type": "string", "const": "watcher-poll" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "watcher-restart" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "clean" } },
             "required": ["kind"],
             "additionalProperties": false
           },
@@ -30847,6 +30937,24 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HealthReport" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/clean": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CleanPlan" } } }
           },
           "4XX": {
             "description": "Default Response",

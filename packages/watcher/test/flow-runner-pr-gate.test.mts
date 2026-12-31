@@ -470,13 +470,13 @@ test('flow runner stacked part whose pull request below left with its branch bef
   }
 });
 
-test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with, and a later text becomes its body once; none, or fields the template check refuses, fail the step, and a worker that reports the issue done writes none', async () => {
+test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with, and a later text becomes its body once; none, or fields the template check refuses, ask the step once more for the text alone, a second refusal fails it, and a worker that reports the issue done writes none', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
   // A run of shipped on an issue with one Done when item, in a clone whose template has a Summary and a Merge risk section, whose build
   // commits and writes fields where given, or reports the issue done where done; gives its state once the build ended and the gate read
   // its pull request.
-  const shipped = async (fields: object | undefined, done?: string, save?: (tree: string) => void) => {
+  const shipped = async (fields: object | undefined, done?: string, save?: (tree: string) => void, again?: object) => {
     const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n' });
     mkdirSync(join(s.clone, '.github'), { recursive: true });
     writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
@@ -494,7 +494,19 @@ test('flow runner pull request body: the build step\'s worker gives the title an
     save?.(tree);
     status(jobs().find((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'built', reason: null, ...(done ? { done } : {}) } });
     await poll();
-    return advanceFlowRun(runId);
+    let state = await advanceFlowRun(runId);
+    // A refused text starts the step once more, whose brief asks for the text alone; its worker writes again, where given.
+    if (state.status === 'open' && state.steps.some((x) => x.textRefused)) {
+      const head = git(tree, 'rev-parse', 'HEAD');
+      await poll();
+      assert.match(readFileSync(join(root, `brief-${jobs().findLast((j) => j.flow!.run === runId)!.job}`), 'utf8'), /Write the text of the run's pull request alone[^]*why the text before was refused/);
+      if (again) writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it as asked', fields: again }));
+      status(jobs().findLast((j) => j.flow!.run === runId && j.flow!.step === 'build')!.job, { status: 'done', result: { summary: 'wrote the text', reason: null } });
+      await poll();
+      state = await advanceFlowRun(runId);
+      if (state.status === 'open') assert.equal(git(tree, 'rev-parse', 'HEAD'), head);
+    }
+    return state;
   };
   const opened = await shipped({ Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.join('\n') });
   assert.deepEqual([opened.status, opened.pr], ['open', 7]);
@@ -529,9 +541,16 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   const none = await shipped(undefined);
   assert.equal(none.outcome, 'failed');
   assert.match(none.steps.at(-1)!.reason!, /its worker wrote no \.cedarloom\/pull-request\.json/);
-  const refused = await shipped({ Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.slice(1).join('\n') });
+  // The file of a refused text stays for the worker asked again, which here leaves it as it is.
+  const bad = { Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.slice(1).join('\n') };
+  const refused = await shipped(bad);
   assert.equal(refused.outcome, 'failed');
   assert.match(refused.steps.at(-1)!.reason!, /its pull request fields fail the template check/);
+  const righted = await shipped(bad, undefined, undefined, { ...bad, 'Merge risk': risk.join('\n') });
+  assert.deepEqual([righted.status, righted.pr], ['open', 7]);
+  const builds = righted.steps.filter((x) => x.step === 'build');
+  assert.deepEqual(builds.map((x) => [x.status, x.textRefused ?? false, x.summary]), [['failed', true, 'built'], ['ok', false, 'built']]);
+  assert.match(builds[0]!.reason!, /its pull request fields fail the template check/);
   // The pictures a worker names are uploaded, but no link, no file whose content is no image and none past 5 MiB, and an upload that
   // stops part way keeps what it uploaded and leaves no broken image.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');

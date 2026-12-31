@@ -176,6 +176,7 @@ export {
 } from './bench-records.ts';
 export { AnonymousReport } from './anonymous-report.ts';
 export {
+  CleanPlan,
   CliFix,
   CommandOutput,
   HealthReport,

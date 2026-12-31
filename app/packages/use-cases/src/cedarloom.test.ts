@@ -386,6 +386,8 @@ describe('allowlisted CLI fix commands', () => {
     [{ kind: 'watcher-start' as const }, 'cedarloom start'],
     [{ kind: 'watcher-stop' as const }, 'cedarloom stop'],
     [{ kind: 'watcher-poll' as const }, 'cedarloom poll'],
+    [{ kind: 'watcher-restart' as const }, 'cedarloom restart'],
+    [{ kind: 'clean' as const }, 'cedarloom clean'],
     [
       { kind: 'config-set' as const, key: 'features.monitor', value: 'false' },
       'cedarloom config set features.monitor false',

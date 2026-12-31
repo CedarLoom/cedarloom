@@ -21,6 +21,7 @@ const documents: [string, string, () => unknown][] = [
     'bench-show-try',
     'choices',
     'choices-as',
+    'clean',
     'config-compare',
     'config-schema',
     'config-show',

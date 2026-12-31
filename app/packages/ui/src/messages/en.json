@@ -1820,6 +1820,24 @@
         { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }
       ]
     ],
+    "ui.clean.ask": [
+      "Run the cleanup now? Besides the folders below, it also removes unused containers, images, session scratch folders and merged branches."
+    ],
+    "ui.clean.freed": [
+      [
+        "done",
+        "select",
+        {
+          "true": ["Freed ", ["size"], " from the listed folders."],
+          "other": ["The watcher is cleaning up. Freed so far: ", ["size"], "."]
+        }
+      ]
+    ],
+    "ui.clean.list": [
+      ["list", "select", { "going": ["To be cleared"], "cleared": ["Cleared"], "kept": ["Kept"], "other": [["list"]] }]
+    ],
+    "ui.clean.none": ["None."],
+    "ui.clean.title": ["Clean up"],
     "ui.cli.report": ["Report this problem"],
     "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
     "ui.cli.restart-manual": [
@@ -4455,7 +4473,16 @@
     "ui.owner-score.was-wrong": ["You said the judge was wrong"],
     "ui.owner-score.wrong": ["The judge was wrong"],
     "ui.palette.action": [
-      ["action", "select", { "doctor": ["Run the doctor"], "stop": ["Stop the watcher"], "other": [["action"]] }]
+      [
+        "action",
+        "select",
+        {
+          "doctor": ["Run the doctor"],
+          "stop": ["Stop the watcher"],
+          "restart": ["Restart the watcher"],
+          "other": [["action"]]
+        }
+      ]
     ],
     "ui.palette.back": ["Back to the commands"],
     "ui.palette.close": ["Close command palette"],
@@ -8321,6 +8348,30 @@
           "other": ["This address has no page. It may be mistyped."]
         }
       ]
+    ],
+    "ui.watcher.action": [["action", "select", { "restart": ["Restart"], "stop": ["Stop"], "other": [["action"]] }]],
+    "ui.watcher.restart": [
+      [
+        "done",
+        "select",
+        {
+          "true": ["The watcher restarted. Its workers go on."],
+          "other": ["Restarting the watcher. Its workers go on."]
+        }
+      ]
+    ],
+    "ui.watcher.stop-ask": [
+      "This stops the watcher and ends ",
+      [
+        "workers",
+        "plural",
+        {
+          "0": ["no worker, as none runs"],
+          "one": ["#", " worker, whose job ends where it is"],
+          "other": ["#", " workers, whose jobs end where they are"]
+        }
+      ],
+      "."
     ],
     "ui.ways": ["Waiting for you"],
     "ui.ways.critical": [", ", ["count"], " critical"],
