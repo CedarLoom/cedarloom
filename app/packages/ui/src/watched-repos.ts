@@ -21,6 +21,9 @@ export const listedOf = ({ answered }: WatchedRepos): Listed => {
 /** Whether the list is read and holds no project. */
 export const watchesNone = ({ answered }: WatchedRepos): boolean => dataOf(answered)?.repos.length === 0;
 
+/** Whether the list was refused because the `cedarloom` command is missing. */
+export const commandMissing = ({ answered }: WatchedRepos): boolean => refusalOf(answered)?.code === 'command.missing';
+
 /** The mode of `repo`: undefined where the list lacks it, null until the list is read. */
 export const modeIn = ({ answered }: WatchedRepos, repo: string): WorkMode | null | undefined => {
   const list = dataOf(answered);
@@ -53,7 +56,7 @@ export const useWatchedRepos = (client: Api | null): WatchedRepos => {
     addEventListener('focus', focused);
     return () => removeEventListener('focus', focused);
   }, [refresh]);
-  const missing = refusalOf(answered)?.code === 'command.missing';
+  const missing = commandMissing(watched);
   const listed = dataOf(answered) !== null;
   const queries = useQueryClient();
   const wasMissing = useRef(false);

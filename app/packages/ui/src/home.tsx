@@ -1,6 +1,6 @@
 import './running.css';
-import { endedInQueue, loginCommand, type OwnerSteps, type Report, shellLine } from '@cedarloom/core';
-import { Anchor, Group, List, Stack, Text } from '@mantine/core';
+import { endedInQueue, type Report } from '@cedarloom/core';
+import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -17,14 +17,13 @@ import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
-import { CopyLine } from './copy-line.tsx';
-import { SETUP_PROJECT, InstallStep } from './no-project.tsx';
+import { FirstSteps, useFirstTaskDue } from './first-steps.tsx';
 import type { components } from './openapi.d.ts';
 import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
 import { itemOf } from './starts.tsx';
 import { numberText } from './task-format.ts';
 import { type Task, taskKey } from './task-measures.ts';
-import { type WatchedRepos, watchesNone } from './watched-repos.ts';
+import { commandMissing, type WatchedRepos, watchesNone } from './watched-repos.ts';
 import { useNow, When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
@@ -32,8 +31,6 @@ type Watched = components['schemas']['WatcherOverview'];
 // The rows of the finished list before Show all.
 const FIRST = 10;
 const REFRESH_MS = 60_000;
-// The refusals under which no read answers.
-const UNREADABLE = new Set<string | undefined>(['command.missing', 'plugin.missing']);
 
 // A number on top of the page over what it counts, a dash until it is read, so a longer one moves no other.
 const Fact = ({ value, label }: { value: string | null; label: string }): ReactNode => (
@@ -184,59 +181,6 @@ const Lists = ({
   );
 };
 
-// gh's command where its words ask for it, else the step's page, which says how for each host.
-const LoginWay = ({ step }: { step: OwnerSteps['steps'][number] }): ReactNode => {
-  const command = loginCommand(step.reason);
-  if (command !== null) return <CopyLine line={command} />;
-  return 'page' in step ? (
-    <Text size="sm">
-      <Anchor inherit href={step.page}>
-        {step.page}
-      </Anchor>
-    </Text>
-  ) : (
-    <CopyLine line={shellLine(step.command)} />
-  );
-};
-
-// What to do while no project is watched, in order; the login and the command's install only while each is missing.
-const FirstSteps = ({
-  login,
-  install = false,
-}: {
-  login: OwnerSteps['steps'][number] | undefined;
-  install?: boolean;
-}): ReactNode => (
-  <Stack align="center">
-    <Text>{text('ui.projects.none')}</Text>
-    <List type="ordered" size="sm" spacing="sm">
-      {login !== undefined && (
-        <List.Item>
-          {text('ui.home.step', { step: 'login' })}
-          <LoginWay step={login} />
-        </List.Item>
-      )}
-      {install && (
-        <List.Item>
-          <InstallStep />
-        </List.Item>
-      )}
-      <List.Item>
-        {text('ui.home.step', { step: 'setup' })}
-        <CopyLine line={SETUP_PROJECT} />
-      </List.Item>
-      <List.Item>
-        {text('ui.home.step', { step: 'start' })}
-        <CopyLine line="cedarloom start" />
-      </List.Item>
-      <List.Item>
-        {text('ui.home.step', { step: 'ready' })}
-        <CopyLine line="cedarloom ready <owner/repo#n>" />
-      </List.Item>
-    </List>
-  </Stack>
-);
-
 // The map and what stands below it, once the overview answers. The counts wait for it too, so the map pushes nothing
 // down; where it failed they stand alone.
 const Watching = ({
@@ -286,10 +230,27 @@ const Watching = ({
 const refsOf = (watched: Watched, ended: readonly Task[] | null, at: { now: number; links: Links }): string[] =>
   [...factoryTasks(watched, { ...at, stuckMinutes: null }), ...(ended ?? [])].map(({ repo }) => repo);
 
+// The first steps as the whole page while no project is watched or no read answers, else null.
+const stepsAlone = (client: Api, repos: WatchedRepos, answers: ReturnType<typeof useAttentionAnswers>): ReactNode => {
+  const steps = <FirstSteps client={client} watched={repos} answers={answers} />;
+  // Without the command or the plugin no read answers, the login's among them, so the steps stand without their errors.
+  if (commandMissing(repos) || refusalOf(repos.answered)?.code === 'plugin.missing') return steps;
+  if (!watchesNone(repos)) return null;
+  // The list waits for the owner steps and the watcher, so no mark or command pushes the steps down.
+  if (answers.steps.answered === null || answers.runs.answered === null) return <Pending reads={undefined} />;
+  return (
+    <Stack>
+      <Text>{text('ui.projects.none')}</Text>
+      <AttentionFailures asked={[answers.steps]} />
+      {steps}
+    </Stack>
+  );
+};
+
 /**
- * While no project is watched or the command or plugin is missing, the first steps. Else why a read of its own failed, then, once
- * the overview answers, the factory map, the counts of what ended and what it cost, a line per agent at work and the
- * tasks that ended.
+ * While no project is watched or the command or plugin is missing, the first steps alone. Else why a read of its own
+ * failed, the first steps until a task ran or they are hidden, then, once the overview answers, the factory map, the
+ * counts of what ended and what it cost, a line per agent at work and the tasks that ended.
  */
 export const Home = ({ client, watched: repos }: { client: Api; watched: WatchedRepos }): ReactNode => {
   // Also asks for the owner steps, which Home does not show, so the top bar counts them.
@@ -304,30 +265,19 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   const links = useLinks();
   const tasks = dataOf(answers.tasks.answered);
   const journal = dataOf(journalRead.answered);
+  const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;
+  const first = useFirstTaskDue(client, ended);
   // Whether a project is watched decides the whole page, so it waits for that list rather than change under the reader.
   if (repos.answered === null) return <Pending reads="repos" />;
-  // Without the command or the plugin no read answers, the login's among them, so the steps stand without it and without
-  // their errors.
-  const refused = refusalOf(repos.answered)?.code;
-  if (UNREADABLE.has(refused)) {
-    return <FirstSteps login={undefined} install={refused === 'command.missing'} />;
-  }
-  if (watchesNone(repos)) {
-    // The list waits for the owner steps, so its first one does not push the others down.
-    if (answers.steps.answered === null) return <Pending reads={undefined} />;
-    return (
-      <Stack>
-        <AttentionFailures asked={[answers.steps]} />
-        <FirstSteps login={dataOf(answers.steps.answered)?.steps.find(({ kind }) => kind === 'login')} />
-      </Stack>
-    );
-  }
-  const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;
+  const alone = stepsAlone(client, repos, answers);
+  if (alone !== null) return alone;
+  if (first.reading) return <Pending reads={undefined} />;
   const watched = dataOf(overview.answered);
   const refs = watched === null ? null : refsOf(watched, ended, { now, links });
   return (
     <Stack>
       <AttentionFailures asked={[answers.tasks, journalRead, reportRead]} />
+      {first.due && <FirstSteps client={client} watched={repos} answers={answers} hide={first.hide} />}
       <Scoped refs={refs}>
         {(keep) => (
           <Watching

@@ -3485,6 +3485,7 @@
         { "yes": ["No task of the filtered projects has ended."], "other": ["No task has ended yet."] }
       ]
     ],
+    "ui.home.hide-steps": ["Hide the first steps"],
     "ui.home.last-output": ["Last output"],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
@@ -3501,6 +3502,9 @@
         }
       ]
     ],
+    "ui.home.maintain": [
+      "In Maintain, CedarLoom fixes open pull requests and a red default branch, but builds no ticket."
+    ],
     "ui.home.most": ["most by ", ["repo"]],
     "ui.home.none": [
       [
@@ -3514,6 +3518,7 @@
       ]
     ],
     "ui.home.open-task": ["Open the task"],
+    "ui.home.open-tickets": ["Open Tickets"],
     "ui.home.running": ["Running now"],
     "ui.home.show-changed": ["Show them"],
     "ui.home.silent": [
@@ -3535,14 +3540,16 @@
         "step",
         "select",
         {
-          "login": ["Log in to the repository host"],
           "install": ["Install the cedarloom command"],
-          "setup": ["In your project's folder, run"],
+          "login": ["Log in to the repository host"],
+          "setup": ["Set up the first project in its folder"],
+          "build": ["Let CedarLoom build there"],
           "start": ["Start the watcher"],
-          "other": ["Mark a ticket ready"]
+          "other": ["Mark the first ticket ready"]
         }
       ]
     ],
+    "ui.home.step-state": [["state", "select", { "done": ["Done"], "other": ["Not done"] }]],
     "ui.home.task": ["Task"],
     "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],

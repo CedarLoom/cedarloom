@@ -5,6 +5,7 @@ import type { Api } from './api.ts';
 import { hostRoom } from './health-measures.ts';
 import { dataOf } from './load.tsx';
 import { text } from './message.ts';
+import { leadToSteps } from './no-project.tsx';
 import { useOverview } from './overview-read.ts';
 import { Queue } from './queue.tsx';
 import { RoomLine } from './room-line.tsx';
@@ -30,8 +31,7 @@ const Slots = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** The page's tabs, the one the address names open: the start order under the free slots, and the open tickets. */
-export const TicketsPage = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
+const TicketsTabs = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <ViewTabs
     tabs={['queue', 'open']}
     tab={useSearch({ from: '/tickets', select: ({ tab }) => tab })}
@@ -47,3 +47,10 @@ export const TicketsPage = ({ client, watched }: { client: Api; watched: Watched
     }}
   />
 );
+
+/**
+ * The page's tabs, the one the address names open: the start order under the free slots, and the open tickets; the way
+ * to the first steps while there is no project or command.
+ */
+export const TicketsPage = (props: { client: Api; watched: WatchedRepos }): ReactNode =>
+  leadToSteps(props.watched) ?? <TicketsTabs {...props} />;

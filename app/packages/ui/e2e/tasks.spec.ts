@@ -1151,7 +1151,7 @@ test('with no project watched, the tasks, without filters, lead to the first ste
   await expect(main.getByRole('textbox').or(main.getByRole('combobox'))).toHaveCount(0);
   await accessibleInBoth(page);
   await main.getByRole('link', { name: 'Show the first steps' }).click();
-  await expect(main.getByRole('listitem').first()).toContainText('Log in to the repository host');
+  await expect(main.getByRole('listitem').nth(1)).toContainText('Log in to the repository host');
 });
 
 for (const [locale, plain, filtered] of [

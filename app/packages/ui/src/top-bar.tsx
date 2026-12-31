@@ -63,8 +63,8 @@ const watcherLines = (
   ];
 };
 
-// Starts the watcher and reads its runs again; the refusal of a start that failed.
-const useStart = (client: Api): { sending: boolean; failed: string | null; start: () => void } => {
+/** Starts the watcher and reads its runs again; the refusal of a start that failed. */
+export const useStart = (client: Api): { sending: boolean; failed: string | null; start: () => void } => {
   const queries = useQueryClient();
   const starting = useRequest(async () => {
     const done = await client.POST('/api/fix', { body: { kind: 'watcher-start' } });

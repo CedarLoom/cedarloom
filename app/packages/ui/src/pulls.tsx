@@ -7,6 +7,8 @@ import { WithFindings } from './findings.tsx';
 import { useSentAnswers } from './inbox-answers.ts';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { Shown, useRowsFirst } from './load.tsx';
+import { leadToSteps } from './no-project.tsx';
+import type { WatchedRepos } from './watched-repos.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { ChecksBadge } from './pull-badges.tsx';
@@ -127,8 +129,7 @@ const usePulls = (client: Api) =>
     some: ({ pullRequests }) => pullRequests.length > 0,
   });
 
-/** The owner's open pull requests in the watched repositories as `cedarloom pr` lists them, those that need the owner first. */
-export const Pulls = ({ client }: { client: Api }): ReactNode => (
+const PullList = ({ client }: { client: Api }): ReactNode => (
   <Shown {...usePulls(client)} reads="pulls" pending={<Loading />}>
     {({ pullRequests, findings }) => (
       <WithFindings findings={findings}>
@@ -139,3 +140,7 @@ export const Pulls = ({ client }: { client: Api }): ReactNode => (
     )}
   </Shown>
 );
+
+/** The owner's open pull requests in the watched repositories as `cedarloom pr` lists them, those that need the owner first. */
+export const Pulls = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode =>
+  leadToSteps(watched) ?? <PullList client={client} />;
