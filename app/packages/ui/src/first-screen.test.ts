@@ -26,16 +26,19 @@ const overview = {
   findings: [],
 };
 
-const home = (repos: Parameters<typeof watched>[0]): Promise<string> =>
-  renderView('/', () => createElement(Home, { client: api(), watched: watched(repos) }), [
+const home = (repos: Parameters<typeof watched>[0] | Pick<WatchedRepos, 'answered'>): Promise<string> => {
+  const list = repos !== null && 'answered' in repos ? { ...watched(null), answered: repos.answered } : watched(repos);
+  return renderView('/', () => createElement(Home, { client: api(), watched: list }), [
     [['todo'], okAnswer({ steps: [], findings: [] })],
     [['overview'], okAnswer(overview)],
   ]);
+};
 
 it('shows only the first steps while no project is watched', async () => {
   const none = await home([]);
-  expect(none).toContain('cedarloom watch add &lt;owner/repo&gt; &lt;path&gt;');
-  expect(none.match(/<li\b/g)).toHaveLength(4);
+  expect(none).toContain('cedarloom setup');
+  expect(none).toContain('cedarloom ready &lt;owner/repo#n&gt;');
+  expect(none.match(/<li\b/g)).toHaveLength(3);
   expect(none).not.toContain('overview-facts');
   expect(
     await home([{ repo: 'acme/app', workMode: 'active', modeFrom: 'own', wouldStart: null, clone: null }]),
@@ -43,7 +46,16 @@ it('shows only the first steps while no project is watched', async () => {
   // Neither page shows before the list is read, so none changes into the other.
   const unread = await home(null);
   expect(unread).not.toContain('overview-facts');
-  expect(unread).not.toContain('cedarloom watch add');
+  expect(unread).not.toContain('cedarloom setup');
+  // Without the plugin the list is not read: the steps stand in place of its error.
+  const bare = await home({
+    answered: {
+      answer: { response: new Response(null, { status: 503 }), error: { code: 'plugin.missing', params: {} } },
+      kept: null,
+    },
+  });
+  expect(bare).toContain('cedarloom setup');
+  expect(bare).not.toContain('overview-facts');
 });
 
 it('filters the Inbox by everything, questions, approvals, steps, problems and dismissed, and nothing else', async () => {

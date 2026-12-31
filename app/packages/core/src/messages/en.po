@@ -92,6 +92,10 @@ msgid "cli.internal"
 msgstr "CedarLoom stopped on an unexpected error. Please report it with the output above: {url}"
 
 #. js-lingui-explicit-id
+msgid "plugin.missing"
+msgstr "The CedarLoom plugin is not installed. Run cedarloom setup in your project's folder, then load this page again."
+
+#. js-lingui-explicit-id
 msgid "command.missing"
 msgstr "The {command} command is not installed or not on the PATH of cedarloom-app. {command, select, cedarloom {Install it with npm install --global @cedarloom/cli} other {Install it}}, then load this page again."
 

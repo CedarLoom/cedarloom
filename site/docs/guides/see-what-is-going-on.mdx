@@ -26,7 +26,7 @@ Open a terminal of your own and run:
 npx @cedarloom/app
 ```
 
-It prints a link that starts with `http://127.0.0.1:` and opens it in your browser. You should see the page **Home**. While no project is watched, it shows only the command that adds one and the two steps after it.
+It prints a link that starts with `http://127.0.0.1:` and opens it in your browser. You should see the page **Home**. While no project is watched, or the CedarLoom plugin is missing, it shows only the first steps: `cedarloom setup` in your project's folder, `cedarloom start` and `cedarloom ready <owner/repo#n>`.
 
 The app runs on your computer only, until you press Ctrl+C in that terminal. If you close the browser tab, open the printed link again in the same browser.
 
@@ -81,7 +81,7 @@ What every page shows, in full: [Web UI](/app/web-ui).
 
 - **`The cedarloom command is not installed or not on the PATH of cedarloom-app`**: install the command as above, then load the page again.
 - **`This window only reads`**: the app was started by an agent, or in a terminal that an agent opened. It then changes nothing. Start it in a terminal of your own.
-- **`The watcher watches no project yet`**: [add a project](/guides/add-a-project).
+- **`The watcher watches no project yet`**: run `cedarloom setup` in your project's folder.
 - **The page says that the app does not answer.** Start the app again and open the link it prints.
 
 ## Next

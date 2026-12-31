@@ -3536,9 +3536,8 @@
         "select",
         {
           "login": ["Log in to the repository host"],
-          "add": ["Add a project"],
+          "setup": ["In your project's folder, run"],
           "start": ["Start the watcher"],
-          "active": ["Set the project to Active"],
           "other": ["Mark a ticket ready"]
         }
       ]
@@ -4744,7 +4743,7 @@
     "ui.projects.clone-branch": ["the clone's branch"],
     "ui.projects.count": [["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }]],
     "ui.projects.empty": [
-      "The watcher watches no project yet. A new one starts in Maintain, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
+      "The watcher watches no project yet. Run this command in a terminal, in your project's folder:"
     ],
     "ui.projects.failing": [
       ["count", "plural", { "one": ["Main branch fails"], "other": ["#", " main branches fail"] }]

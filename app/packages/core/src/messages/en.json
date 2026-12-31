@@ -414,6 +414,9 @@
       ["required"],
       "."
     ],
+    "plugin.missing": [
+      "The CedarLoom plugin is not installed. Run cedarloom setup in your project's folder, then load this page again."
+    ],
     "project.clone-unknown": [
       ["clone"],
       " is no watched repository whose clone the watcher works in, at the top folder of a Git working tree. Check cedarloom watch list."
