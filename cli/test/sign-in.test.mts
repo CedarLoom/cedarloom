@@ -25,7 +25,7 @@ esac
 `);
   program('codex', `case "$*" in
   'login status') echo 'Not logged in' >&2; exit 1;;
-  login) echo 'Starting local login server on http://localhost:1455.' >&2; echo 'https://auth.openai.com/oauth/authorize?state=s2' >&2; echo $$ > '${home}/pid'; exec sleep 60;;
+  login) echo $$ > '${home}/pid'; echo 'Starting local login server on http://localhost:1455.' >&2; echo 'https://auth.openai.com/oauth/authorize?state=s2' >&2; exec sleep 60;;
   *) exit 1;;
 esac
 `);

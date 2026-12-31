@@ -1,6 +1,6 @@
 // The command line itself: help, no command and an unknown one.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,6 +35,16 @@ process.stdout.write('a line\\n'.repeat(500_000), () => { writeFileSync(${JSON.s
   child.stdout.destroy();
   const [status] = await once(child, 'close');
   assert.deepEqual([status, readFileSync(done, 'utf8')], [3, 'done']);
+});
+
+test('cli: a Node.js too old for engines is named with the versions needed, and one that fits runs', () => {
+  const { env } = setup('{}');
+  const on = (version: string) => spawnSync(process.execPath, ['--import', `data:text/javascript,Object.defineProperty(process.versions,'node',{value:'${version}'})`, CLI, '--version'], { env, encoding: 'utf8' });
+  const old = on('20.19.0');
+  assert.deepEqual([old.status, old.stdout, old.stderr], [1, '', 'cedarloom needs Node.js >=22.18.0 <23 || >=24.3.0, found 20.19.0\n']);
+  const fits = on('22.18.0');
+  assert.deepEqual([fits.status, fits.stderr], [0, '']);
+  assert.match(fits.stdout, /^\d+\.\d+\.\d+/);
 });
 
 test('cli: --help before a -- prints help and runs nothing, whatever stands beside it', async () => {

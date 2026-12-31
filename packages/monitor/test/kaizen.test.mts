@@ -186,7 +186,8 @@ test('improve: owner feedback is the owner\'s replies to the reviewer, each on t
 });
 
 // A clone of acme/widget at its default folder under data, with commit i (1 to count) replacing src/app.js by 2 * i lines, so changing 4 * i - 2 of
-// them, and the lockfile by 100 + i, and the watcher's events for count merged tasks, task i merged by commit i a day ago, task i marked fixed where fixed(i).
+// them, and the lockfile by 100 + i, and the watcher's events for count merged tasks, task i merged by commit i 5 days ago, task i marked fixed
+// a day later where fixed(i), else on the fourth day, which is too late to count. Returns the share fixed again and the threshold.
 function footprints(count: number, fixed: (i: number) => boolean) {
   const root = mkdtempSync(join(tmpdir(), 'footprint-'));
   const clone = join(root, 'data', 'cedarloom', 'clones', 'acme', 'widget');
@@ -197,7 +198,8 @@ function footprints(count: number, fixed: (i: number) => boolean) {
   writeFileSync(join(clone, 'README.md'), 'x\n');
   git('add', '.');
   git('commit', '-q', '-m', 'start');
-  const day = new Date(Date.now() - 86_400_000).toISOString(), later = new Date(Date.now() - 3_600_000).toISOString();
+  const before = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const day = before(5), later = before(4), late = before(1.9);
   const events = [];
   for (let i = 1; i <= count; i++) {
     writeFileSync(join(clone, 'src', 'app.js'), Array.from({ length: 2 * i }, (_, n) => `line ${i} ${n}\n`).join(''));
@@ -206,20 +208,21 @@ function footprints(count: number, fixed: (i: number) => boolean) {
     git('commit', '-q', '-m', `task ${i}`);
     const merge = git('rev-parse', 'HEAD');
     events.push({ event: 'closed', at: day, repo: 'acme/widget', issue: i, pr: 100 + i, state: 'merged', pushed: day, opened: day, ci: [], reviews: [], questions: 0, owner: [], mergeCommit: merge });
-    if (fixed(i)) events.push({ event: 'fixed-after', at: later, repo: 'acme/widget', issue: i, pr: 100 + i, merge, commit: 'f'.repeat(40) });
+    events.push({ event: 'fixed-after', at: fixed(i) ? later : late, repo: 'acme/widget', issue: i, pr: 100 + i, merge, commit: 'f'.repeat(40), title: 'fix: it', share: 1 });
   }
   const state = join(root, 'state');
   mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
   writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  const threshold = () => {
+  const measured = () => {
     const r = spawnSync(process.execPath, [SCRIPT, '--since', '30d'], { env: { ...process.env, XDG_STATE_HOME: state, XDG_DATA_HOME: join(root, 'data') }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    return JSON.parse(r.stdout).footprintThreshold;
+    const { fixedAfterRate, footprintThreshold } = JSON.parse(r.stdout) as Record<string, number | null>;
+    return [fixedAfterRate, footprintThreshold];
   };
-  const first = threshold();
+  const first = measured();
   // Each merge is counted once: the next read needs no clone.
   rmSync(clone, { recursive: true });
-  assert.equal(threshold(), first);
+  assert.deepEqual(measured(), first);
   return first;
 }
 
@@ -227,10 +230,10 @@ test('kaizen footprintThreshold: the lowest percentile of a merged task\'s chang
   // 50 tasks of 2, 6, ... 198 lines. Fixed again: tasks 1 to 10 and 40 to 50. Above the 50th percentile (98 lines, tasks 26 to 50) 11 of
   // 25 are fixed, 0.44, under twice the 0.4 of the rest. Above the 75th (150 lines, tasks 39 to 50) 11 of 12, 0.92, over twice the
   // 0.26 of the rest. Above the 90th (178 lines) 5 tasks are too few.
-  assert.equal(footprints(50, (i) => i <= 10 || i >= 40), 150);
+  assert.deepEqual(footprints(50, (i) => i <= 10 || i >= 40), [0.42, 150]);
   // The same tasks with fewer than 40 merged, or where no percentile holds, give none.
-  assert.equal(footprints(39, (i) => i <= 10 || i >= 30), null);
-  assert.equal(footprints(50, () => false), null);
+  assert.deepEqual(footprints(39, (i) => i <= 10 || i >= 30), [0.513, null]);
+  assert.deepEqual(footprints(50, () => false), [0, null]);
 });
 
 test('kaizen: reference prune: --propose records one proposal for a reference file no session read in 30 days and none for one read on day 29, for one only a sandboxed job read, for one a script reads or while the transcripts do not reach back to the start of the 30 days', () => {

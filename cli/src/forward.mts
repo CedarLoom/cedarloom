@@ -24,7 +24,7 @@ export async function forward(script: string, args: string[], signals: NodeJS.Si
   const { child, ended } = start(script, args, args.includes('--json') || !process.stdout.isTTY ? 'pipe' : 'inherit');
   let printed = false;
   child.stdout?.on('data', () => { printed = true; }).pipe(process.stdout, { end: false });
-  // A closed pipe, the one error cedarloom.mts lets pass: the script still does its work, and what it prints from then on is dropped.
+  // A closed pipe, the one error main.mts lets pass: the script still does its work, and what it prints from then on is dropped.
   process.stdout.on('error', () => child.stdout?.resume());
   for (const signal of signals) process.on(signal, () => { child.kill(signal); });
   const { status, error, message } = await ended;

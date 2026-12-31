@@ -15,10 +15,17 @@ const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const WINDOW_DAYS = 90, MIN_TASKS = 40, MIN_ABOVE = 10;
 const PERCENTILES = [50, 75, 90];
 // A file the footprint leaves out: a lockfile, a test, a snapshot or a generated file.
-const LEFT_OUT = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-shrinkwrap\.json|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock|Pipfile\.lock|bun\.lockb?)$|(?:^|\/)(?:tests?|__tests__|__snapshots__|__generated__|generated|dist|node_modules)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec)\.[^/]+$|\.snap$|\.min\.(?:js|css)$|\.(?:map|pb\.go)$|\.generated\./i;
+const LEFT_OUT = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-shrinkwrap\.json|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock|Pipfile\.lock|bun\.lockb?)$|(?:^|\/)(?:tests?|__tests__|__snapshots__|__generated__|generated|dist|node_modules)\/|(?:^|\/)test_[^/]*$|\.snap$|\.min\.(?:js|css)$|\.(?:map|pb\.go)$|\.generated\./i;
+// A test by its file name, read without its folders: one pattern over the whole path takes quadratic time on a hostile one.
+const TEST_NAME = /[._-](?:test|spec)\.[^/]/i;
 // What run.escalated's reason starts with when the diff's footprint raised the run.
 export const FOOTPRINT_REASON = 'its diff footprint is';
-const counted = (path: string) => !LEFT_OUT.test(path);
+const counted = (path: string) => !LEFT_OUT.test(path) && !TEST_NAME.test(path.slice(path.lastIndexOf('/') + 1));
+// Markdown and translations: by file type, or a data file in a folder of translations.
+const TEXT = /\.(?:mdx?|markdown|po|pot|xlf|xliff|arb|strings)$/i;
+const TRANSLATIONS = /(?:^|\/)(?:i18n|l10n|lang|locales?|messages|translations?)\//i, DATA = /\.(?:json|ya?ml|properties)$/i;
+/** Whether the lines of the file at path are code lines, those a later fix is judged by (tasks.mts fixesAfter). */
+export const isCode = (path: string): boolean => counted(path) && !TEXT.test(path) && !(TRANSLATIONS.test(path) && DATA.test(path));
 
 // A binary file the footprint counts as no lines: an image, a font, an archive, a document or a media file. Any other counted file git reads as binary (a NUL byte
 // in a source file) counts as Infinity: its lines are hidden.
@@ -86,7 +93,7 @@ function thresholdOf(rows: { footprint: number; fixed: boolean }[]): number | nu
 // footprints.json: the footprint of each merge commit counted before, null for an unreadable one, and the rule that counted them. A commit
 // never changes, so each is counted once.
 const COUNTED = join(DIR, 'footprints.json');
-const RULE = [LEFT_OUT, ASSET].join(' ');
+const RULE = [LEFT_OUT, TEST_NAME, ASSET].join(' ');
 function readCounted(): Map<string, number | null> {
   try {
     const kept = JSON.parse(readFileSync(COUNTED, 'utf8')) as { rule: string; commits: Record<string, number | null> };

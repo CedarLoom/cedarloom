@@ -40,6 +40,13 @@ test('antigravity adapter: an MCP tool is judged by its own input, under either 
   assert.equal(mcp('call_mcp_tool', { ServerName: 'box' }).decision, 'deny');
 });
 
+test('antigravity adapter: text typed into a running command and a workflow script are refused, and the other task operations pass', () => {
+  const tool = (name: string, args: object) => answer('hooks/guard/guard.mts', { hookEventName: 'PreToolUse', toolCall: { id: 't8', name, args } });
+  assert.match(tool('manage_task', { Action: 'send_input', TaskId: '1', Input: 'y' }).reason, /types into a running program.*new shell call.*\[guard-error\]$/);
+  assert.match(tool('run_workflow', { Script: 'print(1)', Description: 'x' }).reason, /\[antigravity-workflow\]$/);
+  for (const Action of ['list', 'status', 'kill']) assert.deepEqual(tool('manage_task', { Action, TaskId: '1' }), { decision: 'allow' }, Action);
+});
+
 test('antigravity adapter: write_file and edit_file of an owner\'s file are refused by their Path, another file is allowed', () => {
   const config = machineConfig();
   const write = (name: string, Path: string) => ({ hookEventName: 'PreToolUse', toolCall: { id: 't4', name, args: { Path } } });

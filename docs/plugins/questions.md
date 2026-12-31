@@ -38,6 +38,7 @@ An owner question waits as an issue labeled `cl:needs-decision` in the repositor
 | `cl:from-improve` | the [plan issue](#plan-issues) of the kaizen improvement step: nothing changed; accept its items, or close it |
 | `cl:plan-accepted` | you accept a [plan issue](#plan-issues): its accepted items are filed as issues; only you set it |
 | `cl:uncapped` | lifts the usage caps of its task ([Usage cap](../watcher/start-order.md#stall-and-usage-cap)); only you set it |
+| `cl:hooks-ok` | lets workers start with the hook files the branch changed ([Changed hook files](../watcher/start-order.md#changed-hook-files)); only you set it |
 | `cl:model:<target>`, `cl:effort:<effort>`, `cl:vendor:<agent>` | runs its task on other models than its risk class picks ([Model override](../watcher/start-order.md#model-override)); only you set them |
 | `cl:risk:low`, `cl:risk:medium`, `cl:risk:high`, `cl:risk:critical` | sets its task's risk class, the highest one where there are several; a session may add one, and only you remove one ([Risk label](../watcher/start-order.md#risk-label)) |
 | `cl:needs-human` | waits for you: the watcher starts no work on it until you remove the label |

@@ -46,6 +46,24 @@ function startFile(env: NodeJS.ProcessEnv, keys: Keys) {
     holds: (path: string) => file.holds(path) || keys(path).some((key) => links.some((l) => l.startsWith(`${key}/`))),
   };
 }
+// Whether a path makes or changes a plugin Claude Code loads without an install: any file in dev-mods, and in a skills folder the manifest that makes
+// a skill a plugin, or in the user's a file of a skill that has one. tree: the path may stand for a whole folder, so one put into the user's skills counts too.
+// The real path, its last folder that is there followed.
+const real = (path: string): string => (existsSync(path) || dirname(path) === path ? whole(path) : join(real(dirname(path)), basename(path)));
+const SKILL_MANIFEST = /\/\.claude\/skills\/[^/]+\/\.claude-plugin(?:\/|$)/;
+function loosePlugin(env: NodeJS.ProcessEnv, keys: Keys): (path: string, tree: boolean) => boolean {
+  const folder = HOSTS.claude.stateFolder(env), skillsFolder = join(folder, 'skills');
+  const mods = identity([], [join(folder, 'dev-mods')], keys), skills = identity([], [skillsFolder], keys), itself = identity([skillsFolder], [], keys);
+  // The folder of the skill a path stands in, the skills folder for itself; null where the path leads there by a link further down.
+  const skillOf = (path: string): string | null => (itself.is(path) || itself.is(dirname(path)) ? path : dirname(path) === path ? null : skillOf(dirname(path)));
+  return (path, tree) => {
+    if (mods.is(path) || [resolve(path), real(path)].some((p) => SKILL_MANIFEST.test(diskFold(p)))) return true;
+    if (!skills.is(path)) return false;
+    const skill = skillOf(resolve(path)) ?? skillOf(real(path));
+    if (skill === null || skill === resolve(path) || skill === real(path)) return tree;
+    return identity([], [join(skill, '.claude-plugin')], keys).is(path) || existsSync(join(skill, '.claude-plugin'));
+  };
+}
 // A host settings file of any project by its name, Claude Code's and OpenCode's alone, and the folders that hold them.
 const named = (files: string[]) => new RegExp(`\\/(?:${files.join('|')})$`);
 const CLAUDE_SETTINGS = named(HOSTS.claude.switches.project);
@@ -182,12 +200,14 @@ function setsPath(before: string, after: string): boolean {
 
 /** The rule of a file tool's call that writes the installed plugin or zsh's start file, or that turns the hooks or the plugin off or sets a
  * PATH in a host settings file; in a worker CedarLoom started (CEDARLOOM_WORKER), also of one that changes the env block of a Claude Code
- * settings file, which would reach its own hooks. tree: the call may move or remove a folder whole, so one above these counts too. Null for any other. */
+ * settings file, which would reach its own hooks, or that makes or changes a plugin Claude Code loads without an install. tree: the call may move or remove a folder whole, so one above these counts too. Null for any other. */
 export function switchedByFile(toolName: unknown, input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv, keys: Keys, tree = false): RuleId | null {
   const [user, plugin, zsh] = [settings(env, keys), installed(env, keys), startFile(env, keys)];
   // The user's Claude Code settings also before they are made: a custom config folder's path alone does not name them.
   const claudeUser = identity(HOSTS.claude.switches.settings(env), [], keys);
+  const loose = env['CEDARLOOM_WORKER'] ? loosePlugin(env, keys) : () => false;
   const ruleOf = (path: string): RuleId | null => {
+    if (loose(path, tree) && held('guard-switch')) return 'guard-switch';
     if ((plugin.is(path) || (tree && (plugin.holds(path) || user.holds(path)))) && held('guard-switch')) return 'guard-switch';
     if ((zsh.is(path) || (tree && zsh.holds(path))) && held('guard-shell')) return 'guard-shell';
     if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return null;
@@ -321,7 +341,7 @@ export function switchedByShell(command: string, calls: string[][], written: str
     if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '') && held('guard-switch')) return 'guard-switch';
   }
   const readFrom = (ones: string[][]) => readings(command, ones, written, start, env, () => [...above([...settingsFiles(env), ...lists(env), ...plugins(env), ...ownerFiles(env), ...ownerFolders(env), ...startFiles(env)]), ...PROJECT_FOLDERS]);
-  const reads = readFrom(calls);
+  const reads = readFrom(calls), loose = loosePlugin(env, keys);
   const [user, plugin, isLinked] = [settings(env, keys), installed(env, keys), linked(env, keys)];
   // A shell that keeps its folder stays out of the folders whose every file is guarded, where any later name is one of them. An option
   // that starts one command there leaves the shell where it is.
@@ -338,6 +358,8 @@ export function switchedByShell(command: string, calls: string[][], written: str
     // Behind a / the link is followed, into the checkout.
     || [...gone, ...made.filter((path) => !path.endsWith('/'))].some(isLinked)
     || made.some((path) => user.is(path) || projectSettings(path))
+    // Also by the folder made for it, as a cd into one that is not there yet is not followed.
+    || (!!env['CEDARLOOM_WORKER'] && (made.some((path) => loose(path, true)) || reads.some(({ calls: ones, folders }) => ones.some(([name = '', ...words]) => program(name) === 'mkdir' && words.some((w) => folders.some((folder) => loose(from(folder, expand(shown(w), env)), false)))))))
     || gone.some((path) => (user.is(path) || projectSettings(path)) && fileTurnsOff(path, read(path), '', env, keys));
   if (off && held('guard-switch')) return 'guard-switch';
   if (!held('guard-shell')) return null;

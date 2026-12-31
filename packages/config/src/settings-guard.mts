@@ -13,7 +13,7 @@ import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
 // filed through the issue template, shape one a shape run may plan and refine, refine one whose text a refine step may rewrite, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
 // one the owner parked, followUp one found during other work, removalOk the owner's consent to a removal, fromBacklog, fromMaintain
-// and fromImprove a plan's source, and uncapped the lift of a task's usage caps. model, effort and vendor are prefixes: a label <prefix>:<value>
+// and fromImprove a plan's source, uncapped the lift of a task's usage caps, and hooksOk the owner's word that workers may start with the hook files a branch changed. model, effort and vendor are prefixes: a label <prefix>:<value>
 // overrides a task's models (model-override.mts).
 export const LABELS = {
   ready: 'cl:ready-for-agent',
@@ -32,6 +32,7 @@ export const LABELS = {
   fromMaintain: 'cl:from-maintain',
   fromImprove: 'cl:from-improve',
   uncapped: 'cl:uncapped',
+  hooksOk: 'cl:hooks-ok',
   model: 'cl:model',
   effort: 'cl:effort',
   vendor: 'cl:vendor',
@@ -286,7 +287,7 @@ const LABEL_TITLES: Record<LabelRole, string> = {
   ready: 'Ready for an agent', session: 'A worker is on it', needsHuman: 'Waiting for you', decision: 'Question for you', triage: 'Needs sorting',
   shape: 'Needs shaping', refine: 'Text may be rewritten', plan: 'Plan without starting', planAccepted: 'Plan you accepted', deferred: 'Parked for later',
   followUp: 'Found during other work', removalOk: 'Removal allowed', fromBacklog: 'Planned from backlog', fromMaintain: 'Planned from maintenance',
-  fromImprove: 'Planned from Kaizen', uncapped: 'No usage caps', model: 'Model override prefix', effort: 'Effort override prefix',
+  fromImprove: 'Planned from Kaizen', uncapped: 'No usage caps', hooksOk: 'Changed hooks may run', model: 'Model override prefix', effort: 'Effort override prefix',
   vendor: 'Vendor override prefix', risk: 'Risk level prefix',
 };
 const word = (re: RegExp, rule: string, description: string) => ruled(rule, pattern(re, description));
@@ -346,7 +347,7 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
 // model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
 // <prefix>:<class> sets a task's risk class (riskLabel), the highest one counting, so a session may add one (sessionRisks) and remove none.
 // ready holds the ready label, which a session adds only where autonomy.actions.ready passes it (not an owner's label).
-export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
+export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'hooksOk' | 'ready' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
 export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => fold(name).startsWith(`${prefix}:`));
 export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => fold(name).startsWith(`${prefix}:`));
 // The risk labels a session may add: of a prefix whose labels hold a double colon critical alone, as GitLab keeps one label of a scope (scope::value) and drops the other.
@@ -357,14 +358,14 @@ export const readyClass = (o: OwnerLabels | null, labels: string[], added: strin
   (o && labelRisk(labels, o.risk) && labelRisk([...labels, ...added], o.risk)) ?? 'critical';
 // Whether a session may not add a label, its name folded.
 export const ownerOnlyLabel = (o: OwnerLabels, name: string) =>
-  [...o.removalOk, ...o.planAccepted, ...o.uncapped].includes(name) || overrideLabel(o, name) || (riskLabel(o, name) && !sessionRisks(o).includes(name));
+  [...o.removalOk, ...o.planAccepted, ...o.uncapped, ...o.hooksOk].includes(name) || overrideLabel(o, name) || (riskLabel(o, name) && !sessionRisks(o).includes(name));
 export function ownersOf(env: Env): OwnerLabels {
   type Sections = Record<string, { labels?: Partial<Labels> } | undefined>;
   const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; owners?: Sections; repos?: Sections };
   const sections = [doc.labels, ...[...Object.values(doc.owners ?? {}), ...Object.values(doc.repos ?? {})].map((entry) => entry?.labels)];
   const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map(fold))];
   // The hook reads the user file only, so it guards the yielded vendor name too, whichever layer makes the vendor role yield.
-  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), ready: names('ready'), model: names('model'), effort: names('effort'), vendor: [...names('vendor'), VENDOR_YIELDS], risk: names('risk') };
+  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), hooksOk: names('hooksOk'), ready: names('ready'), model: names('model'), effort: names('effort'), vendor: [...names('vendor'), VENDOR_YIELDS], risk: names('risk') };
 }
 
 // The settings only the owner changes, as dotted paths: what CedarLoom may do without the owner, what it spends, whose work it takes and

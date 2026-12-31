@@ -17,7 +17,11 @@ const ACTIONS = 'github-actions[bot]';
 
 type Facts = { admin: boolean; push: boolean; open: boolean; defaultBranch: string; org: string | null; autoMerge: boolean | null; deletes: boolean | null; security: Record<string, { status?: string } | undefined> | null };
 // What GitHub's answer about repo itself says: one call for every part that takes some of it, so the reads ahead (read-ahead.mts) make it once.
-export const repositoryFacts = (gh: (...args: string[]) => string, repo: string) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), push: (.permissions.push == true), open: (.visibility == "public"), defaultBranch: (.default_branch // ""), org: (if .owner.type == "Organization" then .owner.login else null end), autoMerge: .allow_auto_merge, deletes: .delete_branch_on_merge, security: .security_and_analysis}')) as Facts;
+export const repositoryFacts = (gh: (...args: string[]) => string, repo: string): Facts => {
+  const out = gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), push: (.permissions.push == true), open: (.visibility == "public"), defaultBranch: (.default_branch // ""), org: (if .owner.type == "Organization" then .owner.login else null end), autoMerge: .allow_auto_merge, deletes: .delete_branch_on_merge, security: .security_and_analysis}');
+  if (!out.trim()) throw new Error(`GitHub gave an empty answer for the repository ${repo}`);
+  return JSON.parse(out) as Facts;
+};
 
 export const githubRuleChanges = (run: Run): Pick<RepositoryProvider, 'ruleOffer' | 'applyRuleChange' | 'identity'> => {
   const gh = (...args: string[]) => run(args);

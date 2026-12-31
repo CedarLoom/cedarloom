@@ -162,6 +162,8 @@ const GROUPS = {
     // which required check each kind of run gives (ci-jobs.test.mjs), which runs get their macOS jobs again (macos-rerun.mjs), and
     // the pictures of a pull request's text (pr-pictures.mjs).
     ['Changes', [node('--test', '.github/scripts/changes.test.mjs', '.github/scripts/check.test.mjs', '.github/scripts/ci-jobs.test.mjs', '.github/scripts/macos-rerun.test.mjs', '.github/scripts/pr-pictures.test.mjs', '.github/scripts/test-temp.test.mjs')]],
+    // A merge of two message catalogs loses no message (solve-conflicts.mjs).
+    ['Conflicts', [node('--test', '.github/scripts/solve-conflicts.test.mjs')]],
     // The budget in .github/token-budget.json binds here; the job `static` of ci.yml also writes a pull request's change into its summary.
     ['Token budget', [node('--test', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],

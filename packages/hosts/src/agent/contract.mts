@@ -40,7 +40,9 @@ type Common = { program: string; models?: (file: string) => Promise<string[]>; r
 // any other end; at: when the output was last written. limitInText: the same patterns matched against plain terminal output (for session
 // providers reading terminal output), where the agent prints a text limit message. readUsage: the agent's usage reading, which never throws. refuseBranchHooks
 // and refuseUntrustedHooks throw where a worker on the agent would run hooks of the branch or the main checkout (branch: its worktree,
-// or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks. refuseHooksOff
+// or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks. hookFiles: the paths from
+// a project's root, folded, that hold the agent's hooks or the servers it starts, or a link in place of their folder: the watcher starts no
+// worker where the branch changed one, until the owner says so (packages/watcher/src/starts/branch-hooks.mts). refuseHooksOff
 // throws where a worker started with the agent's flags would run without the CedarLoom hooks; boxed: it runs in a sandbox. session: how
 // to open the worker's own session on this machine: its id in the worker's output (null when it names none) and the program's arguments;
 // container: whether a container worker's session opens here too. turns: the runs in a worker's output, each with its session id (null
@@ -61,6 +63,7 @@ export type WorkerProvider = Common & {
   limitInText?: (output: string, at: number) => { resetsAt: number | null } | null;
   readUsage: (now: number) => Promise<AgentUsage>;
   refuseBranchHooks: (branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) => void;
+  hookFiles?: RegExp;
   refuseUntrustedHooks?: () => void;
   refuseHooksOff?: (boxed?: boolean) => void;
   session?: { id: (output: string) => string | null; open: (id: string) => string[]; container: boolean };

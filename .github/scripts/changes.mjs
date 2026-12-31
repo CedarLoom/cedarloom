@@ -77,7 +77,8 @@ export const AREAS = {
   // doctor.test.mts builds the plugin.
   cli: ['cli/', 'plugins/', 'packages/', 'extensions/', '.github/scripts/build.mjs', ...TEST_ENV],
   get contract() { return ['cli/', 'plugins/', 'packages/', 'extensions/', ...readerFiles(), 'site/schema/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)]; },
-  get app() { return ['app/', ...appImports(), 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'ci/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },
+  // The graph reads no .js file, such as the app's bin and the version check it imports.
+  get app() { return ['app/', ...appImports(), 'packages/shared/src/node-range.js', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'ci/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },
 };
 
 // The live srt tests and what they import, statically or by import(), through the packages and the plugin's own files. What they reach only

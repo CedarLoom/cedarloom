@@ -3421,7 +3421,7 @@ msgstr "Settings for all {owner} projects"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "The watcher watches no project yet. A new one starts in Maintain, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
+msgstr "The watcher watches no project yet. Run this command in a terminal, in your project's folder:"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.none"
@@ -6013,7 +6013,7 @@ msgstr "Task"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Log in to the repository host} add {Add a project} start {Start the watcher} active {Set the project to Active} other {Mark a ticket ready}}"
+msgstr "{step, select, login {Log in to the repository host} setup {In your project's folder, run} start {Start the watcher} other {Mark a ticket ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"
@@ -9074,6 +9074,14 @@ msgstr "Planned from maintenance"
 #. js-lingui-explicit-id
 msgid "ui.schema.repos.labels.fromMaintain.2"
 msgstr "The name of the fromMaintain label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.hooksOk"
+msgstr "Changed hooks may run"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.hooksOk.2"
+msgstr "The name of the hooksOk label."
 
 #. js-lingui-explicit-id
 msgid "ui.schema.repos.labels.model"

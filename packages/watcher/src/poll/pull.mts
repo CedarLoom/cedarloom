@@ -33,7 +33,7 @@ import { pickable, pickAt } from '../runs/plan.mts';
 import { movedReviews, reviewAfterOf } from '../starts/brief.mts';
 import { stopFollowUp } from '../starts/follow-up.mts';
 import { asPending, type Lost, rerunLost } from '../starts/lost-runner.mts';
-import { followUpPull, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
+import { followUpPull, liftHooks, mergedInCode, reviewPull } from '../starts/pull-follow-up.mts';
 import { greenWait, held, releaseComment, staleSession, withoutBots, WORKTREE_MINUTES } from '../watch.mts';
 import { decidePull, handedBack, reviewThreads } from './decide-pull.mts';
 import { queueOnce } from './queue-faults.mts';
@@ -193,7 +193,7 @@ function pullHold(p: PullPoll): PullHold {
   const cut = asked?.cut ?? null;
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
-  const lifted = liftApproved(p, !taken && !isOff && mergesItself(cfg.answers));
+  const lifted = liftApproved(p, !taken && !isOff && mergesItself(cfg.answers)) || (!taken && !isOff && liftHooks(p));
   const lead = running ? null : leadAt(pr);
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held({ ...shown, labels: pr.labels }, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.

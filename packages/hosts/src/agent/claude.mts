@@ -126,8 +126,9 @@ export const claude = {
   said,
   limitInText: (output, at) => limitMessage(output, at, false),
   readUsage,
-  // A branch's hooks refuse a Codex worker only.
   refuseBranchHooks: () => {},
+  // Its settings, the hook scripts beside them, its MCP servers, and in its skills folder a skill that is a plugin.
+  hookFiles: /^(?:\.mcp\.json|\.claude(?:\/(?:settings(?:\.local)?\.json|hooks(?:\/.*)?|skills(?:\/[^/]+(?:\/(?:\.claude-plugin(?:\/.*)?|hooks(?:\/.*)?|\.mcp\.json))?)?))?)$/,
   session: { id: (output) => turns(output).findLast((r) => r.session !== null)?.session ?? null, open: (id) => ['--resume', id], container: true },
   turns,
   resume: (w, session, text, extra = []) => args(w, 'print', text, [...extra, '--resume', session, '--allow-account-switch']),

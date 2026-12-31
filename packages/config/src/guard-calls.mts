@@ -98,7 +98,7 @@ export const holdsOwnerLabel = (text: string) => {
   if (owners === null) return true;
   const lower = fold(text);
   const risks = sessionRisks(owners);
-  return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
+  return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...owners.hooksOk, ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
     owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !risks.some((label) => `${p}:${after}`.startsWith(label))));
 };
 

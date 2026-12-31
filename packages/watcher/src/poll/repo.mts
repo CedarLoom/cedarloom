@@ -18,7 +18,7 @@ import type { RedBranch } from './default-branch.mts';
 import type { SessionReads } from './sessions.mts';
 
 // The labels each repository the watcher polls has, by role, with their descriptions.
-export const LABELS: [LabelRole, string][] = [['session', 'A session works on this pull request'], ['needsHuman', 'Waits for the owner'], ['fromBacklog', "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], ['fromMaintain', "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.'], ['plan', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'], ['uncapped', 'Lifts the usage caps of this task when a writer adds it']];
+export const LABELS: [LabelRole, string][] = [['session', 'A session works on this pull request'], ['needsHuman', 'Waits for the owner'], ['fromBacklog', "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], ['fromMaintain', "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.'], ['plan', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'], ['uncapped', 'Lifts the usage caps of this task when a writer adds it'], ['hooksOk', 'Workers may start with the hook files the branch changed, as they are when a writer adds it']];
 export type RepoRead = NonNullable<ReturnType<typeof repoConfig>>;
 type Scoped = Poll['scoped'] extends Map<string, infer S> ? S : never;
 // One repository as this poll reads it, which each of its steps takes.

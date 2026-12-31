@@ -1,8 +1,8 @@
-// The guard's judge of git: a call that prints the stored credentials, runs an alias the guard cannot read or pushes a tag, which is a release.
+// The guard's judge of git: a call that prints the stored credentials, runs an alias the guard cannot read, pushes a tag, which is a release, or pushes to another owner's repository.
 import { held } from '@cedarloom/config/guard-names';
 import { DEEP_ALIAS } from './calls.mts';
 import { GIT_VALUES } from './commands.mts';
-import { pushesLocally, pushFolders, pushedTags } from './git-push.mts';
+import { pushesElsewhere, pushesLocally, pushFolders, pushedTags } from './git-push.mts';
 import { filled } from './unwrap.mts';
 import { type RuleTexts, SHARED } from '@cedarloom/config/guard-rules';
 
@@ -12,6 +12,7 @@ export const TEXTS: RuleTexts<'git'> = {
   'git-credentials': { description: 'a command that prints or changes the gh token', reason: SHARED.ownerDoes, match: 'git credential fill, and the get of a credential helper', examples: { refused: ['git credential fill'], passes: ['git config credential.helper'] } },
   'git-tag-push': { ...SHARED.release, match: 'A git push that names a tag or sends all tags, by its words or by the settings of the repository', examples: { refused: ['git push origin --tags'], passes: ['git push origin HEAD'], when: 'no setting of the repository makes a push send tags' } },
   'git-push-unread': { description: 'a push it cannot read', reason: 'The guard cannot tell whether this is a branch or a tag; push it as one command of its own, from inside the repository. If that is refused too, ask the owner to push it.', match: 'A git push that may hold a tag, where the guard cannot tell', examples: { refused: ['git fetch --tags && git push origin topic'], passes: ['git push origin topic'], when: 'topic is a branch' } },
+  'git-push-elsewhere': { description: "a push to a repository of another owner than origin's, or to a remote it cannot read", reason: 'Push to origin, or write out the remote. The owner pushes elsewhere themselves, or sets `guard.rules.git-push-elsewhere.action` to `allow` or `ask` in a terminal, with `cedarloom config set`.', match: "A git push to an address or a remote that is not on this machine, not of the owner of origin, not the only remote of the repository and not a repository the watcher reads", examples: { refused: ['git push https://example.com/p/q.git HEAD'], passes: ['git push origin HEAD', 'git push ../backup.git HEAD'] } },
 };
 
 // A command that makes tags before its push may: git tag, clone, a fetch or pull of tags (--tags, --tag, -t among bundled switches, a tag
@@ -59,5 +60,6 @@ export function gitCategory(args: string[], command: string) {
   const dirs = sub === 'push' && !huge ? pushFolders(command, options, rest) : null, maybeSet = huge || SETS_PUSH.test(bare(command));
   const pushed = sub === 'push' ? pushedTags(rest, dirs, fresh, set, maybeSet) : null;
   if (pushed && [...pushed.tags, ...(pushed.unread ? [undefined] : [])].some((tag) => held('git-tag-push', tag))) return 'git-tag-push';
-  return pushed?.unsure && held('git-push-unread') && (maybeSet || !pushesLocally(pushed.remote, dirs, command)) ? 'git-push-unread' : null;
+  if (pushed?.unsure && held('git-push-unread') && (maybeSet || !pushesLocally(pushed.remote, dirs, command))) return 'git-push-unread';
+  return sub === 'push' && held('git-push-elsewhere') && pushesElsewhere(rest, dirs) ? 'git-push-elsewhere' : null;
 }
