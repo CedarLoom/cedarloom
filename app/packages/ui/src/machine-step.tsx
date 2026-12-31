@@ -2,12 +2,11 @@ import { AGENT_NAMES, KnownAgent } from '@cedarloom/core';
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
-import { outcomeOf, SentAnswer } from './action.tsx';
+import { type Outcome, outcomeOf, SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
-import { AttentionFailures } from './attention.tsx';
 import { useReadOnly } from './client-context.ts';
 import { CopyLine } from './copy-line.tsx';
-import { dataOf, focusedInPlace, refusalOf, type Renewed, useAnswer } from './load.tsx';
+import { dataOf, focusedInPlace, refusalOf, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { QuestionBox } from './question.tsx';
@@ -73,40 +72,44 @@ const AgentLine = ({ client, found, lacks }: { client: Api; found: Found; lacks:
   );
 };
 
-// The install after a yes, and why it failed.
-const useInstall = (client: Api) => {
+// The install after a yes, and what it answered. `due` keeps the agents of one that failed, which may have the plugin but no models.
+const useInstall = (client: Api, hosts: Setup['hosts']) => {
   const queries = useQueryClient();
   const [asked, setAsked] = useState<'no' | 'yes' | 'cancelled'>('no');
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<Outcome>();
+  const [tried, setTried] = useState<Setup['hosts']>([]);
+  const due = hosts.length > 0 ? hosts : tried;
   const install = async (): Promise<void> => {
     setSending(true);
-    setFailed(null);
+    setOutcome(undefined);
+    setTried(due);
     try {
       const done = await outcomeOf(
         () => client.POST('/api/setup/machine'),
         ({ output }) => output,
       );
-      setFailed('failed' in done ? done.failed : null);
+      setOutcome(done);
+      if ('shown' in done) setTried([]);
     } catch {
-      setFailed(text('ui.unreachable'));
+      setOutcome({ failed: text('ui.unreachable') });
     }
     setSending(false);
     setAsked('no');
     await queries.invalidateQueries();
   };
-  return { asked, setAsked, sending, failed, install };
+  return { asked, setAsked, sending, outcome, due, install };
 };
 
-// The button that installs the plugin after a yes, and why the install failed; it stays while either shows.
+// The button that installs the plugin after a yes, and what the install answered, which takes the focus.
 const InstallPlugin = ({ client, hosts }: { client: Api; hosts: Setup['hosts'] }): ReactNode => {
   const readOnly = useReadOnly();
-  const { asked, setAsked, sending, failed, install } = useInstall(client);
+  const { asked, setAsked, sending, outcome, due, install } = useInstall(client, hosts);
   if (readOnly) return null;
-  const agents = hosts.map((host) => AGENT_NAMES[host]).join(', ');
+  const agents = due.map((host) => AGENT_NAMES[host]).join(', ');
   return (
     <>
-      {hosts.length > 0 &&
+      {due.length > 0 &&
         (asked === 'yes' ? (
           <QuestionBox
             label={text('ui.machine.install')}
@@ -129,36 +132,35 @@ const InstallPlugin = ({ client, hosts }: { client: Api; hosts: Setup['hosts'] }
             {text('ui.machine.install')}
           </Button>
         ))}
-      <SentAnswer failed={failed} focus />
+      <SentAnswer {...outcome} focus />
     </>
   );
 };
 
 /** The agents found with their states, and what the computer lacks of them. */
-export const MachineAgents = ({ client, machine }: { client: Api; machine: Renewed<Setup> }): ReactNode => {
-  const setup = dataOf(machine.answered);
-  if (setup === null) return <AttentionFailures asked={[machine]} />;
-  const { agents, hosts, codexHooks } = setup;
-  return (
-    <Stack gap="xs" align="flex-start">
-      {agents.length === 0 && (
-        <>
-          <Text size="sm">{text('ui.machine.none')}</Text>
-          <Group gap="sm">
-            {KnownAgent.options.map((agent) => (
-              <InstallAgent key={agent} agent={agent} />
-            ))}
-          </Group>
-        </>
-      )}
-      {agents.map((found) => (
-        <AgentLine key={found.agent} client={client} found={found} lacks={hosts.includes(found.agent)} />
-      ))}
-      {(hosts.length > 0 || agents.some(({ agent }) => agent === 'opencode')) && (
-        <CopyLine line="cedarloom setup --machine" />
-      )}
-      <InstallPlugin client={client} hosts={hosts} />
-      {codexHooks !== null && <Text size="sm">{text('ui.machine.codex-hooks', { fix: codexHooks })}</Text>}
-    </Stack>
-  );
-};
+export const MachineAgents = ({ client, machine }: { client: Api; machine: Renewed<Setup> }): ReactNode => (
+  <Shown answered={machine.answered} again={machine.again} pending={null}>
+    {({ agents, hosts, codexHooks }) => (
+      <Stack gap="xs" align="flex-start">
+        {agents.length === 0 && (
+          <>
+            <Text size="sm">{text('ui.machine.none')}</Text>
+            <Group gap="sm">
+              {KnownAgent.options.map((agent) => (
+                <InstallAgent key={agent} agent={agent} />
+              ))}
+            </Group>
+          </>
+        )}
+        {agents.map((found) => (
+          <AgentLine key={found.agent} client={client} found={found} lacks={hosts.includes(found.agent)} />
+        ))}
+        {(hosts.length > 0 || agents.some(({ agent }) => agent === 'opencode')) && (
+          <CopyLine line="cedarloom setup --machine" />
+        )}
+        <InstallPlugin client={client} hosts={hosts} />
+        {codexHooks !== null && <Text size="sm">{text('ui.machine.codex-hooks', { fix: codexHooks })}</Text>}
+      </Stack>
+    )}
+  </Shown>
+);

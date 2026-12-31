@@ -275,11 +275,13 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;
   const first = useFirstTaskDue(client, ended);
   const machine = useMachineSetup(client, machineDue(repos, first.due));
+  const machineRead = useOnceTrue(machine.answered !== null);
   // Whether a project is watched decides the whole page, so it waits for that list rather than change under the reader.
   if (repos.answered === null) return <Pending reads="repos" />;
   const alone = stepsAlone(client, repos, machine, answers);
   if (alone !== null) return alone;
-  if (first.reading) return <Pending reads={undefined} />;
+  // The steps wait for the agents too, so these push nothing down.
+  if (first.reading || (first.due && !machineRead)) return <Pending reads={undefined} />;
   const watched = dataOf(overview.answered);
   const refs = watched === null ? null : refsOf(watched, ended, { now, links });
   return (

@@ -14,7 +14,7 @@ import { untrustedHooks } from './plugin-update.mts';
 import { onPath, run } from './process.mts';
 import { SKILLS } from './skills-bundle.mts';
 import { userDoc } from './user-config.mts';
-import { type Doc, isObject } from './values.mts';
+import { type Doc, isObject, warn } from './values.mts';
 
 // Where to get each program the setup needs.
 const FROM: Record<Agent | 'git' | 'gh', string> = {
@@ -149,7 +149,9 @@ export async function setupMachine(c: Machine) {
     // The write checks the config with the plugin agent's loader: at's where the config names no agent.
     useAgent(at);
     try { return { planned, ...proposedRoles(scriptIn(pluginFolder(at), 'skills/setup/scripts/agents.mts'), found, planned) }; } catch (e) {
-      return { planned, items: [], tables: '', steps: [`models: not proposed, fix this first: ${(e as Error).message.trim()}`] };
+      const step = `models: not proposed, fix this first: ${(e as Error).message.trim()}`;
+      if (c.yes) warn(step);
+      return { planned, items: [], tables: '', steps: [step] };
     }
   };
   let plan = planModels();
@@ -179,7 +181,7 @@ export async function setupMachine(c: Machine) {
   const again = `cedarloom setup --machine${c.agents ? ` --agents ${c.agents.join(',')}` : ''}`;
   const done = 'next: cedarloom setup in the folder of your project';
   if (!hosts.length && !plan?.items.length) {
-    console.log(found.length ? `nothing to change\n${done}` : `next: ${again}, once an agent is installed`);
+    console.log(process.exitCode ? `next: ${again}` : found.length ? `nothing to change\n${done}` : `next: ${again}, once an agent is installed`);
     return;
   }
   if (!c.yes && !process.stdin.isTTY) {

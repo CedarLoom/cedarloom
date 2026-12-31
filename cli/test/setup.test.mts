@@ -356,4 +356,9 @@ test('cli: setup --machine outside a clone names what is missing, installs the p
   assert.equal(questions, 2, out);
   assert.ok(existsSync(installed), out);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).agents, ['antigravity'], out);
+
+  // Models that cannot be proposed fail a run with --yes, which would else look done.
+  const failed = spawnSync(process.execPath, [CLI, 'setup', '--machine', '--yes'], { cwd: home, env: { ...env, PATH: bin, TMPDIR: join(home, 'none') }, encoding: 'utf8' });
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.match(failed.stderr, /models: not proposed/);
 });

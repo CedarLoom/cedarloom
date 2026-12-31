@@ -25,6 +25,7 @@ const answers = {
   'todo --json': () => recorded('todo.json'),
   'doctor --json': () => recorded('doctor.json'),
   'setup --machine --json': () => recorded('setup-machine.json'),
+  'setup --machine --yes': () => 'nothing to change\n',
   'health --json': () => recorded('health.json'),
   'clean --dry-run --json': () => recorded('clean.json'),
   'export --json': () => recorded('export.json'),

@@ -35,12 +35,13 @@ test('setup: the plugin installs after a yes, a failure shows its reason and is 
       'GET /api/setup/machine': () => [200, found],
       'POST /api/setup/machine': () => {
         installs += 1;
+        // The first one installs the plugin, then fails to set the models.
+        found = machineSetup([{ agent: 'claude' }]);
         if (installs === 1)
           return [
             502,
             { code: 'command.failed', params: { command: 'cedarloom setup', exitCode: 1, message: reason } },
           ];
-        found = machineSetup([{ agent: 'claude' }]);
         return [200, { output: 'installed' }];
       },
     },
@@ -60,6 +61,7 @@ test('setup: the plugin installs after a yes, a failure shows its reason and is 
   await expect(agents).toContainText('Claude: ready');
   await expect(agents).toContainText('Done');
   await expect(install).toHaveCount(0);
+  await expect(agents.getByText('installed', { exact: true })).toBeFocused();
 });
 
 test('setup: an app that only reads shows the states and commands without buttons', async ({ page }) => {
