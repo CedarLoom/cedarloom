@@ -3213,7 +3213,7 @@ msgstr "# eingeben für Pull Requests und Tickets, > für Aktionen. Pfeiltasten 
 
 #. js-lingui-explicit-id
 msgid "ui.palette.action"
-msgstr "{action, select, doctor {Doctor ausführen} stop {Watcher stoppen} other {{action}}}"
+msgstr "{action, select, doctor {Doctor ausführen} stop {Watcher stoppen} restart {Watcher neu starten} other {{action}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.feature"
@@ -9870,6 +9870,38 @@ msgstr "Tickets öffnen"
 #. js-lingui-explicit-id
 msgid "ui.home.hide-steps"
 msgstr "Erste Schritte ausblenden"
+
+#. js-lingui-explicit-id
+msgid "ui.watcher.action"
+msgstr "{action, select, restart {Neu starten} stop {Stoppen} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.watcher.restart"
+msgstr "{done, select, true {Der Watcher wurde neu gestartet. Seine Worker laufen weiter.} other {Der Watcher wird neu gestartet. Seine Worker laufen weiter.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.watcher.stop-ask"
+msgstr "Das stoppt den Watcher und beendet {workers, plural, =0 {keinen Worker, da keiner läuft} one {# Worker, dessen Job dort endet, wo er ist} other {# Worker, deren Jobs dort enden, wo sie sind}}."
+
+#. js-lingui-explicit-id
+msgid "ui.clean.title"
+msgstr "Aufräumen"
+
+#. js-lingui-explicit-id
+msgid "ui.clean.ask"
+msgstr "Jetzt aufräumen? Neben den Ordnern unten werden auch ungenutzte Container, Images, Arbeitsordner von Sitzungen und gemergte Branches entfernt."
+
+#. js-lingui-explicit-id
+msgid "ui.clean.none"
+msgstr "Keine."
+
+#. js-lingui-explicit-id
+msgid "ui.clean.list"
+msgstr "{list, select, going {Wird entfernt} cleared {Entfernt} kept {Bleibt} other {{list}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.clean.freed"
+msgstr "{done, select, true {{size} aus den aufgeführten Ordnern freigegeben.} other {Der Watcher räumt auf. Bisher freigegeben: {size}.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.take.action"

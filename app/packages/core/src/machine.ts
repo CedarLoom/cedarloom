@@ -28,6 +28,25 @@ export const SetupChecks = z.object({
 });
 export type SetupChecks = z.infer<typeof SetupChecks>;
 
+/**
+ * `cedarloom clean --dry-run --json`: each job folder and unused state folder with its age in days, size in bytes (null when
+ * not read), and what the cleanup would do with it, why.
+ */
+export const CleanPlan = z.object({
+  rows: z.array(
+    z.object({
+      job: z.string(),
+      repo: z.string().nullable(),
+      pr: z.int().nullable(),
+      age: z.int(),
+      bytes: z.int().nullable(),
+      verdict: z.enum(['remove', 'salvage', 'prune dependencies', 'keep']),
+      reason: z.string(),
+    }),
+  ),
+});
+export type CleanPlan = z.infer<typeof CleanPlan>;
+
 /** A config key `cedarloom config set` accepts from a suggested fix; never starts with "-". */
 const FixConfigKey = z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,63}$/);
 /** A scalar value `cedarloom config set` accepts from a suggested fix; single-line and never starts with "-". */
@@ -37,6 +56,8 @@ export const CliFix = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('watcher-start') }),
   z.strictObject({ kind: z.literal('watcher-stop') }),
   z.strictObject({ kind: z.literal('watcher-poll') }),
+  z.strictObject({ kind: z.literal('watcher-restart') }),
+  z.strictObject({ kind: z.literal('clean') }),
   z.strictObject({ kind: z.literal('config-set'), key: FixConfigKey, value: FixConfigValue }),
   z.strictObject({ kind: z.literal('cap-double'), task: IssueRef }),
 ]);
