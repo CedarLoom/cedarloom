@@ -47,6 +47,8 @@ const usePairing = (client: Api, readOnly: boolean) => {
     // A read that started before the request answered the connect as it was before it.
     await queries.cancelQueries({ queryKey });
     queries.setQueryData(queryKey, answer);
+    // A cancel that came after the command wrote the config shows the service as connected.
+    if (!answer.running) await queries.invalidateQueries({ queryKey: ['settings'] });
   });
   return {
     state,
@@ -170,6 +172,7 @@ const Connect = (props: Service & { close: () => void }): ReactNode => {
   return (
     <Stack gap="xs" align="flex-start">
       <Waiting name={name} said={state.said} />
+      <Failure refusal={undefined} refused={pairing.refused} />
       <Cancel cancel={() => void pairing.stop().then(close)} />
     </Stack>
   );

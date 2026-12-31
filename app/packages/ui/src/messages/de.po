@@ -10197,7 +10197,7 @@ msgstr "Das Token wird gelesen …"
 
 #. js-lingui-explicit-id
 msgid "ui.chat.send-code"
-msgstr "Sende diesen Code an {bot} in {service}:"
+msgstr "Senden Sie diesen Code an {bot} in {service}:"
 
 #. js-lingui-explicit-id
 msgid "ui.chat.waiting"

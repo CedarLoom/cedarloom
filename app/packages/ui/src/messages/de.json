@@ -1811,7 +1811,7 @@
       ["service"],
       " sehen die Meldungen, Fragen und Ideen, die so verschickt werden."
     ],
-    "ui.chat.send-code": ["Sende diesen Code an ", ["bot"], " in ", ["service"], ":"],
+    "ui.chat.send-code": ["Senden Sie diesen Code an ", ["bot"], " in ", ["service"], ":"],
     "ui.chat.slack-app": [
       "Legen Sie unter api.slack.com/apps eine App aus einem Manifest an, wählen Sie Ihren Workspace und fügen Sie diese Beschreibung als JSON ein."
     ],
