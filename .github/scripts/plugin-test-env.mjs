@@ -73,7 +73,7 @@ const { reap } = await import('../../packages/shared/src/leftovers.mts');
 // process, so not the session tag by which Orca ends a session's processes.
 let keeper;
 if (process.platform !== 'win32') {
-  const CODE = "const { reap } = await import(process.env.REAP); reap(process.env.DIR); (await import('node:fs')).rmSync(process.env.DIR, { recursive: true, force: true });";
+  const CODE = "const { reap } = await import(process.env.REAP); reap(process.env.DIR); (await import('node:fs')).rmSync(process.env.DIR, { recursive: true, force: true, maxRetries: 2, retryDelay: 1000 });";
   const env = { CODE, DIR: dir, NODE: process.execPath, REAP: new URL('../../packages/shared/src/leftovers.mts', import.meta.url).href };
   keeper = spawn('/bin/sh', ['-c', 'read -r _; exec "$NODE" --input-type=module -e "$CODE"'], { cwd: '/', env, detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
   keeper.on('error', () => {});
@@ -86,6 +86,7 @@ process.on('exit', () => {
     console.error(`processes from this test's sandbox ${dir} still ran at the end and were killed: ${left.map(({ pid, command }) => `${pid} ${command}`).join(', ')}`);
     process.exitCode = 1;
   }
-  rmSync(dir, { recursive: true, force: true });
+  // A process just killed, or one reap does not list, may still write here (ENOTEMPTY). Node 26 rounds retryDelay down to seconds.
+  rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 1000 });
   keeper?.kill();
 });
