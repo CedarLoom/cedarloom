@@ -22,7 +22,7 @@ const copy = (...edits) => home => {
   }
   mkdirSync(join(home, '.claude/plugins'), { recursive: true });
   writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: plugin, version }] } }));
-  return [process.execPath, new URL('src/cedarloom.mts', CLI).pathname];
+  return [process.execPath, new URL('src/cedarloom.js', CLI).pathname];
 };
 const update = next => updated(testFolder('update-test-home-'), { old: copy(), next, configs: [{ maxNeedsOwner: 8 }] });
 
