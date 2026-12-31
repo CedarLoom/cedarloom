@@ -74,8 +74,7 @@ export function affected(changed, map, graph, specFiles) {
       const hit = names.filter((n) => closures[n]?.has(f));
       if (!hit.length) return 'all';
       hit.concat(everywhere).forEach((n) => reached.add(n));
-    } else if (f.startsWith('app/docs/screenshots/')) reached.add('showcase.spec.ts');
-    else if (f.startsWith('app/docs/')) continue;
+    } else if (f.startsWith('app/docs/')) continue;
     else if (f.startsWith(E2E) && f.endsWith('.spec.ts')) {
       const spec = f.slice(E2E.length);
       if (!specFiles.includes(spec) && !names.includes(spec)) return 'all';

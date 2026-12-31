@@ -115,6 +115,21 @@ test('ci.yml: on a ready pull request `check` passes only with every job its cha
   }
 });
 
+test('ci.yml: `pictures` reads the pictures app-e2e rendered, so it waits for it, runs where the change reaches no spec and leaves a red app-e2e to `check`', () => {
+  assert.ok(list(jobs.pictures.needs).includes('app-e2e'));
+  assert.deepEqual([run({}).ran.includes('pictures'), run({ failed: ['pictures'] }).check], [true, false]);
+  const red = run({ reached: ['app'], failed: ['app-e2e'] });
+  assert.deepEqual([red.ran.includes('pictures'), red.check], [false, false]);
+});
+
+test('pictures.yml: a merge renders the pictures, the merge of the pictures alone does not, and the job that runs the app holds no secret', () => {
+  const pictures = parse(readFileSync(new URL('../workflows/pictures.yml', import.meta.url), 'utf8'));
+  assert.deepEqual(pictures.on, { push: { branches: ['main'], 'paths-ignore': ['app/docs/screenshots/**'] } });
+  const { render, bring } = pictures.jobs;
+  assert.equal(bring.needs, 'render');
+  assert.deepEqual([render.environment, render.permissions, /secrets\./.test(JSON.stringify(render))], [undefined, { contents: 'read' }, false]);
+});
+
 test('ci.yml: Schemathesis runs in the weekly run alone', () => {
   const step = jobs.app.steps.find((one) => one.name === 'Schemathesis');
   for (const event_name of ['pull_request', 'merge_group', 'schedule']) assert.equal(value(step.if, { github: { event_name } }), event_name === 'schedule', event_name);

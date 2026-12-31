@@ -35,7 +35,7 @@ The rulesets of the release refs (only the release App creates `plugin-v*` tags 
 
 ## Release App
 
-The job `release-please` opens the release pull request with a token of the release GitHub App. The job `release` creates the Release, and the job `plugin-ref` writes the generated ref, each with a token of the App that holds the Workflows permission: GitHub asks for it once `main` has changed a workflow file after the release commit. The variable `RELEASE_APP_CLIENT_ID` (organization or repository) holds the App's client ID. Each of these jobs reads the App's private key, the secret `RELEASE_APP_PRIVATE_KEY`, from the environment `release`, which only runs on `main`. One-time setup by an admin:
+The job `release-please` opens the release pull request with a token of the release GitHub App. The job `release` creates the Release, and the job `plugin-ref` writes the generated ref, each with a token of the App that holds the Workflows permission: GitHub asks for it once `main` has changed a workflow file after the release commit. The job `bring` of `pictures.yml` opens the pull request of the [pictures](development.md#pictures) with a token of the App. The variable `RELEASE_APP_CLIENT_ID` (organization or repository) holds the App's client ID. Each of these jobs reads the App's private key, the secret `RELEASE_APP_PRIVATE_KEY`, from the environment `release`, which only runs on `main`. One-time setup by an admin:
 
 1. Settings, Environments: create the environment `release`, set its deployment branches to the branch `main` only, and add no required reviewers. The App needs the contents, pull requests, issues and workflows write permissions on this repository.
 2. Add the secret `RELEASE_APP_PRIVATE_KEY`, the App's private key, to that environment.

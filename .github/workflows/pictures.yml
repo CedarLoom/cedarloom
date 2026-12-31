@@ -1,0 +1,107 @@
+name: Pictures
+
+# The pictures of README.md and the docs (app/docs/screenshots) follow main: after a merge this renders every view of the app and brings the
+# pictures that changed in as one pull request, whose branch a later run writes again. The merge of that pull request changes pictures
+# alone and starts no run.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['app/docs/screenshots/**']
+
+permissions: {}
+
+# A waiting run gives way to a newer one, which renders its change too.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  # Runs the app and its dependencies, so it holds no token that writes.
+  render:
+    if: github.repository == 'CedarLoom/cedarloom'
+    # The image app-e2e of ci.yml renders on.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+        with:
+          browser: chromium
+      - run: pnpm --dir app run build
+      # Writes each picture that changed or is new in place (playwright.config.ts).
+      - run: pnpm --filter @cedarloom/ui exec playwright test --project showcase
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: app/docs/screenshots
+          retention-days: 7
+
+  bring:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
+    environment: release
+    # The writes go through the App token; the job's own token only checks out.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: screenshots
+          path: app/docs/screenshots
+      # A pull request opened or changed with GITHUB_TOKEN starts no checks.
+      - id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      # The commit goes through the API, which signs it.
+      - name: Bring the changed pictures in as one pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: chore/app-pictures
+          TITLE: 'docs(app): the pictures show the views as they are on main'
+        run: |
+          git add -- app/docs/screenshots
+          git diff --cached --name-only -- app/docs/screenshots > "$RUNNER_TEMP/changed"
+          tip=$(gh api "repos/$REPO/git/matching-refs/heads/$BRANCH" --jq ".[] | select(.ref == \"refs/heads/$BRANCH\") | .object.sha")
+          open=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --json number --jq length)
+          if [ ! -s "$RUNNER_TEMP/changed" ]; then
+            # Deleting the branch closes its pull request, whose pictures main no longer needs.
+            [ -z "$tip" ] || gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH"
+            echo "The pictures show main."
+            exit 0
+          fi
+          # The open pull request holds these pictures already: a push would only run its checks again.
+          if [ "$open" -gt 0 ] && git fetch --quiet --depth 1 origin "$tip" && git diff --cached --quiet "$tip" -- app/docs/screenshots; then
+            echo "The open pull request holds these pictures."
+            exit 0
+          fi
+          while IFS= read -r file; do
+            blob=$(base64 -w0 "$file" | jq -Rs '{encoding: "base64", content: .}' | gh api "repos/$REPO/git/blobs" --input - --jq .sha)
+            jq -n --arg path "$file" --arg sha "$blob" '{path: $path, mode: "100644", type: "blob", sha: $sha}'
+          done < "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/entries"
+          tree=$(jq -s --arg base "$GITHUB_SHA" '{base_tree: $base, tree: .}' "$RUNNER_TEMP/entries" | gh api "repos/$REPO/git/trees" --input - --jq .sha)
+          commit=$(gh api "repos/$REPO/git/commits" -f message="$TITLE" -f tree="$tree" -f "parents[]=$GITHUB_SHA" --jq .sha)
+          if [ -n "$tip" ]; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$commit" -F force=true --silent
+          else
+            gh api "repos/$REPO/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$commit" --silent
+          fi
+          [ "$open" -gt 0 ] || gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "$TITLE" --body-file - <<'BODY'
+          ## Summary
+
+          The pictures of the README and the docs lag behind the app after a change of a view. This brings each one that changed up to date, as the workflow `Pictures` rendered it on `main`. A later merge that changes a view updates this pull request.
+          BODY
