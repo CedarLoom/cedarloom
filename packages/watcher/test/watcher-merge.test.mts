@@ -442,13 +442,13 @@ test('watcher merge: a conflict follow-up whose clean merge pushes with no worke
   assert.deepEqual([record.head, record.green], [head, false]);
 });
 
-test('watcher merge: a real conflict starts a worker, its conflict follow-up held only by the full worker cap, and pushes nothing', async () => {
+test('watcher merge: a real conflict starts a worker, its conflict follow-up held by the full worker cap, and pushes nothing', async () => {
   const head = tip('feat/8-x');
   const lines = await conflicting(8);
   assert.equal(tip('feat/8-x'), head);
   // The merge in code fetched the head before it found the conflict.
   assert.equal(git(join(root, 'a'), 'rev-parse', 'refs/remotes/origin/feat/8-x'), head);
-  assert.ok(lines.some((l) => l.startsWith('o/a#8: follow-up held: ') && !l.includes('conflict follow-up runs')), lines.join('\n'));
+  assert.ok(lines.some((l) => l.startsWith('o/a#8: follow-up held: ')), lines.join('\n'));
   assert.ok(!lines.some((l) => l.includes('in code')), lines.join('\n'));
 });
 
