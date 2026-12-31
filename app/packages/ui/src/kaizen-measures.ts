@@ -180,7 +180,8 @@ export const mishapRanking = (
     .toSorted(
       (a, b) =>
         Number(b.returned) - Number(a.returned) ||
-        b.fortnight - a.fortnight || b.total - a.total ||
+        b.fortnight - a.fortnight ||
+        b.total - a.total ||
         a.slug.localeCompare(b.slug),
     );
   return {

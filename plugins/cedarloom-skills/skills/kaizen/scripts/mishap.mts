@@ -31,7 +31,6 @@ import { GIT, gitOptions, NO_FSMONITOR, openNoFollow } from '../../../lib/git.mt
 import { help } from '@cedarloom/shared/help';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
 import { isMain } from '../../../lib/main.mts';
-import plugin from '../../../package.json' with { type: 'json' };
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'] as const;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -199,6 +198,9 @@ function originRepo(project: string, env: NodeJS.ProcessEnv = process.env): stri
   }
 }
 
+// The version of the plugin this script runs from.
+const pluginVersion = (): string => (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 const today = (): string => new Date().toISOString().slice(0, 10);
 
 type Entry = {
@@ -251,7 +253,7 @@ function writeCause(entry: Entry, date: string, once = false, env: NodeJS.Proces
   const { slug, kind, cost, who, text, idea, repo } = entry;
   const dir = folder(env);
   const file = join(dir, `${slug}.md`);
-  const seen = `- ${date}${repo ? ` [${repo}]` : ''} (${plugin.version}) ${who}: ${cost}\n`;
+  const seen = `- ${date}${repo ? ` [${repo}]` : ''} (${pluginVersion()}) ${who}: ${cost}\n`;
   if (Buffer.byteLength(seen) > MAX_SEEN) {
     throw new Refused(`the Seen line would be over ${MAX_SEEN} bytes: shorten --cost or --who`);
   }

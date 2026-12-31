@@ -16,7 +16,7 @@ test('cli: mishaps report prints each cause of the mishap folder with its kind a
   const out = cli('mishaps', '--json');
   assert.equal(out.status, 0, out.stderr);
   assert.doesNotMatch(out.stdout, /secret/i);
-  assert.deepEqual(JSON.parse(out.stdout).causes.map((c: { slug: unknown; kind: unknown; status: unknown; status_date: unknown; seen: unknown; seen_per_week_before: unknown }) => [c.slug, c.kind, c.status, c.status_date, c.seen, c.seen_per_week_before, c.returned]), [
+  assert.deepEqual(JSON.parse(out.stdout).causes.map((c: { slug: unknown; kind: unknown; status: unknown; status_date: unknown; seen: unknown; seen_per_week_before: unknown; returned: unknown }) => [c.slug, c.kind, c.status, c.status_date, c.seen, c.seen_per_week_before, c.returned]), [
     ['flaky-test', 'failure', 'done', '2026-11-01', ['2026-11-07'], 0, true],
     ['wrong-base-branch', 'failure', 'accepted', '2026-11-10', ['2026-11-04', '2026-11-05', '2026-11-06'], 0.75, false],
     ['guard-refuses-shell-variable', 'rule blocked work', 'new', null, ['2026-11-01', '2026-11-03'], undefined, false],
