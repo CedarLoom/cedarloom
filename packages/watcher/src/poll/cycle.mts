@@ -162,7 +162,7 @@ async function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed,
       if (poll.configs.has(repo.toLowerCase())) readRepos.add(repo.toLowerCase());
     } catch (e) {
       unread.push(repo.toLowerCase());
-      memory.reads?.set(repo.toLowerCase(), { ...memory.reads.get(repo.toLowerCase()), repo, error: message(e).split('\n')[0] });
+      memory.reads?.set(repo.toLowerCase(), { ...memory.reads.get(repo.toLowerCase()), repo, error: message(e) });
       if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
       // A config file's error is the same for each repository that reads it: one owner step by that file, with its key.
       const file = configFileOf(message(e));

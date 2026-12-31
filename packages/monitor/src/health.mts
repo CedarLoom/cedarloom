@@ -124,13 +124,15 @@ export function health(src: Sources = defaults()): Health {
   });
 
   guard('watcher', ['repo-read'], () => {
-    const state = json<{ at?: string; repos?: Record<string, { since: string; error?: string }> }>(join(folder, 'poll.json'));
-    const fresh = state?.at !== undefined && now - Date.parse(state.at) <= LIMITS.pollAgeMin[1] * 60_000;
+    const state = json<{ repos?: Record<string, { since: string; error?: string }> }>(join(folder, 'poll.json'));
+    // Up to the last poll, a failed one too, which leaves poll.json as it was: a watcher that stopped polling is watcher-poll-age's finding.
+    const w = json<{ polled?: string; failed?: string }>(join(folder, 'watcher.json'));
+    const polled = Date.parse(w?.polled ?? '');
+    const fresh = now - polled <= LIMITS.pollAgeMin[1] * 60_000;
     return Object.entries(state?.repos ?? {}).map(([repo, r]) => {
-      // Up to the last poll: a watcher that stopped polling is watcher-poll-age's finding.
-      const age = (Date.parse(state!.at!) - Date.parse(r.since)) / 60_000;
+      const age = (polled - Date.parse(r.since)) / 60_000;
       const status = !fresh ? 'unknown' : age >= LIMITS.unreadMin ? 'warn' : 'ok';
-      return one(`repo-read:${repo}`, 'watcher', status, !fresh ? null : named(status, r.error?.slice(0, 200), Math.round(age)), `read within ${LIMITS.unreadMin} minutes`, 'cedarloom logs --level error');
+      return one(`repo-read:${repo}`, 'watcher', status, !fresh ? null : named(status, (r.error ?? w?.failed)?.slice(0, 200), Math.round(age)), `read within ${LIMITS.unreadMin} minutes`, 'cedarloom logs --level error');
     });
   });
 

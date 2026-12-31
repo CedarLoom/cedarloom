@@ -149,8 +149,8 @@ export async function run(level: LogLevel, poll = POLL) {
       if (!failed) {
         const before = readOwn<{ rounds?: string[]; red?: Record<string, { oid: string; since: string }>; repos?: Record<string, { since: string }> }>(POLL_STATE);
         const at = new Date().toISOString();
-        // since: when the repository was last read, or first meant to be; health warns once it is old.
-        const repos = Object.fromEntries([...memory.reads?.values() ?? []].map((r) => [r.repo, { since: r.at === undefined ? before?.repos?.[r.repo]?.since ?? at : new Date(r.at).toISOString(), ...(r.error === undefined ? {} : { error: r.error }) }]));
+        // since: when the repository was last read, or first meant to be; health warns once it is old. error: its own note first, which a host that does not answer in time leaves too.
+        const repos = Object.fromEntries([...memory.reads?.values() ?? []].map((r) => [r.repo, { since: r.at === undefined ? before?.repos?.[r.repo]?.since ?? at : new Date(r.at).toISOString(), error: memory.seen.get(r.repo) ?? r.error }]));
         writeJson(POLL_STATE, { at, repos, ms: Date.now() - pollBegan, rounds: [...(before?.rounds ?? []), new Date(pollBegan).toISOString()].slice(-3), red: Object.fromEntries([...memory.red].flatMap(([repo, r]) => (r.since === undefined ? [] : [[repo, { oid: r.oid, since: before?.red?.[repo]?.oid === r.oid ? before.red[repo].since : new Date(r.since).toISOString() }]]))) });
       }
     } catch (e) { log(`poll.json not written: ${message(e)}`, 'error'); }
