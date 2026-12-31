@@ -128,6 +128,8 @@ const GROUPS = {
     ['Plugin boundary', [node('--test', '.github/scripts/plugin-boundary.test.mjs'), node('.github/scripts/plugin-boundary.mjs')]],
     // release.yml never lets a later push cancel the release job.
     ['Release workflows', [node('--test', '.github/scripts/release-workflows.test.mjs')]],
+    // The update test of the release pull request (update-test.mjs) turns red on a config key or a task record the new version no longer reads.
+    ['Update test', [node('--test', '.github/scripts/update-test.test.mjs')]],
     // The docs/skills.md table is generated from the skills' front matter.
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
     // The docs/providers/matrix.md tables are generated from the repository and issue provider declarations.
