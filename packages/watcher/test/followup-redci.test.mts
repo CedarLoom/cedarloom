@@ -301,11 +301,12 @@ test('follow-up: a review bot text loses its markup and keeps each finding, file
     'LOCATIONS END -->',
     '<details><summary>![P1 Badge](https://img.shields.io/badge/P1-red) Handle null</summary>',
     'Promise<void> and `<b>` stay.',
+    '<a href="https://example.com/a.ts#L3">here</a>',
     '```html',
     '<div><!-- kept --></div>',
     '```',
     '</details>',
   ].join('\n');
   const text = brief({ repo: 'o/a', pr: { ...pr, labels: [] }, n: 1, of: 2, reasons: ['review'], failed: [], texts: [{ kind: 'review', author: 'bot', at: 'now', body }], facts: '', risk: 'medium', labels: { needsHuman: 'cl:needs-human' }, reviewBots: ['bot'], reviewAfter: null } as unknown as Parameters<typeof brief>[0]);
-  assert.ok(text.includes(['> ', '> src/a.ts#L10-L12', '> P1 Badge Handle null', '> Promise<void> and `<b>` stay.', '> ```html', '> <div><!-- kept --></div>', '> ```', '> '].join('\n')), text);
+  assert.ok(text.includes(['> ', '> src/a.ts#L10-L12', '> P1 Badge Handle null', '> Promise<void> and `<b>` stay.', '> https://example.com/a.ts#L3 here', '> ```html', '> <div><!-- kept --></div>', '> ```', '> '].join('\n')), text);
 });

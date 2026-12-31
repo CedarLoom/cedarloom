@@ -28,7 +28,7 @@ const RULES_SCRIPT = word(BRANCH_CHECK);
 // it is, and so do the file and line links a bot keeps in a comment.
 const MARKUP = /(^[ \t>]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\2[`~]*[ \t]*$|(?![\s\S]))|(`+)(?:(?!\n[ \t]*\n)[\s\S])*?\3|<(pre|code)\b[^>]*>[\s\S]*?<\/\4>)|<!--([\s\S]*?)-->|<img\b[^>]*?(?:\balt="([^"]*)"[^>]*)?>|!\[([^\]]*)\]\([^()\s]*(?:\s+"[^"]*")?\)|<\/?(?:a|b|i|em|strong|sub|sup|br|hr|p|div|span|details|summary|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6]|blockquote|picture|source|kbd|del|ins)(?=[\s/>])[^<>]*>/gim;
 const unmarked = (body: string) => body.replace(/\r\n?/g, '\n').replace(MARKUP, (tag, code?: string, _fence?: string, _tick?: string, _pre?: string, comment?: string, img?: string, image?: string) =>
-  code ?? comment?.split('\n').filter((l) => /\S#L\d/.test(l)).join('\n') ?? img ?? image ?? (/^<(br|\/t[dh])/i.test(tag) ? ' ' : ''));
+  code ?? comment?.split('\n').filter((l) => /\S#L\d/.test(l)).join('\n') ?? img ?? image ?? /\shref="([^"]*#L\d[^"]*)"/.exec(tag)?.[1]?.concat(' ') ?? (/^<(br|\/t[dh])/i.test(tag) ? ' ' : ''));
 
 // Whether a follow-up reviews its own commits: not where the watcher's review follow-up reviews them once green (reviewAfter; trusted text
 // or review threads other than its findings keep the worker's recheck, as it knows only its own), nor where no flow of the pull request
