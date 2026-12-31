@@ -6013,7 +6013,7 @@ msgstr "Aufgabe"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Melden Sie sich beim Repository-Host an} install {Installieren Sie den Befehl cedarloom} setup {Führen Sie im Ordner Ihres Projekts aus} start {Starten Sie den Watcher} other {Markieren Sie ein Ticket als bereit}}"
+msgstr "{step, select, install {Installieren Sie den Befehl cedarloom} login {Melden Sie sich beim Repository-Host an} setup {Richten Sie das erste Projekt in seinem Ordner ein} build {Lassen Sie CedarLoom dort bauen} start {Starten Sie den Watcher} other {Markieren Sie das erste Ticket als bereit}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"
@@ -9838,3 +9838,19 @@ msgstr "{step, select, best {Die besten drei erneut ausführen} task {An einer a
 #. js-lingui-explicit-id
 msgid "ui.bench.use.measured"
 msgstr "Gemessen an {tasks, plural, one {# Aufgabe} other {# Aufgaben}}, je {tries, plural, one {# Versuch} other {# Versuche}}."
+
+#. js-lingui-explicit-id
+msgid "ui.home.step-state"
+msgstr "{state, select, done {Erledigt} other {Noch offen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.maintain"
+msgstr "Im Modus Pflegen repariert CedarLoom offene Pull Requests und einen roten Standardbranch, baut aber kein Ticket."
+
+#. js-lingui-explicit-id
+msgid "ui.home.open-tickets"
+msgstr "Tickets öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.home.hide-steps"
+msgstr "Erste Schritte ausblenden"

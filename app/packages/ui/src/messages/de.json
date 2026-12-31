@@ -3659,6 +3659,7 @@
         { "yes": ["Keine Aufgabe der gefilterten Projekte ist beendet."], "other": ["Noch ist keine Aufgabe beendet."] }
       ]
     ],
+    "ui.home.hide-steps": ["Erste Schritte ausblenden"],
     "ui.home.last-output": ["Letzte Ausgabe"],
     "ui.home.logs": ["Letzte Warnungen und Fehler"],
     "ui.home.logs.all": ["Alle Logzeilen"],
@@ -3675,6 +3676,9 @@
         }
       ]
     ],
+    "ui.home.maintain": [
+      "Im Modus Pflegen repariert CedarLoom offene Pull Requests und einen roten Standardbranch, baut aber kein Ticket."
+    ],
     "ui.home.most": ["am meisten: ", ["repo"]],
     "ui.home.none": [
       [
@@ -3688,6 +3692,7 @@
       ]
     ],
     "ui.home.open-task": ["Aufgabe öffnen"],
+    "ui.home.open-tickets": ["Tickets öffnen"],
     "ui.home.running": ["Läuft jetzt"],
     "ui.home.show-changed": ["Zeigen"],
     "ui.home.silent": [
@@ -3709,14 +3714,16 @@
         "step",
         "select",
         {
-          "login": ["Melden Sie sich beim Repository-Host an"],
           "install": ["Installieren Sie den Befehl cedarloom"],
-          "setup": ["Führen Sie im Ordner Ihres Projekts aus"],
+          "login": ["Melden Sie sich beim Repository-Host an"],
+          "setup": ["Richten Sie das erste Projekt in seinem Ordner ein"],
+          "build": ["Lassen Sie CedarLoom dort bauen"],
           "start": ["Starten Sie den Watcher"],
-          "other": ["Markieren Sie ein Ticket als bereit"]
+          "other": ["Markieren Sie das erste Ticket als bereit"]
         }
       ]
     ],
+    "ui.home.step-state": [["state", "select", { "done": ["Erledigt"], "other": ["Noch offen"] }]],
     "ui.home.task": ["Aufgabe"],
     "ui.home.tokens": [["used"], " von ", ["limit", "select", { "none": ["ohne Grenze"], "other": [["limit"]] }]],
     "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],

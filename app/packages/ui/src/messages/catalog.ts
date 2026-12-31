@@ -901,18 +901,22 @@ export const MESSAGE_IDS = [
   'ui.home.checks',
   'ui.home.fact',
   'ui.home.finished-empty',
+  'ui.home.hide-steps',
   'ui.home.last-output',
   'ui.home.logs',
   'ui.home.logs.all',
   'ui.home.logs.none',
+  'ui.home.maintain',
   'ui.home.most',
   'ui.home.none',
   'ui.home.open-task',
+  'ui.home.open-tickets',
   'ui.home.running',
   'ui.home.show-changed',
   'ui.home.silent',
   'ui.home.state',
   'ui.home.step',
+  'ui.home.step-state',
   'ui.home.task',
   'ui.home.tokens',
   'ui.home.trend',
@@ -3367,18 +3371,22 @@ export interface MessagePlaceholders {
   'ui.home.checks': 'passed' | 'total';
   'ui.home.fact': 'fact';
   'ui.home.finished-empty': 'filtered';
+  'ui.home.hide-steps': never;
   'ui.home.last-output': never;
   'ui.home.logs': never;
   'ui.home.logs.all': never;
   'ui.home.logs.none': 'filtered';
+  'ui.home.maintain': never;
   'ui.home.most': 'repo';
   'ui.home.none': 'filter';
   'ui.home.open-task': never;
+  'ui.home.open-tickets': never;
   'ui.home.running': never;
   'ui.home.show-changed': never;
   'ui.home.silent': 'minutes';
   'ui.home.state': 'state';
   'ui.home.step': 'step';
+  'ui.home.step-state': 'state';
   'ui.home.task': never;
   'ui.home.tokens': 'limit' | 'used';
   'ui.home.trend': 'counts' | 'days';

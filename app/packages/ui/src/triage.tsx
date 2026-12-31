@@ -54,7 +54,7 @@ export const TriageView = ({ client, watched }: { client: Api; watched: WatchedR
   <Shown {...watched}>
     {({ repos }) =>
       repos.length === 0 ? (
-        <NoProject link />
+        <NoProject />
       ) : (
         <Scoped refs={repos.map(({ repo }) => repo)}>
           {(keep) => (

@@ -181,7 +181,7 @@ const Waiting = ({
 }): ReactNode => {
   if (loading) return <Loader role="status" aria-label={text('ui.loading')} />;
   if (shown > 0) return null;
-  if (picked === undefined && watchesNone(watched)) return <NoProject link />;
+  if (picked === undefined && watchesNone(watched)) return <NoProject />;
   return <Empty>{text('ui.inbox.none', { picked: noneOf(picked) })}</Empty>;
 };
 

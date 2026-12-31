@@ -265,7 +265,7 @@ const Dashboard = ({ client, tasks, none, ran }: DashboardProps): ReactNode => {
   return (
     <Stack>
       {none ? (
-        <NoProject link />
+        <NoProject />
       ) : (
         <Filters
           tasks={tasks}
@@ -312,7 +312,7 @@ export const Tasks = ({ client, watched }: { client: Api; watched: WatchedRepos 
       {({ tasks }) =>
         // Tasks of a project watched before stay listed below the way to the first steps.
         none && tasks.length === 0 ? (
-          <NoProject link />
+          <NoProject />
         ) : (
           <Scoped refs={tasks.map(({ repo }) => repo)}>
             {(keep) => (

@@ -27,23 +27,48 @@ const overview = {
   findings: [],
 };
 
-const home = (repos: Parameters<typeof watched>[0] | Pick<WatchedRepos, 'answered'>): Promise<string> => {
+const task = (end: string | null) => ({
+  repo: 'acme/app',
+  issue: 1,
+  pr: null,
+  title: null,
+  outcome: end === null ? null : 'merged',
+  start: '2026-01-01T00:00:00.000Z',
+  end,
+  reverted: null,
+  jobs: [],
+  phases: {
+    queued: null,
+    claimed: null,
+    build: null,
+    push: end === null ? null : { start: '2026-01-01T00:00:00.000Z', end },
+    owner: [],
+    ci: [],
+    merged: null,
+  },
+});
+
+const home = (
+  repos: Parameters<typeof watched>[0] | Pick<WatchedRepos, 'answered'>,
+  tasks: ReturnType<typeof task>[] = [],
+): Promise<string> => {
   const list = repos !== null && 'answered' in repos ? { ...watched(null), answered: repos.answered } : watched(repos);
   return renderView('/', () => createElement(Home, { client: api(), watched: list }), [
     [['todo'], okAnswer({ steps: [], findings: [] })],
     [['overview'], okAnswer(overview)],
+    [['runs'], okAnswer({ running: false, scopes: [], runs: [] })],
+    [['cli-compat'], okAnswer({ status: 'ok', version: '1.2.3', app: '1.2.3' })],
+    [['tasks', { since: '336h' }], okAnswer({ tasks })],
+    [['tasks'], okAnswer({ tasks })],
   ]);
 };
 
 it('shows only the first steps while no project is watched', async () => {
   const none = await home([]);
   expect(none).toContain('cedarloom setup');
-  expect(none).toContain('cedarloom ready &lt;owner/repo#n&gt;');
-  expect(none.match(/<li\b/g)).toHaveLength(3);
+  expect(none).toContain('href="/tickets"');
+  expect(none.match(/<li\b/g)).toHaveLength(6);
   expect(none).not.toContain('overview-facts');
-  expect(
-    await home([{ repo: 'acme/app', workMode: 'active', modeFrom: 'own', wouldStart: null, clone: null }]),
-  ).toContain('overview-facts');
   // Neither page shows before the list is read, so none changes into the other.
   const unread = await home(null);
   expect(unread).not.toContain('overview-facts');
@@ -68,11 +93,22 @@ it('shows only the first steps while no project is watched', async () => {
       kept: null,
     },
   });
-  expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeGreaterThan(-1);
+  expect(commandless.indexOf('npm install --global @cedarloom/cli@1.2.3')).toBeGreaterThan(-1);
   expect(commandless.indexOf('npm install --global @cedarloom/cli')).toBeLessThan(
     commandless.indexOf('cedarloom setup'),
   );
   expect(commandless).not.toContain('overview-facts');
+});
+
+it('keeps the first steps beside a watched project without a watcher until a task ran', async () => {
+  const project: Repo = { repo: 'acme/app', workMode: 'active', modeFrom: 'own', wouldStart: null, clone: null };
+  const before = await home([project], [task(null)]);
+  expect(before).toContain('overview-facts');
+  expect(before).toContain('href="/tickets"');
+  expect(before).toContain('Start watcher');
+  const after = await home([project], [task('2026-01-01T00:00:00.000Z')]);
+  expect(after).toContain('overview-facts');
+  expect(after).not.toContain('href="/tickets"');
 });
 
 it('names the install before the setup on Projects while the command is missing', async () => {

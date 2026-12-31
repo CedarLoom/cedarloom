@@ -102,17 +102,18 @@ Beside the page, on every page but the Inbox and Flows, "Free now" shows how man
 
 Home ends after the finished tasks, followed only by the widgets of your extensions. Your open pull requests stand in [Pull requests](#pull-requests), held and next starts in the start order, and the watcher in the top bar and on [Health](#health). Home reads the running agents again as each poll of the watcher ends.
 
-While the watcher watches no project, Home shows only the first steps:
+Home lists the first steps, each marked **Done** or **Not done** as the app reads it from your computer:
 
-1. Log in to the repository host, listed only while that is missing: with `gh auth login` for GitHub, else as the linked page says.
-2. Install the `cedarloom` command with `npm install --global @cedarloom/cli`, listed only while the command is missing.
-3. In your project's folder, run [`cedarloom setup`](../../../docs/cli/setup.md).
-4. Start the watcher with `cedarloom start`.
-5. Mark a ticket ready with `cedarloom ready <owner/repo#n>`.
+1. Install the `cedarloom` command at the app's version with `npm install --global @cedarloom/cli@<version>`.
+2. Log in to the repository host: with `gh auth login` for GitHub, else as the linked page says.
+3. Set up the first project: run [`cedarloom setup`](../../../docs/cli/setup.md) in its folder.
+4. Let CedarLoom build there with the work mode switch: in Maintain it fixes pull requests and a red default branch, and builds no ticket.
+5. Start the watcher with the button **Start watcher**.
+6. Mark the first ticket ready, on [Tickets](#tickets).
 
-Home shows these steps without the `cedarloom` command or the CedarLoom plugin too, without the login step, which it cannot read then. After you install the command, Home drops its step within about a minute, without a restart of the app.
+While the watcher watches no project, or the `cedarloom` command or the CedarLoom plugin is missing, Home shows only these steps. A step the app cannot read carries no mark. Beside a watched project, the list stands above the map until the first task ran, or until you press **Hide the first steps**, which this browser remembers. After you install the command, Home notices within about a minute, without a restart of the app.
 
-Projects and Tasks say that no project is watched, the page of a project that the watcher does not watch it, and each links to these steps. While the `cedarloom` command is missing, Projects shows its install before `cedarloom setup`. A watcher that never ran shows as Not started yet and is no problem.
+While no project is watched or the command is missing, Projects, Tickets, its start order and Pull requests show the `cedarloom setup` command, after the install command if that is missing, and link to these steps. Tasks says so too and links to them, as does the page of a project that the watcher does not watch. A watcher that never ran shows as Not started yet and is no problem.
 
 ### Inbox
 

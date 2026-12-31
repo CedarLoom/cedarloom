@@ -6013,7 +6013,7 @@ msgstr "Task"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Log in to the repository host} install {Install the cedarloom command} setup {In your project's folder, run} start {Start the watcher} other {Mark a ticket ready}}"
+msgstr "{step, select, install {Install the cedarloom command} login {Log in to the repository host} setup {Set up the first project in its folder} build {Let CedarLoom build there} start {Start the watcher} other {Mark the first ticket ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"
@@ -9838,3 +9838,19 @@ msgstr "{step, select, best {Run the best three again} task {Check on another ta
 #. js-lingui-explicit-id
 msgid "ui.bench.use.measured"
 msgstr "Measured on {tasks, plural, one {# task} other {# tasks}}, {tries, plural, one {# try} other {# tries}} each."
+
+#. js-lingui-explicit-id
+msgid "ui.home.step-state"
+msgstr "{state, select, done {Done} other {Not done}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.maintain"
+msgstr "In Maintain, CedarLoom fixes open pull requests and a red default branch, but builds no ticket."
+
+#. js-lingui-explicit-id
+msgid "ui.home.open-tickets"
+msgstr "Open Tickets"
+
+#. js-lingui-explicit-id
+msgid "ui.home.hide-steps"
+msgstr "Hide the first steps"

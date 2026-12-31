@@ -188,7 +188,7 @@ test('projects: 60 of them fit, pass axe and move nothing, on a phone and a wide
   }
 });
 
-test('with nothing set up, Home and Projects name the command that sets a project up, and Pull requests the login', async ({
+test('with nothing set up, Home and Projects name the command that sets a project up, and Pull requests leads to the first steps', async ({
   page,
 }) => {
   const main = page.getByRole('main');
@@ -196,10 +196,12 @@ test('with nothing set up, Home and Projects name the command that sets a projec
   await expect(main.getByText('cedarloom setup', { exact: true })).toBeVisible();
   // The first steps in order, and nothing else of Home.
   await expect(main.getByRole('listitem')).toHaveText([
+    /^Install the cedarloom command.*Done/,
     /^Log in to the repository host.*gh auth login/,
-    /^In your project's folder, run.*cedarloom setup/,
-    /^Start the watcher.*cedarloom start/,
-    /^Mark a ticket ready.*cedarloom ready <owner\/repo#n>/,
+    /^Set up the first project.*cedarloom setup/,
+    /^Let CedarLoom build there/,
+    /^Start the watcher.*Start watcher/,
+    /^Mark the first ticket ready.*Open Tickets/,
   ]);
   await expect(main.locator('#overview-facts, table')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -212,7 +214,7 @@ test('with nothing set up, Home and Projects name the command that sets a projec
   await expect(page.getByRole('alert')).toHaveCount(0);
   await accessibleInBoth(page);
   await viewLink(page, 'Pull requests').click();
-  await expect(main.getByText('gh auth login', { exact: true })).toBeVisible();
+  await expect(main.getByRole('link', { name: 'Show the first steps' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await accessibleInBoth(page);
 });

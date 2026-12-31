@@ -204,7 +204,7 @@ const routeTree = root.addChildren([
   ),
   createRoute({ getParentRoute: () => root, path: '/pulls' }).lazy(() =>
     import('./pulls.tsx').then(({ Pulls }) =>
-      createLazyRoute('/pulls')({ component: () => <Pulls client={useClient()} /> }),
+      createLazyRoute('/pulls')({ component: () => <Pulls client={useClient()} watched={useWatched()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/pulls/$owner/$repo/$number' }).lazy(() =>
