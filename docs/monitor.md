@@ -183,6 +183,20 @@ It holds names, versions, scopes and counts only: never a URL, a command, an arg
 
 `cedarloom inventory [<hash> | --session <id> | --job <id> | --bench <started>] [--hash-projects] [--json]` ([CLI](cli/inventory.md)) prints one, by default the newest session's. `--hash-projects` replaces each name with the first 12 hex digits of its SHA-256, but those of plugins from the agents' own marketplaces and CedarLoom's, of what these plugins bring, and of what the agent brings along. `cedarloom inventory diff <hash> <hash> [--json]` prints what the second adds and removes and which versions, switches and counts differ; a skill whose version is its plugin's changes with the plugin and is not listed again. The daily cleanup deletes an inventory after `watch.logDays` without a session that started with it, unless a kept task event or a bench run names it.
 
+### What a worker starts with
+
+A Claude Code worker starts with your user and project skills and MCP servers, CedarLoom and its dependencies (your other plugins are off), your claude.ai connectors and the skills Claude Code brings along. An inventory lists neither of the last two.
+
+CedarLoom leaves both on: switching them off together made a worker's start larger. Measured with Claude Code 2.1.354 in one setup, as the input tokens of a headless session's first request, on Sonnet and Opus:
+
+| Worker settings | Change of the start |
+|---|---|
+| `disableClaudeAiConnectors` | 2,945 tokens smaller |
+| `disableBundledSkills` | 3,850 tokens larger |
+| both | 905 tokens larger |
+
+The start was about 27,000 tokens without either. Other skills and connectors give other numbers.
+
 ## Task records
 
 The [watcher](watcher/index.md) keeps one record per task, from the queue or claim of its issue to the merge or close of its pull request. It appends one JSON event per line to `tasks.jsonl` in its state folder, before the job the event comes from leaves `jobs.json`, so its cleanup loses none. `cedarloom tasks [--json] [--since <time>] [--repo <owner/repo>]...` ([CLI](cli/tasks.md)) folds the events into the records and lists those that ended at or after `--since` (`<number>` and `m`, `h` or `d`, or a date) or have not ended, of the named repositories and the picked [filters](#task-filters). A line a crash cut off is skipped, so a crash loses at most that event.
