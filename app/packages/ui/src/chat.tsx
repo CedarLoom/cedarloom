@@ -176,11 +176,23 @@ const Connect = (props: Service & { close: () => void }): ReactNode => {
 };
 
 // Disconnect, which asks before it writes.
-const Disconnect = ({ client, service, name }: { client: Api; service: ChatServiceName; name: string }): ReactNode => {
+const Disconnect = ({
+  client,
+  service,
+  name,
+  done,
+}: {
+  client: Api;
+  service: ChatServiceName;
+  name: string;
+  done: () => void;
+}): ReactNode => {
   const queries = useQueryClient();
   const [asking, setAsking] = useState(false);
   const request = useRequest(async () => {
     accepted(await client.POST('/api/chat/disconnect', { body: { service } }));
+    // The form of the connect before stays shut.
+    done();
     await queries.invalidateQueries({ queryKey: ['settings'] });
   });
   if (!asking) {
@@ -240,7 +252,7 @@ const Row = ({
     if (connected) {
       return (
         <>
-          <Disconnect client={client} service={service} name={name} />
+          <Disconnect client={client} service={service} name={name} done={() => setOpen(null)} />
           {justConnected && <NotifyTest client={client} />}
         </>
       );

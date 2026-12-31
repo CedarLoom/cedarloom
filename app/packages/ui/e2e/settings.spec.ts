@@ -1832,7 +1832,7 @@ for (const [service, name] of SERVICES) {
     await row.getByRole('button', { name: `Disconnect ${name}` }).click();
     await expect(row.getByText(`Disconnect ${name}?`)).toBeVisible();
     await row.getByRole('button', { name: 'Disconnect', exact: true }).click();
-    await expect(row.getByText('Not connected')).toBeVisible();
+    await expect(row.getByRole('button', { name: `Connect ${name}` })).toBeVisible();
     const body = { service, tokenFile: '/home/name/token' };
     expect(sent).toEqual([body, 'stop', body, { disconnect: service }]);
   });
