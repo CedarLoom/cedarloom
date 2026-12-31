@@ -113,6 +113,8 @@ test('notify test: every configured place gets the test notice as one object, an
   // No desktop notifier: an empty PATH holds none.
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('../src/notify-test.mts', import.meta.url))], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, PATH: '' } });
   assert.deepEqual([run.status, run.stdout], [1, 'command: not sent: exit 3\n']);
+  const asJson = spawnSync(process.execPath, [fileURLToPath(new URL('../src/notify-test.mts', import.meta.url)), '--json'], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, PATH: '' } });
+  assert.deepEqual([asJson.status, JSON.parse(asJson.stdout)], [1, { places: [{ to: 'command', failed: 'exit 3' }] }]);
   assert.deepEqual(JSON.parse(readFileSync(got, 'utf8')), { title: 'CedarLoom', body: 'CedarLoom test notice', kind: 'test' });
 });
 

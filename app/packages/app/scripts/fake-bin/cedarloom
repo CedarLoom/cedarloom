@@ -92,6 +92,8 @@ const answers = {
   'proposals dismiss': () =>
     JSON.stringify({ id: args[2], status: 'dismissed', type: args[3] === '--type' ? args[4] : 'wontfix' }),
   'proposals restore': () => JSON.stringify({ id: args[2], status: 'open' }),
+  // No sender is set up, so Settings shows no list of them.
+  'hooks list --json': () => JSON.stringify({ senders: [] }),
   'triggers list --json': () => recorded('triggers-list.json'),
   'triggers events --json': () => recorded('triggers-events.json'),
   // triggers preview - --json: the recorded matches, whatever the draft on stdin.

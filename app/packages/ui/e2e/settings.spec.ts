@@ -1681,3 +1681,81 @@ test('autonomy: a stop asked about is not written once the actions changed elsew
   await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();
   expect(sent).toEqual([]);
 });
+
+const testedSender = (name: string, failed: string | null): Reply => [
+  200,
+  { name, url: `http://127.0.0.1:4318/hooks/${name}`, failed },
+];
+
+const hooksRead: Reply = [
+  200,
+  {
+    senders: [
+      { name: 'ci', url: 'http://127.0.0.1:4318/hooks/ci', repo: 'acme/app' },
+      { name: 'backup', url: 'http://127.0.0.1:4318/hooks/backup', repo: 'acme/app' },
+    ],
+  },
+];
+
+test('computer: a test notice shows for each place whether it was sent, and the line that removes CedarLoom', async ({
+  page,
+}) => {
+  const places = [
+    { to: 'desktop', failed: null },
+    { to: 'command', failed: 'exit 3' },
+  ];
+  await viewWith(
+    page,
+    { 'GET /api/settings': () => [200, settingsRead], 'POST /api/notify/test': () => [200, { places }] },
+    '/settings/computer',
+  );
+  await page.getByRole('button', { name: 'Send a test notice' }).click();
+  await expect(page.getByText('desktop: sent')).toBeVisible();
+  await expect(page.getByText('command: not sent: exit 3')).toBeVisible();
+  await expect(page.getByText('cedarloom uninstall')).toBeVisible();
+  await accessibleInBoth(page);
+});
+
+test('connect: each sender of webhooks shows its address to copy, and its test passes or fails', async ({ page }) => {
+  // A browser lets a test read its clipboard only in Chromium.
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = async (value) => {
+      document.documentElement.dataset['copied'] = value;
+    };
+  });
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': () => [200, settingsRead],
+      'GET /api/hooks': () => hooksRead,
+      'POST /api/hooks/ci/test': () => testedSender('ci', null),
+      'POST /api/hooks/backup/test': () => testedSender('backup', 'not listening for backup'),
+    },
+    '/settings/connect',
+  );
+  await page.getByRole('button', { name: 'Test ci' }).click();
+  await expect(page.getByText('ci: passed, the watcher listens at this address.')).toBeVisible();
+  await page.getByRole('button', { name: 'Test backup' }).click();
+  await expect(page.getByText('backup: failed: not listening for backup')).toBeVisible();
+  await page
+    .getByText('http://127.0.0.1:4318/hooks/ci', { exact: true })
+    .locator('..')
+    .getByRole('button', { name: 'Copy' })
+    .click();
+  await expect(page.locator('html')).toHaveAttribute('data-copied', 'http://127.0.0.1:4318/hooks/ci');
+  await accessibleInBoth(page);
+});
+
+test('an app that only reads shows the addresses and the removal line, but no tests', async ({ page }) => {
+  const answers = {
+    'GET /api/session': (): Reply => [200, { csrf: 'csrf', readOnly: true }],
+    'GET /api/settings': (): Reply => [200, settingsRead],
+    'GET /api/hooks': () => hooksRead,
+  };
+  await viewWith(page, answers, '/settings/connect');
+  await expect(page.getByText('http://127.0.0.1:4318/hooks/ci', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Test / })).toHaveCount(0);
+  await viewWith(page, answers, '/settings/computer');
+  await expect(page.getByText('cedarloom uninstall')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send a test notice' })).toHaveCount(0);
+});

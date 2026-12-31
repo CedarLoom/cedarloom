@@ -456,6 +456,16 @@ export const MESSAGE_IDS = [
   'ui.cost.unknown',
   'ui.cost.unmerged',
   'ui.cost.unsized',
+  'ui.delivery.failed',
+  'ui.delivery.no-place',
+  'ui.delivery.not-sent',
+  'ui.delivery.notify-test',
+  'ui.delivery.passed',
+  'ui.delivery.sent',
+  'ui.delivery.test',
+  'ui.delivery.test-sender',
+  'ui.delivery.uninstall',
+  'ui.delivery.webhooks',
   'ui.details.back',
   'ui.details.github',
   'ui.details.held.back',
@@ -2977,6 +2987,16 @@ export interface MessagePlaceholders {
   'ui.cost.unknown': 'count' | 'unit';
   'ui.cost.unmerged': 'cost' | 'unit';
   'ui.cost.unsized': 'count';
+  'ui.delivery.failed': 'name' | 'why';
+  'ui.delivery.no-place': never;
+  'ui.delivery.not-sent': 'place' | 'why';
+  'ui.delivery.notify-test': never;
+  'ui.delivery.passed': 'name';
+  'ui.delivery.sent': 'place';
+  'ui.delivery.test': never;
+  'ui.delivery.test-sender': 'name';
+  'ui.delivery.uninstall': never;
+  'ui.delivery.webhooks': never;
   'ui.details.back': never;
   'ui.details.github': never;
   'ui.details.held.back': never;

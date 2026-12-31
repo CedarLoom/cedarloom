@@ -1,6 +1,6 @@
 // CLI backend for `cedarloom notify test`: sends one test notice to every place notifications go (the desktop, notify.ntfy, each
 // chat of notify.chat, notify.command and notify.providers of the user config) and prints for each whether it was sent, and why not.
-// Usage: node notify-test.mts
+// Usage: node notify-test.mts [--json]; --json prints {places: [{to, failed}]}, failed null where it was sent.
 // Exit 0 all sent, 1 one failed, none is set up or the user config is no JSON.
 import { readFileSync } from 'node:fs';
 import { userFile } from '@cedarloom/config/files';
@@ -18,7 +18,10 @@ if (!help(import.meta.url, process.argv.slice(2))) {
   }
   // Each failure is printed with its place below.
   const sent = await notify(notice('test', 'CedarLoom test notice'), file, () => {}, extensionNotify, chatNotify);
-  for (const { to, failed } of sent) console.log(failed === null ? `${to}: sent` : `${to}: not sent: ${failed}`);
-  if (!sent.length) console.log('no place is set up: notify in the user config, or a desktop notifier');
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ places: sent.map(({ to, failed }) => ({ to, failed })) }));
+  else {
+    for (const { to, failed } of sent) console.log(failed === null ? `${to}: sent` : `${to}: not sent: ${failed}`);
+    if (!sent.length) console.log('no place is set up: notify in the user config, or a desktop notifier');
+  }
   process.exitCode = sent.length && sent.every((s) => s.failed === null) ? 0 : 1;
 }

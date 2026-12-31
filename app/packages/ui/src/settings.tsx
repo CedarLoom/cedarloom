@@ -18,6 +18,7 @@ import type { Api } from './api.ts';
 import { AutonomyBlock } from './autonomy.tsx';
 import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
+import { NotifyTest, RemoveLine, Webhooks } from './deliveries.tsx';
 import { Display, DISPLAY_KEYS, useChangedDisplay } from './display.tsx';
 import { EntryActions } from './entry-actions.tsx';
 import { ExtensionSettings } from './extension-settings.tsx';
@@ -67,6 +68,7 @@ const keyOf = ({ path }: SettingField): string => path.join('.');
 
 const isAutonomy = ({ path }: SettingField): boolean => path[0] === 'autonomy';
 const isModel = ({ path }: SettingField): boolean => path[0] === 'models';
+const isNotify = ({ path }: SettingField): boolean => path[0] === 'notify';
 
 // The settings of the user config that have a row of their own: not those of a feature's switch, which shows as one, of the
 // models, the autonomy or the guard's rules, which have their own editors, or of a trigger.
@@ -181,7 +183,7 @@ interface TopicProps extends Reads {
 
 // What a topic shows after its rows: what is no setting of the config schema, and the guard's rules, a list of its own that
 // loads after the page.
-const After = ({ client, topic, search }: TopicProps): ReactNode => {
+const After = ({ client, read, topic, search }: TopicProps): ReactNode => {
   if (topic === 'limits')
     return (
       <>
@@ -193,10 +195,17 @@ const After = ({ client, topic, search }: TopicProps): ReactNode => {
     );
   if (topic === 'guards') return <GuardRules client={client} search={search} />;
   if (topic === 'sessions') return <Config client={client} />;
-  if (topic === 'computer') return <Display />;
+  if (topic === 'computer')
+    return (
+      <>
+        <Display />
+        <RemoveLine />
+      </>
+    );
   return (
     topic === 'connect' && (
       <>
+        <Webhooks client={client} read={read} />
         <Plugins client={client} tab={search.tab} />
         <ExtensionSettings client={client} />
         <ExtensionSlotSection client={client} slot="settings.section" contexts={[{}]} />
@@ -253,6 +262,22 @@ const jumpOf = (
   return keys.includes(key) ? key : keys.find((one) => covers(one, key));
 };
 
+// A topic's main rows; the test of the notifications stands under theirs.
+const MainRows = ({
+  topic,
+  fields,
+  ...rows
+}: Pick<TopicProps, 'topic'> & Parameters<typeof SettingRows>[0]): ReactNode =>
+  topic === 'computer' ? (
+    <>
+      <SettingRows {...rows} fields={fields.filter(isNotify)} />
+      <NotifyTest client={rows.client} />
+      <SettingRows {...rows} fields={fields.filter((field) => !isNotify(field))} />
+    </>
+  ) : (
+    <SettingRows {...rows} fields={fields} />
+  );
+
 // A topic's rows and editors, but for the models; `jump` is the key of the row the address leads to.
 const TopicRows = ({
   held,
@@ -282,7 +307,7 @@ const TopicRows = ({
           rowsOf={(fields) => <SettingRows {...rows} fields={fields} />}
         />
       ) : (
-        <SettingRows {...rows} fields={held.main} />
+        <MainRows {...rows} topic={topic} fields={held.main} />
       )}
       {switches(held.features)}
       <RareRows

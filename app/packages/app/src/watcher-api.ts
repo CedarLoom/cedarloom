@@ -69,6 +69,7 @@ import { branchRulesRoutes } from './branch-rules-api.ts';
 import { projectChangeRoutes } from './projects-api.ts';
 import { guardRulesRoutes } from './guard-rules-api.ts';
 import { ruleTextRoutes } from './rule-texts-api.ts';
+import { deliveryRoutes } from './deliveries-api.ts';
 import { inClones, agentRoutes, featureRoutes, settingsRoutes, sharedFileRoute } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
 import { extensionRoutes } from './extensions-api.ts';
@@ -550,7 +551,7 @@ export const watcherRoutes = (
   const renewed = (): void => void setup.renew(log).then(() => machine.answered.emit('installed'));
   cliRoutes(app, machine, { log, stale: staleConfig, installed, others, renewed });
   measureRoutes(app, machine, others);
-  for (const add of [kaizenRoutes, kaizenRunRoutes, checkRoutes, proposalRoutes]) add(app, machine);
+  for (const add of [kaizenRoutes, kaizenRunRoutes, checkRoutes, proposalRoutes, deliveryRoutes]) add(app, machine);
   attentionRoutes(app, machine);
   modelRoutes(app, machine);
   journalRoutes(app, machine);

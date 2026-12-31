@@ -9,7 +9,7 @@ import { forward } from '../forward.mts';
 import { pluginScript, userFile } from '../plugin.mts';
 import { isObject, readJson } from '../values.mts';
 
-const USAGE = 'hooks list, hooks add <name> --repo <owner/repo> (--standard | --hmac-header <header> | --token-header <header>) --secret-file <path> --title <field> [--link <field>] [--alert <field>], hooks remove <name> or hooks test <name> [<payload file>|-]';
+const USAGE = 'hooks list [--json], hooks add <name> --repo <owner/repo> (--standard | --hmac-header <header> | --token-header <header>) --secret-file <path> --title <field> [--link <field>] [--alert <field>], hooks remove <name> or hooks test <name> [<payload file>|-] [--json]';
 type Hooks =
   | { name: 'hooks'; args: string[] }
   | { name: 'hooks add'; sender: string; source: object; file: string }
@@ -17,11 +17,11 @@ type Hooks =
 
 function hooksArgs([sub = '', ...rest]: string[]): Hooks {
   const adds = sub === 'add';
-  const s = scan(rest, adds ? { repo: { value: 'plain' }, standard: {}, 'hmac-header': { value: 'plain' }, 'token-header': { value: 'plain' }, 'secret-file': { value: 'plain' }, title: { value: 'plain' }, link: { value: 'plain' }, alert: { value: 'plain' } } : {}, USAGE, { max: sub === 'test' ? 2 : 1, dash: sub === 'test' });
-  const [sender] = s.positionals;
-  if (sub === 'list' && sender === undefined) return { name: 'hooks', args: ['list'] };
+  const s = scan(rest, adds ? { repo: { value: 'plain' }, standard: {}, 'hmac-header': { value: 'plain' }, 'token-header': { value: 'plain' }, 'secret-file': { value: 'plain' }, title: { value: 'plain' }, link: { value: 'plain' }, alert: { value: 'plain' } } : sub === 'list' || sub === 'test' ? { json: {} } : {}, USAGE, { max: sub === 'test' ? 2 : 1, dash: sub === 'test' });
+  const [sender] = s.positionals, json = s.has('json') ? ['--json'] : [];
+  if (sub === 'list' && sender === undefined) return { name: 'hooks', args: ['list', ...json] };
   if (sender === undefined || !HOOK_NAME.test(sender)) throw new Usage(USAGE);
-  if (sub === 'test') return { name: 'hooks', args: ['test', ...s.positionals] };
+  if (sub === 'test') return { name: 'hooks', args: ['test', ...s.positionals, ...json] };
   if (sub === 'remove') return { name: 'hooks remove', sender };
   if (!adds) throw new Usage(USAGE);
   // Neither names the value given, which may be the secret, put there by mistake.
@@ -46,12 +46,12 @@ const hasSender = (sender: string) => {
   return isObject(sources) && Object.hasOwn(sources, sender);
 };
 export default command({
-  help: { order: 545, text: `  hooks list                       list the senders whose alerts become tickets, with their address on this machine (experimental)
+  help: { order: 545, text: `  hooks list [--json]              list the senders whose alerts become tickets, with their address on this machine (experimental)
   hooks add <name> --repo <owner/repo> (--standard | --hmac-header <header> | --token-header <header>) --secret-file <path> --title <field> [--link <field>] [--alert <field>]
                                    take a sender's alerts: how it proves itself, the file with the shared secret, and where the title, the link
                                    and what tells one alert from another stand in its JSON, as data.event.title
   hooks remove <name>              take no more alerts of a sender
-  hooks test <name> [<payload file>|-]
+  hooks test <name> [<payload file>|-] [--json]
                                    check a sender's secret, fields and address, without filing a ticket` },
   parse: hooksArgs,
   run(c) {

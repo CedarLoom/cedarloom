@@ -9132,6 +9132,43 @@
         "required": ["committed", "merged"],
         "additionalProperties": false
       },
+      "HookListInput": {
+        "type": "object",
+        "properties": {
+          "senders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "name": { "type": "string" }, "url": { "type": "string" }, "repo": { "type": "string" } },
+              "required": ["name", "url", "repo"]
+            }
+          }
+        },
+        "required": ["senders"]
+      },
+      "HookTestInput": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "url": { "type": "string" },
+          "failed": { "type": ["string", "null"] }
+        },
+        "required": ["name", "url", "failed"]
+      },
+      "NotifyTestInput": {
+        "type": "object",
+        "properties": {
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "to": { "type": "string" }, "failed": { "type": ["string", "null"] } },
+              "required": ["to", "failed"]
+            }
+          }
+        },
+        "required": ["places"]
+      },
       "SettingSetInput": {
         "type": "object",
         "properties": {
@@ -22756,6 +22793,48 @@
         "required": ["committed", "merged"],
         "additionalProperties": false
       },
+      "HookList": {
+        "type": "object",
+        "properties": {
+          "senders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "name": { "type": "string" }, "url": { "type": "string" }, "repo": { "type": "string" } },
+              "required": ["name", "url", "repo"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["senders"],
+        "additionalProperties": false
+      },
+      "HookTest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "url": { "type": "string" },
+          "failed": { "type": ["string", "null"] }
+        },
+        "required": ["name", "url", "failed"],
+        "additionalProperties": false
+      },
+      "NotifyTest": {
+        "type": "object",
+        "properties": {
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "to": { "type": "string" }, "failed": { "type": ["string", "null"] } },
+              "required": ["to", "failed"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["places"],
+        "additionalProperties": false
+      },
       "SettingSet": {
         "type": "object",
         "properties": {
@@ -31188,6 +31267,68 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResourcesPast" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/hooks": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HookList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/notify/test": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotifyTest" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/hooks/{name}/test": {
+      "post": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HookTest" } } }
           },
           "4XX": {
             "description": "Default Response",
