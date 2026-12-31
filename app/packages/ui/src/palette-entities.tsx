@@ -112,7 +112,9 @@ const ruleEntries = (guard: GuardList | null, open: (rule: GuardList['rules'][nu
 // What an update shows in the palette: its output and the restart that follows it, or why it failed. A restart under way
 // names the step to start the app by hand, since the palette may close before the restart ends.
 const outcomeOfUpdate = (updated: Updated): Outcome => {
-  if ('failed' in updated) return updated;
+  // The palette has no room for the changes: it says where they show and take the yes.
+  if ('rewrite' in updated) return { failed: `${updated.failed}. ${text('ui.migrate.elsewhere')}` };
+  if ('failed' in updated) return { failed: updated.failed };
   if (!('restart' in updated)) return { shown: updated.output };
   const { restart } = updated;
   const note =

@@ -27,7 +27,8 @@ export async function main() {
     refusal = message || `exit status ${process.exitCode}`;
     error = codedOf(e as Error);
   }
-  // The error document of cli/README.md#errors.
-  if (error && process.argv.includes('--json')) console.log(printableJson({ error }));
+  // The error document of cli/README.md#errors. update takes no --json: the app, which has no terminal, reads why it waits for a yes, also
+  // where a command of an earlier version handed the update to this one.
+  if (error && (process.argv.includes('--json') || (error.code === 'config.rewrite' && !process.stdin.isTTY))) console.log(printableJson({ error }));
   if (action) record(action, refusal, lastChange());
 }

@@ -48,6 +48,7 @@ export const MESSAGE_IDS = [
   'command.unreadable',
   'config.feature',
   'config.refused',
+  'config.rewrite',
   'config.scope',
   'extension.action-long',
   'extension.action-short',
@@ -153,6 +154,7 @@ export interface MessagePlaceholders {
   'command.unreadable': 'command';
   'config.feature': 'key';
   'config.refused': 'key' | 'reason';
+  'config.rewrite': never;
   'config.scope': 'key' | 'layer' | 'reason' | 'scope';
   'extension.action-long': 'action' | 'id';
   'extension.action-short': 'action' | 'id';

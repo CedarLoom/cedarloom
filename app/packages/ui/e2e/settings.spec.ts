@@ -14,6 +14,8 @@ import {
   recordedRead,
   sidePane,
   viewLink,
+  dashboards,
+  postedPaths,
 } from './fixtures.ts';
 import { unmoved } from './unmoved.ts';
 import { accessibleWhole, question, questionFits } from './setting-question.ts';
@@ -1758,6 +1760,69 @@ test('an app that only reads shows the addresses and the removal line, but no te
   await viewWith(page, answers, '/settings/computer');
   await expect(page.getByText('cedarloom uninstall')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send a test notice' })).toHaveCount(0);
+});
+
+const MIGRATION = {
+  changes: ['cedarloom.json: repos.acme/site.workMode: "fix" → "maintain"'],
+  backups: ['/srv/sample/cedarloom.json.bak'],
+  refused: [],
+};
+const REFUSED = { code: 'command.failed', params: { command: 'cedarloom config show', exitCode: 1, message: null } };
+
+test('a refused config shows what the rewrite changes, and Settings writes it only after the yes', async ({ page }) => {
+  let rewritten = false;
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': () => (rewritten ? [200, settingsRead] : [502, REFUSED]),
+      'GET /api/config/migration': () => [200, MIGRATION],
+      'POST /api/config/migrate': () => {
+        rewritten = true;
+        return [200, { output: 'written\n' }];
+      },
+    },
+    '/settings',
+  );
+  const sent = postedPaths(page);
+  const main = page.getByRole('main');
+  await expect(main).toContainText('repos.acme/site.workMode');
+  await expect(main).toContainText('cedarloom.json.bak');
+  await accessibleInBoth(page);
+  expect(sent).toEqual([]);
+  await main.getByRole('button', { name: 'Rewrite the config' }).click();
+  await expect(main).not.toContainText('repos.acme/site.workMode');
+  expect(sent).toEqual(['/api/config/migrate']);
+});
+
+test('the config check on Health shows the changes, without the button in an app that only reads', async ({ page }) => {
+  await viewWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }],
+      'GET /api/setup': () => [200, { checks: [{ id: 'config', status: 'fail', text: 'user config: refused' }] }],
+      'GET /api/config/migration': () => [200, MIGRATION],
+    },
+    '/health',
+  );
+  const main = page.getByRole('main');
+  await expect(main).toContainText('repos.acme/site.workMode');
+  await expect(main.getByRole('button', { name: 'Rewrite the config' })).toHaveCount(0);
+});
+
+test('a refused config that no rewrite mends names the file, the key and what is wrong', async ({ page }) => {
+  const line = '/srv/sample/cedarloom.json: maxWorkers: must be a number';
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': () => [502, REFUSED],
+      'GET /api/config/migration': () => [200, { changes: [], backups: [], refused: [line] }],
+    },
+    '/settings',
+  );
+  const main = page.getByRole('main');
+  await expect(main).toContainText(line);
+  await expect(main.getByRole('button', { name: 'Rewrite the config' })).toHaveCount(0);
 });
 
 const SERVICES = [

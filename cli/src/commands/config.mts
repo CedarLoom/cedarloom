@@ -2,13 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { readJson } from '@cedarloom/config/files';
 import { inSession } from '@cedarloom/hosts/agents';
-import { escaped } from '@cedarloom/shared/child';
+import { escaped, printableJson } from '@cedarloom/shared/child';
 import { exactly, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { compare, NoLoader } from '../compare.mts';
 import { keyPath, SET_SCOPES, type SetKey, type SetScope, valueOf } from '../config-edit.mts';
 import { exported, imported, partPath, PARTS } from '../config-share.mts';
-import { migrateConfig, write } from '../config-write.mts';
+import { migrateConfig, migrationPreview, write } from '../config-write.mts';
 import { forward } from '../forward.mts';
 import { asked } from '../host-offers.mts';
 import { loaderPath, userFile } from '../plugin.mts';
@@ -52,7 +52,7 @@ async function importParts(file: string) {
   return write(edits, planned);
 }
 
-type Config = SetKey | { name: 'config export'; part: string[] } | { name: 'config import'; file: string } | { name: 'config show'; json: boolean; local: boolean } | { name: 'config compare' } | { name: 'config schema' } | { name: 'config migrate'; scope: 'user' | 'project' };
+type Config = SetKey | { name: 'config export'; part: string[] } | { name: 'config import'; file: string } | { name: 'config show'; json: boolean; local: boolean } | { name: 'config compare' } | { name: 'config schema' } | { name: 'config migrate'; scope: 'user' | 'project'; dryRun: boolean };
 export default command({
   help: { order: 250, text: `  config show [--json] [--local]   the config here, with the layer that set each model role, feature and setting and the instruction layers the rules hook adds;
                                    --local starts no other agent's program for its model list
@@ -63,9 +63,10 @@ export default command({
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here;
                                    host: this machine's limits, the watcher's host.json
-  config migrate [--scope project]
+  config migrate [--scope project] [--dry-run --json]
                                    rewrite the user config and host.json here, or the cedarloom.json here, where an earlier version wrote
-                                   them in a form this one refuses: the same settings hold after it, and a backup stays beside each
+                                   them in a form this one refuses: the same settings hold after it, and a backup stays beside each;
+                                   --dry-run --json prints what it would change and writes nothing
   config export <part>             one part of the user config as a piece of cedarloom.json, without repository, account, path and secret:
                                    flow.triggers.<name>, guard.rules.<id>, autonomy.levels.<name>, models.<role> or labels.<role>
   config import <file>             show what such a file changes in the user config, ask, then write it: a trigger arrives switched off,
@@ -86,8 +87,10 @@ export default command({
       return { name: 'config schema' };
     }
     if (verb === 'migrate') {
-      if (args.length !== 1 && (args.length !== 3 || args[1] !== '--scope' || args[2] !== 'project')) throw new Usage('config migrate [--scope project]');
-      return { name: 'config migrate', scope: args.length === 1 ? 'user' : 'project' };
+      const usage = 'config migrate [--scope project] [--dry-run --json]';
+      const given = scan(args.slice(1), { scope: { value: 'plain' }, 'dry-run': {}, json: {} }, usage);
+      if ((given.has('scope') && given.one('scope') !== 'project') || given.has('dry-run') !== given.has('json')) throw new Usage(usage);
+      return { name: 'config migrate', scope: given.has('scope') ? 'project' : 'user', dryRun: given.has('dry-run') };
     }
     if (verb === 'export') {
       exactly(args, 2, 'config export');
@@ -100,11 +103,14 @@ export default command({
       if (file === undefined) throw new Usage('config import <file>');
       return { name: 'config import', file };
     }
-    throw new Usage('config show [--json] [--local] | compare | schema --json | set [--scope user|owner|local|project|host] <key> <value> | migrate [--scope project] | export <part> | import <file>');
+    throw new Usage('config show [--json] [--local] | compare | schema --json | set [--scope user|owner|local|project|host] <key> <value> | migrate [--scope project] [--dry-run --json] | export <part> | import <file>');
   },
   async run(c) {
     if (c.name === 'config set') write(c);
-    else if (c.name === 'config migrate') migrateConfig(c.scope);
+    else if (c.name === 'config migrate') {
+      if (c.dryRun) console.log(printableJson(migrationPreview(c.scope), 2));
+      else migrateConfig(c.scope);
+    }
     else if (c.name === 'config export') exportPart(c.part);
     else if (c.name === 'config import') await importParts(c.file);
     else if (c.name === 'config compare') {
@@ -113,5 +119,5 @@ export default command({
     }
     else await forward(loaderPath(), c.name === 'config show' ? [process.cwd(), ...(c.local ? [] : ['--models']), ...(c.json ? ['--json'] : [])] : ['--schema']);
   },
-  action: (c) => (c.name === 'config set' ? { command: c.name, target: `${c.scope} ${c.key.join('.')}` } : c.name === 'config import' ? { command: c.name, target: 'user config' } : c.name === 'config migrate' ? { command: c.name, target: `${c.scope} config` } : undefined),
+  action: (c) => (c.name === 'config set' ? { command: c.name, target: `${c.scope} ${c.key.join('.')}` } : c.name === 'config import' ? { command: c.name, target: 'user config' } : c.name === 'config migrate' && !c.dryRun ? { command: c.name, target: `${c.scope} config` } : undefined),
 });

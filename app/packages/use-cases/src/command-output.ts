@@ -35,6 +35,7 @@ const CODED: Record<Exclude<ErrorCode, 'usage' | 'failed'>, true> = {
   'login.missing': true,
   'agent.missing': true,
   'repository.unknown': true,
+  'config.rewrite': true,
 };
 const isCoded = (code: string): code is keyof typeof CODED => Object.hasOwn(CODED, code);
 
@@ -74,17 +75,6 @@ export const failed = (
   };
 };
 
-// What a command printed on stdout and stderr, or why it did not run to exit code 0.
-// warns: exit code 1 with printed lines and only `warning:` lines on stderr is a read that warned about a part it did not read,
-// and its output stands.
-export const printed = async (exec: Exec, command: Command, args: readonly string[]): Promise<Opened<string>> => {
-  const done = await exec(command, args);
-  if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
-  // A command that did a part of its work says on stdout what it did not do.
-  if (done.exitCode !== 0) return failed(command, args, { ...done, also: done.stdout });
-  return { ok: true, value: `${done.stdout}${done.stderr}` };
-};
-
 /** The JSON `text` holds, undefined where it holds none. */
 export const parsedJson = (text: string): unknown => {
   try {
@@ -93,6 +83,25 @@ export const parsedJson = (text: string): unknown => {
     if (error instanceof SyntaxError) return undefined;
     throw error;
   }
+};
+
+// What a command printed on stdout and stderr, or why it did not run to exit code 0.
+// warns: exit code 1 with printed lines and only `warning:` lines on stderr is a read that warned about a part it did not read,
+// and its output stands.
+export const printed = async (exec: Exec, command: Command, args: readonly string[]): Promise<Opened<string>> => {
+  const done = await exec(command, args);
+  if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
+  // A command that did a part of its work says on stdout what it did not do.
+  if (done.exitCode !== 0) {
+    // The last line of a failure with a code is its error document.
+    const lines = done.stdout.trimEnd().split('\n');
+    const error = ErrorDocument.safeParse(parsedJson(lines.at(-1) ?? '')).data?.error;
+    if (error !== undefined && isCoded(error.code))
+      return { ok: false, refusal: { code: error.code, params: shortened(error.params) } };
+    const also = error === undefined ? done.stdout : lines.slice(0, -1).join('\n');
+    return failed(command, args, { ...done, also });
+  }
+  return { ok: true, value: `${done.stdout}${done.stderr}` };
 };
 
 // The field names a schema declares.

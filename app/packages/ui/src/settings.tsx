@@ -19,6 +19,7 @@ import { AutonomyBlock } from './autonomy.tsx';
 import { Chat } from './chat.tsx';
 import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
+import { ConfigRepair } from './config-repair.tsx';
 import { NotifyTest, RemoveLine, Webhooks } from './deliveries.tsx';
 import { Display, DISPLAY_KEYS, useChangedDisplay } from './display.tsx';
 import { EntryActions } from './entry-actions.tsx';
@@ -28,7 +29,7 @@ import { FeatureGroups, heldByUser } from './features.tsx';
 import { WithFindings } from './findings.tsx';
 import { GuardRules } from './guards.tsx';
 import { HostSection } from './host-settings.tsx';
-import { Answers, dataOf, FailedAnswer, useAnswer } from './load.tsx';
+import { type Answered, Answers, dataOf, FailedAnswer, refusalOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { OverridesContext } from './overridden.tsx';
 import { PlaceRead } from './place-settings.tsx';
@@ -580,6 +581,12 @@ const Shown = (shown: Reads & Omit<PageProps, 'client'>): ReactNode => {
   );
 };
 
+// The repair, where the loader refused the user config or this computer's file has a fault.
+const Repair = ({ client, answered }: Pick<PageProps, 'client'> & { answered: Answered<SettingsRead> }): ReactNode =>
+  refusalOf(answered)?.code === 'command.failed' || Boolean(dataOf(answered)?.host.error) ? (
+    <ConfigRepair client={client} />
+  ) : null;
+
 // The page once the settings and the features answered; it names the projects and organizations that set a setting
 // themselves once their read, which can take long, arrived.
 const Read = ({ client, ...shown }: PageProps): ReactNode => {
@@ -593,6 +600,7 @@ const Read = ({ client, ...shown }: PageProps): ReactNode => {
     <OverridesContext value={set?.overrides ?? []}>
       <Answers asked={[settings, features]}>
         <FailedAnswer {...overrides} />
+        <Repair client={client} answered={settings.answered} />
         <WithFindings findings={set?.findings ?? []}>
           {read !== null && states !== null && (
             <Shown

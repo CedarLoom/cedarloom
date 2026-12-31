@@ -105,3 +105,11 @@ export type AppRestart = z.infer<typeof AppRestart>;
 /** `cedarloom update`'s output, and the app's restart when the update left it at another version; null when none is due. */
 export const CliUpdated = z.strictObject({ output: z.string(), restart: AppRestart.nullable() });
 export type CliUpdated = z.infer<typeof CliUpdated>;
+
+/** `cedarloom config migrate --dry-run --json`: what the rewrite would change, the copies it keeps of the old files, and what is refused that no rewrite mends. */
+export const ConfigMigration = z.strictObject({
+  changes: z.array(z.string()),
+  backups: z.array(z.string()),
+  refused: z.array(z.string()),
+});
+export type ConfigMigration = z.infer<typeof ConfigMigration>;

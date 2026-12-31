@@ -21,6 +21,8 @@ const SECRET_KEY = /token|secret|key|password|credential|webhook|topic|url|ntfy|
 // Whether v names a secret by its key or holds a URL with a path, as a webhook's or an ntfy topic's.
 const secretive = (v: unknown): boolean => typeof v === 'string' ? /[a-z][a-z\d+.-]*:\/\/[^/\s?]+[/?]\S|\b(?:bearer|basic) \S{8,}|authorization|:\/\/[^/\s]*@/i.test(v)
   : Array.isArray(v) ? v.some(secretive) : isObject(v) && Object.entries(v).some(([k, x]) => SECRET_KEY.test(k) || secretive(x));
+// Whether the value v at path in a config is one to keep off every screen and log. A key of owners or repos is a name, not a setting.
+export const isSecretAt = (path: string[], v: unknown): boolean => path.some((k, i) => !['owners', 'repos'].includes(path[i - 1] ?? '') && SECRET_KEY.test(k)) || secretive(v);
 
 // What a write changed in the config file of scope. key: the path of a config set as typed; else the first value that differs.
 // section: the owner's or repository's section the scope writes inside, left out of the key.

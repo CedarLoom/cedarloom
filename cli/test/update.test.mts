@@ -119,7 +119,7 @@ test('cli: update rewrites a config of an earlier form after a yes in a terminal
   const terminal = join(home, 'terminal.mjs');
   writeFileSync(terminal, 'process.stdin.isTTY = true;\n');
   const person = { ...env, ...Object.fromEntries(SESSION_MARKS.map((name) => [name, ''])), PATH };
-  const update = (answer: string | null) => spawnSync(process.execPath, [...(answer === null ? [] : ['--import', terminal]), CLI, 'update'], { env: person, input: `${answer ?? 'y'}\n`, encoding: 'utf8' });
+  const update = (answer: string | null, ...options: string[]) => spawnSync(process.execPath, [...(answer === null ? [] : ['--import', terminal]), CLI, 'update', ...options], { env: person, input: `${answer ?? 'y'}\n`, encoding: 'utf8' });
   const updates = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter((c) => c.includes('plugin update')) : []);
   for (const answer of [null, 'n']) {
     const stopped = update(answer);
@@ -127,7 +127,15 @@ test('cli: update rewrites a config of an earlier form after a yes in a terminal
     assert.match(stopped.stderr, /nothing was changed/);
     assert.deepEqual([updates(), readFileSync(file, 'utf8'), pid()], [[], earlier, before]);
   }
-  const updated = update('y');
+  // Without a terminal the stop has a code of its own, with what the rewrite would change.
+  const coded = update(null);
+  const { error } = JSON.parse(coded.stdout.trim().split('\n').at(-1)!) as { error: { code: string; params: { changes: string[]; backups: string[] } } };
+  assert.equal(error.code, 'config.rewrite', coded.stderr);
+  assert.ok(error.params.changes.includes('cedarloom.json: autonomy.actions.merge: (not set) → "ask"'), error.params.changes.join('\n'));
+  assert.equal(error.params.backups.length, 1);
+  assert.deepEqual([updates(), readFileSync(file, 'utf8')], [[], earlier]);
+  // --migrate-config stands for the yes, without a terminal.
+  const updated = update(null, '--migrate-config');
   assert.equal(updated.status, 0, updated.stdout + updated.stderr);
   // Nothing merged by itself without the key merge, so nothing does now.
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { autonomy: { level: 'high', actions: { merge: 'ask' } }, repos: { 'o/r': { stacks: false, workMode: 'off', path: '/srv/r' } } });
@@ -135,6 +143,13 @@ test('cli: update rewrites a config of an earlier form after a yes in a terminal
   assert.notDeepEqual(updates(), []);
   assert.notEqual(pid(), before);
   assert.doesNotThrow(() => process.kill(pid(), 0), 'the watcher runs');
+  // A yes in the terminal does the same, here with no watcher to restart.
+  assert.equal(cli.env({ PATH })('stop').status, 0);
+  writeFileSync(file, earlier);
+  writeFileSync(list, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: old, version: VERSION }] } }));
+  const answered = update('y');
+  assert.equal(answered.status, 0, answered.stdout + answered.stderr);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).watch, undefined);
 });
 
 // A built plugin install at folder, as its files.json lists it: a loader of an empty config and a watcher script of the given

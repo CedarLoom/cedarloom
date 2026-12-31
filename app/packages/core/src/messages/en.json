@@ -202,6 +202,7 @@
     ],
     "config.feature": ["cedarloom config show lists no feature ", ["key"]],
     "config.refused": ["cedarloom config set did not change ", ["key"], ": ", ["reason"]],
+    "config.rewrite": ["This version needs the config rewritten first, so nothing of the plugin changed"],
     "config.scope": [
       ["key"],
       " cannot be set in the ",

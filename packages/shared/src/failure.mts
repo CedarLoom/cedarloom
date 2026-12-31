@@ -26,6 +26,8 @@ type Params = {
   'flow.invalid': { reason: string; step?: string };
   'run.unknown': { run: string };
   'trigger.unknown': { name: string };
+  // The new version refuses the form of the config here, and no yes said to rewrite it: what the rewrite changes, and the copies it keeps.
+  'config.rewrite': { changes: string[]; backups: string[] };
   'extension.installed': { id: string };
   // The manifest at the source declares another id than the one asked for.
   'extension.id-mismatch': { expected: string; actual: string };

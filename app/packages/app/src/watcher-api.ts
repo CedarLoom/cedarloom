@@ -28,6 +28,8 @@ import {
   retryTask,
   cliCompatibility,
   cliUpdate,
+  configMigrate,
+  configMigration,
   machineInstall,
   machineSetup,
   configCompare,
@@ -195,7 +197,8 @@ const newVersion = (stored: Machine['stored']): ((compat: CliCompat) => boolean)
 };
 
 // GET /api/setup/machine: the computer's agents. POST installs the plugin in them, then drops every kept answer, as a failed
-// or stopped install may have done a part.
+// or stopped install may have done a part. GET /api/config/migration: what the rewrite of the config would change, read anew
+// each time. POST /api/config/migrate rewrites it.
 const machineRoutes = (
   app: FastifyInstance,
   { exec, version }: Pick<Machine, 'exec' | 'version'>,
@@ -208,6 +211,13 @@ const machineRoutes = (
   );
   routes.post('/api/setup/machine', read(BODIES.output), async (_req, reply) => {
     const done = await machineInstall(exec).finally(forget);
+    return output(reply, done);
+  });
+  routes.get('/api/config/migration', read(BODIES.configMigration), async (_req, reply) =>
+    answer(reply, await configMigration(exec)),
+  );
+  routes.post('/api/config/migrate', read(BODIES.output), async (_req, reply) => {
+    const done = await configMigrate(exec).finally(forget);
     return output(reply, done);
   });
 };
@@ -244,8 +254,8 @@ const cliRoutes = (
   };
   // An update that leaves the command at another version than the app restarts the app at that version, once the answer
   // that says so is sent.
-  routes.post('/api/cli/update', read(BODIES.cliUpdated), async (_req, reply) => {
-    const done = await cliUpdate(exec);
+  const update = async (reply: FastifyReply, rewrite: boolean) => {
+    const done = await cliUpdate(exec, rewrite);
     if (!done.ok) return refuse(reply, done.refusal);
     for (const reset of installed) reset(log);
     const compat = await cliCompatibility(exec, version);
@@ -255,7 +265,10 @@ const cliRoutes = (
     const planned = target === null ? null : await restart(target);
     if (planned?.handOver !== undefined) reply.raw.once('finish', planned.handOver);
     return { output: done.value, restart: planned?.answer ?? null };
-  });
+  };
+  routes.post('/api/cli/update', read(BODIES.cliUpdated), async (_req, reply) => update(reply, false));
+  // The same update after the owner's yes to the rewrite of the config, which the refusal of the one above named.
+  routes.post('/api/cli/update/rewrite', read(BODIES.cliUpdated), async (_req, reply) => update(reply, true));
   machineRoutes(app, { exec, version }, forgetAnswers);
   // Only allowlisted, schema-checked cedarloom CLI fix actions reach the command line.
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };

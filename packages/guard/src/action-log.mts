@@ -117,6 +117,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
   if (name === 'cedarloom') {
     const words = lead(name, args);
     if (words[0] === 'config' && ['set', 'migrate'].includes(words[1] ?? '')) return ['configEdits', ['config', words[1]!]];
+    if (words[0] === 'update' && has(args, '--migrate-config')) return ['configEdits', ['update']];
     if (words[0] === 'merge') return [['on', 'off'].includes(words[1] ?? '') ? 'configEdits' : 'merge', ['merge']];
     return null;
   }

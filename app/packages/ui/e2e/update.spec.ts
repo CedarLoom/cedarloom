@@ -247,3 +247,36 @@ test('cli compat kept failure: retained answer with a shape failure header shows
   await expect(page.getByRole('main')).toContainText('features.monitor');
   await accessibleInBoth(page);
 });
+
+test('an update that needs the config rewritten shows the changes, and runs again only after the yes', async ({
+  page,
+}) => {
+  const params = {
+    changes: ['cedarloom.json: autonomy.actions.merge: (not set) → "ask"'],
+    backups: ['/srv/sample/cedarloom.json.bak'],
+  };
+  await viewWith(
+    page,
+    {
+      'GET /api/cli/compat': () => [200, compatAnswer('mismatch', '0.11.0')],
+      'POST /api/cli/update': () => [502, { code: 'config.rewrite', params }],
+      'POST /api/cli/update/rewrite': () => [200, { output: 'updated to 0.12.0\n', restart: null }],
+      'GET /api/tasks': () => [200, { tasks: [] }],
+    },
+    '/tasks',
+  );
+  const sent = postedPaths(page);
+  const banner = page.getByRole('alert').first();
+  const update = banner.getByRole('button', { name: 'Update CedarLoom' });
+  await update.click();
+  await expect(banner).toContainText('autonomy.actions.merge');
+  await expect(banner).toContainText('cedarloom.json.bak');
+  await accessibleInBoth(page);
+  await banner.getByRole('button', { name: 'Not now' }).click();
+  await expect(banner).not.toContainText('autonomy.actions.merge');
+  expect(sent).toEqual(['/api/cli/update']);
+  await update.click();
+  await banner.getByRole('button', { name: 'Rewrite the config and update' }).click();
+  await expect(banner).toContainText('updated to 0.12.0');
+  expect(sent).toEqual(['/api/cli/update', '/api/cli/update', '/api/cli/update/rewrite']);
+});

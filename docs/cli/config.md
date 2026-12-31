@@ -59,7 +59,7 @@ Checks a file as `config export` prints it, with one part or several, shows what
 - A trigger, an own rule or a level whose name is taken, for a trigger and a rule also in an `owners` or `repos` section, arrives as `<name>-2`.
 - **Everything else is refused**, each key named, and then nothing of the file is written: `autonomy.level` and `autonomy.actions`, merge rules, `trustedAuthors`, a command that runs on this machine (`precheck`, a reviewer's `command`), a guard rule switched off, `features`, `null`, which would remove a part, and every other key.
 
-## `cedarloom config migrate [--scope project]`
+## `cedarloom config migrate [--scope project] [--dry-run --json]`
 
 Rewrites a config of an earlier form, which the loader refuses with this command's name, and changes no setting in force:
 
@@ -71,4 +71,6 @@ Rewrites a config of an earlier form, which the loader refuses with this command
 - A row of `autonomy` that gives an answer per risk class stops it, and the message names the row to write in its place.
 - `--scope project` takes the key `merge` out of the `cedarloom.json` of the repository you are in, in the same way.
 
-It keeps each file before the change beside it as `<file>.bak`, and writes nothing where no file holds an earlier form. [`cedarloom update`](update.md) runs it after asking.
+It keeps each file before the change beside it as `<file>.bak`, and writes nothing where no file holds an earlier form. [`cedarloom update`](update.md) runs it after a yes.
+
+`--dry-run --json` writes nothing and prints `{"changes": [], "backups": [], "refused": []}`: one line per key the rewrite would change, as `<file>: <key>: <before> → <after>`, and the copies it would keep. A value that may hold a secret prints as `(hidden)`. Both are empty where no rewrite is needed or the loader would refuse the result. `refused` then holds what the loader refuses all the same, or what stops the rewrite, naming the file and the key or line. The app reads it to show the rewrite beside a refused config.

@@ -73,6 +73,7 @@ A command given `--json` that fails without printing its document prints one lin
 | `flow.invalid` | `reason`, `step` | A template, or a write of one, is refused; `step` is the id of the step the reason names, absent without one. |
 | `run.unknown` | `run` | `run show`, `run log`: no run has this id. |
 | `trigger.unknown` | `name` | No trigger has this name. |
+| `config.rewrite` | `changes`, `backups` | `update` needs the config rewritten and nothing said yes (`--migrate-config`); without a terminal, printed also without `--json`, which `update` does not take. |
 | `extension.installed` | `id` | The extension is in the store already. |
 | `extension.id-mismatch` | `expected`, `actual` | The manifest at the source declares another id than the one asked for. |
 

@@ -4,6 +4,10 @@ msgstr ""
 "Language: en\n"
 
 #. js-lingui-explicit-id
+msgid "config.rewrite"
+msgstr "This version needs the config rewritten first, so nothing of the plugin changed"
+
+#. js-lingui-explicit-id
 msgid "node.version-unsupported"
 msgstr "Node.js {found} is running; the CedarLoom app needs Node.js {required}."
 

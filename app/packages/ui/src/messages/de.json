@@ -4569,6 +4569,15 @@
       ]
     ],
     "ui.message.close": ["Diese Meldung schließen"],
+    "ui.migrate.backups": ["Kopien der alten Dateien: ", ["files"]],
+    "ui.migrate.changes": ["Die Neufassung ändert diese Schlüssel. Die geltenden Einstellungen bleiben gleich."],
+    "ui.migrate.elsewhere": [
+      "CedarLoom aktualisieren im Hinweis oder unter Zustand zeigt die Änderungen und fragt nach Ihrem Ja."
+    ],
+    "ui.migrate.no": ["Jetzt nicht"],
+    "ui.migrate.refused": ["Das behebt keine Neufassung. Bitte von Hand korrigieren:"],
+    "ui.migrate.update": ["Konfiguration neu schreiben und aktualisieren"],
+    "ui.migrate.yes": ["Konfiguration neu schreiben"],
     "ui.model.class": ["Modelle der Risikoklasse"],
     "ui.model.clear": ["Entfernen"],
     "ui.model.current": [

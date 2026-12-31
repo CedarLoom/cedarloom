@@ -70,6 +70,7 @@
               "command.unreadable",
               "config.feature",
               "config.refused",
+              "config.rewrite",
               "config.scope",
               "extension.action-long",
               "extension.action-short",
@@ -478,6 +479,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -661,6 +663,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -885,6 +888,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -1991,6 +1995,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -2300,6 +2305,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -2844,6 +2850,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -3030,6 +3037,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -5368,6 +5376,7 @@
                   "command.unreadable",
                   "config.feature",
                   "config.refused",
+                  "config.rewrite",
                   "config.scope",
                   "extension.action-long",
                   "extension.action-short",
@@ -5802,6 +5811,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -6044,6 +6054,7 @@
                             "command.unreadable",
                             "config.feature",
                             "config.refused",
+                            "config.rewrite",
                             "config.scope",
                             "extension.action-long",
                             "extension.action-short",
@@ -6442,6 +6453,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -8729,6 +8741,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -9039,6 +9052,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -9206,6 +9220,7 @@
                   "command.unreadable",
                   "config.feature",
                   "config.refused",
+                  "config.rewrite",
                   "config.scope",
                   "extension.action-long",
                   "extension.action-short",
@@ -9466,6 +9481,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -9654,6 +9670,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -10038,6 +10055,16 @@
           }
         },
         "required": ["output", "restart"],
+        "additionalProperties": false
+      },
+      "ConfigMigrationInput": {
+        "type": "object",
+        "properties": {
+          "changes": { "type": "array", "items": { "type": "string" } },
+          "backups": { "type": "array", "items": { "type": "string" } },
+          "refused": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["changes", "backups", "refused"],
         "additionalProperties": false
       },
       "MachineSetupInput": {
@@ -10520,6 +10547,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -11181,6 +11209,7 @@
                   "command.unreadable",
                   "config.feature",
                   "config.refused",
+                  "config.rewrite",
                   "config.scope",
                   "extension.action-long",
                   "extension.action-short",
@@ -11682,6 +11711,7 @@
                   "command.unreadable",
                   "config.feature",
                   "config.refused",
+                  "config.rewrite",
                   "config.scope",
                   "extension.action-long",
                   "extension.action-short",
@@ -13021,6 +13051,7 @@
                       "command.unreadable",
                       "config.feature",
                       "config.refused",
+                      "config.rewrite",
                       "config.scope",
                       "extension.action-long",
                       "extension.action-short",
@@ -13547,6 +13578,7 @@
               "command.unreadable",
               "config.feature",
               "config.refused",
+              "config.rewrite",
               "config.scope",
               "extension.action-long",
               "extension.action-short",
@@ -13965,6 +13997,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -14149,6 +14182,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -14376,6 +14410,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -15524,6 +15559,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -15840,6 +15876,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -16403,6 +16440,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -16591,6 +16629,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -19031,6 +19070,7 @@
                   "command.unreadable",
                   "config.feature",
                   "config.refused",
+                  "config.rewrite",
                   "config.scope",
                   "extension.action-long",
                   "extension.action-short",
@@ -19479,6 +19519,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -19722,6 +19763,7 @@
                             "command.unreadable",
                             "config.feature",
                             "config.refused",
+                            "config.rewrite",
                             "config.scope",
                             "extension.action-long",
                             "extension.action-short",
@@ -20138,6 +20180,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -22538,6 +22581,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -22868,6 +22912,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -23055,6 +23100,7 @@
                   "command.unreadable",
                   "config.feature",
                   "config.refused",
+                  "config.rewrite",
                   "config.scope",
                   "extension.action-long",
                   "extension.action-short",
@@ -23320,6 +23366,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -23510,6 +23557,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -23908,6 +23956,16 @@
           }
         },
         "required": ["output", "restart"],
+        "additionalProperties": false
+      },
+      "ConfigMigration": {
+        "type": "object",
+        "properties": {
+          "changes": { "type": "array", "items": { "type": "string" } },
+          "backups": { "type": "array", "items": { "type": "string" } },
+          "refused": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["changes", "backups", "refused"],
         "additionalProperties": false
       },
       "MachineSetup": {
@@ -24410,6 +24468,7 @@
                     "command.unreadable",
                     "config.feature",
                     "config.refused",
+                    "config.rewrite",
                     "config.scope",
                     "extension.action-long",
                     "extension.action-short",
@@ -25102,6 +25161,7 @@
                   "command.unreadable",
                   "config.feature",
                   "config.refused",
+                  "config.rewrite",
                   "config.scope",
                   "extension.action-long",
                   "extension.action-short",
@@ -25609,6 +25669,7 @@
                   "command.unreadable",
                   "config.feature",
                   "config.refused",
+                  "config.rewrite",
                   "config.scope",
                   "extension.action-long",
                   "extension.action-short",
@@ -27004,6 +27065,7 @@
                       "command.unreadable",
                       "config.feature",
                       "config.refused",
+                      "config.rewrite",
                       "config.scope",
                       "extension.action-long",
                       "extension.action-short",
@@ -29240,6 +29302,24 @@
         }
       }
     },
+    "/api/cli/update/rewrite": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CliUpdated" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
     "/api/setup/machine": {
       "get": {
         "responses": {
@@ -29257,6 +29337,42 @@
           }
         }
       },
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/config/migration": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigMigration" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/config/migrate": {
       "post": {
         "responses": {
           "200": {

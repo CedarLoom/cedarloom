@@ -12,6 +12,7 @@ import { WithFindings } from './findings.tsx';
 import { checkName } from './check-name.ts';
 import { CleanUp } from './clean-up.tsx';
 import { useReadOnly } from './client-context.ts';
+import { ConfigRepair } from './config-repair.tsx';
 import {
   adviceGroups,
   type CheckList,
@@ -404,6 +405,7 @@ const Problems = ({
       {failed.length > 0 && (
         <Section title={text('ui.health.section', { section: 'problems' })}>
           <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client)} />
+          {failed.some(({ id }) => id === 'config') && <ConfigRepair client={client} />}
         </Section>
       )}
     </>
