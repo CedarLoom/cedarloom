@@ -22,7 +22,7 @@ import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { type Answer, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
 import { sizeOfAll } from '../batch.mts';
-import { type Config, edited, HOUR, log, message, namesOf, readJson, repositoryOf, writeJson } from '../common.mts';
+import { type Config, edited, log, message, namesOf, readJson, recordsSince, repositoryOf, writeJson } from '../common.mts';
 import type { IssueText } from '../issue-trust.mts';
 import { refOf } from '../queue.mts';
 import type { CheckText } from '../starts/failed-runs.mts';
@@ -294,7 +294,7 @@ const runEnds = () => join(stateFolder(), 'watcher', 'run-ends.json');
 export function recordEnd(runId: string, outcome: string): void {
   try {
     edited(runEnds(), () => {
-      const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+      const since = recordsSince();
       const kept = Object.entries(readJson<Record<string, { outcome: string; at: string }>>(runEnds(), {})).filter(([, end]) => end.at >= since);
       writeJson(runEnds(), { ...Object.fromEntries(kept), [runId]: { outcome, at: new Date().toISOString() } });
     });

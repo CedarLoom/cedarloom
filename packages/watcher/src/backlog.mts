@@ -20,6 +20,7 @@ import type { Run } from '@cedarloom/contracts/tracker';
 import { childEnv, printableJson } from '@cedarloom/shared/child';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
 import { writers } from '@cedarloom/shared/precheck';
+import { isObject } from './bench-lines.mts';
 import { appBotOf, type IssueTrust, issueTrust } from './issue-trust.mts';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
 import { ownImages } from '@cedarloom/shared/images';
@@ -56,7 +57,6 @@ class BadInput extends Error {}
 class RateLimited extends Error {}
 
 const fail = (why: string): never => { throw new Error(why); };
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const firstLine = (e: unknown) => {
   const x = e as { stderr?: unknown; message?: unknown };
   return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';

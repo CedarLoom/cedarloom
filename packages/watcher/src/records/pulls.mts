@@ -1,5 +1,6 @@
 // What a poll leaves for the cedarloom command: pulls.json, notes.json and heartbeat.json.
 import { notifyUrl, send } from '@cedarloom/providers/notify/registry';
+import { isObject } from '../bench-lines.mts';
 import { type Config, HEARTBEAT, log, type Memory, message, notes, NOTES, type PolledEntry, type PolledRepo, PULLS, readJson, writeJson } from '../common.mts';
 import type { HostAnswer, HostAnswers } from '@cedarloom/contracts/tracker';
 import type { Pr } from './pull-request.mts';
@@ -15,7 +16,6 @@ export async function heartbeat(userFile: string | undefined, failing: boolean) 
   try { writeJson(HEARTBEAT, { at: new Date().toISOString(), sent }); } catch (e) { log(`heartbeat.json not written: ${message(e)}`, 'warn'); }
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 // pulls.json as the last poll wrote it; one that cannot be read, or lacks a part, starts over.
 export function readPulls() {
   let doc: unknown = null;

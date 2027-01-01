@@ -13,6 +13,7 @@ import { readAccounts } from '@cedarloom/config/provider-reads';
 import type { AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { isObject } from './bench-lines.mts';
 import { keepReading } from './day-readings.mts';
 const { jobContainers, stopContainers } = workerTools;
 
@@ -52,10 +53,9 @@ export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; nu
 // The last start check, for `status` and `overview`; other: the largest program outside the workers, while memory holds a start.
 export type Room = Pick<Decision, 'limit' | 'limitedBy' | 'reason'> & { other: Tree | null };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 const MiB = 2 ** 20;
-const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+export const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 
 const count = (text: string, pattern: RegExp, what: string): number => {
   const n = Number(pattern.exec(text)?.[1] ?? NaN);

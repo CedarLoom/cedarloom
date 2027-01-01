@@ -12,7 +12,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
-import { comment, committedConfig, defaultBranch, DIR, dropLabel, edited, HOUR, type Item, key, labelsOf, log, note, ownedFor, ownerLabel, ownerLift, type Poll, readJson, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
+import { comment, committedConfig, defaultBranch, DIR, dropLabel, edited, type Item, key, labelsOf, log, note, ownedFor, ownerLabel, ownerLift, type Poll, readJson, recordsSince, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
 import { issueTrust } from '../issue-trust.mts';
 import { fenced } from '../merge/comments.mts';
 import { ranAt } from '../records/ran.mts';
@@ -22,7 +22,7 @@ import { ranAt } from '../records/ran.mts';
 const ASKS = join(DIR, 'hook-files.json');
 type Ask = { repo: string; files: string; at: string; lifts: boolean; ok?: true };
 const save = (change: (all: Record<string, Ask>) => void) => edited(ASKS, () => {
-  const all = readJson<Record<string, Ask>>(ASKS, {}), since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  const all = readJson<Record<string, Ask>>(ASKS, {}), since = recordsSince();
   change(all);
   writeJson(ASKS, Object.fromEntries(Object.entries(all).filter(([, ask]) => ask.at >= since)));
 });
