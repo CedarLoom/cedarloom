@@ -57,9 +57,10 @@ function reach(from) {
   from.forEach(walk);
   return [...seen].sort((a, b) => a.localeCompare(b));
 }
-// The files of packages/ the app imports, with the package.json that exports each.
+// The files of packages/ the app imports or runs, with the package.json that exports each.
 function appImports() {
-  const files = reach([...sourceGraph().keys()].filter((f) => f.startsWith('app/'))).filter((f) => f.startsWith('packages/'));
+  // The app's tests run config.mts for the config schema.
+  const files = reach([...sourceGraph().keys()].filter((f) => f.startsWith('app/') || f === 'packages/config/src/config.mts')).filter((f) => f.startsWith('packages/'));
   return [...files, ...new Set(files.map((f) => `${f.split('/', 2).join('/')}/package.json`))];
 }
 // The files of cli/ the packages, the plugin and their tests import.
@@ -77,8 +78,7 @@ export const AREAS = {
   // doctor.test.mts builds the plugin.
   cli: ['cli/', 'plugins/', 'packages/', 'extensions/', '.github/scripts/build.mjs', ...TEST_ENV],
   get contract() { return ['cli/', 'plugins/', 'packages/', 'extensions/', ...readerFiles(), 'site/schema/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', ...TEST_ENV.slice(0, 2)]; },
-  // The graph reads no .js file, such as the app's bin and the version check it imports. The app's tests print the config schema from
-  // packages/config/src/.
+  // The graph reads no .js file, such as the app's bin and the version check it imports.
   get app() { return ['app/', 'packages/config/src/', ...appImports(), 'packages/shared/src/node-range.js', 'cli/contract/', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'ci/tools/', '.github/dependency-review-config.json', '.github/scripts/check.mjs']; },
 };
 
