@@ -8,12 +8,10 @@ import type { FlowTemplate } from './flow-draft.ts';
 import { type Gate, RISK_LEVELS, type RiskLevel, skippedAt } from './flow-skips.ts';
 import { dataOf, Failed, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
-import { effectiveAt } from './setting-rows.ts';
+import { effectiveAt, isObject } from './setting-rows.ts';
 
 const NONE: ReadonlySet<string> = new Set();
 const KEYS = ['review', 'spec', 'securityReview', 'fixRounds', 'criticalFixRounds'] as const;
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 /** The picked risk level and the steps a run of it skips, none while no level is picked or its gates are unread. */
 export const useRiskSkips = (client: Api, clone: string | undefined, template: FlowTemplate) => {
@@ -27,14 +25,14 @@ export const useRiskSkips = (client: Api, clone: string | undefined, template: F
   const failed = risk === '' ? null : failure;
   const skippedOf = (): ReadonlySet<string> => {
     if (risk === '' || settings === null) return NONE;
-    const own = isRecord(template['gates']) ? template['gates'][risk] : undefined;
+    const own = isObject(template['gates']) ? template['gates'][risk] : undefined;
     const at = (key: string) => effectiveAt(settings, `flow.gates.${key}`);
     const gates = {
       ...Object.fromEntries(KEYS.map((key) => [key, at(key)])),
       recheck: { from: at('recheck.from'), below: at('recheck.below') },
     };
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the config's schema types each gate
-    const gate: Gate = { ...gatesByRisk(gates as Gates)[risk], ...(isRecord(own) && own) };
+    const gate: Gate = { ...gatesByRisk(gates as Gates)[risk], ...(isObject(own) && own) };
     return skippedAt(template, risk, gate);
   };
   const picker: ReactNode = (

@@ -19,12 +19,11 @@ import { Empty, Listing } from './listing.tsx';
 import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
-import { percentText, timeText } from './task-format.ts';
+import { percentText, timeText, HOUR_MS } from './task-format.ts';
 import { useAccounts } from './use-accounts.ts';
 import { usageText, useUsageShows } from './usage-shows.tsx';
 import { relativeText, useNow } from './when.tsx';
 
-const HOUR = 3_600_000;
 const HOURS = 24;
 /** Readings further apart than this many hours left a gap nobody read, where a chart's line breaks. */
 export const GAP_HOURS = 0.5;
@@ -46,25 +45,56 @@ export const Resets = ({ at }: { at: string | null }): ReactNode => {
 export const FOCUS_TOO = { hover: true, focus: true, touch: false };
 
 /**
+ * A bar filled with `used` of `cap`, with a tick at `line` percent where there is one, amber where `near`, which by
+ * default is a full one: a meter named `label` that says `value`, or hidden from readers without a `reading`.
+ */
+export const Meter = ({
+  reading,
+  line,
+}: {
+  reading?: { used: number; cap: number; near?: boolean; label: string; value: string } | undefined;
+  line?: number;
+}): ReactNode => (
+  <div
+    className="usage-bar"
+    {...(reading === undefined
+      ? { 'aria-hidden': true }
+      : {
+          role: 'meter',
+          'aria-label': reading.label,
+          'aria-valuemin': 0,
+          'aria-valuemax': reading.cap,
+          'aria-valuenow': Math.min(reading.used, reading.cap),
+          'aria-valuetext': reading.value,
+          'data-near': reading.near ?? reading.used >= reading.cap,
+        })}
+  >
+    {reading !== undefined && (
+      <div
+        className="usage-bar-fill"
+        style={{ width: `${String(reading.cap > 0 ? Math.min(reading.used / reading.cap, 1) * 100 : 100)}%` }}
+      />
+    )}
+    {line !== undefined && <div className="usage-bar-line" style={{ left: `${String(Math.min(line, 100))}%` }} />}
+  </div>
+);
+
+/**
  * An account's window as a meter of the used or left part, with a tick at its line, amber once the use is near it.
  */
 export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string; meter: UsageMeter }): ReactNode => {
   const shows = useUsageShows();
-  const shown = Math.min(shownPct(pct, shows), 100);
   return (
-    <div
-      className="usage-bar"
-      role="meter"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={shown}
-      aria-valuetext={text('ui.usage.value', { use: usageText(pct, shows), line: usageText(line, shows, 1) })}
-      data-near={near}
-    >
-      <div className="usage-bar-fill" style={{ width: `${String(shown)}%` }} />
-      <div className="usage-bar-line" style={{ left: `${String(Math.min(shownPct(line, shows, 1), 100))}%` }} />
-    </div>
+    <Meter
+      reading={{
+        used: shownPct(pct, shows),
+        cap: 100,
+        near,
+        label,
+        value: text('ui.usage.value', { use: usageText(pct, shows), line: usageText(line, shows, 1) }),
+      }}
+      line={shownPct(line, shows, 1)}
+    />
   );
 };
 
@@ -152,7 +182,7 @@ const seriesOf = (usage: UsageResult, now: number): Series[] =>
       points: usage.past.flatMap(({ agent: read, at, fiveHour }) => {
         const pct = read === agent ? fiveHour.find((one) => one.account === account)?.pct : undefined;
         // The clock reads up to a minute late, so a reading after it shows at now.
-        const x = Math.min(HOURS, HOURS - (now - Date.parse(at)) / HOUR);
+        const x = Math.min(HOURS, HOURS - (now - Date.parse(at)) / HOUR_MS);
         return pct === undefined || x < 0 ? [] : [{ at, x, pct }];
       }),
     }));

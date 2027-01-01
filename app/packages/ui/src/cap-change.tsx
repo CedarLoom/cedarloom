@@ -19,12 +19,11 @@ import { focused } from './load.tsx';
 import { language, text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 import { tokensText } from './task-format.ts';
-import { lowestLimit, tokensOfMillions } from './token-limit.ts';
+import { lowestLimit, MILLION, tokensOfMillions } from './token-limit.ts';
 import type { Usage } from './work-board.ts';
 
 type CapValue = number | 'x2' | 'unlimited';
 
-const MILLION = 1_000_000;
 // The largest limit cedarloom cap takes, in whole millions.
 const MOST = 999_999;
 

@@ -1,13 +1,11 @@
 import { TRANSITION_OUTCOMES } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
+import { isObject } from './setting-rows.ts';
 
 export type FlowStep = components['schemas']['FlowShowResult']['template']['steps'][number];
 export type FlowCheck = components['schemas']['FlowShowResult']['extensionChecks'][number];
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const asRecord = (value: unknown): Record<string, unknown> | null => (isRecord(value) ? value : null);
+const asRecord = (value: unknown): Record<string, unknown> | null => (isObject(value) ? value : null);
 
 /** Reads the `transitions` map of a step record as `[outcome, target]` pairs. */
 export const transitionsOf = (step: FlowStep): [string, string][] => {
@@ -50,7 +48,7 @@ export interface FlowBranch {
   steps: FlowStep[];
 }
 
-const isBranch = (value: unknown): value is FlowBranch => isRecord(value) && Array.isArray(value['steps']);
+const isBranch = (value: unknown): value is FlowBranch => isObject(value) && Array.isArray(value['steps']);
 
 /** The branches of a parallel step; none for a step of another kind. */
 export const branchesOf = (step: Readonly<Record<string, unknown>>): FlowBranch[] =>

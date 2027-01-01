@@ -1,4 +1,5 @@
 import { autonomyLevels, type JsonValue, type SettingField, WorkMode } from '@cedarloom/core';
+import { Stack } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { isNumber, type OffOr, valueField } from './off-or-value.ts';
 import { OffOrNumber, OffOrValue } from './off-or-value.tsx';
@@ -9,9 +10,9 @@ import { MapControl } from './setting-map-control.tsx';
 import type { RiskDraft } from './setting-risk.ts';
 import { RiskControl } from './setting-risk-control.tsx';
 import type { FieldsDraft, RowChange, TableDraft } from './setting-cells.ts';
-import { FieldsControl } from './setting-fields-control.tsx';
+import { RowInputs, type RowsProps } from './setting-cells-control.tsx';
 import { TableControl } from './setting-table-control.tsx';
-import { type Ending, type Entered, naming, SimpleControl } from './setting-simple-control.tsx';
+import { type Ending, type Entered, FieldHeading, naming, SimpleControl } from './setting-simple-control.tsx';
 import type { TokenDraft, TokenForms } from './token-source.ts';
 import { ModeSlider } from './work-mode.tsx';
 import { TokenControl } from './token-source.tsx';
@@ -156,6 +157,18 @@ const OneControl = ({
     return <ModeControl {...{ field, draft, asked, disabled, onChange, headedBy }} />;
   return <SimpleControl draft={draft} {...control} />;
 };
+
+// A setting of several fixed fields: an input for each.
+const FieldsControl = ({ field, draft, disabled, onChange }: RowsProps<FieldsDraft>): ReactNode => (
+  <Stack gap="xs">
+    <FieldHeading
+      keyName={field.path.join('.')}
+      description={field.node.description}
+      headed={field.headedBy !== undefined}
+    />
+    <RowInputs shape={draft.shape} row={draft.row} disabled={disabled} edit={(row) => onChange({ ...draft, row })} />
+  </Stack>
+);
 
 /** Dispatches a `SettingField` to the control matching its schema kind. */
 export const SettingControl = ({ draft, levels, asked, ...control }: SettingControlProps): ReactNode => {

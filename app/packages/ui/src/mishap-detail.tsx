@@ -1,5 +1,5 @@
-import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core';
-import { Link, useNavigate, useParams, useRouter } from '@tanstack/react-router';
+import { Anchor, Group, Stack, Text, Title } from '@mantine/core';
+import { Link, useParams } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { SidePane } from './frame.tsx';
@@ -15,6 +15,7 @@ import { dayText, numberText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
+import { DetailHead, useBack } from './detail-head.tsx';
 
 const repoCell = (repo: string | null, url: string | null): ReactNode =>
   repo === null || url === null ? text('ui.usage.no-repo') : <Anchor href={url}>{repo}</Anchor>;
@@ -181,18 +182,13 @@ export const MishapPane = ({
 /** Details page for a mishap cause from `cedarloom mishaps --json` and matching `cedarloom improvements --json`. */
 export const MishapDetailView = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { slug } = useParams({ from: '/kaizen/mishaps/$slug' });
-  const { history } = useRouter();
-  const navigate = useNavigate();
   const links = useLinks();
   const today = new Date(useNow()).toISOString().slice(0, 10);
   const names = dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [];
   const improvements = useAnswer(['improvements', { since: '90d' }], () =>
     client.GET('/api/improvements', { params: { query: { since: '90d' } } }),
   );
-  const back = (): void => {
-    if (history.canGoBack()) history.back();
-    else void navigate({ to: '/kaizen', search: { tab: 'mishaps' } });
-  };
+  const back = useBack({ to: '/kaizen', search: { tab: 'mishaps' } });
   return (
     <Load queryKey={['mishaps']} request={() => client.GET('/api/mishaps')}>
       {(log) => {
@@ -202,24 +198,13 @@ export const MishapDetailView = ({ client, watched }: { client: Api; watched: Wa
         });
         return (
           <Stack align="flex-start">
-            <Button variant="subtle" onClick={back} ref={focused}>
-              {text('ui.details.mishap.back')}
-            </Button>
-            {detail === null ? (
-              <Empty>{text('ui.details.mishap.gone')}</Empty>
-            ) : (
-              <>
-                <Group gap="md" align="center">
-                  <Title order={2}>{detail.row.slug}</Title>
-                  {detail.githubUrl !== null && (
-                    <Anchor className="lone-link" href={detail.githubUrl}>
-                      {text('ui.details.github')}
-                    </Anchor>
-                  )}
-                </Group>
-                <MishapBody detail={detail} />
-              </>
-            )}
+            <DetailHead
+              back={back}
+              label={text('ui.details.mishap.back')}
+              title={detail?.row.slug ?? null}
+              github={detail?.githubUrl ?? null}
+            />
+            {detail === null ? <Empty>{text('ui.details.mishap.gone')}</Empty> : <MishapBody detail={detail} />}
           </Stack>
         );
       }}

@@ -1,51 +1,33 @@
 import { Button, Group, List, Stack, Text } from '@mantine/core';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { SidePane } from './frame.tsx';
 import { type Answer, focused, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { accepted, useRequest } from './request.ts';
+import { useRunPoll } from './run-poll.ts';
 
 type RunState = components['schemas']['KaizenRunState'];
 type Line = RunState['lines'][number];
 type Kind = 'score' | 'causes';
 
-// How often a page reads a run that still goes.
-const READ_MS = 1000;
-
 /**
  * The app's latest paid run of a kind, read every second while it goes, so a page opened again shows it; `start` sends the request
- * that starts one and `stop` stops it. The reads under the keys of `refresh`, a constant, are read again once it ends.
+ * that starts one and `stop` stops it. The reads under the keys of `refresh` are read again once it ends.
  */
 const useKaizenRun = (client: Api, kind: Kind, refresh: readonly string[]) => {
   const queries = useQueryClient();
-  const queryKey = ['kaizen-run', kind];
   const path = { params: { path: { kind } } };
-  const state = useQuery({
-    queryKey,
-    queryFn: async () => accepted(await client.GET('/api/kaizen-runs/{kind}', path)),
-    refetchInterval: ({ state: { data } }) => (data?.running === true ? READ_MS : false),
-  }).data;
-  const request = useRequest(async (send: () => Promise<Answer<RunState>>) => {
-    try {
-      const answer = accepted(await send());
-      // A read that started before the request answered the run as it was before it.
-      await queries.cancelQueries({ queryKey });
-      queries.setQueryData(queryKey, answer);
-    } finally {
-      // A start refused as another page's run goes shows that run.
-      void queries.invalidateQueries({ queryKey });
-    }
-  });
-  const running = state?.running === true;
-  const went = useRef(false);
-  useEffect(() => {
-    if (went.current && !running) for (const key of refresh) void queries.invalidateQueries({ queryKey: [key] });
-    went.current = running;
-  }, [queries, refresh, running]);
+  const { state, running, request } = useRunPoll(
+    ['kaizen-run', kind],
+    () => client.GET('/api/kaizen-runs/{kind}', path),
+    (send: () => Promise<Answer<RunState>>) => send(),
+    () => {
+      for (const key of refresh) void queries.invalidateQueries({ queryKey: [key] });
+    },
+  );
   return {
     state,
     running,

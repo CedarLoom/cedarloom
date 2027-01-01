@@ -55,7 +55,6 @@ import {
   releaseNotesUrl,
 } from './github-page.ts';
 import { Outbox } from './outbox.tsx';
-import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
 import { NARROW, useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
@@ -221,9 +220,9 @@ const useSession = (session: Session) => {
   return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
 };
 
-// The top bar, only its menu button until the session opens. Its problem cards stop agents, which the context's default, read-only, would hide.
+// The top bar, only its menu button until the session opens.
 const SessionTopBar = ({
-  session: { opened, client, watched },
+  session: { client, watched },
   palette,
   menu,
 }: {
@@ -231,54 +230,44 @@ const SessionTopBar = ({
   palette: { opened: boolean; open: () => void };
   menu: (node: HTMLElement | null) => void;
 }): ReactNode => (
-  <ReadOnlyContext value={dataOf(opened.answered)?.readOnly ?? true}>
-    <TopBar client={client} watched={watched} menu={menu} paletteOpen={palette.opened} onOpenPalette={palette.open} />
-  </ReadOnlyContext>
+  <TopBar client={client} watched={watched} menu={menu} paletteOpen={palette.opened} onOpenPalette={palette.open} />
 );
 
-// The toolbar of the view that has one, once the session opens; it stands outside the views, so it takes the session's read-only too.
+// The toolbar of the view that has one, once the session opens.
 const PageToolbar = ({
-  session: { opened, client },
+  session: { client },
   Toolbar,
 }: {
   session: ReturnType<typeof useSession>;
   Toolbar: (typeof TOOLBARS)[string];
-}): ReactNode =>
-  Toolbar !== undefined &&
-  client !== null && (
-    <ReadOnlyContext value={dataOf(opened.answered)?.readOnly ?? true}>
-      <Toolbar client={client} />
-    </ReadOnlyContext>
-  );
+}): ReactNode => Toolbar !== undefined && client !== null && <Toolbar client={client} />;
 
 // The views of an open session, which share its client and the watched repositories.
 const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): ReactNode => (
   <Shown {...opened}>
     {({ readOnly }) => (
       <ClientContext value={client}>
-        <ReadOnlyContext value={readOnly}>
-          <WatchedContext value={watched}>
-            {client !== null && (
-              <InNote>
-                <CliCompatBanner client={client} />
-              </InNote>
-            )}
-            {readOnly && (
-              <InCalm>
-                <Text size="sm" c="dimmed">
-                  {text('ui.read-only')}
-                </Text>
-              </InCalm>
-            )}
-            {client !== null && (
-              <Trying client={client}>
-                <PageTabs>
-                  <Outlet />
-                </PageTabs>
-              </Trying>
-            )}
-          </WatchedContext>
-        </ReadOnlyContext>
+        <WatchedContext value={watched}>
+          {client !== null && (
+            <InNote>
+              <CliCompatBanner client={client} />
+            </InNote>
+          )}
+          {readOnly && (
+            <InCalm>
+              <Text size="sm" c="dimmed">
+                {text('ui.read-only')}
+              </Text>
+            </InCalm>
+          )}
+          {client !== null && (
+            <Trying client={client}>
+              <PageTabs>
+                <Outlet />
+              </PageTabs>
+            </Trying>
+          )}
+        </WatchedContext>
       </ClientContext>
     )}
   </Shown>
@@ -372,6 +361,12 @@ const PageHeader = ({ title, toolbar }: { title: string; toolbar: ReactNode }): 
   </div>
 );
 
+const GitHubMark = (): ReactNode => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+  </svg>
+);
+
 // Sidebar footer links: the GitHub repo, supporting the project, installed version next to What's new, and Report a bug.
 const SideLinks = ({
   version,
@@ -384,7 +379,7 @@ const SideLinks = ({
 }): ReactNode => (
   <nav className="side-links" aria-label={text('ui.nav.group', { group: 'links' })}>
     <a href={APP_REPO_URL} target="_blank" rel="noreferrer" className="side-link">
-      <GitHubMark size={16} />
+      <GitHubMark />
       {text('ui.sidebar.link', { link: 'repo' })}
     </a>
     <a href={SUPPORT_URL} target="_blank" rel="noreferrer" className="side-link">
@@ -464,7 +459,7 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
       group,
       kind: 'view',
       keywords: text('ui.palette.keywords', { link: 'repo' }),
-      icon: <GitHubMark size={16} />,
+      icon: <GitHubMark />,
       href: APP_REPO_URL,
     },
     {
@@ -610,7 +605,7 @@ const SessionPalette = ({
 
 // The palette of views and links alone until a session opens.
 const ShellPalette = ({
-  session: { client, watched, opened },
+  session: { client, watched },
   palette,
 }: {
   session: ReturnType<typeof useSession>;
@@ -619,9 +614,7 @@ const ShellPalette = ({
   client === null ? (
     <CommandPalette opened={palette.opened} onClose={palette.close} commands={palette.commands} fitting={[]} />
   ) : (
-    <ReadOnlyContext value={dataOf(opened.answered)?.readOnly ?? true}>
-      <SessionPalette client={client} watched={watched} palette={palette} />
-    </ReadOnlyContext>
+    <SessionPalette client={client} watched={watched} palette={palette} />
   );
 
 // The sidebar: desktop renders a pinned brand and filter, scrollable nav and pinned footer; a phone has a drawer alone,
@@ -732,21 +725,23 @@ const Shell = (): ReactNode => {
   );
   return (
     <Clock now={Date.now}>
-      <LinksContext value={links}>
-        <div className="shell">
-          <Skip main={main} />
-          <Sidebar narrow={narrow} slot={menuSlot} nav={sideNav} filter={filter} footer={footer} main={main} />
-          <LostContext value={lost !== null}>
-            <div className="column">
-              {opened.client !== null && <WatcherEvents />}
-              <SessionTopBar session={opened} palette={palette} menu={setMenuSlot} />
-              {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
-              <Content main={main} title={title} Toolbar={Toolbar} offer={setOffer} opened={opened} lost={lost} />
-            </div>
-          </LostContext>
-          <ShellPalette session={opened} palette={palette} />
-        </div>
-      </LinksContext>
+      <ReadOnlyContext value={dataOf(opened.opened.answered)?.readOnly ?? true}>
+        <LinksContext value={links}>
+          <div className="shell">
+            <Skip main={main} />
+            <Sidebar narrow={narrow} slot={menuSlot} nav={sideNav} filter={filter} footer={footer} main={main} />
+            <LostContext value={lost !== null}>
+              <div className="column">
+                {opened.client !== null && <WatcherEvents />}
+                <SessionTopBar session={opened} palette={palette} menu={setMenuSlot} />
+                {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
+                <Content main={main} title={title} Toolbar={Toolbar} offer={setOffer} opened={opened} lost={lost} />
+              </div>
+            </LostContext>
+            <ShellPalette session={opened} palette={palette} />
+          </div>
+        </LinksContext>
+      </ReadOnlyContext>
     </Clock>
   );
 };

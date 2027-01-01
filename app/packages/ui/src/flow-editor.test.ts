@@ -7,7 +7,6 @@ import {
   draftFromShown,
   duplicateDraft,
   type FlowShowResult,
-  isRecord,
   newBranch,
   newDraft,
   patchItem,
@@ -22,6 +21,7 @@ import { FlowInspector } from './flow-inspector.tsx';
 import { FlowPreviewBody } from './flow-preview-modal.tsx';
 import type { paths } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
+import { isObject } from './setting-rows.ts';
 
 const HASH_1 = '1'.repeat(64);
 const HASH_2 = '2'.repeat(64);
@@ -186,7 +186,7 @@ it('flows step labels: a step takes the labels its ticket must have or lack, kee
 });
 
 // A branch as id, first step and each step's id, kind, write access and transitions or outcome.
-const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isObject) : []);
 const branchShape = (b: Record<string, unknown>): unknown => [
   b['id'],
   b['entry'],

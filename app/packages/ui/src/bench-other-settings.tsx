@@ -3,6 +3,7 @@ import { Button, Checkbox, Group, NumberInput, Stack, Text, TextInput } from '@m
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { type CandidateItem, CandidateList } from './role-candidates.tsx';
+import { isObject } from './setting-rows.ts';
 
 type JsonObject = NonNullable<BenchConfiguration['settings']>;
 export type Models = BenchToday['models'];
@@ -46,9 +47,6 @@ export const ModelFields = ({
     }}
   />
 );
-
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const settingAt = (settings: unknown, path: readonly string[]): unknown =>
   path.reduce((at, key) => (isObject(at) ? at[key] : undefined), settings);

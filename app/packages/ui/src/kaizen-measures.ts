@@ -1,9 +1,8 @@
 import type { components } from './openapi.d.ts';
+import { DAY_MS } from './task-format.ts';
 
 type Scores = components['schemas']['RubricScores'];
 type Improvements = components['schemas']['Improvements'];
-
-const DAY_MS = 86_400_000;
 
 export type FailedRun = Scores['failed'][number];
 

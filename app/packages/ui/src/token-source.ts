@@ -1,5 +1,6 @@
 import type { JsonValue, SchemaNode } from '@cedarloom/core';
 import { compiled } from './setting-draft.ts';
+import { isObject } from './setting-rows.ts';
 
 /** Where a token or key is read from: a file, a command that prints it, or an app that mints it. */
 export type TokenBy = 'file' | 'command' | 'app';
@@ -99,8 +100,6 @@ export const tokenOf = (node: SchemaNode): TokenForms | null => {
   return forms.length === (app === null ? 2 : 3) ? { file, command, app, endpoint } : null;
 };
 
-const isObject = (value: JsonValue | undefined): value is Record<string, JsonValue> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const textOf = (value: JsonValue | undefined): string => (typeof value === 'string' ? value : '');
 
 // shortcut: an argument that holds a line break or is blank cannot be entered and takes the JSON control, until a command needs one.

@@ -1,7 +1,7 @@
+import { DAY_MS } from './task-format.ts';
+
 /** How often and when the owner last picked each palette entry, by its id. */
 export type Picks = Readonly<Record<string, { count: number; last: number }>>;
-
-const DAY_MS = 86_400_000;
 
 // A letter that starts a word scores more than one inside it, and one right after the last matched letter more again; a
 // skip over letters costs, so one run beats letters strewn over several words.

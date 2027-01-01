@@ -16,7 +16,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { clockText } from './task-format.ts';
 import { useAccounts } from './use-accounts.ts';
-import { UsageBar } from './usage-lines.tsx';
+import { Meter, UsageBar } from './usage-lines.tsx';
 import { usageText, useUsageShows } from './usage-shows.tsx';
 import { useNow } from './when.tsx';
 
@@ -66,12 +66,7 @@ const saidOf = (read: Agent | undefined, reading: Reading | null, shows: UsageSh
 const Bar = ({ reading, line }: { reading: Reading | null; line: number }): ReactNode => {
   const shows = useUsageShows();
   const meter = reading?.meter;
-  if (reading === null || meter === undefined)
-    return (
-      <div className="usage-bar" aria-hidden>
-        <div className="usage-bar-line" style={{ left: `${String(shownPct(line, shows, 1))}%` }} />
-      </div>
-    );
+  if (reading === null || meter === undefined) return <Meter line={shownPct(line, shows, 1)} />;
   const { row, own } = reading;
   const mark = own ? meter.line : line;
   return (

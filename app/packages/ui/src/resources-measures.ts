@@ -1,4 +1,5 @@
 import type { components } from './openapi.d.ts';
+import { HOUR_MS } from './task-format.ts';
 
 type Resources = components['schemas']['Resources'];
 type Component = Resources['components'][number];
@@ -157,8 +158,6 @@ export const overviewSizing = (componentCount: number): OverviewSizing => {
 
 type Reading = components['schemas']['ResourcesPast']['past'][number];
 
-const HOUR = 3_600_000;
-
 /** A reading as the memory chart draws it: its hours from the chart's left edge and the bytes of each part. */
 export type DayPoint = { at: string; x: number; sandbox: number; workers: number; cedarloom: number; used: number };
 
@@ -185,7 +184,7 @@ const dayRuns = <P extends { at: string }>(
   past
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
     .reduce<P[][]>((runs, reading) => {
-      const x = Math.min(24, 24 - (now - Date.parse(reading.at)) / HOUR);
+      const x = Math.min(24, 24 - (now - Date.parse(reading.at)) / HOUR_MS);
       if (x < 0) return runs;
       const mapped = point(reading, x);
       if (mapped === null) return runs;
@@ -193,7 +192,7 @@ const dayRuns = <P extends { at: string }>(
       const last = run?.at(-1);
       if (last !== undefined && Date.parse(reading.at) === Date.parse(last.at)) return runs;
       // The times, not the chart's rounded hours, tell a gap: an exact half hour stays joined.
-      if (run === undefined || last === undefined || Date.parse(reading.at) - Date.parse(last.at) > gap * HOUR)
+      if (run === undefined || last === undefined || Date.parse(reading.at) - Date.parse(last.at) > gap * HOUR_MS)
         runs.push([mapped]);
       else run.push(mapped);
       return runs;
