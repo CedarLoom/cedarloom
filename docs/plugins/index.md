@@ -52,7 +52,7 @@ This table is the source of the differences between agents. [A real run](#what-a
 |---|---|---|---|---|
 | Claude Code | 2.1.354 | `dontAsk`, with allow rules in the user settings | the install commands; the limit's reset time; the tokens of the session and the subagent | `auto` mode, whose safety check runs at Anthropic alone |
 | Codex | 0.180.0 | `auto` | the install commands; the limit's reset time; the tokens of the session and the subagent | the judgement of its approval reviewer, whose answer is fixed too |
-| Antigravity | 1.6.6 | `bypassPermissions`, on a Gemini API key | the install commands; the limit's reset time; the tokens of the session and the subagent, which counts as a session of its own | `auto` mode, which needs an account |
+| Antigravity | 1.6.7 | `bypassPermissions`, on a Gemini API key | the install commands; the limit's reset time; the tokens of the session and the subagent, which counts as a session of its own | `auto` mode, which needs an account |
 | OpenCode | 2.7.0 | `auto` | your own model endpoint; the limit's reset time; the tokens of the session and the subagent; the start context of a subagent; the guard in Code Mode and on the API | the install commands; the other [model providers](../providers/models.md) |
 | Copilot CLI | 1.0.129 | `auto` | [its own list](copilot.md#what-a-real-run-has-shown) | [its own list](copilot.md#what-a-real-run-has-shown) |
 
