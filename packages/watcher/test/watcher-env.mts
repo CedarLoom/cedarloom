@@ -108,7 +108,8 @@ export async function startsIn({ root, dir, calls }: { root: string; dir: string
 }
 
 // o/a's clone, a session provider whose workers run on, and a fake gh on PATH that logs each call to calls: before runs first in its
-// script, cases are its own, tried ahead of the ones all files share (o/a's default branch is green, me is admin, the rest is empty).
+// script, cases are its own, tried after the shared reads of o/a and its green default branch and ahead of the other shared ones (me is
+// admin, the rest is empty).
 // withOrigin runs fn while the clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
 export function providerForge(root: string, cases: string, before = '') {
   const { clone } = repoA(root);

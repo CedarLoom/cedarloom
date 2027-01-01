@@ -84,7 +84,7 @@ export type Job = {
   maxGap?: number; // its longest active minutes without progress up to that poll
   regenerate?: { base?: string; files: string[]; count: string; why?: string }; // a regenerate job's base tip, the generated files it regenerates (neither base nor files where it runs the followUp.redCiFix commands), the count comment its push posts and, once it failed, why (startRegenerate, startRedFix); it runs no agent
   takenAt?: string; // when a person took its task (isTaken)
-  released?: string; // when that person released it
+  released?: string; // when that take ended
   noted?: number; // the generation of its take up to which a worker's brief holds its notes (records/notes.mts)
   slotless?: true; // a taken step job whose work closed, whose take holds no slot (runs/taken-steps.mts stepClosed)
   stage?: Stage; // the stage of its flow run it was handed back at
