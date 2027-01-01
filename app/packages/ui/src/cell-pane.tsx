@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import type { MatrixTask } from './project-matrix.ts';
-import { CapBar } from './cap-bar.tsx';
 import { CapChange } from './cap-change.tsx';
 import { ageText } from './factory-map.ts';
 import { SidePane } from './frame.tsx';
@@ -17,6 +16,7 @@ import type { AgentStop } from './stop-agent.tsx';
 import { PanelActions } from './task-actions.tsx';
 import { tokensText } from './task-format.ts';
 import { TaskSquare } from './task-square.tsx';
+import { Meter } from './usage-lines.tsx';
 import type { Usage } from './work-board.ts';
 
 // Tasks shown before Show all when a single cell holds many.
@@ -38,7 +38,7 @@ export const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Us
   return (
     <Group gap="xs" wrap="nowrap">
       {used !== null && cap !== null && (
-        <CapBar used={used} cap={cap} label={text('ui.board.tokens-meter', { job })} value={value} />
+        <Meter reading={{ used, cap, label: text('ui.board.tokens-meter', { job }), value }} />
       )}
       <Text size="xs">{value}</Text>
     </Group>

@@ -1,6 +1,6 @@
 import { Anchor, Group, Stack, Text } from '@mantine/core';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import { useReadOnly } from './client-context.ts';
@@ -11,10 +11,10 @@ import { text } from './message.ts';
 import { NoProject } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
-import { accepted, useRequest } from './request.ts';
 import { Section } from './section.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { When } from './when.tsx';
+import { useRunPoll } from './run-poll.ts';
 
 type Last = NonNullable<components['schemas']['TriageRead']['last']>;
 type Ticket = Last['tickets'][number];
@@ -28,32 +28,17 @@ const resultOf = ({ labels, missing, problem }: Ticket): string => {
 const whyOf = ({ reason, value, missing, problem }: Ticket): string =>
   problem ?? (missing.length > 0 ? missing : [reason, value].filter((why) => why !== null)).join(' ');
 
-// How often a page reads a run that still goes.
-const READ_MS = 1000;
-
 /** Starts a repository's triage after a yes and shows it while it goes, also after a reload. */
 const RunTriage = ({ client, repo }: { client: Api; repo: string }): ReactNode => {
   const queries = useQueryClient();
-  const queryKey = ['triage-run', repo];
-  const state = useQuery({
-    queryKey,
-    queryFn: async () => accepted(await client.GET('/api/triage-run', { params: { query: { repo } } })),
-    refetchInterval: ({ state: { data } }) => (data?.running === true ? READ_MS : false),
-  }).data;
-  const request = useRequest(async () => {
-    const answer = accepted(await client.POST('/api/triage-run', { body: { repo } }));
-    // A read that started before the request answered the run as it was before it.
-    await queries.cancelQueries({ queryKey });
-    queries.setQueryData(queryKey, answer);
-  });
+  const { state, running, request } = useRunPoll(
+    ['triage-run', repo],
+    () => client.GET('/api/triage-run', { params: { query: { repo } } }),
+    () => client.POST('/api/triage-run', { body: { repo } }),
+    // The rounds that ended are recorded, also of a run that failed.
+    () => void queries.invalidateQueries({ queryKey: ['triage', { repo }] }),
+  );
   const [step, setStep] = useState<Step>('closed');
-  const running = state?.running === true;
-  // The rounds that ended are recorded, also of a run that failed.
-  const went = useRef(false);
-  useEffect(() => {
-    if (went.current && !running) void queries.invalidateQueries({ queryKey: ['triage', { repo }] });
-    went.current = running;
-  }, [queries, repo, running]);
   return (
     <Stack gap="xs" align="flex-start">
       {running ? (

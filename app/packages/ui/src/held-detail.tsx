@@ -1,8 +1,8 @@
 import { Anchor, Group, Stack, Text } from '@mantine/core';
-import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import { useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { DetailHead } from './detail-head.tsx';
+import { DetailHead, useBack } from './detail-head.tsx';
 import { useLinks } from './github-page.ts';
 import { StatusBadge } from './badge.tsx';
 import { Empty, Listing } from './listing.tsx';
@@ -109,17 +109,12 @@ const HeldBody = ({ detail }: { detail: HeldDetail }): ReactNode => (
 /** Details page for a held start or held-start reason class, reading overview, queue and logs. */
 export const HeldDetailView = ({ client }: { client: Api }): ReactNode => {
   const search = useSearch({ from: '/health/held' });
-  const { history } = useRouter();
-  const navigate = useNavigate();
   const links = useLinks();
   const queue = useAnswer(['queue'], () => client.GET('/api/queue'));
   const logs = useAnswer(['logs', { since: '7d', level: 'info' }], () =>
     client.GET('/api/logs', { params: { query: { since: '7d', level: 'info' } } }),
   );
-  const back = (): void => {
-    if (history.canGoBack()) history.back();
-    else void navigate({ to: '/health' });
-  };
+  const back = useBack({ to: '/health' });
   const heading =
     search.at ??
     (search.reason === undefined

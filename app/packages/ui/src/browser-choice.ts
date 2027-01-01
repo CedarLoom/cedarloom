@@ -8,7 +8,7 @@ export const browserChoice = <T extends string>(
   key: string,
   values: readonly [T, ...T[]],
   alsoKept: (kept: string) => kept is T = (_kept): _kept is T => false,
-): { use: () => T; choose: (value: T) => void } => {
+): { read: () => T; use: () => T; choose: (value: T) => void } => {
   const changed = new Set<() => void>();
   // The choice a full or blocked storage did not keep, which holds until the page reloads.
   let unkept: T | null = null;
@@ -27,6 +27,7 @@ export const browserChoice = <T extends string>(
     };
   };
   return {
+    read,
     use: () => useSyncExternalStore(subscribe, read, read),
     choose: (value) => {
       try {

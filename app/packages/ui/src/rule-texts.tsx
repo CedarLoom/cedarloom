@@ -3,12 +3,12 @@ import { Anchor, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { CapBar } from './cap-bar.tsx';
 import { cloneQuery } from './config-clone.ts';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 import { settingAt } from './settings-topics.ts';
+import { Meter } from './usage-lines.tsx';
 
 type RuleText = Read['texts'][number];
 type TextProps = { client: Api; clone: string | undefined; limit: number; one: RuleText };
@@ -42,7 +42,7 @@ const OneText = ({ client, clone, limit, one: { name, file, bytes, error, text: 
         </Title>
         {bytes !== null && size !== null && (
           <>
-            <CapBar used={bytes} cap={limit} label={title} value={size} />
+            <Meter reading={{ used: bytes, cap: limit, label: title, value: size }} />
             <Text size="xs" c="dimmed">
               {size}
             </Text>

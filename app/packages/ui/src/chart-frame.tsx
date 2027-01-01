@@ -1,6 +1,5 @@
-import { Group, Stack, Text } from '@mantine/core';
+import { Group, Paper, Stack, Text } from '@mantine/core';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useId, useState } from 'react';
-import { ChartCard } from './chart-card.tsx';
 import { fitting, type Type } from './chart-labels.ts';
 import { ChartNumbers } from './chart-numbers.tsx';
 import { text } from './message.ts';
@@ -295,6 +294,13 @@ const Summed = ({ summary, children }: { summary: string | undefined; children: 
       {children}
     </Stack>
   );
+
+// A chart and its legend in one raised card.
+const ChartCard = ({ children }: { children: ReactNode }): ReactNode => (
+  <Paper withBorder radius="md" p="md">
+    <Stack gap={4}>{children}</Stack>
+  </Paper>
+);
 
 /**
  * A chart in one frame: the legend above it, y ticks with gridlines from a 0 baseline, x labels under the bands or the

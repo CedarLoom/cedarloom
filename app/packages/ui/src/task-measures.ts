@@ -11,6 +11,7 @@ import {
   type TaskFilter,
 } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
+import { DAY_MS, HOUR_MS } from './task-format.ts';
 
 /** A task as a list shows it. */
 export type Task = components['schemas']['TaskList']['tasks'][number];
@@ -38,9 +39,6 @@ export const taskOfKey = (
   const [, repo, issue, pr, start] = KEY.exec(key) ?? [];
   return repo === undefined || start === undefined ? null : { repo, issue: numberOf(issue), pr: numberOf(pr), start };
 };
-
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
 
 /** A worker's tokens as cedarloom counts them: input, output and cache writes; null when the usage scan did not read it. */
 export const jobTokens = ({ tokens }: Pick<Job, 'tokens'>): number | null =>

@@ -102,7 +102,7 @@ export const ageText = (ageMs: number | null): string | null => {
   return `${String(hours)}h ${String(minutes % 60)}m`;
 };
 
-const refKey = (repo: string, number: number | null): string => `${repo}#${String(number)}`.toLowerCase();
+export const refKey = (repo: string, number: number | null): string => `${repo}#${String(number)}`.toLowerCase();
 
 const elapsed = (iso: string | null | undefined, now: number): number | null => {
   if (iso === null || iso === undefined) return null;

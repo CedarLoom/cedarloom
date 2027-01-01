@@ -10,7 +10,6 @@ import { shortRepoOf, useLinks } from './github-page.ts';
 import { PageLink } from './page-link.tsx';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { dataOf, focusedInPlace, Load, useAnswer } from './load.tsx';
-import { LockedButton } from './locked-button.tsx';
 import { useRecentTasks } from './task-reads.ts';
 import { text } from './message.ts';
 import { ModelCell, useModelOverrides } from './model-override.tsx';
@@ -36,6 +35,7 @@ import { durationText, timeText } from './task-format.ts';
 import { SaidLine } from './said.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
+import { LockedButton } from './soft-button.tsx';
 
 type Queued = components['schemas']['StartQueue'];
 type Watched = components['schemas']['WatcherOverview'];

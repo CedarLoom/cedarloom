@@ -15,7 +15,6 @@ import { IdeaForm } from './idea-form.tsx';
 import { PageLink } from './page-link.tsx';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { focusedInPlace, Load } from './load.tsx';
-import { LockedButton } from './locked-button.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -30,6 +29,7 @@ import {
   useTicketActions,
 } from './ticket-actions.ts';
 import type { WatchedRepos } from './watched-repos.ts';
+import { LockedButton } from './soft-button.tsx';
 
 type Listed = components['schemas']['TicketList'];
 

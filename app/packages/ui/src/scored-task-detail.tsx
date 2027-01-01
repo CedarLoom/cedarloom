@@ -1,8 +1,8 @@
 import { Group, Stack, Text } from '@mantine/core';
-import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import { useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { DetailHead } from './detail-head.tsx';
+import { DetailHead, useBack } from './detail-head.tsx';
 import { StatusBadge } from './badge.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -103,13 +103,8 @@ const ReportFallback = ({
 export const ScoredTaskDetail = ({ client }: { client: Api }): ReactNode => {
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks/scored' });
-  const { history } = useRouter();
-  const navigate = useNavigate();
   const failed = useRecentRubricFailures(client);
-  const back = (): void => {
-    if (history.canGoBack()) history.back();
-    else void navigate({ to: '/cost', search: { tab: 'usage' } });
-  };
+  const back = useBack({ to: '/cost', search: { tab: 'usage' } });
   const ref = { repo: search.repo ?? null, issue: search.issue ?? null, pr: search.pr ?? null };
   const fallback = (
     <ReportFallback client={client} search={search} rubricFailed={matchingRubricFailures(ref, failed)} back={back} />

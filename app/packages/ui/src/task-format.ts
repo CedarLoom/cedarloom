@@ -7,7 +7,8 @@ const dollars = new Intl.NumberFormat(language, { style: 'currency', currency: '
 const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
 const clock = new Intl.DateTimeFormat(language, { timeStyle: 'short' });
 const dayClock = new Intl.DateTimeFormat(language, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-const DAY_MS = 86_400_000;
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 24 * HOUR_MS;
 
 // A day, or an hour of one, of the records is UTC and written so, so no time zone moves it.
 const utc = (options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat =>

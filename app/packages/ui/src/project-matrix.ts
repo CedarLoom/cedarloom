@@ -1,4 +1,4 @@
-import { type FactoryTask, factoryTasks, TASK_STATES, type TaskState } from './factory-map.ts';
+import { type FactoryTask, factoryTasks, refKey, TASK_STATES, type TaskState } from './factory-map.ts';
 import { type Links, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { orderedStarts } from './queue-table.ts';
@@ -66,8 +66,6 @@ interface ProjectMatrixRow {
 export interface ProjectMatrixData {
   rows: ProjectMatrixRow[];
 }
-
-const refKey = (repo: string, number: number | null): string => `${repo}#${String(number)}`.toLowerCase();
 
 /** A blocker of a ticket of `repo`: `#12` lies in that repository, `owner/repo#12` in another. */
 export const blockerOf = (links: Links, repo: string, ref: string): { ref: string; url: string | null } => ({

@@ -1,5 +1,6 @@
 import { LogQuery } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
+import { HOUR_MS } from './task-format.ts';
 
 /** A line of the watcher's log. */
 export type LogLine = components['schemas']['LogRead']['lines'][number];
@@ -41,11 +42,9 @@ export const countedLines = (lines: readonly LogLine[]): Folded[] => {
   return rows.toReversed();
 };
 
-const HOUR = 3_600_000;
-
 // An hour as the chart names it, in UTC: 2026-12-14 09:00.
 const hourText = (hour: number): string => {
-  const iso = new Date(hour * HOUR).toISOString();
+  const iso = new Date(hour * HOUR_MS).toISOString();
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 };
 
@@ -56,7 +55,7 @@ const hourText = (hour: number): string => {
 export const hourlyCounts = (
   lines: readonly LogLine[],
 ): { hours: string[]; levels: { level: LogLevel; counts: number[] }[] } => {
-  const hourOf = ({ time }: LogLine): number => Math.floor(Date.parse(time) / HOUR);
+  const hourOf = ({ time }: LogLine): number => Math.floor(Date.parse(time) / HOUR_MS);
   const at = lines.map(hourOf);
   if (at.length === 0) return { hours: [], levels: [] };
   const first = Math.min(...at);
