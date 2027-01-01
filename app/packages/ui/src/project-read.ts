@@ -7,14 +7,12 @@ import type { Task } from './task-measures.ts';
 import { useStuckMinutes } from './use-stuck-minutes.ts';
 import { useNow } from './when.tsx';
 
-const REFRESH_MS = 60_000;
-
 // The reads the matrix is built from beside the task records. Home and Health read the overview, Queue the start
 // order: Projects and a task's page share their answers.
 export const useProjectReads = (client: Api) => ({
   overviewRead: useOverview(client),
   queueRead: useAnswer(['queue'], () => client.GET('/api/queue')),
-  journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
+  journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal')).answered),
   stuckMinutes: useStuckMinutes(client),
   links: useLinks(),
 });

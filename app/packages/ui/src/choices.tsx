@@ -25,6 +25,7 @@ import {
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
 import { type ChoiceMade, keptChoices, nextTime } from './choices-kept.ts';
+import { configKey } from './config-clone.ts';
 import { QuestionBox } from './question.tsx';
 import { SidePane } from './frame.tsx';
 import { Listing } from './listing.tsx';
@@ -42,17 +43,14 @@ import { settingAt } from './settings-topics.ts';
 const WINDOWS = ChoiceQuery.shape.since.options;
 const ALL = 'all';
 
-// The watcher takes defaults while the view shows; a minute keeps it current.
-const REFRESH_MS = 60_000;
-
-/** The defaults taken in a window, asked again every minute; Home's last day shares the 24-hour answer. */
+/** The defaults taken in a window; Home's last day shares the 24-hour answer. */
 export const useChoices = (client: Api, since: ChoiceQuery['since']) =>
-  useAnswer(['choices', { since }], () => client.GET('/api/choices', { params: { query: { since } } }), REFRESH_MS);
+  useAnswer(['choices', { since }], () => client.GET('/api/choices', { params: { query: { since } } }));
 
 // Sets the user's level to the loosest one that still asks about this choice, after the question in the foot.
 const useAskNext = (client: Api, made: ChoiceMade) => {
   const queries = useQueryClient();
-  const settings = useAnswer(['autonomy-level'], () => client.GET('/api/settings'));
+  const settings = useAnswer(configKey('settings', undefined), () => client.GET('/api/settings'));
   const user = dataOf(settings.answered)?.values.user;
   const level = user === undefined ? null : autonomyLevel(user);
   const next = user === undefined ? null : nextTime(user, made);
@@ -63,7 +61,6 @@ const useAskNext = (client: Api, made: ChoiceMade) => {
       scope: 'user',
     });
     if (refused !== null) throw new Error(refused);
-    await queries.invalidateQueries({ queryKey: ['autonomy-level'] });
   });
   return { level, next, request };
 };

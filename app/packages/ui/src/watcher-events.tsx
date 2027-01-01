@@ -7,7 +7,8 @@ import { type EventStream, eventStream } from './event-stream.ts';
 const PROPOSALS = [{ queryKey: ['proposals'] }];
 const RUNS = [{ queryKey: ['journal'] }, { queryKey: ['task-runs'] }];
 const STORE_KEYS = ['overview', 'pulls', 'pull', 'todo', 'projects', 'queue', 'tickets', 'tasks', 'kaizen-auto'];
-const STORE = STORE_KEYS.map((key) => ({ queryKey: [key] }));
+// The journal's answer also holds what the watcher's store says of pull requests, notes and jobs.
+const STORE = [...STORE_KEYS, 'journal'].map((key) => ({ queryKey: [key] }));
 /** The first part of the key of each read that hangs on a config file or host.json. */
 const CONFIG_READS: ReadonlySet<unknown> = new Set([
   'settings',
@@ -25,6 +26,7 @@ const CONFIG_READS: ReadonlySet<unknown> = new Set([
 const CONFIG = [...CONFIG_READS].map((key) => ({ queryKey: [key] }));
 // One on its way as the page opens the stream reads what is there now: asked twice, a page would load twice.
 const AT_OPEN = [...STORE_KEYS, ...CONFIG_READS].map((key) => ({ queryKey: [key], fetchStatus: 'idle' as const }));
+const CHOICES = [{ queryKey: ['choices'] }];
 const HELD = [{ queryKey: ['held'] }];
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 // An answer the server was reading anew as it gave it, or one of its kept answers on its way again (Received in load.tsx).
@@ -35,9 +37,9 @@ const RENEWED = {
   },
 };
 const READS: Record<string, QueryFilters[]> = {
-  open: [...PROPOSALS, ...RUNS, ...HELD, ...AT_OPEN, RENEWED],
+  open: [...PROPOSALS, ...RUNS, ...HELD, ...CHOICES, ...AT_OPEN, RENEWED],
   'proposals.changed': PROPOSALS,
-  'choices.changed': [{ queryKey: ['replay'] }],
+  'choices.changed': [{ queryKey: ['replay'] }, ...CHOICES],
   'run.changed': RUNS,
   'store.changed': STORE,
   'settings.changed': CONFIG,

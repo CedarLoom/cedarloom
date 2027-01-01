@@ -246,11 +246,9 @@ const GateTable = ({ client, gates }: { client: Api; gates: readonly OpenGate[] 
   );
 };
 
-const REFRESH_MS = 60_000;
-
 /** The run journal's open owner gates, the oldest first, with the answer they come from and what it could not read. */
 export const useInboxJournal = (client: Api) => {
-  const { answered, again } = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS);
+  const { answered, again } = useAnswer(['journal'], () => client.GET('/api/journal'));
   const data = dataOf(answered);
   return {
     answered,
