@@ -1,0 +1,12 @@
+{
+  "packages/watcher/src/capacity.mts": 51000,
+  "packages/watcher/src/cleanup.mts": 67000,
+  "packages/watcher/src/common.mts": 83000,
+  "packages/watcher/src/ends.mts": 49000,
+  "packages/watcher/src/flow-runner.mts": 50000,
+  "packages/watcher/src/runs/briefs.mts": 45000,
+  "packages/watcher/src/starts.mts": 75000,
+  "packages/watcher/src/tasks.mts": 48000,
+  "packages/watcher/src/trigger-runner.mts": 48000,
+  "packages/watcher/src/watch.mts": 80000
+}
