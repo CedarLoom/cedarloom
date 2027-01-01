@@ -1,12 +1,10 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a flow run, on which branch, and
 // the thread its steps read, with only the issue text that counts (issue-trust.mts).
 import type { Post } from '@cedarloom/contracts/tracker';
-import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { byAgent, fromOutside } from '@cedarloom/shared/thread';
 import { type AwaitedTicket, ready, startsAfter } from '@cedarloom/shared/issue-text';
 import { SHARED, sourceOf, type Area } from '@cedarloom/shared/order';
 import type { Labels } from '@cedarloom/config/config';
-import { BRANCH_CHECK } from './alerts.mts';
 import { NO_LABELER, OUTSIDE } from './issue-trust.mts';
 import { fnmatch } from './merge/code-owners.mts';
 
@@ -138,13 +136,4 @@ export function threadText(issue: Post, comments: Post[], trusted: (post: Post) 
   const { thread: entries, left } = thread(issue, comments, trusted);
   const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   return [...quoted, `Comments left out: ${left}`].join('\n\n');
-}
-// The rules every flow run's step worker follows (instructions/worker.md), filled. work: the branch its commits go to and that branch's
-// base, quoted for the shell; null for a step that commits nothing, whose rules leave out the branch check.
-export function workerRules(text: string, work: { branch: string; base: string } | null): string {
-  const arg = (name: string) => `'${name.replaceAll("'", "'\\''")}'`;
-  const rules = work === null
-    ? text.split('\n').filter((line) => !line.includes('{branch-check.mts}')).join('\n')
-    : text.replaceAll('{branch-check.mts}', BRANCH_CHECK).replaceAll('{branch}', () => arg(work.branch)).replaceAll('{base}', () => arg(work.base));
-  return rules.replaceAll('{devcontainer.mts}', SCRIPT).trimEnd();
 }

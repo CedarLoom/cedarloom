@@ -18,11 +18,11 @@ import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { writers } from '@cedarloom/shared/precheck';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Candidate, committedConfig, type Job, message, note, type Poll, repositoryOf, trackerOf, WORKER, WORKER_FILES } from '../common.mts';
+import { type Candidate, committedConfig, type Job, message, note, type Poll, repositoryOf, trackerOf, WORKER_FILES } from '../common.mts';
 import { issueTrust, uncounted } from '../issue-trust.mts';
 import { hostedCandidates } from '../model-servers.mts';
 import { refOf } from '../queue.mts';
-import { threadText, workerRules } from '../ready.mts';
+import { threadText } from '../ready.mts';
 import { flowOf } from '../run-journal.mts';
 import { decisionIssue, decisionStateOf, owesDecisionRecord, questionOn } from './decisions.mts';
 import { acceptedVerdicts } from './changes.mts';
@@ -35,6 +35,7 @@ import { authors, instructionOf, runPlan } from './plan.mts';
 import { loopBrief, roundOf } from './review-loop.mts';
 import { baseCommitsOf, fillText } from './scripts.mts';
 import type { Text as TicketText } from './ticket.mts';
+import { WORKER, workerRules } from '../worker-rules.mts';
 const { pullRequestFields: PR_FIELDS, screenshots: SCREENSHOTS, flowDraft: FLOW_DRAFT } = workerTools;
 
 // Whether a step's worker is the build a retry starts again: an agent step's of the build role on the build role's candidates.
@@ -172,7 +173,7 @@ function reviewLines({ state, step, place, occurrence }: AgentStep, how: ReviewH
 // What the plugin's own flow-build skill asks beyond how to work and what the brief says anyway, in its place on the frontier grade.
 const FRONTIER_BUILD = 'Build the task in the Thread or Task block below, and nothing else. A stopgap, or an asked-for part left out, is a question for the owner. On a `feat` or `fix` branch, run the gate with `--red-tests`, whose exit 3 judged nothing: note it and go on.';
 // The brief of a worker step's worker: the config facts, the issue's trusted thread (threadOf), the step's skill (none for an instruction step) and text, its write
-// access, the result file its end reads, and the rules of every worker (ready.mts workerRules). The skill resolves as the repository's
+// access, the result file its end reads, and the rules of every worker (worker-rules.mts). The skill resolves as the repository's
 // default branch holds it (stepSkill), as a worker of the run can write the worktree's, and comes with its text. hand: the run's hand-off branch (handOffBranch) where the worker starts
 // on it, in a worktree of its provider's, and pushes its commits there. frontier: the worker's model is of that grade (gradeOf), so the
 // brief leaves out how to work. pictures: those of the thread, loaded for the worker or not (loadPictures).

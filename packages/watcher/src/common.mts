@@ -61,8 +61,6 @@ export type Config = Watch & { files: { user?: string }; workers: Resolved['work
 export const HOUR = 60 * 60_000;
 // The time (ISO) 90 days ago, before which the watcher's stores drop their records.
 export const recordsSince = () => new Date(Date.now() - 90 * 24 * HOUR).toISOString();
-// The rules that end each step's brief (ready.mts workerRules).
-export const WORKER = join(PLUGIN, 'instructions/worker.md');
 // The formats of the files a step's worker writes, which its brief names.
 export const WORKER_FILES = join(PLUGIN, 'instructions/worker-files.md');
 export const MISHAP = fileURLToPath(new URL('../../monitor/src/mishap.mts', import.meta.url));
