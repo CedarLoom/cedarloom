@@ -131,3 +131,12 @@ test('followUp.conflictFix: a conflict only in generated files is solved by the 
     writeFileSync(prs, JSON.stringify([pr]));
   }
 });
+
+test('conflict follow-up: where no flow of the pull request reviews, the brief holds no workflow skill, only the gate line', async () => {
+  const { brief } = await import('../src/starts/brief.mts');
+  const common = { repo: 'o/a', pr: { ...pr, labels: [] }, reasons: ['a merge conflict with main'], failed: [], texts: [], facts: '', risk: 'high', labels: { needsHuman: 'cl:needs-human' }, reviewBots: [], reviewAfter: null, merge: { commit: 'd'.repeat(40), conflicts: [] } };
+  const of = (noReviews: boolean) => brief({ ...common, noReviews } as unknown as Parameters<typeof brief>[0]);
+  assert.ok(of(true).includes(' --risk high --changed origin/main -- <check command>`') && of(true).includes('run it again with `--risk critical`'), of(true));
+  assert.doesNotMatch(of(true), /End of the text of the skill|Classify your fix|cedarloom:recheck/);
+  assert.match(of(false), /End of the text of the skill[\s\S]*Classify your fix[\s\S]*cedarloom:recheck/);
+});

@@ -16,7 +16,7 @@ import { checkTexts, failedLogs, failedRuns, newestRuns, rerunAll, rerunLogs, wi
 import { admitted, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from '../starts.mts';
 import { heldThreads } from '../watch.mts';
 import { heldByHooks, REASON } from './branch-hooks.mts';
-import { reviewBrief } from './brief.mts';
+import { reviewBrief, reviewsItself } from './brief.mts';
 import { picturesOnly, reruns, type WorkflowRun } from './failed-runs.mts';
 import { cappedRun, counted, countJob, startFollowUp, startRedFix, startRegenerate } from './follow-up.mts';
 
@@ -152,7 +152,10 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
     if (takenNow()) return hold('skip: taken');
   }
   const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
-  if (!regenerating && resolvedRoom) await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk), redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
+  if (!regenerating && resolvedRoom) {
+    const reviews = { reviewAfter: reviewAfter(), noReviews: noReviews() };
+    await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk, reviewsItself({ ...f, ...reviews }) ? undefined : 'repair'), risk: prRisk, redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, ...reviews, causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
+  }
   if (f.resume) pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   poll.running.add(key(repo, pr.number));
   note(poll, at, regenerating ? (merges ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : `follow-up: red CI job ${regenerating.job} started: ${f.reasons.join('; ')}, no worker`) : startedLine(f, conflicts, picturesOnly(logged)));

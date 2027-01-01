@@ -136,8 +136,8 @@ const ASK_RULES: Record<Autonomy, string> = {
 };
 
 // The config facts of a watcher's worker brief for a worker on agent (starts/brief.mts brief, runs/briefs.mts briefOf): the level of autonomy
-// with what it lets the worker decide, and what else it uses, so it reads no config for that. role: a flow step's, none for a follow-up,
-// which gets all: a review step gets the model line, the gates line, each reviewer with its run line where it has one, trustedAuthors and
+// with what it lets the worker decide, and what else it uses, so it reads no config for that. role: a flow step's; none for a follow-up,
+// which gets all, and 'repair' for one that reviews nothing, which gets no line on reviews: a review step gets the model line, the gates line, each reviewer with its run line where it has one, trustedAuthors and
 // reviewBots; a build or fix step, which edits no issue, no line on removals. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open. risk: the task's class, whose reviewers the facts name.
 export function configFacts(result: Facts, agent: Agent, usage: Usage, risk: Risk, role?: string): string {

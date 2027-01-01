@@ -266,3 +266,38 @@ test('follow-up: a brief without red CI keeps every browser test with CI', async
   const text = brief({ ...common, failed: [] } as unknown as Parameters<typeof brief>[0]);
   assert.ok(text.includes('never run them locally') && !text.includes('failed browser tests'), text);
 });
+
+test('follow-up: where the watcher reviews once green, a red-CI brief holds no workflow skill and no facts on reviews, only the gate line', async () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, autonomy: { level: 'full' }, repos: { 'o/a': { path: clone } } }));
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  writeFileSync(starts, '');
+  const log = console.log;
+  console.log = () => {};
+  try { await cycle(memory()); } finally { console.log = log; }
+  const [brief] = readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.ok(brief.includes('\n- autonomy: full: ') && brief.includes('run it again with `--risk critical`'), brief);
+  assert.doesNotMatch(brief, /End of the text of the skill|Classify your fix|model roles|CedarLoom gates|- Reviewer |cedarloom:recheck/);
+});
+
+test('follow-up: a review bot text loses its markup and keeps each finding, file, line and code', async () => {
+  const { brief } = await import('../src/starts/brief.mts');
+  const body = [
+    '<!-- internal state: DwQgtGAE -->',
+    '<!-- LOCATIONS START',
+    'src/a.ts#L10-L12',
+    'LOCATIONS END -->',
+    '<details><summary>![P1 Badge](https://img.shields.io/badge/P1-red) Handle null</summary>',
+    'Promise<void> and `<b>` stay.',
+    '<a href="https://example.com/a.ts#L3">here</a>',
+    '<li>src/b.ts</li><li>if a <b && c> d</li>',
+    '```html',
+    '<div><!-- kept --></div>',
+    '```',
+    '</details>',
+  ].join('\n');
+  const of = (body: string) => brief({ repo: 'o/a', pr: { ...pr, labels: [] }, n: 1, of: 2, reasons: ['review'], failed: [], texts: [{ kind: 'review', author: 'bot', at: 'now', body }], facts: '', risk: 'medium', labels: { needsHuman: 'cl:needs-human' }, reviewBots: ['bot'], reviewAfter: null } as unknown as Parameters<typeof brief>[0]);
+  const text = of(body);
+  assert.ok(text.includes(['> ', '> src/a.ts#L10-L12', '> P1 Badge Handle null ', '> Promise<void> and `<b>` stay.', '> https://example.com/a.ts#L3 here', '> src/b.ts if a <b && c> d ', '> ```html', '> <div><!-- kept --></div>', '> ```', '> '].join('\n')), text);
+  // A crafted text ends too: backtracking over it would hang the watcher.
+  assert.ok(of('<img alt=""'.repeat(6000)).includes('> <img alt=""<img'));
+});
