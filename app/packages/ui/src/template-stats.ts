@@ -1,4 +1,4 @@
-import { JOB_TEMPLATE } from '@cedarloom/shared/run-files';
+import { JOB_TEMPLATE } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
 
 type Run = components['schemas']['RunList']['runs'][number];

@@ -310,7 +310,7 @@ From `cedarloom triggers list`, for the project you pick: every trigger with whe
 
 Compare how each flow's runs end and how long they take.
 
-At `/flows/runs`, from `cedarloom run list --since`: a table of each flow's ended runs in a period (week, month or quarter), with its failure rate (runs with outcome `failed`), mean run time and run count, sortable by any column. Below it, under **Latest runs**, the 20 newest runs, each named by its ticket, linked, or else by its project and a short number, with its step, its outcome and the tokens its jobs used. A Refresh select (off, every 10 s or every 30 s, 30 s at first) reads the table again in place.
+At `/flows/runs`, from `cedarloom run list --since`: a table of each flow's ended runs in a period (week, month or quarter), with its failure rate (runs with outcome `failed`), mean run time and run count, sortable by any column. Below it, under **Latest runs**, the 20 newest runs, each named by its ticket, linked, or else by its project and a short number, with its step, its outcome and the tokens its jobs used. A job the watcher starts outside a flow, such as a conflict repair, shows `watcher.job` as its flow there and counts for no flow in the table. A Refresh select (off, every 10 s or every 30 s, 30 s at first) reads the table again in place.
 
 ### Kaizen
 

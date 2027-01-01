@@ -432,6 +432,7 @@ export { HookList, HookNameParam, HookTest, NotifyTest } from './deliveries.ts';
 export { ChatApp, ChatConnect, ChatLine, ChatPairing, ChatServiceBody, ChatServiceName } from './chat.ts';
 export { IssueView } from './contract/issue-view.ts';
 export { Tickets } from './contract/tickets.ts';
+export { JOB_TEMPLATE } from '@cedarloom/shared/run-files';
 export { TICKET_STATES, type TicketState } from '@cedarloom/shared/ticket-states';
 export {
   HoldDone,
