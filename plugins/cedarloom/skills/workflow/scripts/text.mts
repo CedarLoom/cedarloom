@@ -4,7 +4,8 @@
 // Usage: node text.mts pr [<fields file> <out file>], in the checkout's root: with a pull request template of the checkout, else of the
 // owner of its GitHub origin, prints where it came from and its sections, or fills each section the fields name by its heading and checks
 // the body as check does; without one, the pr kind. Either way the body needs the five merge risk lines (a Merge risk section the
-// template lacks is added, as Done when is) or it is refused.
+// template lacks is added, as Done when is) or it is refused. The fields file is the fields alone or a flow step's
+// pull-request.json, whose `fields` it reads.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
 // --issue <issue body file> after a pr fill or a check: exit 1 unless the done rows are as many as the issue's Done when items, where it lists any.
 // Usage: node text.mts ready <file> [--red-first]: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
@@ -401,7 +402,9 @@ if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
     } else if (kind === 'pr' && from !== undefined && to !== undefined && extra === undefined) {
       const values: unknown = JSON.parse(readFileSync(from, 'utf8'));
       if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new Error(`${from}: no JSON object`);
-      const result = pullRequest(values as Values, issue);
+      // A step worker's pull-request.json holds the fields under `fields`; no field or section is an object, so the two forms never mix.
+      const { fields } = values as { fields?: unknown };
+      const result = pullRequest((typeof fields === 'object' && fields !== null && !Array.isArray(fields) ? fields : values) as Values, issue);
       for (const line of [...result.problems, ...result.warnings.map((w) => `warning: ${w}`)]) console.error(line);
       if (result.text === null) process.exitCode = 1;
       else {

@@ -248,6 +248,11 @@
           "watcher_alive": ["No work starts on its own until it runs again."],
           "watcher_poll_age": ["Its last look at the projects is too long ago."],
           "watcher_poll_duration": ["One look at all projects takes longer than it should, so new work waits."],
+          "repo_read": [
+            "It was not read for 15 minutes or longer, so no work starts or merges there. Last error and minutes since the last read: ",
+            ["value"],
+            "."
+          ],
           "merges_per_day": ["Work started in the last 7 days, but none of it was merged."],
           "ready_to_merge_hours": [
             "In the last 7 days, the median time from the start of a task to its merge was too long."
@@ -284,6 +289,7 @@
         "select",
         {
           "watcher_alive": [],
+          "repo_read": [],
           "branch_red": [],
           "short_answers": [],
           "other": ["Measured: ", ["value"], ". Limit: ", ["threshold"], "."]
@@ -298,6 +304,7 @@
           "watcher_alive": ["The watcher is not running"],
           "watcher_poll_age": ["The watcher has not polled for a while"],
           "watcher_poll_duration": ["The polls of the watcher take long"],
+          "repo_read": ["CedarLoom does not read ", ["repo"]],
           "merges_per_day": ["No task was merged lately"],
           "ready_to_merge_hours": ["Tasks take long to merge"],
           "follow_up_rounds": ["Tasks need many rounds of rework"],
@@ -1774,6 +1781,7 @@
           "watcher_alive": ["CedarLoom runs"],
           "watcher_poll_age": ["Time since the last look for work"],
           "watcher_poll_duration": ["Time a look for work takes"],
+          "repo_read": ["Reading of the repository"],
           "merges_per_day": ["Merged tasks"],
           "ready_to_merge_hours": ["Time from start to merge"],
           "follow_up_rounds": ["Rounds of rework"],
@@ -4022,6 +4030,7 @@
     "ui.kaizen.project-new": [["repo"], " (", ["count"], " new)"],
     "ui.kaizen.proposals": ["Show the proposals"],
     "ui.kaizen.result": [["result", "select", { "passed": ["Passed"], "partly": ["Partly"], "other": ["Failed"] }]],
+    "ui.kaizen.returned": ["Done on ", ["date"], ", returned"],
     "ui.kaizen.scored": [
       [
         "graded",

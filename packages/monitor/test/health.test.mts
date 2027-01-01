@@ -124,3 +124,12 @@ test('health issue once: an issue without the agent line is not the check\'s, an
   const hidden = healthIssues({ checks, issues: [], hidden: ['containers'] });
   assert.deepEqual([hidden.create, hidden.skipped.map((s) => [s.id, s.why])], [[], [['leftover-containers', 'names containers']]]);
 });
+
+test('health repositories: one not read for 15 minutes warns with its last error, and where whole polls fail with theirs', () => {
+  const folder = state();
+  writeFileSync(join(folder, 'watcher.json'), JSON.stringify({ polled: ago(0), failed: 'no network' }));
+  // Its last good poll was half an hour ago; the failed ones since left the file as it was.
+  writeFileSync(join(folder, 'poll.json'), JSON.stringify({ at: ago(0.5), repos: { [REPO]: { since: ago(0.2) }, 'acme/bare': { since: ago(1), error: 'no labels' }, 'acme/quiet': { since: ago(0.5) } } }));
+  const out = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] });
+  assert.deepEqual(out.checks.filter((c) => c.id.startsWith('repo-read:')).map((c) => [c.id, c.status, c.value]), [[`repo-read:${REPO}`, 'ok', 12], ['repo-read:acme/bare', 'warn', 'no labels: 60'], ['repo-read:acme/quiet', 'warn', 'no network: 30']]);
+});

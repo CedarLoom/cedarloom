@@ -64,8 +64,9 @@ export const CliFix = z.discriminatedUnion('kind', [
 export type CliFix = z.infer<typeof CliFix>;
 
 /**
- * `cedarloom mishaps --json`: the mishap log by cause, most Seen lines first, each with its kind, its status and the date
- * the owner set it, and the date and repository of each Seen line (null where it names none).
+ * `cedarloom mishaps --json`: the mishap log by cause, returned ones first, then most Seen lines first, each with its kind,
+ * its status and the date the owner set it, whether it returned (seen again after its repair), and the date and repository of
+ * each Seen line (null where it names none).
  */
 export const MishapLog = z.object({
   schema_version: z.literal(1),
@@ -75,6 +76,7 @@ export const MishapLog = z.object({
       kind: z.string(),
       status: z.string(),
       status_date: z.iso.date().nullable(),
+      returned: z.boolean(),
       places: z.array(z.object({ date: z.iso.date(), repo: RepoName.nullable() })),
     }),
   ),

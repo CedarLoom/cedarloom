@@ -407,7 +407,11 @@ export const githubIssues = (run: Run): IssueProvider => {
     events: (repo, n, cached) => read(repo, n, 'events', `.[] | ${EVENT}`, cached),
     timeline: (repo, n) => read(repo, n, 'timeline', `.[] | ${EVENT}`, false),
 
-    labelNames: (repo) => (JSON.parse(gh('label', 'list', '-R', repo, '--limit', '1000', '--json', 'name')) as { name: string }[]).map((l) => l.name),
+    labelNames: (repo) => {
+      // gh prints nothing, not [], for a repository without labels.
+      const out = gh('label', 'list', '-R', repo, '--limit', '1000', '--json', 'name').trim();
+      try { return (JSON.parse(out || '[]') as { name: string }[]).map((l) => l.name); } catch (e) { throw new Error(`gh label list -R ${repo}: ${escaped((e as Error).message)}`); }
+    },
     blockers: (repo, n, cached) => read(repo, n, 'dependencies/blocked_by', `.[] | ${BLOCKER} + {stateReason: (.state_reason // null | if . then ascii_upcase else . end)}`, cached),
     blocking: (repo, n) => read(repo, n, 'dependencies/blocking', `.[] | ${BLOCKER}`, false),
     addBlocker: (repo, n, id) => {

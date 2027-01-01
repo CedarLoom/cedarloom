@@ -1050,6 +1050,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.project-new',
   'ui.kaizen.proposals',
   'ui.kaizen.result',
+  'ui.kaizen.returned',
   'ui.kaizen.scored',
   'ui.kaizen.section',
   'ui.kaizen.start',
@@ -3614,6 +3615,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.project-new': 'count' | 'repo';
   'ui.kaizen.proposals': never;
   'ui.kaizen.result': 'result';
+  'ui.kaizen.returned': 'date';
   'ui.kaizen.scored': 'graded' | 'passed';
   'ui.kaizen.section': 'section';
   'ui.kaizen.start': 'count' | 'kind';

@@ -148,16 +148,21 @@ async function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed,
     await giveWay();
     memory.beat?.();
     // It counts as neither read nor failed: its token's note says why.
-    if (lacksRights(repo)) continue;
+    if (lacksRights(repo)) {
+      memory.reads?.set(repo.toLowerCase(), { ...memory.reads.get(repo.toLowerCase()), repo, error: 'its token lacks a right, see cedarloom todo' });
+      continue;
+    }
     try {
       const pause = hostPause(repo, false);
       if (pause) throw new Error(`${pause}, it waits for the next poll`);
       // The watcher's login at the repository's provider; without it no repository there is polled, while the workers above are still handled.
       await pollRepo(repo, path, { ...poll, self: loginAt(repo, memory) });
       poll.seen.delete(repo);
+      memory.reads?.set(repo.toLowerCase(), { repo, at: Date.now() });
       if (poll.configs.has(repo.toLowerCase())) readRepos.add(repo.toLowerCase());
     } catch (e) {
       unread.push(repo.toLowerCase());
+      memory.reads?.set(repo.toLowerCase(), { ...memory.reads.get(repo.toLowerCase()), repo, error: message(e) });
       if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
       // A config file's error is the same for each repository that reads it: one owner step by that file, with its key.
       const file = configFileOf(message(e));
@@ -323,6 +328,7 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   memory.undrafted ??= new Map();
   memory.stopped ??= new Map();
   memory.openBefore ??= new Map();
+  memory.reads ??= new Map();
   const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(live(listedRepos), memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
@@ -334,6 +340,8 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   const unlisted = new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase()));
   endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));
   const polled = live(repos);
+  // poll.json lists exactly the repositories meant to be read, one without a turn so far too.
+  memory.reads = new Map(polled.map(([repo]) => [repo.toLowerCase(), memory.reads!.get(repo.toLowerCase()) ?? { repo }]));
   retireUnpolled(poll, polled);
   try { dropUnpolledReady(polled.map(([repo]) => repo)); } catch (e) { note(poll, 'ready', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }

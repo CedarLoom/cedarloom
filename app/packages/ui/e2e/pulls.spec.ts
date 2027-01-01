@@ -266,6 +266,8 @@ test('a tried pull request waits for Start, goes on as the page changes and stop
   await page.getByRole('main').getByRole('link', { name: 'All pull requests' }).click();
   await expect(page).toHaveURL(/\/pulls$/);
   await expect(address).toBeVisible();
+  // The address changes before the page does.
+  await expect(button).toHaveCount(0);
   // The page and the button that opened the column are gone.
   await lines.press('Escape');
   await expect(pane).toHaveCount(0);

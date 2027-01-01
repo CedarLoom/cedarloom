@@ -62,12 +62,16 @@ const MishapTables = ({ repos, sightings }: Pick<MishapInfo, 'repos' | 'sighting
   </>
 );
 
+/** A cause's status with the date it was set, and whether it returned. */
+export const statusText = ({ status, date, returned }: MishapInfo['row']): string => {
+  if (date === null) return text('ui.kaizen.status', { status });
+  return returned
+    ? text('ui.kaizen.returned', { date: dayText(date) })
+    : text('ui.kaizen.dated', { status, date: dayText(date) });
+};
+
 const MishapBody = ({ detail }: { detail: MishapInfo }): ReactNode => {
   const { row, repos, sightings, improvement } = detail;
-  const statusText =
-    row.date === null
-      ? text('ui.kaizen.status', { status: row.status })
-      : text('ui.kaizen.dated', { status: row.status, date: dayText(row.date) });
   return (
     <Stack gap="xl" w="100%">
       <Group gap="sm">
@@ -75,7 +79,7 @@ const MishapBody = ({ detail }: { detail: MishapInfo }): ReactNode => {
           {text('ui.kaizen.kind', { kind: row.kind.replaceAll(' ', '_') })}
         </Text>
         <Text size="sm" fw={500}>
-          {statusText}
+          {statusText(row)}
         </Text>
       </Group>
       <Tiles

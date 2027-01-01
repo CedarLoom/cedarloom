@@ -51,7 +51,7 @@ The table comes from each skill's front matter; CI fails when this page differs 
 
 Kaizen (改善) is Japanese for "change for the better", usually rendered as continuous improvement: "a Japanese business concept of continuous improvement" ([Merriam-Webster](https://www.merriam-webster.com/dictionary/kaizen)). It is known from Toyota's production system and from Masaaki Imai's book *Kaizen: The Key to Japan's Competitive Success* (McGraw-Hill, 1986; [Kaizen Institute](https://kaizen.com/masaaki-imai/)). Here it means small, steady improvements to the workflow, taken from its own measures and mishaps.
 
-`/kaizen` prints the [measures](monitor.md#kaizen-measures) of the watcher's tasks for this week and the one before and proposes three changes at most. It then ranks the [mishap log](plugins/rules.md#mishap-log)'s causes with `mishap.mts top`, proposes one change for each of the five seen most that nobody has decided on, and records your decision on each with `mishap.mts status`. With `features.kaizen` on in the user config, its [improvement step](monitor.md#improvements) also files issues for the owner.
+`/kaizen` prints the [measures](monitor.md#kaizen-measures) of the watcher's tasks for this week and the one before and proposes three changes at most. It then ranks the [mishap log](plugins/rules.md#mishap-log)'s causes with `mishap.mts top`, proposes one change for each of five, first those [returned](plugins/rules.md#mishap-log) after their repair, then those seen most that nobody has decided on, and records your decision on each with `mishap.mts status`. With `features.kaizen` on in the user config, its [improvement step](monitor.md#improvements) also files issues for the owner.
 
 ## Maintenance passes
 

@@ -122,6 +122,8 @@ export interface MishapRow {
   status: string;
   /** The date its status was set, null where none. */
   date: string | null;
+  /** Seen again on the version that holds its repair or a later one. */
+  returned: boolean;
   /** Its Seen lines of the last 7 and 14 days, today included, and of all time. */
   week: number;
   fortnight: number;
@@ -148,8 +150,8 @@ const rates = ({ status, status_date: date }: Cause, days: number[], today: numb
 };
 
 /**
- * The causes with a Seen line `keep` keeps (it gets each line's repository, null where it names none), ranked by their
- * Seen lines of the last 14 days, then of all time, then by slug, and the Seen lines of the last 7 and 14 days of them all.
+ * The causes with a Seen line `keep` keeps (it gets each line's repository, null where it names none), returned ones first,
+ * then ranked by their Seen lines of the last 14 days, then of all time, then by slug, and the Seen lines of the last 7 and 14 days of them all.
  */
 export const mishapRanking = (
   causes: readonly Cause[],
@@ -166,6 +168,7 @@ export const mishapRanking = (
         kind: cause.kind,
         status: cause.status,
         date: cause.status_date,
+        returned: cause.returned,
         week: recent.slice(7).reduce((sum, count) => sum + count, 0),
         fortnight: recent.reduce((sum, count) => sum + count, 0),
         total: days.length,
@@ -174,7 +177,13 @@ export const mishapRanking = (
       };
     })
     .filter(({ total }) => total > 0)
-    .toSorted((a, b) => b.fortnight - a.fortnight || b.total - a.total || a.slug.localeCompare(b.slug));
+    .toSorted(
+      (a, b) =>
+        Number(b.returned) - Number(a.returned) ||
+        b.fortnight - a.fortnight ||
+        b.total - a.total ||
+        a.slug.localeCompare(b.slug),
+    );
   return {
     week: rows.reduce((sum, row) => sum + row.week, 0),
     fortnight: rows.reduce((sum, row) => sum + row.fortnight, 0),

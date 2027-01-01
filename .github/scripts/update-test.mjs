@@ -1,6 +1,7 @@
-// The update a user makes (docs/development.md#update-test): the last published release, installed into an empty home, writes its configs
-// and the records of a finished task, then this checkout's command and plugin go over it and must read them. It needs npm, git, Claude Code
-// and the network, but no model, account or secret: what runs in that home gets the variables of `isolated` alone. It starts no watcher.
+// The update a user makes (docs/development.md#update-test): the last published release, installed into an empty home, writes its configs,
+// the records of a finished task and the state of a running worker, then this checkout's command and plugin go over it, must read them and
+// its watcher makes one round over that worker. It needs npm, git, Claude Code and the network, but no model, account or secret: what runs
+// in that home gets the variables of `isolated` alone. It starts no watcher process.
 // Usage: node .github/scripts/update-test.mjs
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -153,25 +154,111 @@ ended(job, null, null, true);
 task(closing({ needsHuman: 'cl:needs-human', repo: job.repo, issue: job.issue, pr: job.pr, state: 'merged', mergeCommit: 'a'.repeat(40), opened: at(30), at: at(0), runs: [], texts: [], labels: [] }));
 `;
 
+// Runs in the installed plugin of the last release, whose own code writes what an update can find in the middle: a running follow-up
+// (jobs.json and its session provider's job.json, the process of pid as its worker), its open run journal, and the files that count
+// retries and restarts (retries.json, restarts.json, reruns.json, no-tries.json).
+const RUNNING = `
+const [folder, extension, worktree, pid] = process.argv.slice(1);
+const load = module => import(folder + '/' + module + extension);
+const { DIR, writeJobs, rerunRecorded, noTried } = await load('common');
+const { runStarted } = await load('run-journal');
+const { readActiveTakes } = await load('records/takes');
+const { recordRetry } = await load('records/retries');
+const { restarted } = await load('records/restarts');
+const { startTime } = await load('../../shared/src/lock');
+const { writeJob } = await load('../../providers/src/session/process');
+const { jobsDir } = await load('../../providers/src/session/status');
+const { mkdirSync } = await import('node:fs');
+const id = '00000000-0000-4000-8000-000000000001', repo = 'example-org/site', branch = 'feat/6-y', head = 'a'.repeat(40);
+const job = { job: id, sessionProvider: 'plain', repo, branch, issue: 6, pr: 10, followUp: true, started: new Date(Date.now() - 60_000).toISOString(), agent: 'claude', model: 'opus', worktree };
+for (const folder of [DIR, jobsDir() + '/' + id]) mkdirSync(folder, { recursive: true });
+writeJob(jobsDir(), { job: id, pid: Number(pid), started: startTime(Number(pid)), repo: worktree, worktree, gitDir: worktree, branch, agent: 'claude', sandbox: 'none' });
+writeJobs([job]);
+runStarted(job, 'follow-up', [job], readActiveTakes());
+recordRetry(repo, 6, 'issue', { branch, head, note: 'hint' });
+recordRetry(repo, 10, 'pull request', { note: 'hint' });
+restarted(repo, 10, { head, green: true });
+rerunRecorded(repo, 10, head);
+noTried(repo, 10, id, 'comment-1');
+`;
+
+// One round of the installed watcher, as its loop starts it (poll/loop.mts). Prints the workers it counts as at work.
+const ROUND = `
+const [folder, extension] = process.argv.slice(1);
+const { cycle } = await import(folder + '/poll/cycle' + extension);
+const maps = ['scoped', 'seen', 'green', 'alerted', 'issuesRead', 'discovered', 'unanswered', 'labelers', 'retried', 'red', 'reviewsAsked', 'prFiles', 'readyWaits', 'refused', 'sessionSeen'];
+const memory = { ...Object.fromEntries(maps.map(name => [name, new Map()])), labelled: new Set(), readyLabelled: new Set(), empty: new Set(), machine: { incident: null } };
+const { workers } = await cycle(memory);
+process.stdout.write('\\n' + JSON.stringify(workers), () => process.exit());
+`;
+
+// What the installed watcher reads of that state, by what it is.
+const READ = `
+const [folder, extension] = process.argv.slice(1);
+const load = module => import(folder + '/' + module + extension);
+const { readJobs, rerunsOf, noTriesOf } = await load('common');
+const { retryOf } = await load('records/retries');
+const { restartsOf } = await load('records/restarts');
+const { provider } = await load('starts');
+const { readJournal, reduceRun } = await load('../../flow/src/journal');
+const id = '00000000-0000-4000-8000-000000000001', repo = 'example-org/site';
+const run = reduceRun(id, readJournal(id).events);
+// The round counts a worker whose status it cannot read as running, so the session provider is asked itself.
+let worker;
+try { worker = provider('plain', 'status', id).status; } catch (e) { worker = e.message.split('\\n')[0]; }
+process.stdout.write('\\n' + JSON.stringify({
+  job: readJobs().jobs.map(({ job, sessionProvider, repo, branch, issue, pr, followUp, started, agent, model, handled }) => ({ job, sessionProvider, repo, branch, issue, pr, followUp, started, agent, model, handled })),
+  run: { status: run.status, steps: run.steps.map(({ step, status }) => ({ step, status })) },
+  'retry of the issue': retryOf(repo, 6, 'issue'),
+  'retry of the pull request': retryOf(repo, 10, 'pull request'),
+  restarts: restartsOf(repo, 10),
+  reruns: rerunsOf(repo, 10, 'a'.repeat(40)),
+  'quick ends': noTriesOf(repo, 10),
+  'worker status': worker,
+}));
+`;
+
 // What of a task `cedarloom tasks` shows must stay.
 const shownTask = ({ repo, issue, pr, outcome, start, end, jobs }) => ({ repo, issue, pr, outcome, start, end, jobs: jobs.map(({ job, kind, agent, model }) => ({ job, kind, agent, model })) });
 
+// A script above in the installed plugin, and the JSON of its last line.
+const inPlugin = async (home, script, at, ...args) => {
+  const out = await run(process.execPath, ['--input-type=module', '--eval', script, ...watcherOf(home), ...args], at);
+  return JSON.parse(out.trim().split('\n').at(-1) || 'null');
+};
+
 /**
- * Has the release `old` installs write each of configs and a finished task, puts what `next` installs over it, and returns what is lost:
- * one line per setting or task that differs. Throws where a command fails. Each installer gets home and returns how to call its command.
+ * Has the release `old` installs write each of configs, a finished task and a running worker's state, puts what `next` installs over it,
+ * and returns what is lost: one line per setting, task or part of that state that differs. Throws where a command fails. Each installer
+ * gets home and returns how to call its command.
  */
 export async function updated(home, { old, next, configs = CONFIGS }) {
-  const homes = configs.map((config, i) => {
-    const folder = join(home, String(i));
+  // The programs stay in home, the config and the state lie in a folder of their own.
+  const place = name => {
+    const folder = join(home, name);
     mkdirSync(folder);
-    // The programs stay in home, the config and the state lie in a folder per config.
-    return { config, cwd: folder, env: { ...isolated(home), XDG_CONFIG_HOME: join(folder, 'config'), XDG_STATE_HOME: join(folder, 'state'), XDG_DATA_HOME: join(folder, 'data') } };
-  });
+    return { cwd: folder, env: { ...isolated(home), XDG_CONFIG_HOME: join(folder, 'config'), XDG_STATE_HOME: join(folder, 'state'), XDG_DATA_HOME: join(folder, 'data') } };
+  };
+  const homes = configs.map((config, i) => ({ config, ...place(String(i)) }));
+  // No config there, so the round polls no repository; a proxy nobody serves keeps what it still calls off the network.
+  const live = place('running');
+  Object.assign(live.env, { HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9' });
+  const worker = spawn(process.execPath, ['--eval', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  try {
+    return await compared(home, { old, next, homes, live, pid: String(worker.pid) });
+  } finally {
+    worker.kill('SIGKILL');
+  }
+}
+
+async function compared(home, { old, next, homes, live, pid }) {
   const reads = async (cedarloom, at) => JSON.parse(await cedarloom(at, 'config', 'show', '--json', '--local'));
   const tasks = async (cedarloom, at) => JSON.parse(await cedarloom(at, 'tasks', '--json')).map(shownTask);
   const command = ([program, ...lead]) => (at, ...args) => run(program, [...lead, ...args], at);
 
   const before = command(await old(home));
+  await inPlugin(home, RUNNING.concat('console.log(null);'), live, live.cwd, pid);
+  const state = await inPlugin(home, READ, live);
   const written = await Promise.all(homes.map(async at => {
     const folder = join(at.env.XDG_CONFIG_HOME, 'cedarloom');
     const known = JSON.parse(await before(at, 'config', 'schema', '--json')).properties;
@@ -205,7 +292,11 @@ export async function updated(home, { old, next, configs = CONFIGS }) {
       ...at.tasks.filter(task => !kept.some(one => JSON.stringify(one) === JSON.stringify(task))).map(task => `tasks: ${JSON.stringify(task)} is gone, now ${JSON.stringify(kept)}`),
     ];
   }));
-  return { written, lost: lost.flat() };
+  const workers = await inPlugin(home, ROUND, live);
+  const read = await inPlugin(home, READ, live);
+  const gone = Object.entries(state).flatMap(([name, was]) => (JSON.stringify(read[name]) === JSON.stringify(was) ? [] : [`${name}: was ${JSON.stringify(was)}, now ${JSON.stringify(read[name])}`]));
+  if (workers.claude !== 1) gone.push(`running worker: the round counts ${JSON.stringify(workers)}, not its one`);
+  return { written, state, lost: [...lost.flat(), ...gone] };
 }
 
 // The watcher's scripts in the installed plugin and their extension: a release holds JavaScript, a checkout TypeScript.
@@ -251,6 +342,6 @@ if (isMain(import.meta.url)) {
   });
   for (const line of lost) console.error(line);
   const settingCount = written.reduce((sum, { set }) => sum + set.size, 0);
-  console.log(`${lost.length ? 'FAIL' : 'PASS'}  from the published ${from} to this checkout (${versionOf()}): ${settingCount} settings and the finished task of ${written.length} configs, ${lost.length} lost`);
+  console.log(`${lost.length ? 'FAIL' : 'PASS'}  from the published ${from} to this checkout (${versionOf()}): ${settingCount} settings and the finished task of ${written.length} configs and a running worker, ${lost.length} lost`);
   process.exitCode = lost.length ? 1 : 0;
 }

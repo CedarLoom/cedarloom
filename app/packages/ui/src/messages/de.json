@@ -260,6 +260,11 @@
           "watcher_poll_duration": [
             "Ein Blick auf alle Projekte dauert länger als vorgesehen, neue Arbeit wartet so lange."
           ],
+          "repo_read": [
+            "Es wurde seit mindestens 15 Minuten nicht gelesen, daher beginnt und mergt dort nichts. Letzter Fehler und Minuten seit dem letzten Lesen: ",
+            ["value"],
+            "."
+          ],
           "merges_per_day": ["In den letzten 7 Tagen begann Arbeit, aber keine davon wurde gemergt."],
           "ready_to_merge_hours": [
             "In den letzten 7 Tagen war die mittlere Zeit vom Beginn einer Aufgabe bis zum Merge zu lang."
@@ -298,6 +303,7 @@
         "select",
         {
           "watcher_alive": [],
+          "repo_read": [],
           "branch_red": [],
           "short_answers": [],
           "other": ["Gemessen: ", ["value"], ". Grenze: ", ["threshold"], "."]
@@ -312,6 +318,7 @@
           "watcher_alive": ["Der Watcher läuft nicht"],
           "watcher_poll_age": ["Der Watcher hat lange nicht abgefragt"],
           "watcher_poll_duration": ["Die Abfragen des Watchers dauern lange"],
+          "repo_read": ["CedarLoom liest ", ["repo"], " nicht"],
           "merges_per_day": ["Zuletzt wurde keine Aufgabe gemergt"],
           "ready_to_merge_hours": ["Aufgaben brauchen lange bis zum Merge"],
           "follow_up_rounds": ["Aufgaben brauchen viele Nacharbeiten"],
@@ -1862,6 +1869,7 @@
           "watcher_alive": ["CedarLoom läuft"],
           "watcher_poll_age": ["Zeit seit der letzten Suche nach Arbeit"],
           "watcher_poll_duration": ["Dauer einer Suche nach Arbeit"],
+          "repo_read": ["Lesen des Repositorys"],
           "merges_per_day": ["Gemergte Aufgaben"],
           "ready_to_merge_hours": ["Zeit vom Start bis zum Merge"],
           "follow_up_rounds": ["Runden der Nacharbeit"],
@@ -4219,6 +4227,7 @@
     "ui.kaizen.result": [
       ["result", "select", { "passed": ["Bestanden"], "partly": ["Teilweise"], "other": ["Nicht bestanden"] }]
     ],
+    "ui.kaizen.returned": ["Erledigt am ", ["date"], ", wieder aufgetreten"],
     "ui.kaizen.scored": [
       [
         "graded",

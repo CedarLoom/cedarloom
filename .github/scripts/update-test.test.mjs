@@ -46,6 +46,27 @@ test('an update holds only where the new version reads the config and the task t
   assert.match(changed.value.lost[1], /^tasks: .*"outcome":"merged".* is gone, now .*"outcome":null/);
 });
 
+test('an update holds only where the new watcher keeps the running job, its open run and each count', async () => {
+  const run = next => updated(testFolder('update-test-home-'), { old: copy(), next, configs: [] });
+  const [same, changed] = await Promise.all([
+    run(copy()),
+    // Each file read under another name, as a release that moves it without carrying it over would.
+    run(copy(
+      ['watcher/src/common.mts', "'jobs.json'", "'workers.json'"],
+      ['flow/src/journal-files.mts', "'watcher', 'runs'", "'watcher', 'journals'"],
+      ['watcher/src/records/retries.mts', "'retries.json'", "'retry.json'"],
+      ['watcher/src/records/restarts.mts', "'restarts.json'", "'restart.json'"],
+      ['watcher/src/common.mts', "'reruns.json'", "'rerun.json'"],
+      ['watcher/src/common.mts', "'no-tries.json'", "'no-try.json'"],
+      ['providers/src/session/process.mts', "id, 'job.json'", "id, 'worker.json'"],
+    )),
+  ]);
+  assert.deepEqual(same.lost, []);
+  assert.equal(same.state.job.length, 1);
+  assert.deepEqual(same.state.run, { status: 'open', steps: [{ step: 'follow-up', status: 'running' }] });
+  assert.deepEqual(changed.lost.map(line => line.split(':')[0]), ['job', 'run', 'retry of the issue', 'retry of the pull request', 'restarts', 'reruns', 'quick ends', 'worker status', 'running worker']);
+});
+
 test('a user-written value printed at another path is compared there', async () => {
   const [{ rules, autonomy, branchRules, providers }, { accounts }] = CONFIGS;
   const configs = [{ models: { build: 'frontier' }, accounts, rules, autonomy, branchRules, providers }];
