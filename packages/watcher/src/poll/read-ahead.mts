@@ -70,7 +70,7 @@ export async function* readAhead(poll: Poll, repos: [string, string | undefined]
     const settle = () => { left--; wake(); };
     void budget.ahead.beside({ repo, reads: () => readsOf(repo, poll) }, () => {
       late.add(at);
-      note(poll, repo, 'its host has not answered in time, polled once it has');
+      note(poll, repo, 'its host has not answered in time, polled once it has', 'debug');
       settle();
     }).catch(() => 0).then((ms) => {
       if (!late.delete(at)) { ready.push(entry); settle(); }

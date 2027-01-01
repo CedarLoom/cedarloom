@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { keepReading } from '../src/day-readings.mts';
-import { attribute, keepPoll, parseCwds, parseProcesses, type Reading } from '../src/resources.mts';
+import { attribute, keepPoll, parseCwds, parseProcesses, readResources, type Reading } from '../src/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command
@@ -60,6 +60,13 @@ test('resources: each process counts once, in the most specific component, a wor
   // A shell command that only names a CedarLoom path, the reading process and the cedarloom command that started it count nowhere.
   // The hook of a session that still runs is no orphan.
   assert.deepEqual([other.rssBytes, other.processes, other.orphans], [40000 * KiB, 2, 1]);
+});
+
+test('resources: with no worktree Podman is not asked, and no container counts as CedarLoom\'s', () => {
+  const sandbox = readResources({ ...CONTEXT, jobs: [], self: [700, 650] }, undefined, () => PS, undefined, () => assert.fail('asked Podman')).components.find((c) => c.id === 'sandbox');
+  // A Podman machine in which no job's container runs is not CedarLoom's use.
+  assert.ok(sandbox?.id === 'sandbox');
+  assert.deepEqual([sandbox.processes, sandbox.shared], [0, null]);
 });
 
 test('resources: a working folder lsof escapes outside ASCII reads as the folder', () => {

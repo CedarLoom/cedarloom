@@ -711,7 +711,7 @@ function nextCleanup(last: number, time: string): number {
 }
 
 // The watcher's records past watch.logDays (cutoff, an ISO time) go: the log parts moved before it, the lines of sessions.jsonl in
-// state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, the recorded actions (actions.jsonl) and choices (choices.jsonl) before it, each action log of dir
+// state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, the recorded actions (actions.jsonl) and choices (choices.jsonl) before it, the lines of kaizen-auto.jsonl in state before it, each action log of dir
 // (packages/guard/src/action-log.mts) of a day before it, each salvage folder in state's salvage folder last changed before it and each
 // inventory in state no session started with since, unless a task event or a line of bench.jsonl names it. A line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
 export function retain(dir: string, state: string, cutoff: string): string[] {
@@ -728,7 +728,7 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   });
   const tasks = join(dir, 'tasks.jsonl');
   drop(tasks, 'task events', read, (events) => new Set(grouped(events.toSorted((x, y) => Date.parse(x.at) - Date.parse(y.at))).filter((es) => old(es.at(-1)?.at)).flat()));
-  for (const [file, what] of [[join(state, 'sessions.jsonl'), 'session lines'], [join(dir, 'actions.jsonl'), 'recorded actions'], [join(dir, 'choices.jsonl'), 'choices']] as const) drop(file, what, rows<{ at: string }>, (lines) => new Set(lines.filter((l) => old(l.at))));
+  for (const [file, what] of [[join(state, 'sessions.jsonl'), 'session lines'], [join(dir, 'actions.jsonl'), 'recorded actions'], [join(dir, 'choices.jsonl'), 'choices'], [join(state, 'kaizen-auto.jsonl'), 'Kaizen cost lines']] as const) drop(file, what, rows<{ at: string }>, (lines) => new Set(lines.filter((l) => old(l.at))));
   const actions = names(dir).filter((name) => (/^actions-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(name)?.[1] ?? '\uffff') < cutoff.slice(0, 10));
   for (const name of actions) rmSync(join(dir, name), { force: true });
   if (actions.length) done.push(`${actions.length} action logs`);

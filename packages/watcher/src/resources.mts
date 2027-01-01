@@ -146,7 +146,7 @@ function podmanContainers(worktrees: string[]): Containers | null {
 export const withoutCpu = (): Readings => readings(undefined, keepCpu);
 
 // The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds and how near each
-// resource is to its limit (null when host.json is invalid or unreadable) and, while a Podman VM or a container monitor runs, the jobs' containers. self defaults to the reading
+// resource is to its limit (null when host.json is invalid or unreadable) and, while a Podman VM or a container monitor runs and a job has a worktree, the jobs' containers. self defaults to the reading
 // process and the one that started it; the watcher's own reading passes none.
 export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined; work?: { active: number; paused: boolean; reserving: string[] } | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
@@ -154,7 +154,7 @@ export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');
   const real = (path: string) => { try { return realpathSync.native(path); } catch { return null; } };
   const jobs = c.jobs.map((j) => ({ ...j, real: j.worktree === null ? null : real(j.worktree) }));
-  const components = attribute(rows, { ...c, jobs, self: c.self ?? [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
+  const components = attribute(rows, { ...c, jobs, self: c.self ?? [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: !runtime ? null : worktrees.length ? containers(worktrees) : { ids: [], shared: false } });
   const now = read();
   const m = machineOf(now);
   const host = c.folder ? readHost(c.folder) : HOST_DEFAULTS;
