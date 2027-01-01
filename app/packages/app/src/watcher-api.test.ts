@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
 import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { configSchemaText } from '../../use-cases/src/fixtures/config-schema.js';
 import { idleMachine } from './idle-machine.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
@@ -2164,10 +2165,7 @@ describe('the accounts route', () => {
 });
 
 // cedarloom's config schema as config schema --json prints it, and what config show prints of the files and layers.
-const SETTINGS_SCHEMA = readFileSync(
-  new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url),
-  'utf8',
-);
+const SETTINGS_SCHEMA = configSchemaText();
 const PROJECT = '/work/acme/app/cedarloom.json';
 const shownFiles = (files: object) =>
   JSON.stringify({

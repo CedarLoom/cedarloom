@@ -2,8 +2,8 @@ import { SchemaNode, settingFields, type SettingsRead } from '@cedarloom/core';
 import createClient from 'openapi-fetch';
 import { createElement } from 'react';
 import { beforeAll, expect, it, vi } from 'vitest';
-// oxlint-disable-next-line no-restricted-imports -- the text of a recorded answer of cedarloom, no code of another package
-import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
+// oxlint-disable-next-line no-restricted-imports -- what cedarloom prints, no code of another package
+import { configSchemaText } from '../../use-cases/src/fixtures/config-schema.js';
 import { configKey } from './config-clone.ts';
 import type { paths } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
@@ -128,7 +128,7 @@ it.each([
 // The config schema as cedarloom prints it.
 const full: SettingsRead = {
   ...read,
-  schema: SchemaNode.parse(JSON.parse(recorded)),
+  schema: SchemaNode.parse(JSON.parse(configSchemaText())),
   values: { ...read.values, user: {} },
 };
 
@@ -189,7 +189,7 @@ it('what is changed names an automatic run the user config switches on, and lead
 });
 
 it('a limit is written as false or its number, and one that is only switched on writes nothing', () => {
-  const recordedRead = { ...read, schema: SchemaNode.parse(JSON.parse(recorded)) };
+  const recordedRead = { ...read, schema: SchemaNode.parse(JSON.parse(configSchemaText())) };
   const field = settingFields(recordedRead, 'user').find(({ path }) => path.join('.') === 'maxTokensPerWeek');
   if (field === undefined) throw new Error('the schema has a weekly limit');
   const draft = initialDraft(field);

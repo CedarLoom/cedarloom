@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+// oxlint-disable-next-line no-restricted-imports -- what cedarloom prints, no code of another package
+import { configSchemaText } from '../../use-cases/src/fixtures/config-schema.js';
 import { type Answers, dashboards, ownerSteps, recordedRead, type Reply } from './fixtures.ts';
 
 // The features the views show as the app answers them, with bench on or off in a layer, in the repository acme/app.
@@ -86,9 +88,7 @@ export const featuresOf = (on: boolean, layer: string) => ({
 });
 
 // The settings as GET /api/settings answers them for the clone of acme/app, from cedarloom's config schema.
-const settingsSchema = JSON.parse(
-  readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8'),
-) as unknown;
+const settingsSchema = JSON.parse(configSchemaText()) as unknown;
 export const settingsRead = {
   schema: settingsSchema,
   repo: 'acme/app',

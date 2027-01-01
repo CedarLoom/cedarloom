@@ -9,7 +9,6 @@
     "docs/design/projects-design.html",
     "docs/design/settings-design.html",
     "packages/app/openapi.json",
-    "packages/use-cases/src/fixtures/config-schema.json",
     "packages/use-cases/src/fixtures/bench-*.json",
     "packages/use-cases/src/fixtures/guard-*.json",
     "packages/ui/src/openapi.d.ts"

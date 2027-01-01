@@ -16,7 +16,7 @@ test('changes: a pull request runs the jobs its files reach', () => {
   assert.deepEqual(decide('pull_request', ['app/packages/ui/src/main.tsx']), { ...none, app: true });
   // srt.mts is imported by the live srt tests and built by the engine tests; cli runs for every plugin change.
   assert.deepEqual(decide('pull_request', ['packages/providers/src/sandbox/srt.mts']), { ...all, app: false, image: false, site: false });
-  assert.deepEqual(decide('pull_request', ['packages/config/src/cedarloom.schema.json']), { ...none, plugin: true, cli: true, srt: true, site: true });
+  assert.deepEqual(decide('pull_request', ['packages/config/src/cedarloom.schema.json']), { ...none, plugin: true, cli: true, srt: true, site: true, app: true });
   // The app imports the package's agents.mts, and codex.mts through the config package's file reader.
   assert.deepEqual(decide('pull_request', ['packages/hosts/src/codex.mts']), { ...none, plugin: true, app: true, cli: true, devcontainer: true, srt: true, site: true });
   assert.deepEqual(decide('pull_request', ['plugins/cedarloom/skills/workflow/SKILL.md']), { ...none, plugin: true, cli: true, site: true });

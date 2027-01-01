@@ -1,6 +1,5 @@
-// What skills-doc.mjs writes and checks for the config: the cedarloom.json schema from one part per kind of setting, its copies, and the
+// What skills-doc.mjs writes and checks for the config: the cedarloom.json schema from one part per kind of setting and the
 // validators of the loader's forms.
-import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -171,8 +170,7 @@ ${body}
 }
 
 /**
- * Each file of the config in the order they are written: its path, what it is made of and its text. The fixture's comes from another
- * process, whose loader checks its own defaults with the validators written before it.
+ * Each file of the config in the order they are written: its path, what it is made of and its text.
  * @returns {[string, string, () => string][]}
  */
 export function configFiles() {
@@ -180,7 +178,6 @@ export function configFiles() {
   return [
     [`${CONFIG}/src/validators.mts`, `the forms in ${CONFIG}/src/`, validatorsModule],
     [SCHEMA, `the parts in ${CONFIG}/schema/`, () => schema],
-    ['app/packages/use-cases/src/fixtures/config-schema.json', 'cedarloom config schema --json', () => `${pretty(JSON.parse(execFileSync(process.execPath, [`${root}/${CONFIG}/src/config.mts`, '--schema'], { encoding: 'utf8', maxBuffer: 1 << 25 })))}\n`],
   ];
 }
 

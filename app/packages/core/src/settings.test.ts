@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+// oxlint-disable-next-line no-restricted-imports -- what cedarloom prints, no code of another package
+import { configSchemaText } from '../../use-cases/src/fixtures/config-schema.js';
 import type { JsonValue } from './canonical-json.ts';
 import {
   type SettingsRead,
@@ -11,10 +12,8 @@ import {
   valueRefusal,
 } from './settings.ts';
 
-// cedarloom's config schema as `cedarloom config schema --json` prints it, the fixture the fake cedarloom answers with.
-const schema = SchemaNode.parse(
-  JSON.parse(readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8')),
-);
+// cedarloom's config schema, which the fake cedarloom answers with too.
+const schema = SchemaNode.parse(JSON.parse(configSchemaText()));
 
 const user = {
   '//': 'a comment',

@@ -300,12 +300,6 @@ const DOCUMENTS = [
   ['pr', () => ['pr', '--json']],
 ];
 
-// The app's tests and its fake CLI read their settings from this copy of the schema.
-test("contract: the app's config-schema.json fixture is what config schema --json prints", () => {
-  const fixture = new URL('../../app/packages/use-cases/src/fixtures/config-schema.json', import.meta.url);
-  assert.deepEqual(JSON.parse(readFileSync(fixture, 'utf8')), JSON.parse(cli('config', 'schema', '--json').stdout));
-});
-
 test('contract: every schema in cli/contract/ and every document the app reads is checked here', () => {
   assert.deepEqual(new Set(DOCUMENTS.map(([name]) => name)), new Set(compiled.keys()));
   // A promised document without a schema would leave the version check nothing to compare.
