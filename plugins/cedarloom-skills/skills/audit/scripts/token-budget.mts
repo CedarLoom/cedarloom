@@ -53,7 +53,7 @@ type Cut = { file: string; start: number; end: number; reason?: string | undefin
 type Plan = { cuts?: Cut[] | undefined };
 type Ref = { file: string; line: number; kind: string; target: string; level: string };
 // A token is counted as four bytes: an offline estimate. Compare changes, not absolute values.
-const tokensOf = (text: string) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
+export const tokensOf = (text: string) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 export const linesOf = (text: string): string[] => (text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/));

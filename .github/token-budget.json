@@ -15,6 +15,7 @@
     "alwaysLoaded": 1200,
     "listed": 400,
     "files": {
+      "app/AGENTS.md": 500,
       "plugins/cedarloom/skills/setup/assets/project.md": 600,
       "plugins/cedarloom/instructions/global.md": 200,
       "packages/hosts/src/agent/claude-notes.md": 300,

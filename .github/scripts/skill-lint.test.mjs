@@ -91,7 +91,7 @@ test('each single rule of a skill fails with its message', () => {
   const quoted = 'description: "Does a. Use when asked."';
   for (const [options, message, name = 'a'] of [
     [{ body: 'see [ref](missing.md)' }, /missing\.md not found/],
-    [{ body: 'x\n'.repeat(500) }, /500 lines/],
+    [{ body: 'x'.repeat(20000) }, /5000 tokens/],
     [{ yaml: null }, /openai\.yaml missing/],
     [{ fm: `name: b\n${quoted}` }, /differs from the folder/],
     [{ fm: `name: "a"\n${quoted}` }, /name must be a as written/],
