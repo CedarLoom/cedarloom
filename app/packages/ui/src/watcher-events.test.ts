@@ -4,22 +4,23 @@ import { taskRunsKey } from './task-runs.tsx';
 import { followEvents, sharedEvents } from './watcher-events.tsx';
 
 // Each read under the first part of its key; the runs of a task under the key their view uses.
-const KEYS: Record<string, (string | null)[]> = {
+const KEYS: Record<string, readonly unknown[]> = {
   proposals: ['proposals'],
   journal: ['journal'],
   'task-runs': taskRunsKey({ repo: 'acme/site', issue: null, pr: 71, start: '2026-12-09T09:00:00.000Z', end: null }),
   overview: ['overview'],
   config: ['config'],
   replay: ['replay'],
+  choices: ['choices', { since: '24h' }],
 };
 const READS = Object.keys(KEYS);
 
 describe('following the watcher events', () => {
   it.each([
     ['proposals.changed', ['proposals']],
-    ['choices.changed', ['replay']],
+    ['choices.changed', ['replay', 'choices']],
     ['run.changed', ['journal', 'task-runs']],
-    ['store.changed', ['overview']],
+    ['store.changed', ['journal', 'overview']],
     ['settings.changed', ['config', 'replay']],
   ])('%s reads %j again, also where the first read is still in flight', async (type, changed) => {
     const queries = new QueryClient();

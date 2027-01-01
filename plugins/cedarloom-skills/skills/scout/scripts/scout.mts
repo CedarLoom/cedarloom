@@ -8,7 +8,6 @@ import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { gitArgs, gitOptions, openNoFollow } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
 import { Refused, prepareLocalFolder } from '../../../lib/local-folder.mts';
 
 export { Refused };
@@ -258,7 +257,7 @@ export function run(cwd: string): string {
   return JSON.stringify({ folder, ...parsed, missing: missing(checkout, git(checkout, 'ls-files', '-z').split('\0').filter(Boolean), parsed) }, null, 2);
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     console.log(run(process.cwd()));
   } catch (e) {

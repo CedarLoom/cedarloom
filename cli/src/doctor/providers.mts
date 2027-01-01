@@ -3,7 +3,7 @@
 import { type Check, type CheckModule, line } from '../doctor.mts';
 import { configsOf, type Resolved } from '../plugin.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const shown = (r: Resolved) => Object.entries(r.providers ?? {}).map(([c, name]) => `${c} ${name}${r.experimental?.includes(c) ? ' (experimental)' : ''}`).join(', ');
 async function checks(resolved: Resolved): Promise<Check[]> {

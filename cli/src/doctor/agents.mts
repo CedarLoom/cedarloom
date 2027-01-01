@@ -3,7 +3,8 @@
 import { type Check, type CheckModule } from '../doctor.mts';
 import { type Install, PLUGIN_AGENTS, type Resolved, scriptIn } from '../plugin.mts';
 import { started } from '../process.mts';
-import { type Doc, isObject } from '../values.mts';
+import { type Doc } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 async function checks(plugin: Install, resolved: Resolved): Promise<Check[]> {
   // OpenCode's API keys are no sign-in.

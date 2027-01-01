@@ -22,7 +22,8 @@ import { guardProblem } from './guard-probe.mts';
 import type { Account, AgentUsage, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { startShortAnswers } from '../short-answers.mts';
-import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, MONTHS, LIST_MS, percent, reading, seconds, SESSION_ID, sessions, text, TEXT_PREFIX, nextClock, toolCall, unknown } from './usage.mts';
+import { blank, boundedReset, call, converse, env, firstSession, json, lastJson, MONTHS, LIST_MS, percent, reading, seconds, SESSION_ID, sessions, text, TEXT_PREFIX, nextClock, toolCall, unknown } from './usage.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
 type Trust = { trusted: boolean | null; fix: string };

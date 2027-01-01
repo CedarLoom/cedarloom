@@ -10,6 +10,7 @@ import type { Run } from '@cedarloom/contracts/tracker';
 import { githubIssueEvents } from './issue-events.mts';
 import type { ClosingPullRequest, Issue, IssueInventory, IssueProvider, Item, ListedIssue, Post, QuestionRead, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The path of an issue's or pull request's list of comments, events or blockers.
 const LIST = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
@@ -51,7 +52,6 @@ const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $a
 const SOLVED_FIELDS = 'title body labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid mergeCommit { oid } baseRepository { nameWithOwner } changedFiles files(first: 100) { nodes { path changeType } } } }';
 type RawSolvedPr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: { oid: string } | null; baseRepository: { nameWithOwner: string } | null; changedFiles: number; files: { nodes: { path: string; changeType: string }[] } | null };
 type RawSolvedIssue = { title: string; body: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: RawSolvedPr[] } };
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const firstLine = (e: unknown) => {
   const x = e as { stderr?: unknown; message?: unknown };
   return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';

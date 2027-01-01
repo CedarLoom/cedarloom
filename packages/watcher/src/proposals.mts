@@ -22,7 +22,7 @@ import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
 import type { Run } from '@cedarloom/contracts/tracker';
 import { escaped, printableJson } from '@cedarloom/shared/child';
-import { isObject } from './bench-lines.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const ORIGINS = ['backlog', 'kaizen'] as const;
 export type ProposalOrigin = (typeof ORIGINS)[number];

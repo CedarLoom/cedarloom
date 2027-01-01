@@ -13,7 +13,7 @@ import { accepted, useRequest } from './request.ts';
 import { type Said, SaidLine } from './said.tsx';
 
 type Plan = components['schemas']['WatchPlan'];
-type Change = components['schemas']['ProjectChange'];
+type Change = components['schemas']['ProjectChangeInput'];
 type Way = 'folder' | 'repo' | 'owner';
 type PlanQuery = { folder?: string; name?: string };
 

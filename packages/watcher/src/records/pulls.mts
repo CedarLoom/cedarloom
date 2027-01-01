@@ -1,9 +1,9 @@
 // What a poll leaves for the cedarloom command: pulls.json, notes.json and heartbeat.json.
 import { notifyUrl, send } from '@cedarloom/providers/notify/registry';
-import { isObject } from '../bench-lines.mts';
 import { type Config, HEARTBEAT, log, type Memory, message, notes, NOTES, type PolledEntry, type PolledRepo, PULLS, readJson, writeJson } from '../common.mts';
 import type { HostAnswer, HostAnswers } from '@cedarloom/contracts/tracker';
 import type { Pr } from './pull-request.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // With notify.heartbeat in the user config, one GET to the URL it names after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).

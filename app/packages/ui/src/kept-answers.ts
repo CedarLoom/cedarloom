@@ -1,5 +1,6 @@
 import { answerId, OwnerAnswer } from '@cedarloom/core';
 import { useMemo, useSyncExternalStore } from 'react';
+import { isObject } from '@cedarloom/core';
 
 const STORED = 'cedarloom.kept-answers';
 
@@ -19,11 +20,9 @@ export interface KeptAnswer {
 /** Why a kept answer was not used. */
 export type Unused = Exclude<KeptAnswer['state'], 'kept'>;
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
 // What the browser kept may be of anything: only a whole answer is taken.
 const keptIn = (value: unknown): KeptAnswer[] => {
-  if (!isRecord(value) || typeof value['press'] !== 'number') return [];
+  if (!isObject(value) || typeof value['press'] !== 'number') return [];
   const answer = OwnerAnswer.safeParse(value['answer']);
   const state = STATES.find((one) => one === value['state']);
   return !answer.success || state === undefined

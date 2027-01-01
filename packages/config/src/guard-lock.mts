@@ -6,7 +6,8 @@ import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { readJson } from './files.mts';
 import { settingErrors } from './layers.mts';
 import { type GuardSettings, guardTools, ownExampleErrors, ownRules, rulesOf } from './settings-guard.mts';
-import { entries, isObject, shown, unknownKeys } from './values.mts';
+import { entries, shown, unknownKeys } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 /** This machine's locked settings file, undefined where no administrator set up a lock. The folder alone counts, so a lock with a fault loosens nothing. */
 export const lockFile = (): string | undefined => (existsSync(LOCK_FOLDER) ? join(LOCK_FOLDER, 'guard.json') : undefined);

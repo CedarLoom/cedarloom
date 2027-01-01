@@ -13,8 +13,8 @@ import { readAccounts } from '@cedarloom/config/provider-reads';
 import type { AgentUsage, Lines } from '@cedarloom/hosts/agent/contract';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
-import { isObject } from './bench-lines.mts';
 import { keepReading } from './day-readings.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 const { jobContainers, stopContainers } = workerTools;
 
 // The limit when the machine cannot be read.

@@ -8,7 +8,6 @@
 import { spawnSync } from 'node:child_process';
 import { executable } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
 
 type Status = 'ok' | 'change' | 'note' | 'unread';
 interface Finding { readonly target: string; readonly check: string; readonly status: Status; readonly text: string }
@@ -276,7 +275,7 @@ function ghReader(gh: string): Read {
   };
 }
 
-if (isMain(import.meta.url)) {
+if (import.meta.main) {
   const args = process.argv.slice(2);
   if (help(import.meta.url, args)) process.exit(0);
   const json = args.includes('--json');

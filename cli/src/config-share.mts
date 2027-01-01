@@ -5,7 +5,8 @@ import { DEFAULT_TRIGGERS } from '@cedarloom/config/triggers';
 import { escaped } from '@cedarloom/shared/child';
 import { redact } from '@cedarloom/shared/redact';
 import { edit, type SetKey } from './config-edit.mts';
-import { type Doc, isObject } from './values.mts';
+import { type Doc } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The sections whose entries are parts.
 const SECTIONS = [['flow', 'triggers'], ['guard', 'rules'], ['autonomy', 'levels'], ['models'], ['labels']];

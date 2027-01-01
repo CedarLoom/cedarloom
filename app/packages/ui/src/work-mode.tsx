@@ -18,7 +18,7 @@ import { type Said, SaidLine } from './said.tsx';
 import { type Stop, StopSlider } from './stop-slider.tsx';
 
 type Watched = components['schemas']['WatchedRepos'];
-export type Change = components['schemas']['ModeChange'];
+export type Change = components['schemas']['ModeChangeInput'];
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 

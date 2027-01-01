@@ -3,7 +3,8 @@
 import { EXTENSION_PROVIDER, ID, NAME } from './names.mts';
 import { escaped } from '@cedarloom/shared/child';
 import { RISKS } from '@cedarloom/shared/ranks';
-import { hasSecretSchema, isObject, schemaErrors } from './schema.mts';
+import { hasSecretSchema, schemaErrors } from './schema.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 // The capabilities an extension may provide: core holds each one's schemas (providers/<capability>/extension.schema.json).

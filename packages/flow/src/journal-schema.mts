@@ -23,6 +23,7 @@ import {
   WAIT_CAUSES,
   WORKER_FAILURES,
 } from './journal-records.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
 
@@ -39,7 +40,6 @@ const PROPOSAL_ID = /^[a-f0-9]{12}$/;
 const TASK_KEY_RE = /^([^#\s]+)#([1-9]\d*)$/;
 const ISO_TS = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(?:Z|([+-])(\d{2}):(\d{2}))$/;
 
-export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const isNonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 
 export const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;

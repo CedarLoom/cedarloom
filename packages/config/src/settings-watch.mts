@@ -10,7 +10,8 @@ import { ownLevels } from './action-rows.mts';
 import { ENTRY_KEYS, MACHINE_LIMITS, OWNER_KEYS } from './setting-keys.mts';
 import { autonomyErrors, entryAutonomy } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
-import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, MIGRATE, named, pattern, ruled, type Schema, shown, type Sources, unknownKeys, whole, wholeRule } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isStrings, keyed, type Layer, type Layers, MIGRATE, named, pattern, ruled, type Schema, shown, type Sources, unknownKeys, whole, wholeRule } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;

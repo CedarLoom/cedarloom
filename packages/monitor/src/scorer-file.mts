@@ -1,10 +1,10 @@
 // The scorer file (docs/plugins/scorers.md): reads one scorer's front matter and rubric or command, as score.mts loads it.
 import { dirname } from 'node:path';
 import { FRONT_MATTER, readFrontMatter, type FrontMatter } from '@cedarloom/shared/front-matter';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Finding = { rule: string; file: string; line: number | null; message: string };
 const error = (rule: string, file: string, line: number | null, message: string): Finding => ({ rule, file, line, message });
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 // A string field's text, without the line break a block scalar keeps at its end; undefined for any other value.
 const fieldText = (fm: FrontMatter, key: string) => {
@@ -42,7 +42,7 @@ export function scorerOf(file: string, text: string): { scorer?: Scorer; finding
   const samplingRate = 'samplingRate' in fm.data ? decimal(fm.data['samplingRate']) : 100;
   if (samplingRate === undefined || samplingRate > 100) out.push(bad('samplingRate', 'samplingRate must be a number from 0 to 100'));
   const raw = fm.data['labels'];
-  const labels = (Array.isArray(raw) && raw.every(isRecord) ? raw : []).map((l) => ({ value: scalarText(l['value'])?.trim() ?? '', score: decimal(l['score']), description: scalarText(l['description']) ?? '', keys: Object.keys(l), raw: Object.entries(l) }));
+  const labels = (Array.isArray(raw) && raw.every(isObject) ? raw : []).map((l) => ({ value: scalarText(l['value'])?.trim() ?? '', score: decimal(l['score']), description: scalarText(l['description']) ?? '', keys: Object.keys(l), raw: Object.entries(l) }));
   if (labels.length < 2) out.push(bad('labels', 'labels must be a list of at least 2 maps of value, score and description'));
   for (const l of labels) {
     const unknown = l.keys.filter((k) => !LABEL_KEYS.includes(k) && !k.startsWith('x-'));

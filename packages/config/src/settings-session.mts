@@ -7,7 +7,8 @@ import { type GithubApp, PROVIDERS, type Secret } from '@cedarloom/contracts/ses
 import { WORKER_MODES } from '@cedarloom/hosts/claude';
 import { DEFAULT_AGENT } from '@cedarloom/hosts/registry';
 import { entriesIn, sessionOf } from '@cedarloom/shared/order';
-import { ABSOLUTE, bool, type Effect, entries, fields, isObject, isStrings, type Layers, named, pattern, ruled, type Schema, shown, strings } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, isStrings, type Layers, named, pattern, ruled, type Schema, shown, strings } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity', 'copilot'];

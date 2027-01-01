@@ -9,7 +9,8 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import type { Event, Job, Task } from '@cedarloom/shared/task-record';
 import { ccusage } from './ccusage.mts';
 import { stateFolder } from './plugin.mts';
-import { HOUR, isObject, readJson } from './values.mts';
+import { HOUR, readJson } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Per job, the dollars of each token row of its record, null where its model has no price.
 type Costs = Map<string, (number | null)[]>;

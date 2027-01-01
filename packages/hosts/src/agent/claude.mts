@@ -4,7 +4,8 @@ import { claude as host, MODELS } from '../claude.mts';
 import { program } from '@cedarloom/shared/git';
 import type { Account, AgentUsage, Window, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { boundedReset, converse, iso, isObject, lastJson, MONTHS, nextClock, percent, reading, SESSION_ID, text, TEXT_PREFIX, toolCall, unknown } from './usage.mts';
+import { boundedReset, converse, iso, lastJson, MONTHS, nextClock, percent, reading, SESSION_ID, text, TEXT_PREFIX, toolCall, unknown } from './usage.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
 

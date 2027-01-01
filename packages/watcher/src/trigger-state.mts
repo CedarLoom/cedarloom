@@ -16,8 +16,8 @@ import { DEDUP_KEY, readJournal, reduceRun, validateRunId } from '@cedarloom/flo
 import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { TRACKER_KEY } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
-import { isObject } from './bench-lines.mts';
 import { edited, writeJson } from './common.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A cursor: where a trigger's reading of its events got to, in the form its event source gives (a time, an event id).
 const CURSOR = /^[\x21-\x7e]{1,256}$/;

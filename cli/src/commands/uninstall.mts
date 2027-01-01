@@ -17,8 +17,9 @@ import { inProgress, type Job, task } from '../jobs.mts';
 import { NPM_LIMITS } from '../npm.mts';
 import { agyPlugins, allowBrokenConfig, allowMismatch, claudeInstall, claudeUserSettings, codexHome, copilotHome, installOf, MARKETPLACE, notInstalled, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolvedEnv, scriptIn, SKILLS_PLUGIN, stateFolder, watcher } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
-import { isObject, printable, readJson, warn } from '../values.mts';
+import { printable, readJson, warn } from '../values.mts';
 import { endAfterPoll, start } from './start.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Whether each agent has a plugin of the marketplace, and the arguments of its CLI that remove those it has, with the marketplace.
 const id = (plugin: string) => `${plugin}@${MARKETPLACE}`;

@@ -4,8 +4,7 @@
 // over a cap, a keyword outside the list or any failure of ajv is an error, never a pass (fail closed).
 import { createRequire } from 'node:module';
 import { escaped } from '@cedarloom/shared/child';
-
-export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const MAX_DEPTH = 32;
 export const MAX_NODES = 1000;

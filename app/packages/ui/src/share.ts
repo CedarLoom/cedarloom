@@ -16,7 +16,8 @@ import { changedSince, inOrder } from './setting-change.tsx';
 import { settingWrites } from './setting-map.ts';
 import { loosening } from './setting-rank.ts';
 import { text } from './message.ts';
-import { backFrom, inFile, isObject, rowOver, valueAt } from './setting-rows.ts';
+import { backFrom, inFile, rowOver, valueAt } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 /** Why cedarloom.json cannot take a value: it never holds the setting or such a value, or the value is looser. */
 export type Bar = 'never' | 'looser';
@@ -54,7 +55,7 @@ export const ownAt = ({ read, entry }: ShareRead, key: string): JsonValue | unde
 // A comment is the user's own and stays with them.
 const withoutComments = (value: JsonValue): JsonValue => {
   if (Array.isArray(value)) return value.map(withoutComments);
-  if (!isObject(value)) return value;
+  if (!isObject<JsonValue>(value)) return value;
   const kept = Object.entries(value).filter(([key]) => !isComment(key));
   return Object.fromEntries(kept.map(([key, held]) => [key, withoutComments(held)]));
 };
@@ -78,7 +79,7 @@ const partsOf = (read: SettingsRead, key: string, own: JsonValue): Part[] | null
   };
   const path = inFile(key);
   const whole = at(path, own);
-  if (whole !== null || !isObject(own)) return whole;
+  if (whole !== null || !isObject<JsonValue>(own)) return whole;
   const parts = Object.entries(own).map(([name, value]) => at([...path, name], value));
   return parts.length > 0 && parts.every((part) => part !== null) ? parts.flat() : null;
 };
@@ -94,7 +95,7 @@ const ADDED =
 const MAPS = /^(?:guard\.(?:rules|tools)|flow\.triggers)$/;
 
 const merged = (held: JsonValue, own: JsonValue): JsonValue => {
-  if (!isObject(held) || !isObject(own)) return own;
+  if (!isObject<JsonValue>(held) || !isObject<JsonValue>(own)) return own;
   const next = Object.entries(own).map(([key, value]) => {
     const under = held[key];
     return [key, under === undefined ? value : merged(under, value)];
@@ -107,7 +108,7 @@ const withOwn = (key: string, held: JsonValue | undefined, own: JsonValue): Json
   if (held === undefined) return own;
   if (ADDED.test(key) && Array.isArray(held) && Array.isArray(own))
     return [...held, ...own.filter((item) => !held.some((one) => sameSaved(one, item)))];
-  if (key === 'autonomy.actions' && isObject(held) && isObject(own))
+  if (key === 'autonomy.actions' && isObject<JsonValue>(held) && isObject<JsonValue>(own))
     return {
       ...held,
       ...Object.fromEntries(Object.entries(own).map(([name, row]) => [name, rowOver(held[name], row)])),
@@ -133,7 +134,7 @@ const isOver = (key: string, inherited: JsonValue | undefined, own: JsonValue): 
 // Whether a model value names another agent than Claude or a command, which cedarloom.json never holds.
 const isForeign = (value: JsonValue): boolean => {
   if (Array.isArray(value)) return value.some(isForeign);
-  if (!isObject(value)) return false;
+  if (!isObject<JsonValue>(value)) return false;
   const { agent, command } = value;
   return command !== undefined || (agent !== undefined && agent !== 'claude') || Object.values(value).some(isForeign);
 };

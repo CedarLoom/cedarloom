@@ -8,10 +8,11 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { escaped } from '@cedarloom/shared/child';
 import { FULL_SHA, inFolder } from '@cedarloom/contracts/manifest';
 import { ID, parseUrl } from '@cedarloom/contracts/names';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { verifyBuiltIn } from './built-in.mts';
 import { gitError, recordsIn, storedManifest, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 

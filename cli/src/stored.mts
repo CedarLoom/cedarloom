@@ -6,7 +6,8 @@ import { answerKey, type HostAnswer } from '@cedarloom/contracts/tracker';
 import { type Capability, changedAt, type Operation } from './host.mts';
 import { hostEach, stateFolder } from './plugin.mts';
 import { LOCAL_TTL, PULLS_TTL } from './polled-pulls.mts';
-import { HOUR, isObject } from './values.mts';
+import { HOUR } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // host: every call goes to the host; stored: a kept answer first; local: a kept answer only, up to LOCAL_TTL old.
 let from: 'host' | 'stored' | 'local' = 'host';

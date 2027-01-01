@@ -9,8 +9,9 @@ import { type Limits, type MemoryUse, resourceMachineLine, type Resources, roomL
 import { namedRepos, problemLine, problems } from '../repositories.mts';
 import { startOrder, startOrderWritten } from '../starts.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
-import { type Doc, gib, isObject, printable, same, warn } from '../values.mts';
+import { type Doc, gib, printable, same, warn } from '../values.mts';
 import { endedByUpdate } from '../watcher-state.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 

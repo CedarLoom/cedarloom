@@ -6,7 +6,8 @@ import { type Action } from './command.mts';
 import { type Edit } from './config-edit.mts';
 import { installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript } from './plugin.mts';
 import { run } from './process.mts';
-import { type Doc, isObject } from './values.mts';
+import { type Doc } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export type ConfigChange = { scope: string; key: string; before: unknown; after: unknown; redacted: boolean; repo: string | null };
 

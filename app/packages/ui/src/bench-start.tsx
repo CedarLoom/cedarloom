@@ -31,7 +31,7 @@ import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 
-type Picks = components['schemas']['BenchRunPicks'];
+type Picks = components['schemas']['BenchRunPicksInput'];
 type Plan = components['schemas']['BenchPlan'];
 
 // How long a pick rests before the runs are planned anew, so typing a model's name asks once.
