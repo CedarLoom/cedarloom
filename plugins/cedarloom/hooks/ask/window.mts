@@ -11,9 +11,13 @@ function clock(at: number, now: number) {
 
 const RULE = 'ask nothing: no question tool, no plan mode and no chat-text interviews (rounds of questions in plain text, as a grilling skill asks them). Put the open questions with your recommendations where the task brief sends them, else into one issue per question in the issue tracker the project names, labelled with its decision label (labels.decision, cl:needs-decision by default) so the question queue lists it, else the report; an issue holds What, the options with their effect, Why now, Recommended with its reason and confidence, If nobody answers and the task it holds; take each recommendation that is safe and reversible (an item without one waits), and go on.';
 
+// A worker files no issue and asks in no chat: its brief says where a question goes.
+const WORKER_RULE = 'ask nothing: no question tool and no plan mode. A question goes where your brief says, else in the summary of your result.';
+const rule = (env: NodeJS.ProcessEnv) => (env['CEDARLOOM_WORKER'] ? WORKER_RULE : RULE);
+
 // The line a session reads while away, and the reason the hook gives when it refuses the question tool or plan mode.
-export const away = (until: number, now: number) => `Away ${until === Infinity ? 'until off' : `until ${clock(until, now)}`}: ${RULE} Only the user comes back, with the away command and off.`;
-export const alone = (why: string) => `Nobody answers in this session (${why}): ${RULE}`;
+export const away = (until: number, now: number, env: NodeJS.ProcessEnv) => `Away ${until === Infinity ? 'until off' : `until ${clock(until, now)}`}: ${rule(env)} Only the user comes back, with the away command and off.`;
+export const alone = (why: string, env: NodeJS.ProcessEnv) => `Nobody answers in this session (${why}): ${rule(env)}`;
 export const everyone = (by: string | null) => `Every session on this machine is away${by ? ` (set in ${JSON.stringify(by)})` : ''}; the away command with off, typed in an interactive session, ends that machine-wide away.`;
 
 export const HERE = 'Here: the user answers terminal questions (the question tool and plan mode). The away command with a span has every session on this machine work alone.';

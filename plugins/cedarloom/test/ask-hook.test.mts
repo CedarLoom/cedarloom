@@ -27,7 +27,7 @@ const prompt = { ...BASE, permission_mode: 'default', prompt_id: '708efaa2-3c69-
 
 // Every run carries one CLAUDE_PID, as the hooks of one Claude Code process do, the terminal's entrypoint and no user config
 // unless a test names one.
-const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !['CLAUDE_CODE_ENTRYPOINT', 'ORCA_STRUCTURED_SESSION', 'ORCA_TERMINAL_HANDLE'].includes(key))), CLAUDE_CODE_ENTRYPOINT: 'cli' };
+const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !['CEDARLOOM_WORKER', 'CLAUDE_CODE_ENTRYPOINT', 'ORCA_STRUCTURED_SESSION', 'ORCA_TERMINAL_HANDLE'].includes(key))), CLAUDE_CODE_ENTRYPOINT: 'cli' };
 // Its CedarLoom state folder is one of the test's own, beside the plugin's data folder.
 const stateDir = (data: string) => join(data, 'state');
 const cleanEnv = (data: string | undefined, env: NodeJS.ProcessEnv = {}) => Object.fromEntries(Object.entries({ ...ENV, CLAUDE_PLUGIN_DATA: data, CEDARLOOM_STATE_DIR: stateDir(data ?? scratch()), CLAUDE_PID: '4242', ...env }).filter(([, v]) => v !== undefined));
@@ -299,6 +299,19 @@ test('ask hook: where the input shows an unattended session, off changes nothing
     await run(data, { ...off, permission_mode: 'default' }, env);
     assert.equal(await decision(data, { permission_mode: 'default' }, env), 'none', JSON.stringify(env));
   }
+});
+
+test('ask hook: a worker reads its own rule, also while every session is away, and another unattended session the full one', async () => {
+  const worker = { CEDARLOOM_WORKER: '1', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' };
+  const own = /ask nothing: no question tool and no plan mode\. A question goes where your brief says, else in the summary of your result\./;
+  const reason = async (data: string, env: NodeJS.ProcessEnv): Promise<string> => (await run(data, QUESTION, env)).permissionDecisionReason;
+  assert.match(await reason(scratch(), worker), own);
+  assert.match(await reason(scratch(), { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), /one issue per question/);
+  const data = scratch();
+  await run(data, typed('2h'));
+  const away = await reason(data, worker);
+  assert.match(away, own);
+  assert.doesNotMatch(away, /issue/);
 });
 
 test('ask hook: off typed under an agent that starts its own sessions, as a chat app, ends the away of every session', async () => {

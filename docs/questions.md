@@ -64,6 +64,7 @@ On a public repository a question issue is public.
 
 - The setting `mode` sets how a session starts: `here` (default) or `away`. Only the user or local config sets it ([Terminal questions](plugins/questions.md#terminal-questions)).
 - While away, the hook also asks for no chat-text interviews: no rounds of questions in plain text.
+- A worker CedarLoom started reads a shorter rule: a question goes where its brief says, else in the summary of its result.
 - `/clear`, compaction and a fork keep the state. A new process or a resumed conversation starts away while an away lasts, else in the mode.
 - `features.away` set to `false` turns the hook off: questions stay allowed and no session goes away ([Features](plugins/index.md#features)).
 

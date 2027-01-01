@@ -158,6 +158,13 @@ test('procedure-compliance scorer: a flow run\'s job needs no Risk: line, as its
   assert.deepEqual(graded(rows), [['job-a', 'procedure-compliance', 'compliant'], ['job-b', 'procedure-compliance', 'skipped-rules']]);
 });
 
+test('procedure-compliance scorer: a follow-up and a conflict repair need no Risk: line', () => {
+  const config = { features: { judge: true }, scoring: { sample: 100, scorers: ['procedure-compliance'] } };
+  const m = machine(config, [ended('job-a', ['s-tested'], { kind: 'follow-up' }), ended('job-b', ['s-tested'], { kind: 'conflict' })]);
+  const rows = score({ env: m.env, since: SINCE, now, log: () => {} });
+  assert.deepEqual(graded(rows), [['job-a', 'procedure-compliance', 'compliant'], ['job-b', 'procedure-compliance', 'compliant']]);
+});
+
 test('procedure-compliance scorer: e2e:failed is no local end-to-end run, a full suite beside it still is', () => {
   const run = (command: string) => procedureCompliance([calls(['Edit', { file_path: '/work/a.mts' }], ['Bash', { command }])], 'medium', false).label;
   assert.equal(run('pnpm --dir app run e2e:failed e2e/a.spec.ts:1'), 'compliant');
