@@ -18,7 +18,6 @@ import {
   MergeCosts,
   MishapLog,
   Report,
-  AutonomyFull,
   OwnerStepsResult,
   ProposalList,
   ProjectSettings,
@@ -120,6 +119,7 @@ export const ANSWERS: Record<string, unknown> = {
     failedTaskHours: 24,
     usageNearPoints: 5,
     stuckMinutes: 30,
+    full: false,
   }),
   'GET /api/attention': AttentionMarks.parse({ marks: [] }),
   'GET /api/resources': Resources.parse(resources),
@@ -228,7 +228,6 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/proposals': ProposalList.parse({ proposals }),
   'GET /api/logs': LogRead.parse(logs),
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
-  'GET /api/autonomy-full': AutonomyFull.parse({ full: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
   ...BENCH,
   'GET /api/features': FeatureStates.parse({

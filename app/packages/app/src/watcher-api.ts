@@ -522,7 +522,7 @@ const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo,
  * /api/watcher/repos, /api/overview, /api/pulls, /api/pulls/view, /api/projects, /api/queue, /api/setup, /api/tasks, /api/tasks/names, /api/tasks/tokens, /api/tasks/opened, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/score/unscored, /api/improvements, /api/mishaps, /api/features, /api/accounts, /api/watcher/runs, /api/resources, /api/resources/past and
- * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/choices/as, /api/autonomy-full, /api/bench/runs and a run or
+ * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/choices/as, /api/bench/runs and a run or
  * a try below it, /api/bench/suites and /api/bench/candidate: the reads of the cedarloom command.
  * The accounts, config, todo, repos, overview, pulls, projects, tickets, setup, cost, report and bench suggestion reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.

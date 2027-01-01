@@ -92,7 +92,6 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],
     'GET /api/bench/runs': () => [200, { runs: [], changed: null, regressions: [] }],
-    'GET /api/autonomy-full': () => [200, { full: false }],
     'GET /api/triage-run': () => [200, { running: false }],
     'GET /api/proposals': () => [200, { proposals: [] }],
     'GET /api/attention': () => [200, { marks: [] }],
@@ -384,7 +383,7 @@ export const dashboards: Answers = {
   'GET /api/tasks': () => [200, { tasks: [] }],
   'GET /api/thresholds': () => [
     200,
-    { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30 },
+    { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30, full: false },
   ],
   'GET /api/watcher/runs': () => [200, watcherRuns],
 };
