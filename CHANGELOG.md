@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.78.0](https://github.com/CedarLoom/cedarloom/compare/v0.77.0...v0.78.0) (2027-01-01)
+
+
+### Features
+
+* **app:** every page read the config twice for the full autonomy chip, now once, and the chip follows a change at once ([#4052](https://github.com/CedarLoom/cedarloom/issues/4052)) ([815a5fb](https://github.com/CedarLoom/cedarloom/commit/815a5fb345ba1f82bf82b34b81e1a8c9bcc3182a))
+* **cli:** overview and todo started processes for reads they had already made, now each runs once ([#4059](https://github.com/CedarLoom/cedarloom/issues/4059)) ([cd85e40](https://github.com/CedarLoom/cedarloom/commit/cd85e40a84f84093db39b78a51ee0a1ed9ee026a))
+* long instruction files stayed under the line limits, now the lint counts tokens ([#4050](https://github.com/CedarLoom/cedarloom/issues/4050)) ([79de9ce](https://github.com/CedarLoom/cedarloom/commit/79de9cebc83f6e20d149fa3f46dd5fba474668f5))
+* the file size check counts characters, so text no longer hides in long lines ([#4058](https://github.com/CedarLoom/cedarloom/issues/4058)) ([29214a0](https://github.com/CedarLoom/cedarloom/commit/29214a0a5fae0a4b8074e9434517e249c66fca34))
+
+
+### Bug fixes
+
+* **app:** a feature switch's Undo left no line behind, now switches use the settings' change and outcome ([#4067](https://github.com/CedarLoom/cedarloom/issues/4067)) ([ef13057](https://github.com/CedarLoom/cedarloom/commit/ef13057d5314b45a7359089e04da0331136c0727))
+* **app:** pages asked every minute for what the server's events renew, now they wait for the events ([#4055](https://github.com/CedarLoom/cedarloom/issues/4055)) ([686025f](https://github.com/CedarLoom/cedarloom/commit/686025fcecbba6b9c193b57e8e81d8c5c57a111f))
+* **app:** some controls showed without their styles, now one import loads all Mantine styles ([#4056](https://github.com/CedarLoom/cedarloom/issues/4056)) ([b23602b](https://github.com/CedarLoom/cedarloom/commit/b23602b4a1d8be0a221f2993d0ef7cf82832f90f))
+* **build:** host plugin bundles shipped 177 KB that nothing reads, now those files are left out ([#4051](https://github.com/CedarLoom/cedarloom/issues/4051)) ([b820b81](https://github.com/CedarLoom/cedarloom/commit/b820b815648e83e4c4e41fba6f0d53f7e3fa2caf))
+* **cli:** report and measures showed no cost for Claude Opus 5.6 and Sonnet 5.6 ([#4076](https://github.com/CedarLoom/cedarloom/issues/4076)) ([defc100](https://github.com/CedarLoom/cedarloom/commit/defc1007b9c41142a3b1a2da8ea2b2a7f60947b1))
+* config compare and the inventory missed Copilot CLI settings that turn its hooks off ([#4075](https://github.com/CedarLoom/cedarloom/issues/4075)) ([6586f47](https://github.com/CedarLoom/cedarloom/commit/6586f472a0f09626fba1c6d37f0551adff76253c))
+* **watcher:** an idle watcher asked Podman for containers and kept old records, now it does neither ([#4063](https://github.com/CedarLoom/cedarloom/issues/4063)) ([7fc258d](https://github.com/CedarLoom/cedarloom/commit/7fc258d8848627dc7b204b2f2457960af4b15559))
+* **watcher:** follow-up briefs held the whole workflow skill, now only those of critical pull requests do ([#4071](https://github.com/CedarLoom/cedarloom/issues/4071)) ([5fd852e](https://github.com/CedarLoom/cedarloom/commit/5fd852e3d54d90a8bc4a705360971ae0548dd77c))
+* **watcher:** repair briefs quoted job cleanup lines and gate jobs, now they quote the failure only ([#4061](https://github.com/CedarLoom/cedarloom/issues/4061)) ([be571b5](https://github.com/CedarLoom/cedarloom/commit/be571b5b96ff1382f332dbe3b2e124ece0dbd5ca))
+* **watcher:** repair jobs counted as runs of the Implement with review flow, now they count for no flow ([#4062](https://github.com/CedarLoom/cedarloom/issues/4062)) ([011a8f7](https://github.com/CedarLoom/cedarloom/commit/011a8f7560a3b7ac56e60e4deb8a9ec28af62600))
+* workers were asked for an issue or a Risk: line their briefs rule out, now both follow the brief ([#4054](https://github.com/CedarLoom/cedarloom/issues/4054)) ([5e9a71c](https://github.com/CedarLoom/cedarloom/commit/5e9a71c29e90d39995351960a3f4b80c035967f4))
+
+
+### Performance
+
+* **watcher:** each poll read every ended run's journal again and again, now one is read only when it changed ([#4060](https://github.com/CedarLoom/cedarloom/issues/4060)) ([8162536](https://github.com/CedarLoom/cedarloom/commit/8162536447f3b8c9502ba48c0e3be179606728bd))
+
+
+### Documentation
+
+* **app:** the pictures show the views as they are on main ([#4070](https://github.com/CedarLoom/cedarloom/issues/4070)) ([3bd4b4e](https://github.com/CedarLoom/cedarloom/commit/3bd4b4e9f3f59383e3345cf09c37f0241a8ad3c6))
+* help and pages name the current work modes and config layers ([#4057](https://github.com/CedarLoom/cedarloom/issues/4057)) ([effbc7f](https://github.com/CedarLoom/cedarloom/commit/effbc7fdb472be63320b113c6fd9f421a1801491))
+
 ## [0.77.0](https://github.com/CedarLoom/cedarloom/compare/v0.76.0...v0.77.0) (2027-01-01)
 
 
