@@ -701,9 +701,8 @@ export const FlowsView = ({
     ).answered,
   );
   const agents = dataOf(
-    useAnswer(
-      configKey('agents', search.clone),
-      () => client.GET('/api/agents', { params: { query: cloneQuery(search.clone) } }),
+    useAnswer(configKey('agents', search.clone), () =>
+      client.GET('/api/agents', { params: { query: cloneQuery(search.clone) } }),
     ).answered,
   );
   return (
