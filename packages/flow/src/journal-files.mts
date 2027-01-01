@@ -25,7 +25,7 @@ export const artifactsDir = (runId: string, env: NodeJS.ProcessEnv = process.env
 
 // Verifies every directory component from root through segments is a real owner-only directory (no symlink, no group/world
 // write bits) and stays contained in root. Assumes the user's XDG state directory hierarchy is owned by the current user (0o700).
-function assertTrustedDirStat(path: string, st: Stats): void {
+export function assertTrustedDirStat(path: string, st: Stats): void {
   if (st.isSymbolicLink() || !st.isDirectory()) {
     throw new Error(`${path}: not a real directory`);
   }

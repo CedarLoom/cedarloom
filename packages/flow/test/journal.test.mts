@@ -960,3 +960,17 @@ test('journal: an approval, an answer, a take and a hand back keep the account a
   assert.throws(() => decide('bad', { account: { ...by.account, login: 'octo\ncat' } }), /account must hold/);
   assert.throws(() => decide('bad', { computer: 'my-laptop' }), /computer must be/);
 });
+
+test('journal: listRuns keeps an ended run until its journal changes, and hands out states no caller can change', (t) => {
+  const { env } = makeEnv(t);
+  appendEvent('done', { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'medium' }, { env });
+  appendEvent('done', { event: 'run.ended', outcome: 'succeeded' }, { env });
+  const [first] = listRuns({ env }).runs;
+  assert.equal(first!.status, 'ended');
+  assert.equal(listRuns({ env }).runs[0], first);
+  assert.throws(() => first!.steps.push(first!.steps[0]!), TypeError);
+  assert.throws(() => { first!.claim.active = true; }, TypeError);
+  appendFileSync(journalPath('done', env), '{"seq":9}\n');
+  const after = listRuns({ env });
+  assert.deepEqual([after.runs, after.unreadable.map((u) => u.runId)], [[], ['done']]);
+});
