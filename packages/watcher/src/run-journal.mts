@@ -1,5 +1,5 @@
-// The run journal of each job the watcher starts (packages/flow/src/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/implement-review
-// flow. Its start records the run and its step; its end records the step's end, the worker's result file, its point steps' outputs, its
+// The run journal of each job the watcher starts (packages/flow/src/journal.mts, ADR 0013): the job's run, under the job's id, on no flow
+// (JOB_TEMPLATE). Its start records the run and its step; its end records the step's end, the worker's result file, its point steps' outputs, its
 // last gate log and its pull request's merge risk lines as artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { type PointStep } from '@cedarloom/config/flow';
 import { resolveConfig } from '@cedarloom/config/config';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { GATE_LOG, POINT_FILES } from '@cedarloom/shared/run-files';
+import { GATE_LOG, JOB_TEMPLATE, POINT_FILES } from '@cedarloom/shared/run-files';
 import { stepName, stepsHash } from '@cedarloom/flow/point-step';
 import { parseVerdict, ruleHashOf, type Verdict } from '@cedarloom/config/verdict';
 import { keysOf } from './caps.mts';
@@ -22,7 +22,6 @@ import { reviewed } from './records/cause.mts';
 // Where a line of the end goes: the watcher's log, or the stderr of `cedarloom cancel`.
 type Say = (line: string, level: Level) => void;
 
-export const TEMPLATE = 'builtin/implement-review';
 // A job's ended event (tasks.mts).
 export type Ended = Extract<Event, { event: 'ended' }>;
 // The run that holds a person's take of job (`cedarloom take`).
@@ -61,7 +60,7 @@ const outsideOf = (job: Job) => (job.tracker === undefined || job.issue === unde
 function start(job: Job, step: string, jobs: Job[], takes?: TakesSnapshot) {
   const at = { at: job.started };
   const taskKeys = keysOf(job, jobs);
-  appendEvent(job.job, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, ...outsideOf(job), pr: job.pr ?? null, branch: job.branch, taskKeys, jobId: job.job, sessionProvider: job.sessionProvider, ...who(job) }, at);
+  appendEvent(job.job, { event: 'run.started', repo: job.repo, template: JOB_TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, ...outsideOf(job), pr: job.pr ?? null, branch: job.branch, taskKeys, jobId: job.job, sessionProvider: job.sessionProvider, ...who(job) }, at);
   appendEvent(job.job, { event: 'step.started', step, kind: 'skill', ...who(job) }, { ...at, ...(takes ? { fence: fenceOf(takes, taskKeys) } : {}) });
 }
 

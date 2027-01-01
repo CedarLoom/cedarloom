@@ -1,3 +1,4 @@
+import { JOB_TEMPLATE } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
 
 type Run = components['schemas']['RunList']['runs'][number];
@@ -10,11 +11,11 @@ export interface TemplateRow {
   averageMs: number;
 }
 
-/** The ended runs of each template, grouped by template name. */
+/** The ended runs of each flow template, grouped by template name; a run of no flow counts for none. */
 export const templateRows = (runs: readonly Run[]): TemplateRow[] => {
   const groups = new Map<string, { failed: boolean; ms: number }[]>();
   for (const { template, startedAt, endedAt, outcome } of runs) {
-    if (template == null || startedAt === undefined || endedAt == null) continue;
+    if (template == null || template === JOB_TEMPLATE || startedAt === undefined || endedAt == null) continue;
     const ms = Date.parse(endedAt) - Date.parse(startedAt);
     groups.set(template, [...(groups.get(template) ?? []), { failed: outcome === 'failed', ms }]);
   }

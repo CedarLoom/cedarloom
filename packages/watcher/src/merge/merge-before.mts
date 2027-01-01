@@ -12,7 +12,7 @@ import { appendEvent, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { runStep, stepName } from '@cedarloom/flow/point-step';
 import { childEnv } from '@cedarloom/shared/child';
 import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
-import { TEMPLATE } from '../run-journal.mts';
+import { JOB_TEMPLATE } from '@cedarloom/shared/run-files';
 
 const POINT = 'merge.before';
 // The comment that names the steps holding a head where nobody is asked, once per head.
@@ -52,7 +52,7 @@ export function mergeHolds(steps: MergeStep[], at: Omit<MergeInput, 'tree'> & { 
   let known: { reviewer: string; verdict: string }[] = [];
   try {
     const { events } = readJournal(runId);
-    if (!events.length) appendEvent(runId, { event: 'run.started', repo: input.repo, template: TEMPLATE, risk: 'critical', pr: input.pr });
+    if (!events.length) appendEvent(runId, { event: 'run.started', repo: input.repo, template: JOB_TEMPLATE, risk: 'critical', pr: input.pr });
     known = reduceRun(runId, events).verdicts.filter((v) => v.step === POINT && v.treeSha === input.tree && v.baseSha === input.base.sha && v.ruleHash === ruleHash);
   } catch (e) { log(`merge.before journal not read: ${(e as Error).message}`); }
   const holds: Hold[] = [];
