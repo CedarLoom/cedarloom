@@ -9,6 +9,7 @@ import {
   dashboards,
   machine,
   placesOf,
+  polled,
   postsOf,
   recordedRead,
   target,
@@ -111,7 +112,7 @@ test('the question before a critical merge does not carry over to a newer commit
   await pane.getByRole('button', { name: 'Approve' }).click();
   await expect(pane).toContainText(first);
   runs = [gateRun('critical', second, '2026-12-10T11:00:00.000Z')];
-  await page.clock.runFor(61_000);
+  await polled(page);
   await expect(pane).toContainText(second.slice(0, 7));
   await expect(pane.getByRole('button', { name: 'Yes, merge it' })).toHaveCount(0);
 });
