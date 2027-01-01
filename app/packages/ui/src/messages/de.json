@@ -579,13 +579,7 @@
     ],
     "ui.autonomy.replay": ["Was wäre passiert?"],
     "ui.autonomy.replay.about": [
-      "Verglichen mit Ihren heutigen Einstellungen, also zählt auch eine Einstellung, die Sie seitdem geändert haben. ",
-      [
-        "place",
-        "select",
-        { "all": ["Ein Projekt oder eine Organisation mit eigener Stufe behält sie. "], "other": [] }
-      ],
-      "Jede Entscheidung wird für sich verglichen; was darauf gefolgt wäre, ist unbekannt. Was der Guard in einer Sitzung entscheidet, wird nicht aufgezeichnet, außer dem Bereit-Label."
+      "Verglichen mit Ihren heutigen Einstellungen, also zählt auch eine Einstellung, die Sie seitdem geändert haben. Ein Projekt oder eine Organisation mit eigener Stufe behält sie. Jede Entscheidung wird für sich verglichen; was darauf gefolgt wäre, ist unbekannt. Was der Guard in einer Sitzung entscheidet, wird nicht aufgezeichnet, außer dem Bereit-Label."
     ],
     "ui.autonomy.replay.changed": [["action"], " bei ", ["risk"], ": ", ["would"], " statt ", ["answer"]],
     "ui.autonomy.replay.hint": [
@@ -2073,7 +2067,6 @@
           "started": ["Gestartet"],
           "setting": ["Einstellung"],
           "suggested": ["Vorschlag"],
-          "actual": ["Aktuell"],
           "state": ["Zustand"],
           "fix": ["Korrektur"],
           "target": ["Ziel"],
@@ -2115,10 +2108,7 @@
           "effort": ["Aufwand"],
           "layer": ["Ebene"],
           "merges": ["Merges"],
-          "first_try": ["Quote beim ersten Versuch"],
           "agents": ["Je Agent"],
-          "failed_calls": ["Fehlgeschlagene Tool-Aufrufe"],
-          "repeated_calls": ["Wiederholte Tool-Aufrufe"],
           "jobs": ["Jobs"],
           "day": ["Tag"],
           "opened": ["Geöffnet"],
@@ -8926,7 +8916,6 @@
     "ui.usage.title": ["Nutzung gegen die Linien"],
     "ui.usage.unknown": ["unbekannt"],
     "ui.usage.value": [["use"], ", neue Arbeit stoppt bei ", ["line"]],
-    "ui.usage.window": [["window", "select", { "fiveHour": ["5 h"], "sevenDay": ["7 T"], "other": [["window"]] }]],
     "ui.view": [
       [
         "view",

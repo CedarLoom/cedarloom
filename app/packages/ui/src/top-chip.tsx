@@ -1,12 +1,10 @@
-import { type FloatingPosition, Kbd, Tooltip } from '@mantine/core';
+import { Kbd, Tooltip } from '@mantine/core';
 import { Link, type LinkProps } from '@tanstack/react-router';
 import type { ReactElement, ReactNode } from 'react';
+import { FOCUS_TOO } from './usage-lines.tsx';
 
 /** The tone a chip repeats its status in. */
 export type Tone = 'ok' | 'warn' | 'bad' | 'neutral';
-
-// Tooltips show on keyboard focus as on hover.
-const FOCUS_TOO = { hover: true, focus: true, touch: false };
 
 /** The tooltip of a button of the top bar: its name, and its key where it has one. */
 export const KeyTip = ({
@@ -46,11 +44,6 @@ export const TopChip = ({
   label,
   tip,
   link,
-  tipWidth = 320,
-  position = 'bottom-start',
-  tipClass,
-  interactive = false,
-  className = '',
   children,
 }: {
   tone: Tone;
@@ -58,24 +51,10 @@ export const TopChip = ({
   label: ReactNode;
   tip: ReactNode;
   link: LinkProps;
-  tipWidth?: number;
-  position?: FloatingPosition;
-  tipClass?: string;
-  /** Whether the tip stays open under the pointer, so it can scroll. */
-  interactive?: boolean;
-  className?: string;
   children?: ReactNode;
 }): ReactNode => (
-  <Tooltip
-    label={tip}
-    multiline
-    w={tipWidth}
-    position={position}
-    events={FOCUS_TOO}
-    interactive={interactive}
-    {...(tipClass !== undefined && { classNames: { tooltip: tipClass } })}
-  >
-    <Link {...link} className={`top-chip ${className}`.trim()} data-tone={tone}>
+  <Tooltip label={tip} multiline w={320} position="bottom-start" events={FOCUS_TOO}>
+    <Link {...link} className="top-chip" data-tone={tone}>
       {mark}
       <span className="top-label">{label}</span>
       {children}

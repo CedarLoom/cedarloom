@@ -5,8 +5,8 @@ import { choiceOf, issueUrl, type JsonValue, type ModelRole, valueOf } from '@ce
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type Exec, type Executed, execIn } from './command-runner.ts';
 import { configSchemaText } from './fixtures/config-schema.js';
-import { configCompare, settingSet } from './settings.ts';
-import { cliCompatibility, cliUpdate, autonomyFull, runCliFix } from './machine.ts';
+import { attentionThresholds, configCompare, settingSet } from './settings.ts';
+import { cliCompatibility, cliUpdate, runCliFix } from './machine.ts';
 import { projectStates, holdIssue } from './watcher-control.ts';
 import { flow } from './reports.ts';
 import {
@@ -328,16 +328,16 @@ describe('score tokens and confirmation', () => {
   });
 });
 
-const fullOf = (config: string) => autonomyFull(fake({ 'cedarloom config show --json --local': printed(config) }).exec);
+const fullOf = async (config: string) => {
+  const read = await attentionThresholds(fake({ 'cedarloom config show --json --local': printed(config) }).exec);
+  return read.ok && read.value.full;
+};
 
 describe('the choices made for the owner', () => {
   it('full banner: on with autonomy full in the config, off without it', async () => {
     const show = recorded('config-show.json');
-    expect(await fullOf(show.replace(/^\{/, '{"autonomy":{"level":"full"},'))).toEqual({
-      ok: true,
-      value: { full: true },
-    });
-    expect(await fullOf(show)).toEqual({ ok: true, value: { full: false } });
+    expect(await fullOf(show.replace(/^\{/, '{"autonomy":{"level":"full"},'))).toBe(true);
+    expect(await fullOf(show)).toBe(false);
   });
 });
 

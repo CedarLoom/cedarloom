@@ -1,3 +1,4 @@
+import './segment-bar.css';
 import './uptime.css';
 import { neverRan, type Uptime as Week, uptimeOf } from '@cedarloom/core';
 import { Group, Stack, Text } from '@mantine/core';
@@ -44,7 +45,7 @@ const bandLabel = (week: Week, running: number, planned: number): string =>
 
 const Key = ({ state }: { state: 'running' | 'planned' | 'down' | 'restart' }): ReactNode => (
   <Group gap={6} component="li" wrap="nowrap">
-    <span className={`uptime-key uptime-${state}`} aria-hidden />
+    <span className={`segment-key uptime-${state}`} aria-hidden />
     <Text size="sm">{text('ui.uptime.state', { state })}</Text>
   </Group>
 );
@@ -79,7 +80,7 @@ const PlannedStops = ({ stretches }: { stretches: readonly PlannedStretch[] }): 
       >
         {stretches.map((stretch) => (
           <Group key={`${String(stretch.from)}-${String(stretch.to)}`} gap={6} component="li" wrap="nowrap">
-            <span className="uptime-key uptime-planned" aria-hidden />
+            <span className="segment-key uptime-planned" aria-hidden />
             <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
               {plannedText(stretch)}
             </Text>

@@ -278,9 +278,10 @@
           "stalePollMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
           "failedTaskHours": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
           "usageNearPoints": { "type": "number", "minimum": 0 },
-          "stuckMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+          "stuckMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "full": { "type": "boolean" }
         },
-        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints", "stuckMinutes"],
+        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints", "stuckMinutes", "full"],
         "additionalProperties": false
       },
       "InventoryInput": {
@@ -11270,12 +11271,6 @@
         "required": ["running"],
         "additionalProperties": false
       },
-      "AutonomyFullInput": {
-        "type": "object",
-        "properties": { "full": { "type": "boolean" } },
-        "required": ["full"],
-        "additionalProperties": false
-      },
       "ExtensionListInput": {
         "type": "array",
         "items": {
@@ -13771,9 +13766,10 @@
           "stalePollMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
           "failedTaskHours": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
           "usageNearPoints": { "type": "number", "minimum": 0 },
-          "stuckMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+          "stuckMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "full": { "type": "boolean" }
         },
-        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints", "stuckMinutes"],
+        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints", "stuckMinutes", "full"],
         "additionalProperties": false
       },
       "Inventory": {
@@ -25204,12 +25200,6 @@
         "required": ["running"],
         "additionalProperties": false
       },
-      "AutonomyFull": {
-        "type": "object",
-        "properties": { "full": { "type": "boolean" } },
-        "required": ["full"],
-        "additionalProperties": false
-      },
       "ExtensionList": {
         "type": "array",
         "items": {
@@ -32050,24 +32040,6 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriageRunState" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
-    "/api/autonomy-full": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AutonomyFull" } } }
           },
           "4XX": {
             "description": "Default Response",

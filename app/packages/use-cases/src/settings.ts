@@ -189,9 +189,17 @@ const hostValues = (settings: z.infer<typeof ConfigFiles>['host']['settings']): 
   return values;
 };
 
-// The settings as cedarloom has them now, under a schema read before.
-const settingsUnder = async (schema: SchemaNode, exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
-  const read = await scopeSettings(exec, config);
+// The settings as cedarloom has them now, under a schema read before or on its way.
+const settingsUnder = async (
+  under: SchemaNode | Promise<Opened<SchemaNode>>,
+  exec: Exec,
+  config: ConfigRead,
+): Promise<Opened<SettingsRead>> => {
+  const [schema, read] = await Promise.all([
+    under instanceof Promise ? under : { ok: true as const, value: under },
+    scopeSettings(exec, config),
+  ]);
+  if (!schema.ok) return schema;
   if (!read.ok) return read;
   const { repo, sources, answers, host } = read.value.shown;
   const { user, owner, local, project } = read.value.scopes;
@@ -204,7 +212,7 @@ const settingsUnder = async (schema: SchemaNode, exec: Exec, config: ConfigRead)
   return {
     ok: true,
     value: {
-      schema,
+      schema: schema.value,
       values: {
         user: shownUser.values,
         owner: shownOwner.values,
@@ -219,7 +227,7 @@ const settingsUnder = async (schema: SchemaNode, exec: Exec, config: ConfigRead)
       },
       sources,
       resolved: { 'autonomy.actions': answers },
-      inEffect: valuesInEffect(schema, read.value.shown),
+      inEffect: valuesInEffect(schema.value, read.value.shown),
       repo,
       host: { file: host.file, values: hostValues(host.settings), error: host.error },
     },
@@ -243,10 +251,8 @@ const schemaRead = async (exec: Exec, kept: KeptSchema): Promise<Opened<SchemaNo
  * scopes its entries of the owner and of the repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never
  * through a link. What host.json sets is as config show prints it.
  */
-export const settingsRead = async (exec: Exec, config: ConfigRead, kept: KeptSchema): Promise<Opened<SettingsRead>> => {
-  const schema = await schemaRead(exec, kept);
-  return schema.ok ? settingsUnder(schema.value, exec, config) : schema;
-};
+export const settingsRead = (exec: Exec, config: ConfigRead, kept: KeptSchema): Promise<Opened<SettingsRead>> =>
+  settingsUnder(schemaRead(exec, kept), exec, config);
 
 /**
  * Sets a setting in a scope, or removes it with null, through `cedarloom config set` with the value as JSON; the

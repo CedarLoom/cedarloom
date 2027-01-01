@@ -8,18 +8,14 @@ export const PullLink = ({
   repo,
   number,
   children,
-  opens,
   className,
 }: {
   repo: string;
   number: number;
   children: ReactNode;
-  /** Whether a click on its row follows it. */
-  opens?: boolean;
   className?: string;
 }): ReactNode => (
   <Anchor
-    data-opens={opens}
     {...(className !== undefined && { className })}
     renderRoot={(props) => (
       <Link

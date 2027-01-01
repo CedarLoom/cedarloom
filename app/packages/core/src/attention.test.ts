@@ -59,7 +59,7 @@ const task = {
   waits: NO_WAITS,
   ...UNREAD,
 };
-const thresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30 };
+const thresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30, full: false };
 // The watcher in one run since two days, and an account well under its lines.
 const runs = {
   running: true,

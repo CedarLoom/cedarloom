@@ -42,17 +42,24 @@ export type ConfigCompare = z.infer<typeof ConfigCompare>;
 /**
  * When Home marks the watcher and a task that gave up red: past these minutes without a sign of life, within these hours; and an
  * account's use amber: within these points of its usage line; and when a running task is stuck: past these minutes without output.
+ * `full`: the level of autonomy is full, under which the watcher asks the owner nothing.
  */
 export const AttentionThresholds = z.strictObject({
   stalePollMinutes: z.int().positive(),
   failedTaskHours: z.int().positive(),
   usageNearPoints: z.number().nonnegative(),
   stuckMinutes: z.int().positive(),
+  full: z.boolean(),
 });
 export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
 
-/** The thresholds `cedarloom config show --json` prints under `app`, each its user setting or its default. */
-export const ConfigThresholds = z.object({ app: z.object(AttentionThresholds.shape) }).transform(({ app }) => app);
+/** The thresholds `cedarloom config show --json` prints under `app`, each its user setting or its default, and `full`. */
+export const ConfigThresholds = z
+  .object({
+    app: z.object(AttentionThresholds.omit({ full: true }).shape),
+    autonomy: z.object({ level: z.string() }).optional(),
+  })
+  .transform(({ app, autonomy }): AttentionThresholds => ({ ...app, full: autonomy?.level === 'full' }));
 
 /** A feature switch's name, the key segment after `features.` that `cedarloom config set` writes. */
 const FeatureName = z.string().regex(/^[a-z][A-Za-z]{0,31}$/);

@@ -1,6 +1,6 @@
 import './bench.css';
 import { AGENT_NAMES, type BenchConfiguration, type BenchToday } from '@cedarloom/core';
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { Button, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { setupText } from './bench-format.ts';
 import { text } from './message.ts';
@@ -104,7 +104,7 @@ const ModelRow = ({ model, agent, efforts, ...picking }: AgentProps & { model: s
       return (
         <td key={effort ?? ''} data-label={effort}>
           <Pick {...picking} head={{ name: setupText(cell), group: [cell] }}>
-            <span className="bench-hidden">{setupText(cell)}: </span>
+            <VisuallyHidden component="span">{setupText(cell)}: </VisuallyHidden>
             {priceText(picking.price(cell))}
           </Pick>
         </td>

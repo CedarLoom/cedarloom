@@ -70,15 +70,15 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
   const awayLine = (now: number) => {
     const own = awayEnd(file, now, modeSetting);
     const all = machineEnd(now, env);
-    if (all !== null) return `${away(Math.max(all, own ?? all), now)} ${everyone(machineText('by', env))}`;
-    return own === null ? null : away(own, now);
+    if (all !== null) return `${away(Math.max(all, own ?? all), now, env)} ${everyone(machineText('by', env))}`;
+    return own === null ? null : away(own, now, env);
   };
   // The rule while away or where nobody answers, else null.
   const refusal = (input: HookInput, now: number) => {
     const line = awayLine(now);
     if (line) return line;
     const why = unattended(agent, input.permission_mode, env);
-    return why && alone(why);
+    return why && alone(why, env);
   };
   const save = (window: object, path = file!) => {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -130,7 +130,7 @@ export async function runAsk(rawInput: string | (() => Promise<string>), options
     }
     const why = unattendedStart(agent, env);
     // A resumed, compacted or forked conversation may still hold an earlier away line, so here says so there.
-    const line = awayLine(now) ?? (why && alone(why)) ?? (['resume', 'compact', 'fork'].includes(input.source ?? '') ? HERE : null);
+    const line = awayLine(now) ?? (why && alone(why, env)) ?? (['resume', 'compact', 'fork'].includes(input.source ?? '') ? HERE : null);
     if (line) say(event, { additionalContext: line });
   } else if ((event === 'UserPromptExpansion' || (event === 'UserPromptSubmit' && typed)) && input.command_name === 'cedarloom:away') {
     const args = String(input.command_args ?? '');

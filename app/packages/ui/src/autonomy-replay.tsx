@@ -100,20 +100,12 @@ const saidOf = (query: Query | null, { answered }: Asked<Replayed>): string => {
 
 /**
  * "What would have happened?": the recorded decisions of the last 30 days that would be answered otherwise today with
- * `level` in place of the user config's own, or of that of `repo`. Without a level it says how to get there, in the same
+ * `level` in place of the user config's own. Without a level it says how to get there, in the same
  * place and height.
  */
-export const AutonomyReplay = ({
-  client,
-  level,
-  repo,
-}: {
-  client: Api;
-  level: string | null;
-  repo?: string;
-}): ReactNode => {
+export const AutonomyReplay = ({ client, level }: { client: Api; level: string | null }): ReactNode => {
   const id = useId();
-  const query = level === null ? null : { as: level, ...(repo !== undefined && { repo }) };
+  const query = level === null ? null : { as: level };
   const read = useReplay(client, query);
   return (
     // It scrolls, so the keyboard has to reach it.
@@ -138,7 +130,7 @@ export const AutonomyReplay = ({
                   </ul>
                 )}
                 <Text size="xs" c="dimmed">
-                  {text('ui.autonomy.replay.about', { place: repo === undefined ? 'all' : 'project' })}
+                  {text('ui.autonomy.replay.about')}
                 </Text>
               </>
             )}

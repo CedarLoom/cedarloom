@@ -68,13 +68,6 @@ const LOOKS = {
     working: S.working,
     review: S.review,
   },
-  project: {
-    needs: S.needs,
-    failing: S.failed,
-    working: S.working,
-    waiting: S.ready,
-    idle: S.off,
-  },
   sync: {
     synced: S.ok,
     behind: ['warn', ArrowDown],
@@ -140,19 +133,6 @@ const LOOKS = {
   },
   config: { match: S.ok, differs: ['warn', TriangleAlert], missing: ['bad', CircleX] },
   watcher: { running: S.ok, stopped: S.failed },
-  // The watcher's lights, in the tones of its chip (watcher-light.ts).
-  light: {
-    running: S.ok,
-    starting: ['neutral', Clock],
-    off: ['warn', CirclePause],
-    failing: ['warn', TriangleAlert],
-    stale: ['warn', TriangleAlert],
-    stopped: ['neutral', CircleStop],
-    crashed: S.failed,
-    missing: ['bad', X],
-    unread: ['bad', X],
-    offline: ['bad', X],
-  },
   attention: {
     'needs-owner': S.needs,
     'needs-human': S.needs,

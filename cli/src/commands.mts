@@ -15,7 +15,7 @@ const DAILY = `usage: cedarloom <command>
 
 Set up      setup                      set up this machine and a repository
             watch add <owner/repo>     have the watcher watch a repository
-            mode <owner/repo> <mode>   what it may do there, from off to build
+            mode <owner/repo> <mode>   what it may do: off, maintain or active
             doctor                     check the installation
             update                     update the plugin and this command
 Watcher     start | stop               start it, or stop it and its workers

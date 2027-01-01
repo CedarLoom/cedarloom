@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import { withLock } from '@cedarloom/shared/lock';
 import {
   assertContainedDir,
+  assertTrustedDirStat,
   DEFAULT_LOCK_WAIT_MS,
   isBlankSlice,
   type JournalOptions,
@@ -21,6 +22,7 @@ export type ReadJournalResult = {
   recoveredTail: boolean;
   validBytes: number;
   needsNewline: boolean;
+  state: RunState; // frozen
 };
 
 export type ActiveClaim = {
@@ -35,15 +37,24 @@ export type UnreadableRun = {
   error: string;
 };
 
+// listRuns shares a kept state between its callers, so no caller may write to one.
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object') {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 // Byte-accurate reader with crash-truncated tail recovery (SyntaxError on non-newline-terminated trailing line only).
 export function readJournal(runId: string, opts: Pick<JournalOptions, 'env'> = {}): ReadJournalResult {
   validateRunId(runId);
   const root = runsRoot(opts.env);
   const dir = assertContainedDir(root, [runId], false);
-  if (dir === null) return { events: [], recoveredTail: false, validBytes: 0, needsNewline: false };
+  if (dir === null) return { events: [], recoveredTail: false, validBytes: 0, needsNewline: false, state: deepFreeze(initialRunState(runId)) };
   const file = join(dir, 'journal.jsonl');
   const buf = readRegularBuffer(file);
-  if (buf === null || buf.length === 0) return { events: [], recoveredTail: false, validBytes: 0, needsNewline: false };
+  if (buf === null || buf.length === 0) return { events: [], recoveredTail: false, validBytes: 0, needsNewline: false, state: deepFreeze(initialRunState(runId)) };
 
   const events: JournalEvent[] = [];
   let state = initialRunState(runId);
@@ -87,7 +98,7 @@ export function readJournal(runId: string, opts: Pick<JournalOptions, 'env'> = {
     }
   }
 
-  return { events, recoveredTail, validBytes, needsNewline };
+  return { events, recoveredTail, validBytes, needsNewline, state: deepFreeze(state) };
 }
 
 // readArtifact's refusal of an artifact: an unknown run or id, a file that is gone, a link or not a regular file, or one whose size or
@@ -135,6 +146,26 @@ export function readTaskGeneration(keys: readonly string[], opts: Pick<JournalOp
   return { generation: taskGeneration(runs, keys), unreadable };
 }
 
+// The state of each ended run by its journal's path, for as long as the file's size and change time stay.
+// shortcut: a removed run's entry stays until the process ends, drop such entries when memory shows it.
+const endedRuns = new Map<string, { size: bigint; ctimeNs: bigint; state: RunState }>();
+
+function listedState(root: string, runId: string, opts: Pick<JournalOptions, 'env'>): RunState {
+  const dir = join(root, validateRunId(runId));
+  const file = join(dir, 'journal.jsonl');
+  // Taken before the read, so a line written during it is read on the next call.
+  const stat = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  const kept = endedRuns.get(file);
+  if (kept && stat?.isFile() && stat.size === kept.size && stat.ctimeNs === kept.ctimeNs) {
+    // The folder can turn into one that must not be read while the journal stays. No realpath: a real folder in the checked root is inside it.
+    assertTrustedDirStat(dir, lstatSync(dir));
+    return kept.state;
+  }
+  const { state } = readJournal(runId, opts);
+  if (state.status === 'ended' && stat) endedRuns.set(file, { size: stat.size, ctimeNs: stat.ctimeNs, state });
+  return state;
+}
+
 // only: the run ids to read, by name, so a caller that needs a few runs does not read every journal.
 export function listRuns(opts: Pick<JournalOptions, 'env'> & { only?: ((runId: string) => boolean) | undefined } = {}): { runs: RunState[]; unreadable: UnreadableRun[] } {
   const root = runsRoot(opts.env);
@@ -151,9 +182,7 @@ export function listRuns(opts: Pick<JournalOptions, 'env'> & { only?: ((runId: s
     }
     if (!entry.isDirectory()) continue;
     try {
-      validateRunId(entry.name);
-      const { events } = readJournal(entry.name, opts);
-      runs.push(reduceRun(entry.name, events));
+      runs.push(listedState(root, entry.name, opts));
     } catch (e) {
       unreadable.push({ runId: entry.name, error: (e as Error).message });
     }

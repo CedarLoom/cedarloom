@@ -41,13 +41,6 @@
   background: var(--cl-ink);
 }
 
-.uptime-key {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-}
-
 /* Reserved single-line row so planned stop labels never shift sections below when they appear, change or expire. */
 .uptime-planned-row {
   height: 1.5rem;

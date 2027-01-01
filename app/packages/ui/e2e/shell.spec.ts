@@ -641,7 +641,10 @@ test('nothing leaves the box of the top bar, from a small phone to 768 px', asyn
   await viewWith(page, {
     ...machine,
     ...dashboards,
-    'GET /api/autonomy-full': () => [200, { full: true }],
+    'GET /api/thresholds': () => [
+      200,
+      { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5, stuckMinutes: 30, full: true },
+    ],
     'GET /api/watcher/runs': () => [
       200,
       { running: false, started: null, polled: null, began: null, beat: null, scopes: [], runs: [], findings: [] },

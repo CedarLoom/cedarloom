@@ -64,7 +64,7 @@ Checks a file as `config export` prints it, with one part or several, shows what
 Rewrites a config of an earlier form, which the loader refuses with this command's name, and changes no setting in force:
 
 - The entries of `watch.owners`, the `repos` in them and those of `watch.repos` move into `owners` and `repos`, beside what the entry of that name holds there. `onlyMine` becomes `whoseWork`, and `enabled` and `paused` a `workMode`. A key both places set to different values stops it, and names the key.
-- The work mode `watch` becomes `off`, `fix` becomes `maintain` and `build` becomes `active`. An `off` stays `off`: the watcher lists such a repository again and starts nothing there. [`cedarloom watch remove`](watch.md#cedarloom-watch-remove-owner--ownerrepo) takes it out of the lists.
+- The work mode `watch` becomes `off`, `fix` becomes `maintain` and `build` becomes `active`. An `off` stays `off`: the watcher lists such a repository again and starts nothing there. [`cedarloom watch remove`](watch.md#cedarloom-watch-remove-owner--ownerrepo---json) takes it out of the lists.
 - The key `merge` goes, as the row `autonomy.actions.merge` alone decides: where merging was on, the row stays the level's; where it was off, for all, an owner or one repository, the row there is `ask`. Where nothing merged by itself without the key, the row is `ask` for all.
 - `alerts.enabled`, `resumeOnReply` and `stacks` stay off where any layer of the user config turned them off, as the earlier form had it: a `true` below that `false` goes.
 - `maxWorkers` of `host.json` moves into the user config where that sets no number, and leaves `host.json`.

@@ -3,14 +3,12 @@ import {
   AnonymousReport,
   type CliCompat,
   cliCompat,
-  type AutonomyFull,
   CleanPlan,
   CliFix,
   ChoiceQuery,
   ChoicesDocument,
   ChoicesMade,
   ChoicesReplayed,
-  ConfigFull,
   LastTriage,
   LogDocument,
   type LogQuery,
@@ -138,10 +136,6 @@ export const triageRuns = (exec: Exec) => {
     },
   };
 };
-
-/** Whether `cedarloom config show --json --local` gives the level of autonomy full. */
-export const autonomyFull = (exec: Exec): Promise<Opened<AutonomyFull>> =>
-  whole(exec, 'cedarloom', ['config', 'show', '--json', '--local'], ConfigFull);
 
 /** Compares the version of the installed `cedarloom` with this app's. */
 export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {
