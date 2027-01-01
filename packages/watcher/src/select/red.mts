@@ -67,9 +67,16 @@ function counted(repo: string, oid: string, runs: CiRun[]): CiRun[] {
   const again = new Set(rerunsOf(repo, null, oid).flatMap((r) => (r.refused ? [] : [r.run])));
   return runs.map((r) => (again.has(r.id) ? { ...r, attempt: Math.max(r.attempt, 2) } : r));
 }
-// The last lines of each failed step of runs (withLogs); a log that was not read gives why as its line.
-export const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => j.steps.filter((s) => s.conclusion === 'failure')
-  .map((s) => ({ run: r.name, job: j.name, step: s.name, lines: j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }))));
+// The last lines of each failed step of runs (withLogs); a log that was not read gives why as its line. A job that started once
+// every other failed job of its run had ended gives one line in all, as a job that only reports them does (a required gate job).
+export const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => {
+  const steps = j.steps.filter((s) => s.conclusion === 'failure');
+  const others = r.jobs.filter((o) => o !== j && failedStep(o));
+  const reports = others.length > 0 && others.every((o) => Date.parse(j.startedAt ?? '') >= Date.parse(o.completedAt ?? ''));
+  return (reports ? steps.slice(0, 1) : steps).map((s) => ({ run: r.name, job: j.name, step: s.name,
+    lines: reports ? ['(not quoted: it started after the other failed jobs of its run had ended, as a job that only reports them does)']
+      : j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }));
+}));
 // What the failed checks of commit sha that no CI run reports say, of those counts takes; none, with a note, where they cannot be read.
 export function checkTexts(repo: string, sha: string, counts: (c: Check) => boolean, poll: Pick<Memory, 'seen'>, at: string): CheckText[] {
   try { return redChecks(repositoryOf(repo).checkDetails(repo, sha)).filter(counts).map(checkText); } catch (e) {

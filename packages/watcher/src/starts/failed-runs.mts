@@ -56,7 +56,8 @@ export const picturesOnly = (runs: WorkflowRun[]): string[] => runs.flatMap((r) 
 
 export const LOG_LINES = 60;
 // The last LOG_LINES lines of a job's log (each line led by its time) from step's start to its end, to the second, without the
-// times and terminal escapes; of the whole log as it is for a step without times (GitLab's).
+// times and terminal escapes, up to the step's last exit code error, as GitHub writes a job's cleanup in that same second; of the
+// whole log as it is for a step without times (GitLab's).
 export function stepLog(log: string, step: RunStep): string[] {
   const from = Date.parse(step.startedAt ?? '');
   const to = Date.parse(step.completedAt ?? '') + 1000;
@@ -65,7 +66,8 @@ export function stepLog(log: string, step: RunStep): string[] {
     const at = Date.parse(line.slice(0, line.indexOf(' ')));
     return at >= from && at < to;
   }).map((line) => line.slice(line.indexOf(' ') + 1));
-  return own.slice(-LOG_LINES).map((line) => line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ''));
+  const exit = step.startedAt === null ? -1 : own.findLastIndex((line) => line.startsWith('##[error]Process completed with exit code'));
+  return (exit < 0 ? own : own.slice(0, exit + 1)).slice(-LOG_LINES).map((line) => line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ''));
 }
 
 // What a failed check that no CI run reports says: its page, '' without one, and its lines, none where it says nothing.

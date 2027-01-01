@@ -14,6 +14,7 @@ import { answersAt } from './answers.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
 import { adoptRed, brief as briefOf, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault as capDefaultOn, headState, changedOwners, codeOwners, countLine, decide as decideOn, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold as mergeHoldOn, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
+import { failedLogs } from '../src/select/red.mts';
 import { trusts } from '@cedarloom/shared/precheck';
 import { FLOW, gatesByRisk, GATES } from '@cedarloom/config/flow';
 import { ruleHashOf } from '@cedarloom/config/verdict';
@@ -1199,6 +1200,13 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.match(brief({ repo: 'o/r', labels: LABELS, reviewBots: trust.reviewBots, risk: 'high', facts, pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
   assert.deepEqual(stepLog('$ npm test\nexpected 2, got 3\n', { name: 'script', conclusion: 'failure', startedAt: null, completedAt: null }), ['$ npm test', 'expected 2, got 3']);
   assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]!).length, 60);
+  // GitHub writes the job's cleanup in the same second as the exit code error.
+  const cleanup = '2026-12-07T15:53:59.1Z ##[error]Process completed with exit code 1.\n2026-12-07T15:53:59.2Z Post job cleanup.';
+  assert.deepEqual(stepLog(`2026-12-07T15:53:41Z boom\n${cleanup}`, unit.steps[0]!), ['boom', '##[error]Process completed with exit code 1.']);
+  // A job that only reports the other failed ones is not quoted; the only failed job of a run is.
+  const quoted = (jobs: typeof unit[]) => failedLogs([{ id: 1, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: jobs.map((j) => ({ ...j, log })) }]).map((l) => [l.job, l.lines[0]]);
+  assert.deepEqual(quoted([unit, gate]), [['unit', 'expected 2, got 3'], ['checks', '(not quoted: it started after the other failed jobs of its run had ended, as a job that only reports them does)']]);
+  assert.deepEqual(quoted([unit]), [['unit', 'expected 2, got 3']]);
 });
 
 test('watch: a failed job whose runner log says no runner took it is rerun in place of a follow-up worker', () => {
