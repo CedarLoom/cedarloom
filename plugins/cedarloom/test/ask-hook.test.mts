@@ -27,7 +27,7 @@ const prompt = { ...BASE, permission_mode: 'default', prompt_id: '708efaa2-3c69-
 
 // Every run carries one CLAUDE_PID, as the hooks of one Claude Code process do, the terminal's entrypoint and no user config
 // unless a test names one.
-const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !['CLAUDE_CODE_ENTRYPOINT', 'ORCA_STRUCTURED_SESSION', 'ORCA_TERMINAL_HANDLE'].includes(key))), CLAUDE_CODE_ENTRYPOINT: 'cli' };
+const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !['CEDARLOOM_WORKER', 'CLAUDE_CODE_ENTRYPOINT', 'ORCA_STRUCTURED_SESSION', 'ORCA_TERMINAL_HANDLE'].includes(key))), CLAUDE_CODE_ENTRYPOINT: 'cli' };
 // Its CedarLoom state folder is one of the test's own, beside the plugin's data folder.
 const stateDir = (data: string) => join(data, 'state');
 const cleanEnv = (data: string | undefined, env: NodeJS.ProcessEnv = {}) => Object.fromEntries(Object.entries({ ...ENV, CLAUDE_PLUGIN_DATA: data, CEDARLOOM_STATE_DIR: stateDir(data ?? scratch()), CLAUDE_PID: '4242', ...env }).filter(([, v]) => v !== undefined));
