@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.77.0](https://github.com/CedarLoom/cedarloom/compare/v0.76.0...v0.77.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* measurements that never led to a change are gone, and the others see edits made in the shell ([#4026](https://github.com/CedarLoom/cedarloom/issues/4026))
+* a repair that did not work stayed done, now the cause comes back when seen again ([#4020](https://github.com/CedarLoom/cedarloom/issues/4020))
+
+### Features
+
+* a repair that did not work stayed done, now the cause comes back when seen again ([#4020](https://github.com/CedarLoom/cedarloom/issues/4020)) ([568ac11](https://github.com/CedarLoom/cedarloom/commit/568ac11643d0fbf2f8778be7d2504a0633ea7d68))
+* **app:** a config that a new version refuses left the app stuck, now it shows the rewrite and asks ([#4000](https://github.com/CedarLoom/cedarloom/issues/4000)) ([81815be](https://github.com/CedarLoom/cedarloom/commit/81815bea2537df9d0d8121cce699e93d6a47a60a))
+* measurements that never led to a change are gone, and the others see edits made in the shell ([#4026](https://github.com/CedarLoom/cedarloom/issues/4026)) ([641f137](https://github.com/CedarLoom/cedarloom/commit/641f137e86915c56eb3f6682f67d6fbb60762ae9))
+* **providers:** a Claude Code worker started with claude.ai connectors it did not use, now they are off ([#4027](https://github.com/CedarLoom/cedarloom/issues/4027)) ([a991b29](https://github.com/CedarLoom/cedarloom/commit/a991b29353a55d781386fe8a8bb2768abd7d3239))
+* **watcher:** a repair worker followed review steps that were switched off, now its brief holds only its parts ([#4024](https://github.com/CedarLoom/cedarloom/issues/4024)) ([5e31bdf](https://github.com/CedarLoom/cedarloom/commit/5e31bdff0d574da3af5b33d1796444e165d46da2))
+
+
+### Bug fixes
+
+* **app:** two browser tests failed on every Mac run, now a short issue link is wide enough and the focus test waits for the page ([#4023](https://github.com/CedarLoom/cedarloom/issues/4023)) ([1850c38](https://github.com/CedarLoom/cedarloom/commit/1850c383ac8b24f6a37cfb80e38d6aa1544b8306))
+* **setup:** a release merged in a merge queue batch is not released by the described job ([#4005](https://github.com/CedarLoom/cedarloom/issues/4005)) ([e195956](https://github.com/CedarLoom/cedarloom/commit/e195956f29a99afd7cc5386244ee3c9b469c5bb4))
+* **watcher:** a conflict repair waited hours for another one and met the same base, now repairs run side by side ([#4025](https://github.com/CedarLoom/cedarloom/issues/4025)) ([0dcba19](https://github.com/CedarLoom/cedarloom/commit/0dcba19bdb1d1c49079977aa54291589844ac430))
+* **watcher:** a repository without labels was never read, now it is, and health warns about an unread one ([#4022](https://github.com/CedarLoom/cedarloom/issues/4022)) ([0d23ce5](https://github.com/CedarLoom/cedarloom/commit/0d23ce5ab6a44d25dd528170c23f0724ce8b1c05))
+* **workflow:** the check of a pull request text refused the file a builder writes, now it reads its fields ([#4021](https://github.com/CedarLoom/cedarloom/issues/4021)) ([6113360](https://github.com/CedarLoom/cedarloom/commit/61133603bd2d73955f7da8b7a772b82aa66789a5))
+
+
+### Documentation
+
+* **app:** the pictures show the views as they are on main ([#3990](https://github.com/CedarLoom/cedarloom/issues/3990)) ([d5ffb8c](https://github.com/CedarLoom/cedarloom/commit/d5ffb8cf186a78373fc16695e416b6fd6c20f498))
+* **monitor:** switching off connectors and bundled skills made a worker's start larger, now the numbers are written down ([#4017](https://github.com/CedarLoom/cedarloom/issues/4017)) ([b0025fe](https://github.com/CedarLoom/cedarloom/commit/b0025fef5da5fe2725adb5a3b1e577f629946d33))
+
 ## [0.76.0](https://github.com/CedarLoom/cedarloom/compare/v0.75.0...v0.76.0) (2026-12-31)
 
 
