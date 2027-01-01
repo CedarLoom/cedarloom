@@ -264,7 +264,7 @@ test('follow-up: a brief without red CI keeps every browser test with CI', async
   const { brief } = await import('../src/starts/brief.mts');
   const common = { repo: 'o/a', pr: { ...pr, labels: [] }, n: 1, of: 2, reasons: ['changes requested'], texts: [], facts: '', labels: { needsHuman: 'cl:needs-human' }, reviewBots: [], reviewAfter: null };
   const text = brief({ ...common, failed: [] } as unknown as Parameters<typeof brief>[0]);
-  assert.ok(text.includes('never run them locally') && !text.includes('failed browser tests'), text);
+  assert.ok(text.includes('Never run full suites, browser or end-to-end tests locally') && !text.includes('failed browser tests'), text);
 });
 
 test('follow-up: where the watcher reviews once green, a red-CI brief holds no workflow skill and no facts on reviews, only the gate line', async () => {

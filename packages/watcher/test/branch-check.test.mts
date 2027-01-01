@@ -8,8 +8,7 @@ import { type BranchRules, noRules } from '@cedarloom/contracts/tracker';
 import { gitProgram } from '@cedarloom/shared/git';
 import { hosted } from '@cedarloom/providers/registry';
 import { checkBranch, checkPull } from '../src/branch-check.mts';
-import { WORKER } from '../src/common.mts';
-import { workerRules } from '../src/ready.mts';
+import { WORKER, workerRules } from '../src/worker-rules.mts';
 
 const HEAD = 'b'.repeat(40), FIRST = 'a'.repeat(40);
 const pr = { number: 7, isCrossRepository: false, headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', reviewDecision: '' };

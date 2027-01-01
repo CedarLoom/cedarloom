@@ -137,11 +137,11 @@ const ASK_RULES: Record<Autonomy, string> = {
 
 // The config facts of a watcher's worker brief for a worker on agent (starts/brief.mts brief, runs/briefs.mts briefOf): the level of autonomy
 // with what it lets the worker decide, and what else it uses, so it reads no config for that. role: a flow step's; none for a follow-up,
-// which gets all, and 'repair' for one that reviews nothing, which gets no line on reviews: a review step gets the model line, the gates line, each reviewer with its run line where it has one, trustedAuthors and
+// which gets all, 'follow-up' for one whose brief holds no workflow skill, which gets no reviewer lines, and 'repair' for one that reviews nothing, which gets no line on reviews: a review step gets the model line, the gates line, each reviewer with its run line where it has one, trustedAuthors and
 // reviewBots; a build or fix step, which edits no issue, no line on removals. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open. risk: the task's class, whose reviewers the facts name.
 export function configFacts(result: Facts, agent: Agent, usage: Usage, risk: Risk, role?: string): string {
-  const reviews = role === undefined || REVIEWS.has(role);
+  const reviews = role === undefined || role === 'follow-up' || REVIEWS.has(role);
   const read = (agents: Agent[]) => {
     const got = agents.map((h) => (usage.state === 'on' ? usage.agents.find((u) => u.agent === h) : undefined));
     return got.every((u) => u !== undefined) ? got : null;
@@ -154,7 +154,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage, risk: Ris
     ...(reviews ? [
       `- ${modelLine(result, agent, read, openRoutes, risk)}`,
       `- ${gatesLine(result.flow)}`,
-      ...result.models.levels.review[risk].map((r) => `- Reviewer ${reviewer(r)}`),
+      ...(role === 'follow-up' ? [] : result.models.levels.review[risk].map((r) => `- Reviewer ${reviewer(r)}`)),
       `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
       `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings`,
     ] : []),

@@ -132,11 +132,23 @@ test('followUp.conflictFix: a conflict only in generated files is solved by the 
   }
 });
 
-test('conflict follow-up: where no flow of the pull request reviews, the brief holds no workflow skill, only the gate line', async () => {
+test('conflict follow-up: only the brief of a critical pull request that reviews holds the workflow skill', async () => {
   const { brief } = await import('../src/starts/brief.mts');
   const common = { repo: 'o/a', pr: { ...pr, labels: [] }, reasons: ['a merge conflict with main'], failed: [], texts: [], facts: '', risk: 'high', labels: { needsHuman: 'cl:needs-human' }, reviewBots: [], reviewAfter: null, merge: { commit: 'd'.repeat(40), conflicts: [] } };
   const of = (noReviews: boolean) => brief({ ...common, noReviews } as unknown as Parameters<typeof brief>[0]);
   assert.ok(of(true).includes(' --risk high --changed origin/main -- <check command>`') && of(true).includes('run it again with `--risk critical`'), of(true));
   assert.doesNotMatch(of(true), /End of the text of the skill|Classify your fix|cedarloom:recheck/);
-  assert.match(of(false), /End of the text of the skill[\s\S]*Classify your fix[\s\S]*cedarloom:recheck/);
+  // Only a critical one gets the skill's text; any other follows the critical flow where the gate raises its fix.
+  assert.doesNotMatch(of(false), /End of the text of the skill|Classify your fix/);
+  assert.match(of(false), /--risk high --changed origin\/main[^\n]*follow the critical flow of `[^`]*skills\/workflow\/SKILL\.md`[\s\S]*cedarloom:recheck[^\n]*config\.mts' --notes --agent/);
+  assert.doesNotMatch(of(true), /follow the critical flow|--notes/);
+  const critical = brief({ ...common, risk: 'critical', noReviews: false } as unknown as Parameters<typeof brief>[0]);
+  assert.match(critical, /End of the text of the skill[\s\S]*Classify your fix[\s\S]*cedarloom:recheck/);
+  assert.doesNotMatch(critical, /--changed origin\/main|follow the critical flow/);
+  // Every worker's rules follow the steps, without the branch check of their own.
+  for (const text of [of(true), of(false), critical]) {
+    assert.match(text, /\nEvery worker's rules, over which a line above wins:\n\n## Rules\n[\s\S]*## Merge conflicts/);
+    assert.equal(text.split('Stop only processes you started').length, 2);
+    assert.doesNotMatch(text, /\{branch-check\.mts\}|\{devcontainer\.mts\}/);
+  }
 });
