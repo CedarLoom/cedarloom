@@ -11,7 +11,7 @@ import { join, posix, resolve } from 'node:path';
 import { repoFiles } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
 import { isMain } from '../../../lib/main.mts';
-import { AGENT, COMMAND, deadRefs, importsOf, inRepo, linesOf, links, loadConfig, PLUGIN_ROOT, prose, RULE, scope, SKILL, type Config } from './token-budget.mts';
+import { AGENT, COMMAND, deadRefs, importsOf, inRepo, linesOf, links, loadConfig, PLUGIN_ROOT, prose, RULE, scope, SKILL, tokensOf, type Config } from './token-budget.mts';
 
 const USAGE = `node lint.mts [<repository folder>] [--json]
   checks the agent instruction files of the folder (the current one by default); --json prints
@@ -192,8 +192,8 @@ export function skillFindings(file: string, text: string, folder: string): Findi
   // Hidden from the / menu and closed to the model: nobody can start it (https://code.claude.com/docs/en/skills).
   if (fm.fields['user-invocable'] === 'false' && fm.fields['disable-model-invocation'] === 'true')
     out.push(error('skill-value', file, at('user-invocable'), 'user-invocable: false with disable-model-invocation: true leaves no way to start the skill'));
-  const lines = linesOf(text).length;
-  if (lines > 500) out.push(warning('long-file', file, null, `more than 500 lines (${lines}): move details into files the skill links`));
+  const tokens = tokensOf(text);
+  if (tokens > 5000) out.push(warning('long-file', file, null, `more than 5000 tokens (${tokens}): move details into files the skill links`));
   return out;
 }
 
@@ -439,9 +439,9 @@ function lintFiles(root: string, cfg: Config, paths: string[], pkgs: ReturnType<
     if (SKILL.test(path)) found.push(...skillFindings(path, text, posix.basename(posix.dirname(path))));
     else if (AGENT.test(path)) found.push(...agentFindings(path, text, !/(^|\/)\.claude\/agents\//.test(path)));
     else if (COMMAND.test(path)) found.push(...commandFindings(path, text));
-    const lines = linesOf(text).length;
+    const tokens = tokensOf(text);
     // Claude Code loads these whole into every session (https://code.claude.com/docs/en/memory).
-    if ((name === 'CLAUDE.md' || name === 'AGENTS.md') && lines > 200) found.push(warning('long-file', path, null, `more than 200 lines (${lines}): move details into files it links`));
+    if ((name === 'CLAUDE.md' || name === 'AGENTS.md') && tokens > 2000) found.push(warning('long-file', path, null, `more than 2000 tokens (${tokens}): move details into files it links`));
     // Claude Code reads CLAUDE.md, and AGENTS.md beside it only through an import.
     const agents = posix.join(posix.dirname(path), 'AGENTS.md');
     if (name === 'CLAUDE.md' && !importsOf(path, text).includes(agents)) {

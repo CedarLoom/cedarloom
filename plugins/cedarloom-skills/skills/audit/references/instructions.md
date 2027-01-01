@@ -24,7 +24,7 @@ Contents: [Patterns](#patterns), [One rule file](#one-rule-file), [Not findings]
 | no done criterion | A step that does not say which result, file or state ends it, so the agent stops early or loops. | add the criterion |
 | inline reference | A skill body or agent prompt carries reference text (long tables, examples, rare branches) that only some runs read. | move to a sibling file the body links, with when to read it |
 
-Size is a signal for where to look, not a finding: a CLAUDE.md above 200 lines, a SKILL.md above 500 lines, a description above 1,024 characters. An `@` import does not lower the context cost of the importing file. Every session pays the root instruction files and the descriptions of listed skills and agents (`measure` prints the always-loaded sum and the listed tokens); the description of a skill no agent lists costs nothing until the skill runs.
+Size is a signal for where to look, not a finding: a CLAUDE.md or AGENTS.md above 2,000 tokens, a SKILL.md above 5,000 tokens, a description above 1,024 characters. An `@` import does not lower the context cost of the importing file. Every session pays the root instruction files and the descriptions of listed skills and agents (`measure` prints the always-loaded sum and the listed tokens); the description of a skill no agent lists costs nothing until the skill runs.
 
 ## One rule file
 

@@ -160,7 +160,7 @@ export function lintSkill(dir) {
   const skillFile = join(dir, 'SKILL.md');
   if (!existsSync(skillFile)) return [`${dir}: no SKILL.md`];
   const text = readFileSync(skillFile, 'utf8');
-  // A SKILL.md over 500 lines, a warning in another repository, fails here.
+  // A SKILL.md over 5000 tokens, a warning in another repository, fails here.
   const errors = skillFindings('SKILL.md', text, basename(dir)).map(message(dir));
   const fm = readFrontMatter(text);
   if ('error' in fm) return errors;
