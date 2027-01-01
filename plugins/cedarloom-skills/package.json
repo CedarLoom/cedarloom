@@ -29,8 +29,5 @@
     "copilot",
     "opencode",
     "cedarloom"
-  ],
-  "dependencies": {
-    "cross-spawn": "catalog:"
-  }
+  ]
 }

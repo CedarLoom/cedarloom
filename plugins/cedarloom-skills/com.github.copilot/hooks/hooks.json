@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/mishap-hook.mjs\" --agent copilot",
+        "timeoutSec": 15
+      }
+    ]
+  }
+}
