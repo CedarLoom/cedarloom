@@ -10,8 +10,8 @@ const labelOf = (count: number): string => {
 };
 
 /** How many items wait, as a badge of fixed size that keeps its place while hidden at none. */
-export const CountBadge = ({ count, decorative = false }: { count: number; decorative?: boolean }): ReactNode => (
-  <span className="count-badge" data-empty={count === 0} aria-hidden={decorative || count === 0 || undefined}>
+export const CountBadge = ({ count }: { count: number }): ReactNode => (
+  <span className="count-badge" data-empty={count === 0} aria-hidden={count === 0 || undefined}>
     {labelOf(count)}
   </span>
 );

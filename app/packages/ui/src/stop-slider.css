@@ -20,7 +20,6 @@
 
 .stop-track::before,
 .stop-track::after {
-  left: calc(100% / var(--stops) * (var(--first) + 0.5));
   content: "";
   position: absolute;
   top: 0.75rem;
