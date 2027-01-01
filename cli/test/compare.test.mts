@@ -27,7 +27,8 @@ test('cli: config compare tells Copilot CLI\'s hooks off for each settings file 
   const { home, env } = setup('{}');
   const bin = join(home, 'bin'), repo = join(home, 'repo'), sub = join(repo, 'sub');
   for (const dir of [bin, sub, join(home, 'copilot', 'installed-plugins', 'cedarloom', 'cedarloom')]) mkdirSync(dir, { recursive: true });
-  initRepo(repo);
+  // A filter in the repository's own config, as git lfs install --local writes one, must not hide the project's files: hookFreeGit refuses such a repository.
+  initRepo(repo)('config', 'filter.lfs.clean', 'git-lfs clean -- %f');
   writeFileSync(join(home, 'copilot', 'installed-plugins', 'cedarloom', 'cedarloom', 'plugin.json'), '{"version":"9.9.0"}');
   const hooks = () => {
     const out = spawnSync(process.execPath, [CLI, 'config', 'compare'], { cwd: sub, env: { ...env, ...released(home, 'v9.9.0'), COPILOT_HOME: join(home, 'copilot'), PATH: bin + ':/usr/bin:/bin' }, encoding: 'utf8' });

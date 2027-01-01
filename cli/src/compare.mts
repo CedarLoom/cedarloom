@@ -8,7 +8,7 @@ import { openCodeConfig, openCodeInstall } from '@cedarloom/hosts/agent/installs
 import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
-import { hookFreeGit } from '@cedarloom/shared/git';
+import { chain } from '@cedarloom/monitor/inventory/items';
 import { AGY_INSTALL, agyListed, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
@@ -157,9 +157,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
     folders.copilot = inCopilot.folder;
     const bin = onPath(PLUGIN_AGENTS.copilot.program);
     const listing = bin ? started(bin, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
-    let root = process.cwd();
-    try { root = hookFreeGit(root)('rev-parse', '--show-toplevel').trim(); } catch { /* in no repository */ }
-    const hooks = hooksDisabled(copilotHome(), root);
+    const hooks = hooksDisabled(copilotHome(), chain(process.cwd())[0]!);
     agentRows.push(Promise.all([releasing, listing]).then(([{ latest, versionFix }, listed]) => {
       let plugins: unknown;
       try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not read */ }
