@@ -1,0 +1,5 @@
+interface:
+  display_name: "Flow: security review"
+  short_description: "The security review step of a flow run"
+policy:
+  allow_implicit_invocation: false
