@@ -284,7 +284,7 @@ A config of an earlier form, with the projects under `watch`, the key `merge`, a
 
 - `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`.
 - `logLevel`: `"error"`, `"warn"`, `"info"`, `"debug"` or `"off"`, the lines `watcher.log` holds ([Log](index.md#log)).
-- `logDays`: 7 to 365, how long the daily cleanup keeps the log's parts, the lines of `sessions.jsonl`, the [action logs](../monitor.md#action-log), the recorded actions of `actions.jsonl`, the [choices](../monitor.md#choices) of `choices.jsonl`, the task records of `tasks.jsonl`, the unused [inventories](../monitor.md#inventory) and the [salvage folders](scheduled.md#salvage) ([Log](index.md#log)).
+- `logDays`: 7 to 365, how long the daily cleanup keeps the log's parts, the lines of `sessions.jsonl` and `kaizen-auto.jsonl`, the [action logs](../monitor.md#action-log), the recorded actions of `actions.jsonl`, the [choices](../monitor.md#choices) of `choices.jsonl`, the task records of `tasks.jsonl`, the unused [inventories](../monitor.md#inventory) and the [salvage folders](scheduled.md#salvage) ([Log](index.md#log)).
 
 ## Which repositories
 
