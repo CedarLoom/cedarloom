@@ -19,13 +19,13 @@ const folders = (dir: string) => { try { return readdirSync(dir).filter((f) => !
 
 export function copilot(into: Items, { home, config, dirs, managed }: Setup) {
   const root = dirs[0]!, github = join(root, '.github');
-  // Of Claude Code's files Copilot takes the hooks, their switch and the plugin switches.
   const read = new Map<string, Doc>();
   const settingsFile = (file: string, what: string): Doc => {
     const own = json(into, file, what, { parse: parseJsonc });
     read.set(file, own);
     return own;
   };
+  // Of Claude Code's files Copilot takes the hooks, their switch and the plugin switches.
   const claude = (file: string, what: string): Doc => {
     const own = settingsFile(join(root, '.claude', file), what);
     return { hooks: own['hooks'], enabledPlugins: own['enabledPlugins'] };
