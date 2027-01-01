@@ -44,11 +44,11 @@ const PINNED = {
     },
   },
   antigravity: {
-    name: 'Antigravity', version: '1.6.6', file: 'antigravity',
-    url: `https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032/${process.platform === 'darwin' ? 'darwin-arm/cli_mac_arm64' : 'linux-x64/cli_linux_x64'}.tar.gz`,
+    name: 'Antigravity', version: '1.6.7', file: 'antigravity',
+    url: `https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.7-6098544143237120/${process.platform === 'darwin' ? 'darwin-arm/cli_mac_arm64' : 'linux-x64/cli_linux_x64'}.tar.gz`,
     sha512: {
-      'darwin-arm64': 'ZkFxo5SXTK0/4GjMe7OziFr+Lk+vO7ZfHzwpa50tdkqYTXY8XXkgrRB+vTCkn5/lh2EiK40NW8nDgxXy62mvTA==',
-      'linux-x64': 'wJS8JvKOX+GAitncaDYssePTuqAt28dDHaha7naiQIh1Vss09BKBDMlThRsy5cuWZwE3ldV0sbz7tjfIn0nJag==',
+      'darwin-arm64': 'CavKE1UBOybMenEb0FjFohMY5LoaLync71abs5AeV2CI87zcwwoNaA5DzkGarZ2zNtiSJlgriXkwxXDqaKdYUg==',
+      'linux-x64': 'LeIVUNjuv5iyHnxbu0MNrezj3GahrgIcqz/uqy/kK3b8Vyn0RvTXFY9kUiUDS3hGXcvbzaS3yrIFAHRN5Y+6aw==',
     },
   },
   opencode: {
