@@ -2539,7 +2539,6 @@ export const MESSAGE_IDS = [
   'ui.usage.title',
   'ui.usage.unknown',
   'ui.usage.value',
-  'ui.usage.window',
   'ui.view',
   'ui.view.failed',
   'ui.view.missing',
@@ -2680,7 +2679,7 @@ export interface MessagePlaceholders {
   'ui.autonomy.reach': 'reach' | 'tells';
   'ui.autonomy.reach.about': 'reach' | 'stops' | 'tells';
   'ui.autonomy.replay': never;
-  'ui.autonomy.replay.about': 'place';
+  'ui.autonomy.replay.about': never;
   'ui.autonomy.replay.changed': 'action' | 'answer' | 'risk' | 'would';
   'ui.autonomy.replay.hint': never;
   'ui.autonomy.replay.result': 'allow' | 'ask' | 'changed' | 'found' | 'level' | 'notify' | 'replayed';
@@ -5103,7 +5102,6 @@ export interface MessagePlaceholders {
   'ui.usage.title': never;
   'ui.usage.unknown': never;
   'ui.usage.value': 'line' | 'use';
-  'ui.usage.window': 'window';
   'ui.view': 'view';
   'ui.view.failed': never;
   'ui.view.missing': 'part';

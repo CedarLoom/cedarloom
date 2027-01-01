@@ -875,14 +875,6 @@ a.bench-cell:hover {
   padding-block: 4px;
 }
 
-.bench-hidden {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-}
-
 @media (max-width: 56.25em), (pointer: coarse) {
   .bench-pick {
     min-height: 2.5rem;

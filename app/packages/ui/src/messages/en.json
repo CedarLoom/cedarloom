@@ -558,9 +558,7 @@
     ],
     "ui.autonomy.replay": ["What would have happened?"],
     "ui.autonomy.replay.about": [
-      "Compared with your settings as they are today, so a setting you changed since then counts too. ",
-      ["place", "select", { "all": ["A project or an organization with a level of its own keeps it. "], "other": [] }],
-      "Each decision is compared alone; what would have followed is unknown. What the guard decides in a session is not recorded, except the ready label."
+      "Compared with your settings as they are today, so a setting you changed since then counts too. A project or an organization with a level of its own keeps it. Each decision is compared alone; what would have followed is unknown. What the guard decides in a session is not recorded, except the ready label."
     ],
     "ui.autonomy.replay.changed": [["action"], " at ", ["risk"], ": ", ["would"], " instead of ", ["answer"]],
     "ui.autonomy.replay.hint": [
@@ -1968,7 +1966,6 @@
           "started": ["Started"],
           "setting": ["Setting"],
           "suggested": ["Suggested"],
-          "actual": ["Actual"],
           "state": ["State"],
           "fix": ["Fix"],
           "target": ["Target"],
@@ -2010,10 +2007,7 @@
           "effort": ["Effort"],
           "layer": ["Layer"],
           "merges": ["Merges"],
-          "first_try": ["First-try rate"],
           "agents": ["Per agent"],
-          "failed_calls": ["Failed tool calls"],
-          "repeated_calls": ["Repeated tool calls"],
           "jobs": ["Jobs"],
           "day": ["Day"],
           "opened": ["Opened"],
@@ -8408,7 +8402,6 @@
     "ui.usage.title": ["Usage against the lines"],
     "ui.usage.unknown": ["unknown"],
     "ui.usage.value": [["use"], ", new work stops at ", ["line"]],
-    "ui.usage.window": [["window", "select", { "fiveHour": ["5h"], "sevenDay": ["7d"], "other": [["window"]] }]],
     "ui.view": [
       [
         "view",
