@@ -9,6 +9,7 @@
     "./cost": "./src/cost.mts",
     "./export-fields": "./src/export-fields.mts",
     "./inventory": "./src/inventory.mts",
+    "./inventory/chain": "./src/inventory/chain.mts",
     "./merge-cost": "./src/merge-cost.mts",
     "./otel": "./src/otel.mts",
     "./owner-scores": "./src/owner-scores.mts",

@@ -1,8 +1,8 @@
 // What an inventory holds, and the readers every host's inventory shares. The config files read here can hold secrets, so nothing of
 // them passes on but names, versions, scopes and counts: each value goes through name, version, model or effort below, and an error
 // of a file names the file's place, never its text (JSON.parse puts the text in its message).
-import { lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { lstatSync, readdirSync, statSync } from 'node:fs';
+import { basename, join, resolve, sep } from 'node:path';
 import { FRONT_MATTER, readFrontMatter } from '@cedarloom/shared/front-matter';
 import { redact } from '@cedarloom/shared/redact';
 import { readText } from '@cedarloom/shared/skills';
@@ -172,16 +172,3 @@ export function provided(into: Items, at: string, plugin: PluginItem, manifest: 
 }
 // The event maps of a hook file: the one under hooks, the file itself, or, as Antigravity writes them, one per name.
 export const eventMaps = (map: Doc): Doc[] => (isDoc(map['hooks']) ? [map['hooks']] : [map, ...Object.values(map).filter(isDoc)]);
-
-// The real path of a folder, the path itself where it is none.
-export const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
-// cwd and its parents up to the root of its repository by their real paths, the root first; only cwd outside a repository.
-export function chain(cwd: string): string[] {
-  const dirs = [real(cwd)];
-  while (!statSync(join(dirs[0]!, '.git'), { throwIfNoEntry: false })) {
-    const parent = dirname(dirs[0]!);
-    if (parent === dirs[0]) return [real(cwd)];
-    dirs.unshift(parent);
-  }
-  return dirs;
-}

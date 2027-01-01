@@ -3,7 +3,8 @@
 // Its command line is not visible: of --plugin-dir only the folders the caller knows (loaded), of --settings, --mcp-config and --agents nothing.
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
-import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
+import { real } from './chain.mts';
+import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 export const MANAGED = process.platform === 'darwin' ? '/Library/Application Support/ClaudeCode' : '/etc/claude-code';
 const LAYOUT: Layout = { manifest: ['.claude-plugin/plugin.json'], hooks: ['hooks/hooks.json'], mcp: ['.mcp.json'] };

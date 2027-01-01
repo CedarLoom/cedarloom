@@ -8,6 +8,7 @@ import { openCodeConfig, openCodeInstall } from '@cedarloom/hosts/agent/installs
 import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
+import { chain } from '@cedarloom/monitor/inventory/chain';
 import { AGY_INSTALL, agyListed, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
@@ -156,7 +157,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
     folders.copilot = inCopilot.folder;
     const bin = onPath(PLUGIN_AGENTS.copilot.program);
     const listing = bin ? started(bin, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
-    const off = hooksDisabled(process.env);
+    const hooks = hooksDisabled(copilotHome(), chain(process.cwd())[0]!);
     agentRows.push(Promise.all([releasing, listing]).then(([{ latest, versionFix }, listed]) => {
       let plugins: unknown;
       try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not read */ }
@@ -165,7 +166,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
         compared('copilot', 'installed', true, true, ''),
         compared('copilot', 'version', latest, inCopilot.version, versionFix(updateFix())),
         compared('copilot', 'enabled', true, isObject(entry) && typeof entry['enabled'] === 'boolean' ? entry['enabled'] : null, `copilot plugin enable ${PLUGIN}`),
-        compared('copilot', 'hooks', true, off === null ? null : !off, `remove disableAllHooks from ${join(copilotHome(), 'settings.json')}, in plain JSON without comments`),
+        compared('copilot', 'hooks', true, hooks.off === null ? null : !hooks.off, `remove disableAllHooks or disable_all_hooks from ${hooks.file}, in plain JSON without comments`),
       ];
     }));
   }

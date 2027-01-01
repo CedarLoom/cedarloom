@@ -17,10 +17,11 @@ import { program } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
 import { stateFolder } from '@cedarloom/shared/state';
 import { antigravity } from './inventory/antigravity.mts';
+import { chain, real } from './inventory/chain.mts';
 import { claude, MANAGED as CLAUDE } from './inventory/claude.mts';
 import { codex, MANAGED as CODEX } from './inventory/codex.mts';
 import { copilot, MANAGED as COPILOT } from './inventory/copilot.mts';
-import { chain, effort, items, type Items, LISTS, model, type PluginItem, real, type Setup, version } from './inventory/items.mts';
+import { effort, items, type Items, LISTS, model, type PluginItem, type Setup, version } from './inventory/items.mts';
 import { MANAGED as OPENCODE, opencode } from './inventory/opencode.mts';
 
 // unread: the places of the files that did not parse, whose items are missing.
