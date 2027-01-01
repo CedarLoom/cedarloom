@@ -1,6 +1,6 @@
 // What the watcher's modules share (cedarloom.mts runs the watcher): the job and config types, the state files, the log, child
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
-import type { RunState, Stage } from '@cedarloom/flow/journal';
+import type { RunState } from '@cedarloom/flow/journal';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,8 +11,7 @@ import type { AccountProviderName } from '@cedarloom/contracts/accounts';
 import { type Notice, notice } from '@cedarloom/contracts/notify';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Lines } from '@cedarloom/hosts/agent/contract';
-import type { SessionLink } from '@cedarloom/contracts/session';
-import type { Check, CheckState, HostAnswers, OwnedRepository, StoppedJob } from '@cedarloom/contracts/tracker';
+import type { Check, HostAnswers } from '@cedarloom/contracts/tracker';
 import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { execFree } from '@cedarloom/shared/free-loop';
 import { hookFreeGit } from '@cedarloom/shared/git';
@@ -22,7 +21,7 @@ import { hosted, posting } from '@cedarloom/providers/registry';
 import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { dataFolder, stateFolder } from '@cedarloom/shared/state';
-import type { Machine, Room } from './capacity.mts';
+import type { Machine } from './capacity.mts';
 import type { Noticed } from './unsent-steps.mts';
 import { checkKey, ownChecks, superseded } from '@cedarloom/config/merge';
 import { BRANCH, keep } from '@cedarloom/config/policy';
@@ -32,15 +31,14 @@ import { agentPost } from '@cedarloom/shared/thread';
 import { ASKS_ALL, Refused, resolveConfig, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
 import type { DiskUse } from './disk-use.mts';
 import type { Pull } from './events.mts';
-import type { Incident } from './machine.mts';
-import { type Limits, type Mode, isLeftAlone, type Priority, type Scope, type Source, type Start, type Watch, watchedEntries } from '@cedarloom/shared/order';
+import { type Limits, type Mode, isLeftAlone, type Priority, type Scope, type Start, type Watch, watchedEntries } from '@cedarloom/shared/order';
 import type { Caps } from './caps.mts';
 import type { AnyCandidate, ServerPools } from './model-servers.mts';
 import type { FableFallback } from '@cedarloom/config/model-pick';
 import type { Resolved } from '@cedarloom/config/resolve';
-import type { Metric, Metrics } from '@cedarloom/shared/metrics';
-import type { Cause, Event, WaitCause } from '@cedarloom/shared/task-record';
-import { type DefaultHead, type Green, headState, isRed, type PushOnly, watchable } from './watch.mts';
+import type { Metric } from '@cedarloom/shared/metrics';
+import type { Event } from '@cedarloom/shared/task-record';
+import { type DefaultHead, headState, isRed, type PushOnly, watchable } from './watch.mts';
 import type { OwnerLists } from './merge/hold.mts';
 import type { Pr } from './records/pull-request.mts';
 import { RELEASE_PROVIDERS } from './merge/release.mts';
@@ -48,47 +46,9 @@ import { processCwds } from './resources.mts';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { sameRepo } from '@cedarloom/shared/repository';
 
-// pr: its pull request; left: the head a follow-up's worktree held at a clean end, else the commits its worker made there (starts/made-commits.mts madeIn), which its pull request's flow run takes
-// (runs/checks-gate.mts followUpOf); cut: when a follow-up ended any other way, so what it pushed may be a part (ISO); issue: the ready issue its flow run builds;
-// outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
-// was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
-// reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); lifts: it got the reply to a question whose needs-human label is still to come off (countJob); count: its count comment while not yet posted; counted: once posted;
-// handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
-// ended: `stop` found it already not running, keeping its result for the next poll;
-// sessionProvider: the session provider it started in, which status, stop and cleanup use; outOfTime: the watcher stopped it at its cap (capped), or as stalled (stalled); followUp: a follow-up
-// worker the watcher started on pr; conflict: its follow-up merges the base in; begun: a continued run's own start, its continue (ISO); launched: right before the call that started or continued its run (ISO), which no output of the run precedes;
-// queued: its flow run's issue came from the owner's queue and has no ready label; tracker: the outside tracker
-// that holds that issue (providers.issueMap), where it is read, claimed, commented on and closed, and key: its reference is KEY-number; role: what admitted() started it on, which its continuation takes again;
-// limited: it stopped at its agent's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
-// continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
-// refused: its status read it as a start its agent refused; caps: its own usage cap per metric (metrics.mts capsOf), which the owner's
-// cap of its task replaces or multiplies (caps.mts); used: its usage per metric switched on, as the last poll that found it running
-// read it; capped: the watcher stopped it as one out of time once its usage of metric passed cap, its cap in force; overridden: the
-// owner's cap of its task applied to it, which its ended event marks; continued: the next run on its pull request took over its worktree and job folder
-// (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names; requested: a follow-up
-// that answers trusted text or a reply to a question, or a run that continues such a capped follow-up (cappedRun), whose cap stop
-// never takes a default; causes: what made a follow-up start, which its ended event names (records/cause.mts); version: the CedarLoom version of the watcher that started it, which its ended event names;
-// waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree;
-// stall: a worker's active minutes without progress after which it stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
-// progress (ISO); lastOutput: when its agent last put anything out, as its status named it on the last poll (ISO), none where that poll read none; maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
-// follow-up past a hard memory threshold (throttleFollowUps) until readings recover; pauseSpent: it was resumed after PAUSE_LIMIT
-// paused, and is not paused again. regenerate: a regenerate job's base tip, the generated files it regenerates (neither base nor files
-// where it runs the followUp.redCiFix commands), the count comment its push posts and, once it failed, why (startRegenerate, startRedFix); it runs no agent. cancelled: ended by
-// `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json). moved: why
-// a follow-up whose branch went on without it was stopped (poll/pull.mts stopMoved; stopped set too). flow: the flow run, agent step and occurrence of that
-// step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event, and handOff where its provider took no worktree: the origin branch and head it started at, in a worktree of
-// its provider's (runs/push.mts handOff); critical: of a build of a run below critical, the models the class critical
-// builds it on (runs/briefs.mts criticalModels); it records no run of its own and its end opens no pull request. unlisted: its
-// repository's owner lists it no more and its stop failed (repositories.mts endUnlisted). unended: its stop past a limit could not
-// confirm its processes ended (poll/job-poll.mts withinLimits). halted: when its stop past a limit ended it (ISO), none while that stop
-// failed. slotless: a taken step job whose work closed, whose take holds no slot
-// (runs/taken-steps.mts stepClosed).
-// noted: the generation of its take up to which a worker's brief holds its notes (records/notes.mts).
-// spent: its tokens as its last usage read weighs them (week.mts). starting: its session provider starts it now, so it holds its slot under a stand-in id, and jobs.json does not list it yet.
-export type Job = { job: string; starting?: true; sessionProvider: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; cut?: string; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; launched?: string; issue?: number; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; cleanupKept?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; unended?: true; halted?: string; stalled?: true; branch: string; started: string; lifts?: true; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; unlisted?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; spent?: { tokens: number; sessions: string[] }; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; causes?: Cause[]; version?: string; waitedOut?: true; paused?: true; pauseSpent?: true; stall?: number; state?: string; lastProgress?: string; lastOutput?: string; maxGap?: number; regenerate?: { base?: string; files: string[]; count: string; why?: string }; takenAt?: string; released?: string; noted?: number; slotless?: true; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind: 'build' | 'review' | 'follow-up'; critical?: string[]; asks?: true; reviewCommand?: { against: string | null }; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
-// A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
-// until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
-type Wait = { cause: WaitCause; from: string; to?: string };
+// The types of these two stand in records/types.mts.
+import type { Job, Memory } from './records/types.mts';
+export type { Job, Memory };
 export type Candidate = { agent: Agent; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
@@ -99,6 +59,8 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 export type Role = { build: Build; risk?: Risk; session?: string; noModelServer?: true; fix?: true; critical?: true; retry?: true; judge?: true; override?: true };
 export type Config = Watch & { files: { user?: string }; workers: Resolved['workers']; sources: Resolved['sources']; branchRules: OwnBranchRules; agents: Agent[]; grades: Grades; kaizen: Resolved['kaizen']; monitor: { scripts: boolean; issues: boolean }; containerEngine: string | null; modelServers: Record<string, string>; ignored: string[]; errors: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; reviewFindings: ReviewFindings | null; decisions: { target: DecisionTarget }; sensitivePaths: string[]; generated: string[]; ownerPaths: OwnerPaths; trustedAuthors: string[]; reviewBots: { logins: string[] }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean }; hooks: Resolved['hooks']; chat: Resolved['chat']; resumeOnReply: boolean; stacks: boolean; labels: Labels; priority: Priority | null; workMode: Mode | null; autonomy: { level: string }; answers: Answers; scopes: Record<Scoped, ActionScope>; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; maxTokensPerWeek: number | false; mergeHours: string | false; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: { cleanupTime: string; logLevel: LogLevel; logDays: number } };
 export const HOUR = 60 * 60_000;
+// The time (ISO) 90 days ago, before which the watcher's stores drop their records.
+export const recordsSince = () => new Date(Date.now() - 90 * 24 * HOUR).toISOString();
 // The formats of the files a step's worker writes, which its brief names.
 export const WORKER_FILES = join(PLUGIN, 'instructions/worker-files.md');
 export const MISHAP = fileURLToPath(new URL('../../monitor/src/mishap.mts', import.meta.url));
@@ -275,12 +237,23 @@ function applyCancellation(job: Job, c: Job) {
   delete job.paused;
   delete job.stage;
 }
+// The cancellations jobs.json holds on disk: of gives a job's, merge puts each into jobs that lack it. Call both under the file's lock.
+function cancellations(disk: Job[]) {
+  const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+  const of = (job: Job) => cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+  const merge = (jobs: Job[]) => {
+    for (const job of jobs) {
+      const c = of(job);
+      if (c && !job.cancelled) applyCancellation(job, c);
+    }
+  };
+  return { of, merge };
+}
 // Checks disk jobs.json under its lock for an external `cedarloom cancel` of job and merges it into job; returns true when cancelled.
 export function syncCancelled(job: Job): boolean {
   if (job.cancelled && job.stopped) return true;
   return edited(JOBS, () => {
-    const cancelled = new Map(readJson<Job[]>(JOBS, []).filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
-    const c = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+    const c = cancellations(readJson<Job[]>(JOBS, [])).of(job);
     if (!c) return false;
     applyCancellation(job, c);
     return true;
@@ -290,15 +263,9 @@ export function syncCancelled(job: Job): boolean {
 // cancelled without overwriting disk state (preserving every concurrent sibling cancellation).
 export function replaceJobIfNotCancelled(jobs: Job[], oldJob: Job, nextJob: Job): boolean {
   return edited(JOBS, () => {
-    const disk = readJson<Job[]>(JOBS, []);
-    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
-    const c = cancelled.get(oldJob.job) ?? (oldJob.first === undefined ? undefined : cancelled.get(oldJob.first));
-    for (const job of jobs) {
-      const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
-      if (!m || job.cancelled) continue;
-      applyCancellation(job, m);
-    }
-    if (c) return false;
+    const cancelled = cancellations(readJson<Job[]>(JOBS, []));
+    cancelled.merge(jobs);
+    if (cancelled.of(oldJob)) return false;
     const idx = jobs.indexOf(oldJob);
     if (idx !== -1) jobs[idx] = nextJob;
     writeJson(JOBS, jobs);
@@ -308,15 +275,9 @@ export function replaceJobIfNotCancelled(jobs: Job[], oldJob: Job, nextJob: Job)
 // Atomically appends a follow-up worker continuing a set-aside job unless that set-aside job was cancelled on disk; returns false when cancelled.
 export function commitWaitedOutContinuation(jobs: Job[], waitedOutJob: Job, nextJob: Job, onCommit: () => void): boolean {
   return edited(JOBS, () => {
-    const disk = readJson<Job[]>(JOBS, []);
-    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
-    const c = cancelled.get(waitedOutJob.job) ?? (waitedOutJob.first === undefined ? undefined : cancelled.get(waitedOutJob.first));
-    for (const job of jobs) {
-      const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
-      if (!m || job.cancelled) continue;
-      applyCancellation(job, m);
-    }
-    if (c) return false;
+    const cancelled = cancellations(readJson<Job[]>(JOBS, []));
+    cancelled.merge(jobs);
+    if (cancelled.of(waitedOutJob)) return false;
     onCommit();
     jobs.push(nextJob);
     writeJson(JOBS, jobs.filter((j) => !j.starting));
@@ -331,14 +292,7 @@ export function writeJobs(jobs: Job[]) {
     const kept = new Set(jobs.map((j) => j.job));
     const left = disk.findLast((j) => outsideSandbox(j) && !kept.has(j.job));
     if (left) writeJson(UNSANDBOXED, { job: left.job, until: new Date().toISOString() });
-    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
-    if (cancelled.size) {
-      for (const job of jobs) {
-        const c = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
-        if (!c || job.cancelled) continue;
-        applyCancellation(job, c);
-      }
-    }
+    cancellations(disk).merge(jobs);
     writeJson(JOBS, jobs.filter((j) => !j.starting));
   });
 }
@@ -384,7 +338,7 @@ function queueNotice(id: string, kind: string, body: string, repo: string, n: nu
   let all: Noticed;
   try { all = readJson<Noticed>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return false; }
   if (all[id] !== undefined) return false;
-  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  const since = recordsSince();
   all = Object.fromEntries(Object.entries(all).filter(([, step]) => (typeof step === 'string' ? step : step.at) >= since));
   // An outside tracker's issue has no page of the repository provider.
   const url = n === null || mappedOf(repo) ? undefined : repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n });
@@ -503,32 +457,6 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
     return headState(checks, prChecks(repo), repo, repositoryOf(repo));
   } catch { return { state, pushOnly: null, failed: null }; }
 }
-// seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
-// labelled: the repositories whose labels the watcher read; alerted: when each repository's alerts were last read; issuesRead:
-// when each repository's ready issues were last read; asked: a `poll` came since the last poll began; beat: writes the watcher's sign of life and ends it where a stop is pending (loop.mts); save: writes the round's jobs before that end;
-// discovered: each watched owner's repository listing and when it was read; cleaned: when the last cleanup started; logins: the
-// watcher's login at each repository and issue provider it read (branch-rules.mts loginAt, issueLoginAt); unanswered: each needs-human pull request that waits, by the state it was last read at (its updatedAt, merge
-// state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each label the watcher knows is there, by repository and name;
-// labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; retried: whether each issue has the watcher's retry comment, by issue, and the updatedAt it was read at; red: each repository whose
-// default branch was red at its last read, with that commit, checked: its rerun was decided, unread: the polls that could not read its runs, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix flow run started; empty: the repositories logged as having no commits;
-// reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); enqueued: the head the watcher last
-// enqueued of each pull request whose base requires a merge queue, by <repo>#<n>; stale: the head of each such pull request that a stale test merge
-// holds, and since when (merge-pull.mts); conflicts: each pull request whose real conflict waits for CARE_TRIGGER, by the state it was read at and the line it left (starts/pull-follow-up.mts); left: the head the watcher last took each out of the queue at, when, and when it had read the verdicts and the texts before that (merge-queue.mts); fronted: the head at which the watcher moved each fix of a queue fault from its place in the queue to the front (poll/queue-faults.mts); queueless: when each base, by <repo> <branch>, was last read to require no merge queue; unobjected: the updatedAt at which each pull request was last read to have no new objection, and undrafted: the objections for which the host made each no draft (merge/objection.mts); stopped: per pull request, by <repo>#<n>, what the host said of the jobs of its red checks, and when (starts/lost-runner.mts); prFiles: the files each open pull request
-// changes, by key(repo, n), and the head they were read at; openBefore: the pull requests of each repository seen open since a poll last compared them with a list that holds all (pollRepo), by its name in lower case; trees: the files of each repository with areas, by its name in lower case,
-// and the default branch's head they were read at; scoped: each watched repository at its last read, by its name in lower case:
-// the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-human, read as a
-// start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits; refused: the
-// agents that refused a worker's start or work, each with its reason and when: a refused start (exit 3) gets no start for an hour
-// after, refused work (at null) none until the watcher restarts; noResult: per agent, its
-// workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; idle: per job, since when it
-// waits (capacity.mts idleJobs); unread: the polls in a row whose machine reading failed; sessionSeen: per cl:session
-// pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
-// worktree is known (staleSession's seen); clock: when the last poll began; slept: how long the computer slept in the waits since then (ms); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched);
-// lastReady: the source of the last ready issue whose worker started (startAll), unset until one starts in this watcher run;
-// late: the repositories (lower case) whose reads run on beside the loop, as their host has not answered in time (read-ahead.mts), and came: those whose reads came since, for their turn;
-// metRules: per <repo> <head commit> whose commits break no branch rule, the rules asked and what was not checked (merge/rule-check.mts);
-// pollMs: the poll interval, which a test may shorten (poll/loop.mts run); reads: each repository meant to be read, by its name in lower case (RepoRead).
-export type Memory = { reads?: Map<string, RepoRead>; archived?: Set<string>; pollMs?: number; save?: () => void; late?: Set<string>; came?: [string, string | undefined][]; metRules?: Map<string, { asked: string; unchecked: string[] }>; open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; heads?: Map<string, { oid: string; state: CheckState; at: string }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; beat?: () => void; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; since?: number; checked?: true; unread?: number; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; stale?: Map<string, { head: string; since: number }>; conflicts?: Map<string, { state: string; line: string | undefined }>; left?: Map<string, { head: string; at: number; verdicts: number; texts: number }>; fronted?: Map<string, string>; queueless?: Map<string, number>; unobjected?: Map<string, string>; undrafted?: Map<string, string[]>; stopped?: Map<string, { id: string; at: number; jobs: StoppedJob[] | null; after: string[]; cancelled: boolean }>; prFiles: Map<string, { head: string; files: string[] }>; openBefore?: Map<string, number[]>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, { why: string; at: number | null }>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; idle?: Map<string, number>; unread?: number; serverPools?: ServerPools; clock?: number; slept?: number; polled?: number; cleaned?: number; logins?: Map<string, string>; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; lastReady?: Source; machine: { incident: Incident | null; room?: Room & { at: number } } };
 // CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
 const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
   gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
@@ -544,8 +472,6 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 // routed() divides each agent's urgency by.
 // handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
-// A repository the watcher reads, for poll.json: at: when its poll last succeeded; error: why the newest one failed.
-type RepoRead = { repo: string; at?: number; error?: string | undefined };
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
 // answers: the host's answers the pages need of it (HostAnswer in contracts/tracker). cut: it has more open pull requests than were read.
 export type PolledEntry = { archived?: true; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerPaths?: OwnerLists; reviewBots?: string[]; cut?: boolean; answers?: HostAnswers };
@@ -587,7 +513,7 @@ export function rerunRefused(repo: string, n: number | null, head: string) {
 }
 // Records one more, before it runs. A write that fails throws, so nothing is started.
 export function rerunRecorded(repo: string, n: number | null, head: string, run?: number) {
-  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  const since = recordsSince();
   edited(RERUNS, () => {
     const all = readJson<Record<string, Rerun[]>>(RERUNS, {});
     all[rerunKey(repo, n)] = [...(all[rerunKey(repo, n)] ?? []), { head, at: new Date().toISOString(), ...(run === undefined ? {} : { run }) }];
@@ -605,7 +531,7 @@ export function noTriesOf(repo: string, n: number): string[] | null {
 // among the first MAX_NO_TRIES. A pull request keeps all its records while one is newer than 90 days, for the same reason.
 export function noTried(repo: string, n: number, job: string, count: string) {
   const k = key(repo, n);
-  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  const since = recordsSince();
   edited(NO_TRIES, () => {
     const all = readJson<Record<string, NoTried[]>>(NO_TRIES, {});
     if ((all[k] ?? []).some((r) => r.job === job)) return;
@@ -734,10 +660,11 @@ export function watchedClones(): { repo: string; clone: string }[] {
     return isClone(repo, path) ? [{ repo, clone: cloneDir(repo, path) }] : [];
   });
 }
-// The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; ended: the log line of its end, or the
-// watcher runs, as ISO (at); level: the log level start gave them; version: the plugin version they run; polled: when its last poll ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest sign of life (loop.mts); ended: the log line of its
-// end; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
-// machine-wide memory, compressor, load and disk readings after its last poll.
+// The watcher's process (once it runs) and its supervisor's, each with its start time as the system gives it (started) and, once the
+// watcher runs, as ISO (at); level: the log level start gave them; version: the plugin version they run; polled: when its last poll
+// ended, or the watcher's before it until its first; began: when the round that runs now began, absent between rounds; beat: its newest
+// sign of life (loop.mts); ended: the log line of its end; scopes: each scope's use against its limits after its last poll (scopesNow);
+// machine: the machine-wide memory, compressor, load and disk readings after its last poll.
 export type Proc = { pid: number; started: string; at?: string };
 export type Watcher = Partial<Proc> & { level?: LogLevel; version?: string; polled?: string; began?: string; beat?: string; ended?: string; failed?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };
 // One that exited is not up while it waits to be reaped, which nothing does in a container without an init.

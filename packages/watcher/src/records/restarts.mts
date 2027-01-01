@@ -1,6 +1,6 @@
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 import { join } from 'node:path';
-import { DIR, edited, HOUR, key, log, message, readJson, writeJson } from '../common.mts';
+import { DIR, edited, key, log, message, readJson, recordsSince, writeJson } from '../common.mts';
 import { type Restart, RESTART_SLACK } from '../merge/comments.mts';
 
 const RESTARTS = join(DIR, 'restarts.json');
@@ -14,7 +14,7 @@ export function restartsOf(repo: string, n: number): Restart[] | null {
 // is one no count reads.
 export function restarted(repo: string, n: number, named: Omit<Restart, 'at'>) {
   const k = key(repo, n);
-  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  const since = recordsSince();
   const record = { ...named, at: new Date(Date.now() - RESTART_SLACK).toISOString() };
   try {
     // Under its lock: one file holds every pull request's records, and a second watcher's write must not drop this one's.

@@ -55,7 +55,7 @@ export type Room = Pick<Decision, 'limit' | 'limitedBy' | 'reason'> & { other: T
 
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 const MiB = 2 ** 20;
-const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+export const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 
 const count = (text: string, pattern: RegExp, what: string): number => {
   const n = Number(pattern.exec(text)?.[1] ?? NaN);

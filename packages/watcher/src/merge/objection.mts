@@ -2,7 +2,7 @@
 // request a draft, which no merge and no merge queue takes, and ready again once it is settled. A draft anybody else made stays theirs.
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { comment, DIR, edited, HOUR, key, message, note, type Poll, readJson, repositoryOf, writeJson } from '../common.mts';
+import { comment, DIR, edited, key, message, note, type Poll, readJson, recordsSince, repositoryOf, writeJson } from '../common.mts';
 import type { PullAct } from '../poll/pull-poll.mts';
 import type { Pr, Text } from '../records/pull-request.mts';
 import { passing } from '../starts/lost-runner.mts';
@@ -21,12 +21,11 @@ function record(repo: string, n: number, made: Drafted | undefined) {
   });
 }
 // The oldest date a record may have that nothing else keeps.
-const oldest = () => new Date(Date.now() - 90 * 24 * HOUR).toISOString();
 // Removes the records of repo that are ready again for 90 days, or older than that with their pull request closed (closed): an open draft
 // stays the watcher's own however old. One it cannot tell stays, and the first such error is thrown after the others. One another process
 // wrote again meanwhile stays too.
 export function pruneDrafts(repo: string, closed: (pr: number) => boolean): void {
-  const since = oldest();
+  const since = recordsSince();
   const errors: unknown[] = [];
   for (const [id, made] of Object.entries(readJson<Record<string, Drafted>>(DRAFTS, {}))) {
     const n = Number(id.slice(id.lastIndexOf('#') + 1));
@@ -59,7 +58,7 @@ export function ownDraft(poll: Poll, repo: string, pr: Pr): Drafted | null {
       return null;
     }
     const at = repositoryOf(repo).pullRequestDraftedAt(repo, pr.number);
-    return (at === null ? made.at >= oldest() : Date.parse(at) <= Date.parse(made.at) + DRAFT_SLACK) ? made : null;
+    return (at === null ? made.at >= recordsSince() : Date.parse(at) <= Date.parse(made.at) + DRAFT_SLACK) ? made : null;
   } catch (e) {
     note(poll, `${repo}#${pr.number} draft`, `not read who made it a draft, left alone: ${message(e)}`, 'warn');
     return null;
