@@ -32,7 +32,6 @@ import {
   oneAtATime,
   lastTriage,
   triageRuns,
-  autonomyFull,
   report,
   resources,
   resourcesPast,
@@ -54,7 +53,6 @@ import { writes } from './session.ts';
 // GET /api/choices/as: the decisions of the last 30 days another level of autonomy would have answered otherwise, one replay at a time.
 // GET /api/triage: the last triage of a repository's open tickets.
 // POST /api/triage-run: triages a repository's open tickets, one run per repository at a time; GET reads its latest.
-// GET /api/autonomy-full: whether the level of autonomy is full, under which the watcher asks the owner nothing.
 export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -78,9 +76,6 @@ export const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): 
   );
   routes.post('/api/triage-run', { schema: { body: BODIES.triageStart, response: run } }, async ({ body }, reply) =>
     answer(reply, { ok: true, value: triaging.start(body) }),
-  );
-  routes.get('/api/autonomy-full', read(BODIES.autonomyFull), async (_req, reply) =>
-    answer(reply, await autonomyFull(exec)),
   );
 };
 
@@ -224,7 +219,8 @@ export const measureRoutes = (
   );
 };
 
-// GET /api/thresholds: what makes an entry ask for the owner. GET /api/attention: the owner's seen and resolved marks.
+// GET /api/thresholds: what makes an entry ask for the owner, and whether autonomy is full.
+// GET /api/attention: the owner's seen and resolved marks.
 // POST /api/attention marks entries seen or resolved, or restores them; only checked entry ids reach the command line.
 // GET /api/models: the owner's model overrides. GET /api/model-choices: what an issue's class allows. POST /api/models sets
 // or clears one as the app's: only an issue reference and texts of the choices' form reach the command line.

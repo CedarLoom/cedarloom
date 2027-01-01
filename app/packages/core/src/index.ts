@@ -79,8 +79,6 @@ export {
   ChoicesDocument,
   ChoicesMade,
   ChoicesReplayed,
-  ConfigFull,
-  AutonomyFull,
 } from './choices.ts';
 export {
   ExtensionActionPath,

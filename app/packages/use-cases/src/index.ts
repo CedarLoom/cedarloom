@@ -45,7 +45,6 @@ export {
   triageRuns,
   mishapLog,
   logLines,
-  autonomyFull,
   resources,
   resourcesPast,
   runCliFix,
