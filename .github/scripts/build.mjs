@@ -27,8 +27,9 @@ const DIST = join(root, 'dist');
 // Each host by its bundle's folder. Every file no host names as its own is shared.
 const BUNDLES = Object.fromEntries(Object.values(FACTS).map((host) => [host.bundle, host]));
 const HOSTS = Object.keys(BUNDLES);
-// What no bundle holds: the tests, installed packages and the list of the file size check.
-const LEFT_OUT = ['test/', 'node_modules/', 'file-size-baseline.json'];
+// What no bundle holds: installed packages and what nothing reads at runtime (tests, evals, schema parts, the flow template schema,
+// the old changelog, the list of the file size check).
+const LEFT_OUT = ['test/', 'evals/', 'schema/', 'src/flow-template.schema.json', 'CHANGELOG.md', 'node_modules/', 'file-size-baseline.json'];
 const TEXT = /\.(?:md|json|toml|ya?ml|txt)$/;
 
 const under = (path, list) => list.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));

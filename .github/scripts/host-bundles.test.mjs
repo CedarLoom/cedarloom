@@ -39,6 +39,15 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
   assert.deepEqual(readdirSync(join(out, '.github'), { recursive: true }).sort(), ['plugin', 'plugin/marketplace.json']);
 });
 
+test('no host bundle holds what nothing reads at runtime', () => {
+  // Read from disk: the file lists build returns skip LEFT_OUT themselves.
+  for (const host of Object.keys(manifests)) {
+    const files = readdirSync(join(out, 'plugins', host), { recursive: true });
+    assert.deepEqual(files.filter((f) => /^(?:node_modules\/@cedarloom\/[^/]+\/)?(?:evals|schema|CHANGELOG\.md|src\/flow-template\.schema\.json)(?:\/|$)/.test(f)), [], host);
+    assert.ok(files.includes('node_modules/@cedarloom/config/src/cedarloom.schema.json'), host);
+  }
+});
+
 test('the Copilot bundle runs the guard on each tool the host file names', () => {
   const { hooks } = JSON.parse(readFileSync(join(out, 'plugins/copilot/copilot/hooks.json'), 'utf8'));
   assert.deepEqual(hooks.preToolUse.filter((h) => h.bash.includes('hooks/guard/guard.')).map((h) => h.matcher).sort(), [
