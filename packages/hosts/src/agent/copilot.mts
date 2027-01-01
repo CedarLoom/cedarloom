@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { copilot as host, hooksDisabled, WORKFLOW_TOOLS } from '../copilot.mts';
 import type { WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { firstSession, isObject, lastJson, SESSION_ID, text, toolCall, unknown } from './usage.mts';
+import { firstSession, lastJson, SESSION_ID, text, toolCall, unknown } from './usage.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // auto lets Copilot's own safety review approve what it judges safe; a hook's deny holds in both modes.
 const flags = ({ mode, model, effort }: Worker) => [

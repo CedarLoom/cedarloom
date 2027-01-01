@@ -8,7 +8,8 @@ import { isYes, offerRules, type Terminal } from './host-offers.mts';
 import { entryNames, pluginScript, type Resolved } from './plugin.mts';
 import { started } from './process.mts';
 import { userDoc } from './user-config.mts';
-import { isObject, same } from './values.mts';
+import { same } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type App = { client: string; key: unknown; approve?: boolean };
 const DOCS = 'https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/sandbox.md#your-approval';

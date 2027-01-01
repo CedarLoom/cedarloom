@@ -1,7 +1,7 @@
 import { focusManager, type Query, type QueryClient, type QueryFilters, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { type EventStream, eventStream } from './event-stream.ts';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 // The reads each of the server's events changes; the stream's opening changes all, as no event tells of a change while
 // it was closed.

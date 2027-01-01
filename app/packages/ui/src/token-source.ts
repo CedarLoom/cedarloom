@@ -1,6 +1,6 @@
 import type { JsonValue, SchemaNode } from '@cedarloom/core';
 import { compiled } from './setting-draft.ts';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 /** Where a token or key is read from: a file, a command that prints it, or an app that mints it. */
 export type TokenBy = 'file' | 'command' | 'app';
@@ -113,7 +113,7 @@ const commandDraft = (command: JsonValue | undefined): TokenDraft | null => {
 };
 
 const appDraft = (app: JsonValue | undefined): TokenDraft | null => {
-  if (!isObject(app)) return null;
+  if (!isObject<JsonValue>(app)) return null;
   const { client, key: source, approve, ...others } = app;
   const key = tokenDraftOf(source);
   if (key === null || Object.keys(others).length > 0) return null;
@@ -132,7 +132,7 @@ const sourceDraftOf = (value: Record<string, JsonValue>): TokenDraft | null => {
 /** What the fields start with for a source the scope holds, empty for none; null for one the fields cannot hold as it is, such as one
  * with a key they do not show. `addressed` reads the address of an endpoint beside it. */
 export const tokenDraftOf = (value: JsonValue | undefined, addressed = false): TokenDraft | null => {
-  if (!isObject(value)) return NO_TOKEN;
+  if (!isObject<JsonValue>(value)) return NO_TOKEN;
   if (!addressed) return sourceDraftOf(value);
   const { [ADDRESS]: baseUrl, ...source } = value;
   if (baseUrl !== undefined && typeof baseUrl !== 'string') return null;
@@ -179,6 +179,6 @@ export const tokenDraftValue = (forms: TokenForms, draft: TokenDraft): JsonValue
   const { endpoint } = forms;
   if (endpoint === null) return sourceValue(forms, draft);
   const source = draft.by === '' ? {} : sourceValue(forms, draft);
-  if (!isObject(source) || !fitsText(addressForm(endpoint, draft), draft.baseUrl)) return undefined;
+  if (!isObject<JsonValue>(source) || !fitsText(addressForm(endpoint, draft), draft.baseUrl)) return undefined;
   return { [ADDRESS]: draft.baseUrl, ...source };
 };

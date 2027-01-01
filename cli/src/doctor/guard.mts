@@ -9,7 +9,8 @@ import { LOCK_FOLDER } from '@cedarloom/hosts/host';
 import { type Check, type CheckModule, line } from '../doctor.mts';
 import { configuredHosts, installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, scriptIn, stateFolder } from '../plugin.mts';
 import { started } from '../process.mts';
-import { HOUR, isObject, printable } from '../values.mts';
+import { HOUR, printable } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The agents that load the plugin from a clone, which cedarloom update does not repair.
 const CLONED: readonly unknown[] = ['opencode'];

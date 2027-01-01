@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, words } from './prose.mts';
 import { byAgent } from './thread.mts';
+import { isObject } from './is-object.mts';
 
 // The heading of the comment that posts a worker's question on a pull request.
 export const QUESTION = 'CedarLoom follow-up question:';
@@ -30,8 +31,6 @@ export const QUESTION_SHAPE = '`{"text": "<question>", "options": {"A": {"label"
 
 // Quotes every CommonMark line ending (\r\n, lone \r, or \n) so untrusted text cannot break out of a blockquote.
 export const quote = (text: string) => text.split(/\r\n?|\n/).map((line) => `> ${line}`).join('\n');
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // Parses and validates a worker's result.question object; refuses strings and any invalid option or recommendation.
 export function parseQuestion(raw: unknown): Question {

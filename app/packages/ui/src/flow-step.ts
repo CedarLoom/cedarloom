@@ -1,6 +1,6 @@
 import { TRANSITION_OUTCOMES } from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 export type FlowStep = components['schemas']['FlowShowResult']['template']['steps'][number];
 export type FlowCheck = components['schemas']['FlowShowResult']['extensionChecks'][number];

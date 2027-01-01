@@ -6,8 +6,9 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
 import { verifyPlaceholders } from './flow-placeholders.mts';
-import { type FlowChain, isChain, isObject, parseFlowTemplateStructure, validateChain, type ValidateFlowOptions, validateFlowTemplate } from './flow-schema.mts';
+import { type FlowChain, isChain, parseFlowTemplateStructure, validateChain, type ValidateFlowOptions, validateFlowTemplate } from './flow-schema.mts';
 import { type FlowStep, type FlowTemplate, FlowValidationError } from './flow-steps.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const MAX_FLOW_BYTES = 256 * 1024;
 const MAX_INSTRUCTION_BYTES = 64 * 1024;

@@ -21,7 +21,7 @@ import { FlowInspector } from './flow-inspector.tsx';
 import { FlowPreviewBody } from './flow-preview-modal.tsx';
 import type { paths } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 const HASH_1 = '1'.repeat(64);
 const HASH_2 = '2'.repeat(64);

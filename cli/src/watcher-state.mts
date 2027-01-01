@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stateFolder } from './plugin.mts';
-import { isObject } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's packages/watcher/src/common.mts): the newest
 // line it logged of a key since it started, at any level, with its time, the text after the key and what it says is held (start: a

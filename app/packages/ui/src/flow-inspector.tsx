@@ -24,7 +24,7 @@ import { text } from './message.ts';
 import { STEP_ID_FIELD, parseNum, Field, Select, IdField } from './flow-fields.tsx';
 import { type KindProps, KindFields } from './flow-kind-fields.tsx';
 import { WHEN_LABELS, WhenFields } from './flow-when-fields.tsx';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 // A new transition: an outcome the step may still route (freeOutcomes: ok and fail alone for a parallel or fanOut step), and its target.
 const AddTransition = ({

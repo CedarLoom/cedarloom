@@ -3,6 +3,7 @@
 // or mcp__<server and tool> where the host does not tell the two apart.
 import { fileURLToPath } from 'node:url';
 import type { GuardTool, ToolInputs } from '@cedarloom/config/guard-rules';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const PREFIX = 'mcp__';
 export const isMcp = (tool: unknown): tool is string => typeof tool === 'string' && tool.startsWith(PREFIX);
@@ -49,11 +50,10 @@ const isFor = ({ tool }: GuardTool, names: { name: string; server: string }[]) =
 };
 
 type Input = Record<string, unknown>;
-const isRecord = (value: unknown): value is Input => value !== null && typeof value === 'object' && !Array.isArray(value);
 // The values an input holds, through the lists on the way of a dotted name.
 const valuesAt = (value: unknown, [key, ...rest]: string[]): unknown[] => {
   if (key === undefined) return value === undefined || value === null ? [] : [value];
-  return (Array.isArray(value) ? value : [value]).flatMap((one) => (isRecord(one) && Object.hasOwn(one, key) ? valuesAt(one[key], rest) : []));
+  return (Array.isArray(value) ? value : [value]).flatMap((one) => (isObject(one) && Object.hasOwn(one, key) ? valuesAt(one[key], rest) : []));
 };
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((one) => typeof one === 'string');
 // The texts of an input. One of another kind is a call the guard cannot check.
@@ -103,7 +103,7 @@ function byNames(input: Input, changes: boolean, copies: boolean): Judged {
 
 /** What the guard judges of the call of an MCP tool. tools: those of guard.tools. */
 export function readMcp(tool: string, given: unknown, tools: GuardTool[]): McpCall {
-  if (given !== undefined && given !== null && !isRecord(given)) throw new Error("the tool's input is no object");
+  if (given !== undefined && given !== null && !isObject(given)) throw new Error("the tool's input is no object");
   const input = given ?? {}, names = namesOf(tool), own = tools.filter((one) => isFor(one, names)), known = names.flatMap(({ name }) => KNOWN.get(name) ?? []);
   // The words of the tool alone, or without the first of its server's where the host does not tell the two apart.
   const at = tool.lastIndexOf('__') + 2, verbs = words(tool.slice(at)).slice(at === PREFIX.length ? 1 : 0), says = (some: Set<string>) => verbs.some((word) => some.has(word));

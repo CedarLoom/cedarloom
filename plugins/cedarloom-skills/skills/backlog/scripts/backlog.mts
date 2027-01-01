@@ -9,14 +9,16 @@
 //        node backlog.mts --help
 // Exit 0 ok, 1 refused, incomplete fetch, rate limit, skipped/failed apply, spec rewrite or failed ready-check, 2 bad input, 3 unexpected failure.
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { detectMode } from '../../../lib/detect.mts';
 import { executable, gitArgs, gitOptions, openNoFollow } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { type Action, type ActionStatus, APPLIES, applyPlan as applyBacklogPlan, type ApplyResult, BadPlan, BASE, firstLine, ID, type LogEntry, marked, markedText, markerCount, parsePlan as parseBacklogPlan, type Plan, preview as previewPlan, readLog, same, STATE_REASON, trimmed, WRITERS } from '@cedarloom/shared/backlog-plan';
+import { isObject } from '@cedarloom/shared/is-object';
 import { RISK_LABEL_USAGE, formatCommand, labelCall, namesRiskLabel, normalizeLabels, riskLabelCommand, riskPrefix, ticketLabels } from '../../../lib/labels.mts';
 import { Refused, prepareLocalFolder } from '../../../lib/local-folder.mts';
 import { shown } from '@cedarloom/shared/prose';
@@ -26,56 +28,15 @@ import { crossSpawn } from '../../../lib/start.mts';
 
 const TRACKERS = ['gh', 'glab', 'tea', 'az', 'acli', 'pasted'] as const;
 const STATES = ['open', 'closed', 'all'] as const;
-const KINDS = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'] as const;
-const REASONS = ['completed', 'not planned', 'duplicate'] as const;
 const STATUSES = ['not implemented', 'partial', 'on default branch', 'released', 'implemented differently', 'obsolete', 'cannot reproduce', 'unknown'] as const;
 const CRITERIA = ['goal', 'checks', 'scope', 'context'] as const;
 const DEFAULT_DEFER_LABEL = 'deferred';
 
 type TrackerKind = (typeof TRACKERS)[number];
 type IssueStateFilter = (typeof STATES)[number];
-type ActionKind = (typeof KINDS)[number];
-type CloseReason = (typeof REASONS)[number];
 
+type TrackedPlan = Plan & { readonly tracker?: TrackerKind | undefined };
 type ToolRunner = (program: string, args: readonly string[], input?: string) => string;
-
-interface Action {
-  readonly id: string;
-  readonly issue: number;
-  readonly kind: ActionKind;
-  readonly updatedAt: string;
-  readonly approved?: boolean | undefined;
-  readonly body?: string | undefined;
-  readonly title?: string | undefined;
-  readonly add?: readonly string[] | undefined;
-  readonly remove?: readonly string[] | undefined;
-  readonly label?: string | undefined;
-  readonly milestone?: string | null | undefined;
-  readonly reason?: CloseReason | undefined;
-  readonly duplicateOf?: number | undefined;
-  readonly note?: string | undefined;
-  readonly blocker?: number | string | undefined;
-  readonly unblock?: boolean | undefined;
-}
-
-interface Plan {
-  readonly id: string;
-  readonly repo: string;
-  readonly tracker?: TrackerKind | undefined;
-  readonly actions: readonly Action[];
-}
-
-interface LogEntry {
-  readonly plan: string;
-  readonly repo: string;
-  readonly action: string;
-  readonly kind: ActionKind;
-  readonly issue: number;
-  readonly result: 'done' | 'skipped' | 'failed';
-  readonly why?: string | undefined;
-  readonly updatedAt?: string | undefined;
-  readonly at: string;
-}
 
 interface IssueComment {
   readonly author: { readonly login: string } | null;
@@ -123,7 +84,7 @@ interface InventoryResult {
 interface PreviewAction {
   readonly id: string;
   readonly issue: number;
-  readonly status: 'would run' | 'not approved' | 'done before';
+  readonly status: ActionStatus;
   readonly tracker: TrackerKind;
   readonly command?: string | undefined;
   readonly stdin?: string | undefined;
@@ -131,15 +92,6 @@ interface PreviewAction {
   readonly lookup?: string | undefined;
   readonly manual?: boolean | undefined;
   readonly unsupported?: string | undefined;
-}
-
-interface ApplyResult {
-  readonly done: string[];
-  readonly skipped: { readonly id: string; readonly why?: string | undefined }[];
-  readonly failed: { readonly id: string; readonly why?: string | undefined }[];
-  readonly notApproved: string[];
-  readonly remaining: string[];
-  readonly stopped: string | null;
 }
 
 interface IssueView {
@@ -158,9 +110,6 @@ interface IssueView {
 
 class RateLimited extends Error {}
 
-const BASE = '.cedarloom/backlog';
-const APPLIES = 'plan-and-apply';
-const ID = /^[\w.-]+$/;
 const SAFE_SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const REPO_2 = /^[A-Za-z0-9_][A-Za-z0-9._-]*\/(?!\.{1,2}$)[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const REPO_MULTI = /^[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9_][A-Za-z0-9._-]*)+$/;
@@ -169,12 +118,6 @@ const JIRA_KEY = /^([A-Za-z][A-Za-z0-9_]{0,31})-([1-9]\d{0,9})$/;
 const REF = /^([A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.{1,2}(?:\/|#))[A-Za-z0-9_][A-Za-z0-9._-]*)+)#([1-9]\d*)$/;
 const PASTED_TARGET = /^(?!\.{1,2}$)[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
 const LOGIN = /^(?!-)(?!.*\.\.)[A-Za-z0-9._-]+$/;
-const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
-const STATE_REASON: Record<CloseReason, string> = {
-  completed: 'COMPLETED',
-  'not planned': 'NOT_PLANNED',
-  duplicate: 'DUPLICATE',
-};
 const RATE_LIMIT = /\b(?:api )?rate limit\b|\bsecondary rate limit\b|\btoo many requests\b|\bHTTP 429\b|\b429 Too Many Requests\b/i;
 const CONTROL_CHARS = /[\p{Cc}\p{Cf}]/u;
 
@@ -187,14 +130,6 @@ const INVENTORY_FIELDS = `number title body state stateReason url createdAt upda
 const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [IssueState!]) {
   repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
     pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`.replace(/\s+/g, ' ');
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const same = (x: string, y: string): boolean => x.toLowerCase() === y.toLowerCase();
-const trimmed = (s: string): string => s.replace(/\r\n/g, '\n').trimEnd();
-const firstLine = (e: unknown): string => {
-  const x = e as { stderr?: unknown; message?: unknown };
-  return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';
-};
 
 function deferLabelOf(a: Action): string {
   return a.label ?? DEFAULT_DEFER_LABEL;
@@ -832,93 +767,31 @@ function refOf(plan: Plan, a: Action, tracker: TrackerKind): string {
   return b.key ?? `${b.repo}#${b.number}`;
 }
 
-// Validate a plan object as written by the skill (ledger.md).
-export function parsePlan(value: unknown, trackerOverride?: TrackerKind, prefix?: string): Plan {
-  if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) {
-    throw new BadInput('the plan needs an id of letters, digits, dot, dash or underscore');
-  }
-  if (typeof value['repo'] !== 'string') throw new BadInput('the plan needs repo');
-  const rawTracker = value['tracker'];
-  if (rawTracker !== undefined && (typeof rawTracker !== 'string' || !(TRACKERS as readonly string[]).includes(rawTracker))) {
-    throw new BadInput(`the plan tracker must be one of ${TRACKERS.join(', ')}`);
-  }
-  const tracker = inferTracker(value['repo'], trackerOverride ?? (rawTracker as TrackerKind | undefined));
-  const repo = validateTarget(value['repo'], tracker);
-  if (!Array.isArray(value['actions'])) throw new BadInput('the plan needs an actions list');
-
-  const ids = new Set<string>();
-  const actions = value['actions'].map((a: unknown): Action => {
-    const where = isObject(a) && typeof a['id'] === 'string' ? `action ${a['id']}` : 'an action';
-    const bad = (why: string) => new BadInput(`${where}: ${why}`);
-    if (!isObject(a) || typeof a['id'] !== 'string' || !ID.test(a['id'])) throw bad('needs an id of letters, digits, dot, dash or underscore');
-    if (ids.has(a['id'])) throw bad('the id is used twice');
-    ids.add(a['id']);
-    const issue = a['issue'];
-    if (typeof issue !== 'number' || !Number.isSafeInteger(issue) || issue < 1) throw bad('needs the issue number');
-    if (typeof a['kind'] !== 'string' || !(KINDS as readonly string[]).includes(a['kind'])) throw bad(`kind must be one of ${KINDS.join(', ')}`);
-    if (typeof a['updatedAt'] !== 'string' || Number.isNaN(Date.parse(a['updatedAt']))) throw bad('needs the updatedAt the issue had when planned');
-    if (a['approved'] !== undefined && typeof a['approved'] !== 'boolean') throw bad('approved must be true or false');
-    const text = (key: string) => a[key] === undefined || (typeof a[key] === 'string' && a[key] !== '');
-    const names = (key: string) => a[key] === undefined || (Array.isArray(a[key]) && a[key].every((n: unknown) => typeof n === 'string' && n !== '' && !n.includes(',')));
-    if (!['body', 'title', 'note'].every(text) || !['add', 'remove'].every(names)) {
-      throw bad('body, title and note must be text, add and remove lists of label names without commas');
-    }
-    if (a['label'] !== undefined && (typeof a['label'] !== 'string' || a['label'] === '' || a['label'].includes(','))) {
-      throw bad('label must be a non-empty label name without commas');
-    }
-    const kind = a['kind'] as ActionKind;
-    // apply starts the tracker CLI itself, out of sight of a guard on the session's commands.
-    const labels = [a['add'], a['remove'], a['label']].flat().filter((name): name is string => typeof name === 'string');
-    if (labels.some((name) => namesRiskLabel(name, prefix))) throw bad('a plan carries no risk label: run the commands risk-label prints');
-    if (a['label'] !== undefined && kind !== 'defer') throw bad('only defer carries label');
-    if (a['note'] !== undefined && kind !== 'close' && kind !== 'reopen') throw bad('only a close or reopen carries a note');
-    if (kind === 'reopen' && a['note'] === undefined) throw bad('a reopen needs note, its justification');
-    if (kind === 'comment' && a['body'] === undefined) throw bad('a comment needs body');
-    if (kind === 'edit' && a['body'] === undefined && a['title'] === undefined) throw bad('an edit needs title or body');
-    if (kind === 'labels' && !((a['add'] as string[] | undefined)?.length || (a['remove'] as string[] | undefined)?.length)) throw bad('labels needs add or remove');
-    if (kind === 'milestone' && !(a['milestone'] === null || (typeof a['milestone'] === 'string' && a['milestone'] !== ''))) throw bad('milestone needs a title or null');
-    if (kind === 'close' && (typeof a['reason'] !== 'string' || !(REASONS as readonly string[]).includes(a['reason']))) {
-      throw bad(`a close needs reason ${REASONS.join(', ')}`);
-    }
-    if (kind === 'close' && a['reason'] === 'duplicate' && (typeof a['duplicateOf'] !== 'number' || !Number.isSafeInteger(a['duplicateOf']) || a['duplicateOf'] === issue || a['duplicateOf'] < 1)) {
-      throw bad('a duplicate close needs duplicateOf, another issue number');
-    }
-    const blocker = kind === 'blocked-by' ? blockerOf(repo, a['blocker'], tracker) : null;
-    if (kind === 'blocked-by' && (!blocker || (same(blocker.repo, repo) && blocker.number === issue))) {
-      throw bad('blocked-by needs blocker, another issue number or owner/repo#n');
-    }
-    if (a['unblock'] !== undefined && (kind !== 'blocked-by' || typeof a['unblock'] !== 'boolean')) {
-      throw bad('only a blocked-by carries unblock, true or false');
-    }
-    return a as unknown as Action;
+// The skill's plan may name its tracker, and carries defer labels but no risk label.
+export function parsePlan(value: unknown, trackerOverride?: TrackerKind, prefix?: string): TrackedPlan {
+  const rawTracker = isObject(value) ? value['tracker'] : undefined;
+  let tracker: TrackerKind = 'gh';
+  const plan = parseBacklogPlan(value, {
+    target: (repo) => {
+      if (rawTracker !== undefined && (typeof rawTracker !== 'string' || !(TRACKERS as readonly string[]).includes(rawTracker))) {
+        throw new BadInput(`the plan tracker must be one of ${TRACKERS.join(', ')}`);
+      }
+      tracker = inferTracker(repo, trackerOverride ?? (rawTracker as TrackerKind | undefined));
+      return validateTarget(repo, tracker);
+    },
+    blockerOf: (repo, blocker) => blockerOf(repo, blocker, tracker),
+    check: (a, bad) => {
+      if (a['label'] !== undefined && (typeof a['label'] !== 'string' || a['label'] === '' || a['label'].includes(','))) {
+        throw bad('label must be a non-empty label name without commas');
+      }
+      // apply starts the tracker CLI itself, out of sight of a guard on the session's commands.
+      const labels = [a['add'], a['remove'], a['label']].flat().filter((name): name is string => typeof name === 'string');
+      if (labels.some((name) => namesRiskLabel(name, prefix))) throw bad('a plan carries no risk label: run the commands risk-label prints');
+      if (a['label'] !== undefined && a['kind'] !== 'defer') throw bad('only defer carries label');
+    },
   });
-
-  return {
-    id: value['id'],
-    repo,
-    ...(rawTracker !== undefined ? { tracker: rawTracker as TrackerKind } : {}),
-    actions,
-  };
+  return { ...plan, ...(rawTracker !== undefined ? { tracker: rawTracker as TrackerKind } : {}) };
 }
-
-function checkLog(plan: Plan, log: readonly LogEntry[]): void {
-  for (const e of log.filter((x) => x.plan === plan.id)) {
-    const a = plan.actions.find((x) => x.id === e.action);
-    if (e.repo !== plan.repo || (a && (a.issue !== e.issue || a.kind !== e.kind))) {
-      throw new BadInput(`the log holds action ${e.action} of plan ${plan.id} for ${e.repo} #${e.issue} (${e.kind}); give a changed action a new id, or the plan a new id`);
-    }
-  }
-}
-
-const markerOf = (plan: Plan, a: Action): string => `<!-- backlog:${plan.id}/${a.id} -->`;
-// Only trust an existing marker comment when the applying account (`me`) is verified.
-const marked = (view: IssueView, plan: Plan, a: Action, me: string) =>
-  me === '' ? undefined : view.comments.find((c) => c.author === me && c.body.includes(markerOf(plan, a)));
-const posted = (view: IssueView, plan: Plan, a: Action, me: string): boolean => marked(view, plan, a, me) !== undefined;
-const markerCount = (view: IssueView, plan: Plan, a: Action): number =>
-  view.comments.filter((c) => c.body.includes(markerOf(plan, a))).length;
-const markedText = (plan: Plan, a: Action, text: string): string => `${text}\n\n${markerOf(plan, a)}`;
-const runOrder = (actions: readonly Action[]): Action[] => [...actions.filter((a) => a.kind !== 'close'), ...actions.filter((a) => a.kind === 'close')];
 
 interface BuiltCliCall {
   readonly program: string;
@@ -1171,15 +1044,9 @@ function buildActionCall(plan: Plan, a: Action, tracker: TrackerKind, blockerIdV
 }
 
 // Dry run: returns each action in run order with its exact command (or manual note for pasted mode) without calling any CLI.
-export function preview(plan: Plan, log: readonly LogEntry[], trackerOverride?: TrackerKind): PreviewAction[] {
-  checkLog(plan, log);
+export function preview(plan: TrackedPlan, log: readonly LogEntry[], trackerOverride?: TrackerKind): PreviewAction[] {
   const tracker = inferTracker(plan.repo, trackerOverride ?? plan.tracker);
-  return runOrder(plan.actions).map((a) => {
-    const status: PreviewAction['status'] = a.approved !== true
-      ? 'not approved'
-      : log.some((e) => e.plan === plan.id && e.action === a.id && e.result === 'done')
-        ? 'done before'
-        : 'would run';
+  return previewPlan(plan, log, (a, status): PreviewAction => {
     if (tracker === 'pasted') {
       return {
         id: a.id,
@@ -1211,7 +1078,7 @@ function shows(view: IssueView, plan: Plan, a: Action, me: string, tracker: Trac
   const labels = view.labels.map((l) => l.name);
   switch (a.kind) {
     case 'comment':
-      if (me !== '') return posted(view, plan, a, me);
+      if (me !== '') return marked(view, plan, a, me) !== undefined;
       return beforeMarkerCount !== undefined && markerCount(view, plan, a) > beforeMarkerCount;
     case 'edit':
       return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(a.body));
@@ -1360,7 +1227,7 @@ function viewIssue(plan: Plan, a: Action, tracker: TrackerKind, run: ToolRunner)
 
 // Run approved plan actions not already done in the log, with optimistic concurrency and post-write verification.
 export function applyPlan(
-  plan: Plan,
+  plan: TrackedPlan,
   log: readonly LogEntry[],
   {
     run,
@@ -1374,111 +1241,42 @@ export function applyPlan(
     readonly record: (e: LogEntry) => void;
   },
 ): ApplyResult {
-  checkLog(plan, log);
   const tracker = inferTracker(plan.repo, trackerOverride ?? plan.tracker);
   if (tracker === 'pasted') {
     throw new Refused('pasted mode has no tracker CLI; apply approved actions manually');
   }
-
-  const entries: LogEntry[] = [...log];
-  const doneIds = () => new Set(entries.filter((e) => e.plan === plan.id && e.result === 'done').map((e) => e.action));
-  const note = (a: Action, result: LogEntry['result'], extra: { why?: string; updatedAt?: string } = {}) => {
-    const entry: LogEntry = { plan: plan.id, repo: plan.repo, action: a.id, kind: a.kind, issue: a.issue, result, ...extra, at: now().toISOString() };
-    record(entry);
-    entries.push(entry);
-  };
-
-  const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
-  const pending = runOrder(plan.actions).filter((a) => a.approved === true && !doneIds().has(a.id));
-
-  let me = '';
-  if (pending.length && tracker === 'gh') {
-    me = callTool(run, 'gh', ['api', 'user', '--jq', '.login']).trim();
-    const access = callTool(run, 'gh', ['repo', 'view', plan.repo, '--json', 'viewerPermission', '--jq', '.viewerPermission']).trim();
-    if (!WRITERS.includes(access)) {
-      throw new Error(`the gh user has ${access || 'no'} access to ${plan.repo}; applying needs triage or higher`);
-    }
-    if (pending.some((a) => a.reason === 'duplicate')) {
-      const helpText = callTool(run, 'gh', ['issue', 'close', '--help']);
-      if (!helpText.includes('--duplicate-of')) {
-        throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
+  const send = (call: BuiltCliCall) => callTool(run, call.program, call.args, call.stdin);
+  return applyBacklogPlan<IssueView>(plan, log, {
+    unsupported: (a) => buildActionCall(plan, a, tracker, '0').unsupported,
+    login: (pending) => {
+      if (tracker !== 'gh') return '';
+      const me = callTool(run, 'gh', ['api', 'user', '--jq', '.login']).trim();
+      const access = callTool(run, 'gh', ['repo', 'view', plan.repo, '--json', 'viewerPermission', '--jq', '.viewerPermission']).trim();
+      if (!WRITERS.includes(access)) {
+        throw new Error(`the gh user has ${access || 'no'} access to ${plan.repo}; applying needs triage or higher`);
       }
-    }
-  }
-
-  let stopped: string | null = null;
-  for (const a of pending) {
-    if (stopped) break;
-    try {
-      if (a.kind === 'close' && a.reason === 'duplicate') {
-        const open = plan.actions.filter((c) => c.issue === a.duplicateOf && !doneIds().has(c.id));
-        if (open.length) {
-          note(a, 'skipped', { why: `actions on #${a.duplicateOf} not done: ${open.map((c) => c.id).join(', ')}` });
-          continue;
+      if (pending.some((a) => a.reason === 'duplicate')) {
+        const helpText = callTool(run, 'gh', ['issue', 'close', '--help']);
+        if (!helpText.includes('--duplicate-of')) {
+          throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
         }
       }
-      const probe = buildActionCall(plan, a, tracker, '0');
-      if (probe.unsupported) {
-        note(a, 'skipped', { why: probe.unsupported });
-        continue;
-      }
-
-      const before = viewIssue(plan, a, tracker, run);
-      if (shows(before, plan, a, me, tracker)) {
-        note(a, 'done', { why: 'found in place' });
-        continue;
-      }
-      if (a.kind === 'close' && before.state === 'CLOSED') {
-        note(a, 'skipped', { why: `already closed as ${String(before.stateReason ?? 'CLOSED')}` });
-        continue;
-      }
-
-      const loggedUpdatedAt = entries.toReversed().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt;
-      const plannedMs = Date.parse(a.updatedAt);
-      const loggedMs = loggedUpdatedAt !== undefined ? Date.parse(loggedUpdatedAt) : NaN;
-      const expectedMs = Number.isNaN(loggedMs) ? plannedMs : Math.max(plannedMs, loggedMs);
-      const own = a.note !== undefined ? marked(before, plan, a, me)?.at : undefined;
-      const ownMs = own ? Date.parse(own) : NaN;
-      const limit = Number.isNaN(ownMs) ? expectedMs : Math.max(expectedMs, ownMs);
-      if (!(Date.parse(before.updatedAt) <= limit)) {
-        note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` });
-        continue;
-      }
-
-      if (a.note !== undefined && !posted(before, plan, a, me)) {
-        const commentCall = buildCommentCall(plan, a, a.note, tracker);
-        callTool(run, commentCall.program, commentCall.args, commentCall.stdin);
-      }
-
+      return me;
+    },
+    view: (a) => viewIssue(plan, a, tracker, run),
+    shows: (view, a, me, markers) => shows(view, plan, a, me, tracker, markers),
+    comment: (a, text) => void send(buildCommentCall(plan, a, text, tracker)),
+    write: (a, before) => {
+      const { lookup } = buildActionCall(plan, a, tracker, '0');
       let blockerIdValue = '';
-      if (a.kind === 'blocked-by' && probe.lookup) {
-        blockerIdValue = callTool(run, probe.lookup.program, probe.lookup.args).trim();
+      if (a.kind === 'blocked-by' && lookup) {
+        blockerIdValue = callTool(run, lookup.program, lookup.args).trim();
         if (!blockerIdValue) throw new Error(`no issue id for ${refOf(plan, a, tracker)}`);
       }
-      const beforeMarkers = a.kind === 'comment' ? markerCount(before, plan, a) : undefined;
-      const built = buildActionCall(plan, a, tracker, blockerIdValue, before.labels.map((l) => l.name), before.rev);
-      callTool(run, built.program, built.args, built.stdin);
-
-      const after = viewIssue(plan, a, tracker, run);
-      if (shows(after, plan, a, me, tracker, beforeMarkers)) note(a, 'done', { updatedAt: after.updatedAt });
-      else note(a, 'failed', { why: 'a fresh read does not show the change' });
-    } catch (e) {
-      note(a, 'failed', { why: firstLine(e) });
-      if (e instanceof RateLimited) stopped = firstLine(e);
-    }
-  }
-
-  const done = doneIds();
-  const remaining = pending.filter((a) => !done.has(a.id)).map((a) => a.id);
-  const ran = entries.slice(log.length);
-  return {
-    done: ran.filter((e) => e.result === 'done').map((e) => e.action),
-    skipped: ran.filter((e) => e.result === 'skipped').map((e) => ({ id: e.action, ...(e.why !== undefined ? { why: e.why } : {}) })),
-    failed: ran.filter((e) => e.result === 'failed').map((e) => ({ id: e.action, ...(e.why !== undefined ? { why: e.why } : {}) })),
-    notApproved,
-    remaining,
-    stopped,
-  };
+      send(buildActionCall(plan, a, tracker, blockerIdValue, before.labels.map((l) => l.name), before.rev));
+    },
+    rateLimited: (e) => e instanceof RateLimited,
+  }, { now, record });
 }
 
 // Merge several models' verdict files into per-issue votes, strict majority (>50%) and agreement count.
@@ -1547,31 +1345,13 @@ function readRegularNoFollow(path: string): string | null {
 
 // Local ledger folder: refuse links, tracked files or .gitignore rules that unignore it; ensure info/exclude covers it.
 function ledgerDir(root: string): string {
-  const paths = [
-    'inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json',
-    `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`,
-  ].map((name) => `${BASE}/${name}`);
+  // Beside each file a name of its temporary file's form (writeFileAtomic), which a rule for the files alone would leave visible.
+  const paths = ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json'].flatMap((name) => [`${BASE}/${name}`, `${BASE}/${name}.0.0.tmp`]);
   return prepareLocalFolder(root, BASE, { paths }).dir;
 }
 
 function writeJson(dir: string, name: string, value: unknown): void {
-  const temp = join(dir, `${name}.${process.pid}.tmp`);
-  rmSync(temp, { force: true });
-  try {
-    writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-    renameSync(temp, join(dir, name));
-  } catch (e) {
-    rmSync(temp, { force: true });
-    throw e;
-  }
-}
-
-function readLog(dir: string): LogEntry[] {
-  const text = readRegularNoFollow(join(dir, 'applied.json'));
-  if (text === null) return [];
-  const doc: unknown = JSON.parse(text);
-  if (!isObject(doc) || !Array.isArray(doc['entries'])) throw new BadInput(`${BASE}/applied.json has no entries list`);
-  return doc['entries'] as LogEntry[];
+  writeFileAtomic(join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
 }
 
 function checkExecution(dir: string): void {
@@ -1705,7 +1485,7 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
   if (command === 'apply' && rest.length === 0 && values.plan && !values.state && !values.from && !values['trusted-only'] && !values.json) {
     const plan = parsePlan(jsonFile(values.plan), trackerHint, riskPrefix({ cwd }).prefix);
     const dir = ledgerDir(git(cwd, 'rev-parse', '--show-toplevel'));
-    const log = readLog(dir);
+    const log = readLog(dir, readRegularNoFollow);
     if (!values.apply) {
       print(printable({ dryRun: true, actions: preview(plan, log, trackerHint) }));
       return 0;
@@ -1739,11 +1519,11 @@ function runCli(argv: readonly string[], cwd: string, print: (s: string) => void
   throw new BadInput(usage);
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {
     console.error(escaped(firstLine(e)));
-    process.exitCode = e instanceof Refused || e instanceof RateLimited ? 1 : e instanceof BadInput ? 2 : 3;
+    process.exitCode = e instanceof Refused || e instanceof RateLimited ? 1 : e instanceof BadInput || e instanceof BadPlan ? 2 : 3;
   }
 }

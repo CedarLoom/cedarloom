@@ -1,6 +1,6 @@
 import { answerId, OwnerAnswer } from '@cedarloom/core';
 import { useMemo, useSyncExternalStore } from 'react';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 const STORED = 'cedarloom.kept-answers';
 

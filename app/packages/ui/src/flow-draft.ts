@@ -5,7 +5,7 @@ import { type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-st
 import { refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 export type FlowShowResult = components['schemas']['FlowShowResult'];
 export type FlowUses = FlowShowResult['usedBy'];

@@ -12,9 +12,6 @@
     "packages/shared/src/node-range.d.ts": [
       "exports"
     ],
-    "app/packages/ui/src/openapi.d.ts": [
-      "types"
-    ],
     "app/packages/{core,use-cases}/src/contract/*.ts": [
       "exports"
     ],

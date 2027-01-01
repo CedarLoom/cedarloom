@@ -16,7 +16,7 @@ import { firstTry, fold, medians, read, score, tasksFile } from '@cedarloom/watc
 import { type Grade, GRADES, type Grades, hookSettings, originRepo, plainFile, projectFolder, resolveConfig, rowsOn } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Configuration, isObject, labelOf, mergedSettings, VERSION } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, labelOf, mergedSettings, VERSION } from '@cedarloom/watcher/bench-lines';
 import { CHECK, doneItems, size } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { configurationOf, sameConfiguration, type Suite, suiteDoc, suiteOf, type Task, userSuites, VERSION_RULE } from '@cedarloom/watcher/bench-suite';
@@ -24,6 +24,7 @@ import { gapsOf } from './grade.mts';
 import type { Launch } from './harness.mts';
 import { BENCH_HOSTS } from './hosts.mts';
 import type { Doc, Env } from './session.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The suite of bench run --compare version: after each configuration whose host loads a plugin folder, the same one pinned to version.
 export function compared(suite: Suite, version: string): Suite {

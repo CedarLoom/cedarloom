@@ -3,7 +3,7 @@
 // .claude, .agents and .mcp.json, and managed settings and policy hooks. config.json holds its sign-in, so it is not read.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, plainJson, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
+import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, parseJsonc, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 const POLICY = '/etc/github-copilot';
 export const MANAGED = process.platform === 'darwin' ? '/Library/Application Support/GitHubCopilot' : POLICY;
@@ -14,24 +14,23 @@ const LAYOUT: Layout = {
   mcp: ['.mcp.json', '.github/mcp.json', 'mcp.json'],
   agents: { folders: ['agents', 'com.github.copilot/agents'], extension: '.agent.md' },
 };
-const parse = (text: string): unknown => JSON.parse(plainJson(text));
 const folders = (dir: string) => { try { return readdirSync(dir).filter((f) => !f.startsWith('.')).sort(); } catch { return []; } };
 
 export function copilot(into: Items, { home, config, dirs, managed }: Setup) {
   const root = dirs[0]!, github = join(root, '.github');
   // Of Claude Code's files Copilot takes the hooks, their switch and the plugin switches.
   const claude = (file: string, what: string): Doc => {
-    const own = json(into, join(root, '.claude', file), what, { parse });
+    const own = json(into, join(root, '.claude', file), what, { parse: parseJsonc });
     return { hooks: own['hooks'], disableAllHooks: own['disableAllHooks'], enabledPlugins: own['enabledPlugins'] };
   };
   // The later one wins.
   const settings: [Scope, Doc][] = [
-    ['managed', json(into, join(managed, 'managed-settings.json'), 'managed settings', { parse })],
-    ['user', json(into, join(config, 'settings.json'), 'user settings', { parse })],
+    ['managed', json(into, join(managed, 'managed-settings.json'), 'managed settings', { parse: parseJsonc })],
+    ['user', json(into, join(config, 'settings.json'), 'user settings', { parse: parseJsonc })],
     ['project', claude('settings.json', 'project settings')],
-    ['project', json(into, join(github, 'copilot', 'settings.json'), 'project settings', { parse })],
+    ['project', json(into, join(github, 'copilot', 'settings.json'), 'project settings', { parse: parseJsonc })],
     ['local', claude('settings.local.json', 'local settings')],
-    ['local', json(into, join(github, 'copilot', 'settings.local.json'), 'local settings', { parse })],
+    ['local', json(into, join(github, 'copilot', 'settings.local.json'), 'local settings', { parse: parseJsonc })],
   ];
   const effective = (key: string) => settings.map(([, s]) => s[key]).findLast((v) => v !== undefined);
   const off = (key: string) => settings.flatMap(([, s]) => (Array.isArray(s[key]) ? s[key] as unknown[] : []));
@@ -42,15 +41,15 @@ export function copilot(into: Items, { home, config, dirs, managed }: Setup) {
   const policy = join(managed === MANAGED ? POLICY : managed, 'policy.d');
   for (const [scope, dir] of [['managed', policy], ['user', join(config, 'hooks')], ['project', join(github, 'hooks')]] as const) {
     for (const file of folders(dir).filter((f) => f.endsWith('.json'))) {
-      const own = json(into, join(dir, file), `${scope} hooks`, { parse });
+      const own = json(into, join(dir, file), `${scope} hooks`, { parse: parseJsonc });
       // A file can turn itself off, but not a policy.
       if (scope === 'managed' || own['disableAllHooks'] !== true) hooks(into, own['hooks'], scope);
     }
   }
 
   const refused = off('disabledMcpServers');
-  servers(into, json(into, join(config, 'mcp-config.json'), 'user MCP servers', { parse })['mcpServers'], 'user', null, refused);
-  for (const file of [join(root, '.mcp.json'), join(github, 'mcp.json')]) servers(into, json(into, file, 'project MCP servers', { parse })['mcpServers'], 'project', null, refused);
+  servers(into, json(into, join(config, 'mcp-config.json'), 'user MCP servers', { parse: parseJsonc })['mcpServers'], 'user', null, refused);
+  for (const file of [join(root, '.mcp.json'), join(github, 'mcp.json')]) servers(into, json(into, file, 'project MCP servers', { parse: parseJsonc })['mcpServers'], 'project', null, refused);
 
   agents(into, join(config, 'agents'), 'user', null, { extension: '.agent.md' });
   for (const dir of [join(config, 'skills'), join(home, '.agents', 'skills')]) skills(into, dir, 'user');

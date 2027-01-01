@@ -14,7 +14,8 @@ import type { Mode } from '@cedarloom/shared/order';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from '@cedarloom/shared/schedule-time';
 import { formErrors } from './check.mts';
 import { HOURS, HOURS_RULE, inHours } from './grade.mts';
-import { bool, fields, inCode, isObject, keyed, type Layer, named, pattern, ruled, type Schema, whole } from './values.mts';
+import { bool, fields, inCode, keyed, type Layer, named, pattern, ruled, type Schema, whole } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type TriggerFilter = Partial<Record<FilterKey, string[]>>;
 type RunWindow = { runs: number; minutes: number };

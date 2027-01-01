@@ -21,7 +21,8 @@ import { readyBoard } from '../ready-board.mts';
 import { atHost, cedarloomFiles, leftOut, ownerRepositories, problemLine, problems, refuseGone, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, takeStored } from '../stored.mts';
 import { userDoc } from '../user-config.mts';
-import { type Doc, isObject, readJson, same, warn } from '../values.mts';
+import { type Doc, readJson, same, warn } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // How many ready issues of each repository, by name in lower case, would start in the mode active, by the watcher's last read of them:
 // those no label and no blocker holds; null for a repository it has not read, or one with unread blockers.

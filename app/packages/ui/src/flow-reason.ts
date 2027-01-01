@@ -1,8 +1,9 @@
 // The validator words its reasons by the keys of the file; this says the place as the page calls it.
-import { isObject } from './setting-rows.ts';
+
 import { stepField, stepName } from './flow-step.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
+import { isObject } from '@cedarloom/core';
 
 const FIELDS: Readonly<Record<string, keyof MessagePlaceholders>> = {
   name: 'ui.flows.edit.name',

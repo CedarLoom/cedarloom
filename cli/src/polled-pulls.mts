@@ -6,7 +6,8 @@ import { type Check } from '@cedarloom/contracts/tracker';
 import { LOGIN } from './arguments.mts';
 import { changedAt } from './host.mts';
 import { stateFolder } from './plugin.mts';
-import { isObject, warn } from './values.mts';
+import { warn } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A check of a pull request's head as the repository provider gives it (the plugin's repository contract): workflow null for a commit
 // status, conclusion null while pending.

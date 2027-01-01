@@ -10,7 +10,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export class BadInput extends Error {}
 
@@ -149,10 +149,6 @@ const ROOT_SCHEMA: Scope = {
   questions: [QUESTION_SCHEMA],
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function readTextFile(file: string, label: string, optional: boolean): string | null {
   try {
     return readFileSync(file, 'utf8');
@@ -197,7 +193,7 @@ function parseOptionValue(value: unknown, what: string): QuestionOption {
   if (typeof value === 'string') {
     return { text: line(value, what), pros: [], cons: [] };
   }
-  if (!isRecord(value)) {
+  if (!isObject(value)) {
     throw new BadInput(`${what} must be a string or an object with text, optional pros and cons`);
   }
   const extra = Object.keys(value).find((k) => !OPTION_KEYS.has(k));
@@ -210,7 +206,7 @@ function parseOptionValue(value: unknown, what: string): QuestionOption {
 }
 
 export function parseShapeInput(data: unknown): ShapeInput {
-  if (!isRecord(data)) throw new BadInput('the input file must hold a JSON object');
+  if (!isObject(data)) throw new BadInput('the input file must hold a JSON object');
   const extraTop = Object.keys(data).find((k) => !TOP_KEYS.has(k));
   if (extraTop) throw new BadInput(`top-level ${extraTop} is no field; fields: ${[...TOP_KEYS].join(', ')}`);
 
@@ -228,7 +224,7 @@ export function parseShapeInput(data: unknown): ShapeInput {
   const seenIds = new Set<string>();
   const decisions: Decision[] = (rawDecisions ?? []).map((item: unknown, i) => {
     const at = `decisions[${i}]`;
-    if (!isRecord(item)) throw new BadInput(`${at} must be an object`);
+    if (!isObject(item)) throw new BadInput(`${at} must be an object`);
     const extra = Object.keys(item).find((k) => !DECISION_KEYS.has(k));
     if (extra) throw new BadInput(`${at}.${extra} is no field; fields: ${[...DECISION_KEYS].join(', ')}`);
     const id = item['id'] === undefined ? `D${i + 1}` : line(item['id'], `${at}.id`);
@@ -249,7 +245,7 @@ export function parseShapeInput(data: unknown): ShapeInput {
 
   const questions: Question[] = (rawQuestions ?? []).map((item: unknown, i) => {
     const at = `questions[${i}]`;
-    if (!isRecord(item)) throw new BadInput(`${at} must be an object`);
+    if (!isObject(item)) throw new BadInput(`${at} must be an object`);
     const extra = Object.keys(item).find((k) => !QUESTION_KEYS.has(k));
     if (extra) throw new BadInput(`${at}.${extra} is no field; fields: ${[...QUESTION_KEYS].join(', ')}`);
     const out: Question = {
@@ -262,7 +258,7 @@ export function parseShapeInput(data: unknown): ShapeInput {
     };
     if (item['options'] !== undefined) {
       const rawOptions = item['options'];
-      if (!isRecord(rawOptions) || Object.keys(rawOptions).length < 2) {
+      if (!isObject(rawOptions) || Object.keys(rawOptions).length < 2) {
         throw new BadInput(`${at}.options must map at least two keys to their text`);
       }
       // Null-prototype map keeps keys such as __proto__ as ordinary options.
@@ -576,7 +572,7 @@ function main(args: string[]): void {
   throw new BadInput(`unknown subcommand "${sub}"; ${usage}`);
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     main(process.argv.slice(2));
   } catch (e) {

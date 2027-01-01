@@ -5,12 +5,13 @@ import { readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { FULL_SHA } from '@cedarloom/contracts/manifest';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { escaped } from '@cedarloom/shared/child';
 import { stateFolder } from '@cedarloom/shared/state';
 import { shipped } from './built-in.mts';
 import { madeStoreDir, MAX_JSON_FILE_BYTES, readRegularJsonFile, recordsIn, verifyStoreDir } from './verify.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A view's run holds the store lock up to its 30 s timeout (views.mts), so a change waits that long and more.
 export const LOCK_WAIT_MS = 45_000;

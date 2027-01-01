@@ -10,8 +10,8 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import { repoFiles } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
 import { AGENT, COMMAND, deadRefs, importsOf, inRepo, linesOf, links, loadConfig, PLUGIN_ROOT, prose, RULE, scope, SKILL, tokensOf, type Config } from './token-budget.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const USAGE = `node lint.mts [<repository folder>] [--json]
   checks the agent instruction files of the folder (the current one by default); --json prints
@@ -242,7 +242,6 @@ const TOOL_EVENTS = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Permiss
 // Built-in tools (https://code.claude.com/docs/en/tools-reference); an MCP tool is mcp__<server>__<tool>.
 const TOOLS = ['Agent', 'Artifact', 'AskUserQuestion', 'Bash', 'CronCreate', 'CronDelete', 'CronList', 'Edit', 'EndConversation', 'EnterPlanMode', 'EnterWorktree', 'ExitPlanMode', 'ExitWorktree', 'Glob', 'Grep', 'ListAgents', 'ListMcpResourcesTool', 'ListPlugins', 'ListSkills', 'LSP', 'Monitor', 'NotebookEdit', 'PowerShell', 'propose_skills', 'PushNotification', 'Read', 'ReadMcpResourceTool', 'RemoteTrigger', 'REPL', 'ReportFindings', 'ScheduleWakeup', 'SearchPlugins', 'SearchSkills', 'SendFeedback', 'SendMessage', 'SendUserFile', 'ShareOnboardingGuide', 'Skill', 'SubagentHandback', 'SuggestPluginInstall', 'SuggestSkills', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskStop', 'TaskUpdate', 'TodoWrite', 'ToolSearch', 'WaitForMcpServers', 'WebFetch', 'WebSearch', 'Workflow', 'Write'];
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const sameName = (name: string, known: string[]) => known.find((k) => k.toLowerCase() === name.toLowerCase());
 const pathExists = (p: string) => statSync(p, { throwIfNoEntry: false }) !== undefined;
 // shortcut: the line of the first occurrence of the JSON string, so a repeated value points at its first line; a JSON parser
@@ -284,7 +283,7 @@ function scriptFindings(root: string, file: string, text: string, hook: Record<s
 
 // The findings of a hooks map: event name to matcher groups, each with its hooks.
 function hooksFindings(root: string, file: string, text: string, hooks: unknown, base: string, variable: string): Finding[] {
-  if (!isRecord(hooks)) return [];
+  if (!isObject(hooks)) return [];
   return Object.entries(hooks).flatMap(([event, groups]) => {
     const out: Finding[] = [];
     const known = EVENTS.includes(event) ? event : sameName(event, EVENTS);
@@ -292,9 +291,9 @@ function hooksFindings(root: string, file: string, text: string, hooks: unknown,
       const line = jsonLine(text, event);
       out.push(known ? error('hook-event', file, line, `event ${event} is ${known} in another case, so it never fires`) : warning('hook-event', file, line, `${event} is no Claude Code hook event`));
     }
-    for (const group of Array.isArray(groups) ? groups.filter(isRecord) : []) {
+    for (const group of Array.isArray(groups) ? groups.filter(isObject) : []) {
       if (typeof group['matcher'] === 'string' && known && TOOL_EVENTS.includes(known)) out.push(...matcherFindings(file, text, group['matcher']));
-      for (const hook of Array.isArray(group['hooks']) ? group['hooks'].filter(isRecord) : [])
+      for (const hook of Array.isArray(group['hooks']) ? group['hooks'].filter(isObject) : [])
         if (hook['type'] === 'command') out.push(...scriptFindings(root, file, text, hook, base, variable));
     }
     return out;
@@ -321,7 +320,7 @@ function hookFindings(root: string, files: string[], plugins: string[]): [string
   };
   for (const file of ['.claude/settings.json', '.claude/settings.local.json'].filter((p) => inRepo(root, p))) {
     const { text, value } = load(file);
-    if (isRecord(value)) out.push(...hooksFindings(root, file, text, value['hooks'], '', 'CLAUDE_PROJECT_DIR'));
+    if (isObject(value)) out.push(...hooksFindings(root, file, text, value['hooks'], '', 'CLAUDE_PROJECT_DIR'));
   }
   const loaded = new Set<string>();
   for (const dir of plugins) {
@@ -329,16 +328,16 @@ function hookFindings(root: string, files: string[], plugins: string[]): [string
       if (loaded.has(file) || !inRepo(root, file)) return;
       loaded.add(file);
       const { text, value } = load(file);
-      if (isRecord(value)) out.push(...hooksFindings(root, file, text, value['hooks'], dir, 'CLAUDE_PLUGIN_ROOT'));
+      if (isObject(value)) out.push(...hooksFindings(root, file, text, value['hooks'], dir, 'CLAUDE_PLUGIN_ROOT'));
     };
     const standard = posix.join(dir, 'hooks/hooks.json');
     if (files.includes(standard)) hooksFile(standard);
     const manifest = posix.join(dir, '.claude-plugin/plugin.json');
     if (!files.includes(manifest) || !inRepo(root, manifest)) continue;
     const { text, value } = load(manifest);
-    const entries = isRecord(value) ? [value['hooks']].flat() : [];
+    const entries = isObject(value) ? [value['hooks']].flat() : [];
     for (const entry of entries) {
-      if (isRecord(entry)) out.push(...hooksFindings(root, manifest, text, entry, dir, 'CLAUDE_PLUGIN_ROOT'));
+      if (isObject(entry)) out.push(...hooksFindings(root, manifest, text, entry, dir, 'CLAUDE_PLUGIN_ROOT'));
       if (typeof entry !== 'string') continue;
       const path = posix.join(dir, entry);
       if (outside(path)) continue;
@@ -368,8 +367,8 @@ function packages(root: string, files: string[]) {
     let value: unknown;
     // A package.json is no instruction file: one that does not parse, such as a template or a test fixture, adds nothing.
     try { value = JSON.parse(readFileSync(join(root, file), 'utf8').replace(/^\uFEFF/, '')); } catch { continue; }
-    if (!isRecord(value)) continue;
-    if (isRecord(value['scripts'])) for (const name of Object.keys(value['scripts'])) scripts.add(name);
+    if (!isObject(value)) continue;
+    if (isObject(value['scripts'])) for (const name of Object.keys(value['scripts'])) scripts.add(name);
     const pm = typeof value['packageManager'] === 'string' ? value['packageManager'].split('@')[0]! : '';
     if (Object.values(LOCKFILES).includes(pm)) managers.add(pm);
   }
@@ -493,7 +492,7 @@ export function run(argv: string[], print: (line: string) => void = console.log,
   return errors ? 1 : 0;
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2), USAGE)) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2), USAGE)) {
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (e) {

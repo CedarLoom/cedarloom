@@ -8,7 +8,8 @@ import { gatesRefusal, isPerClassGates } from './per-class.mts';
 import type { Labels } from './settings-guard.mts';
 import { candidateErrors } from './settings-roles.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, ON_TRIGGERS, type TriggerLayer, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerSpec } from './triggers.mts';
-import { bool, COMMAND, type Effect, entries, fields, inCode, isObject, isStrings, isWhole, lastOf, type Layer, type Layers, named, oneOf, ownerOnly, pattern, Refused, ruled, type Schema, type Sources, strings, unknownKeys, valueAt, valuesIn, whole, wholeRule } from './values.mts';
+import { bool, COMMAND, type Effect, entries, fields, inCode, isStrings, isWhole, lastOf, type Layer, type Layers, named, oneOf, ownerOnly, pattern, Refused, ruled, type Schema, type Sources, strings, unknownKeys, valueAt, valuesIn, whole, wholeRule } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The minutes one gate command of the workflow may run (skills/workflow/scripts/gate.mts).
 const GATE_MINUTES = 60;

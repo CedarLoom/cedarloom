@@ -4,12 +4,13 @@
 // read prints { reuse, recheck, ignored }; write takes { <kind>: [entry, ...] } on stdin and prints { written, dropped, removed, excluded }. Exit 0 ok, 1 refused (a link in the base's path or directly inside it, a tracked base, a base git does not ignore), 2 bad input, 3 any other failure (git, the file system).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, constants, fstatSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, fstatSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, posix, sep } from 'node:path';
 import { gitArgs, gitOptions, openNoFollow } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
 import { Refused, prepareLocalFolder, refuseSharedFolder } from '../../../lib/local-folder.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
 const VERDICTS: unknown[] = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];
@@ -110,7 +111,6 @@ function headTrees(root: string, dirs: string[]): Map<string, string> {
 
 // HEAD^{tree} stands for the files only while nothing outside the base differs from HEAD; --no-literal-pathspecs keeps :(exclude) working under GIT_LITERAL_PATHSPECS=1, and --no-optional-locks leaves the index unlocked for a git the user runs meanwhile.
 const clean = (root: string) => git(root, '--no-literal-pathspecs', '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${BASE}`) === '';
-const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
 // A stored path names a file or folder inside the repository: relative, with / separators, no .. segment, no trailing / and not . (the whole repository is tree).
@@ -127,11 +127,11 @@ function verdictProblem(e: Stored): string {
 
 // The reason a stored entry is not usable, or '' when its shape holds.
 function storedProblem(kind: string, e: Stored): string {
-  if (!isPlainObject(e) || !nonEmpty(e.id)) return 'no id';
+  if (!isObject(e) || !nonEmpty(e.id)) return 'no id';
   if (!OBJECT.test(e.commit ?? '') || !DATE.test(e.date ?? '')) return 'no commit or date';
-  if (e.tree === undefined && !(isPlainObject(e.files) && Object.keys(e.files).length) && !(isPlainObject(e.dirs) && Object.keys(e.dirs).length)) return 'neither files, dirs nor tree';
-  if (e.files !== undefined && !(isPlainObject(e.files) && Object.entries(e.files).every(([p, h]) => insidePath(p) && typeof h === 'string' && SHA256.test(h)))) return 'files is not path to sha256';
-  if (e.dirs !== undefined && !(isPlainObject(e.dirs) && Object.entries(e.dirs).every(([p, t]) => insidePath(p) && typeof t === 'string' && OBJECT.test(t)))) return 'dirs is not path to tree object';
+  if (e.tree === undefined && !(isObject(e.files) && Object.keys(e.files).length) && !(isObject(e.dirs) && Object.keys(e.dirs).length)) return 'neither files, dirs nor tree';
+  if (e.files !== undefined && !(isObject(e.files) && Object.entries(e.files).every(([p, h]) => insidePath(p) && typeof h === 'string' && SHA256.test(h)))) return 'files is not path to sha256';
+  if (e.dirs !== undefined && !(isObject(e.dirs) && Object.entries(e.dirs).every(([p, t]) => insidePath(p) && typeof t === 'string' && OBJECT.test(t)))) return 'dirs is not path to tree object';
   if (e.tree !== undefined && !OBJECT.test(e.tree)) return 'tree is no object name';
   if (kind === 'coverage' && e.tree === undefined && Array.isArray(e.categories) && e.categories.some((c) => typeof c === 'string' && REPO_WIDE.includes(c))) return `${REPO_WIDE.join(', ')} need tree`;
   return kind === 'verdicts' ? verdictProblem(e) : '';
@@ -145,7 +145,7 @@ function load(root: string, kind: string): { entries?: Stored[]; ignored?: strin
   if ('large' in file) return { ignored: `${kind}.json is larger than 1 MiB` };
   let data: unknown;
   try { data = JSON.parse(file.bytes.toString('utf8')); } catch { return { ignored: `${kind}.json does not parse` }; }
-  if (!isPlainObject(data) || !Array.isArray(data['entries'])) return { ignored: `${kind}.json has no entries list` };
+  if (!isObject(data) || !Array.isArray(data['entries'])) return { ignored: `${kind}.json has no entries list` };
   return { entries: data['entries'] as Stored[] };
 }
 
@@ -211,7 +211,7 @@ export function readBase(root: string, now: Date) {
     out.recheck[kind] = recheck;
     for (const { entry, why } of checked) {
       const reason = why || (kind === 'baseline' ? '' : dirStaleness(entry, trees));
-      if (reason) recheck.push({ id: isPlainObject(entry) && nonEmpty(entry.id) ? entry.id : null, why: reason });
+      if (reason) recheck.push({ id: isObject(entry) && nonEmpty(entry.id) ? entry.id : null, why: reason });
       else reuse.push(entry);
     }
   }
@@ -219,8 +219,8 @@ export function readBase(root: string, now: Date) {
 }
 
 // A stored entry whose proof file or folder is gone: the finding went with it, and no write can prove the entry again. A folder is gone when trees (HEAD, which its proof reads) lacks it, even if ignored files keep it on disk; for a file, lstat reads no contents and keeps a link there.
-const proofGone = (root: string, e: Stored, trees: Map<string, string>): boolean => (isPlainObject(e.dirs) && Object.keys(e.dirs).some((p) => insidePath(p) && !trees.has(p)))
-  || (isPlainObject(e.files) && Object.keys(e.files).some((p) => {
+const proofGone = (root: string, e: Stored, trees: Map<string, string>): boolean => (isObject(e.dirs) && Object.keys(e.dirs).some((p) => insidePath(p) && !trees.has(p)))
+  || (isObject(e.files) && Object.keys(e.files).some((p) => {
     if (!insidePath(p)) return false;
     const path = proofPath(root, p);
     if (!path) return true;
@@ -230,7 +230,7 @@ const proofGone = (root: string, e: Stored, trees: Map<string, string>): boolean
 
 // One input entry as stored: files hashed now, tree recorded when asked for, commit and date of this pass.
 function stored(root: string, kind: string, e: Input, context: Context): Stored {
-  if (!isPlainObject(e) || !nonEmpty(e.id)) throw new BadInput(`${kind}: an entry has no id`);
+  if (!isObject(e) || !nonEmpty(e.id)) throw new BadInput(`${kind}: an entry has no id`);
   const where = `${kind} ${e.id}`;
   if (e.files !== undefined && !(Array.isArray(e.files) && e.files.every(insidePath))) throw new BadInput(`${where}: files must list paths inside the repository`);
   if (e.dirs !== undefined && !(Array.isArray(e.dirs) && e.dirs.every(insidePath))) throw new BadInput(`${where}: dirs must list folders inside the repository, without a trailing /; the whole repository is tree`);
@@ -284,11 +284,8 @@ function capped(entries: Stored[]): { entries: Stored[]; dropped: number } {
   return { entries: entries.filter((_, i) => !drop.has(i)), dropped: drop.size };
 }
 
-// The file a write fills before it renames it over the kind's file.
-const tempOf = (path: string) => `${path}.${process.pid}.tmp`;
-
 export function writeBase(root: string, input: unknown, now: Date) {
-  if (!isPlainObject(input)) throw new BadInput('input must be an object of kind to entries');
+  if (!isObject(input)) throw new BadInput('input must be an object of kind to entries');
   for (const [kind, list] of Object.entries(input)) {
     if (!KINDS.includes(kind)) throw new BadInput(`unknown kind ${kind}; kinds: ${KINDS.join(', ')}`);
     if (!Array.isArray(list)) throw new BadInput(`${kind} must be a list of entries`);
@@ -298,33 +295,23 @@ export function writeBase(root: string, input: unknown, now: Date) {
   // Every entry is checked before the first write, so bad input changes nothing.
   const incoming: Record<string, Stored[]> = Object.fromEntries(Object.entries(input).map(([kind, list]) => [kind, (list as Input[]).map((e) => stored(root, kind, e, context))]));
   const { dir, excluded } = prepareLocalFolder(root, BASE, {
-    paths: KINDS.flatMap((k) => [`${BASE}/${k}.json`, tempOf(`${BASE}/${k}.json`)]),
+    // Beside each file a name of its temporary file's form (writeFileAtomic), which a rule for the files alone would leave visible.
+    paths: KINDS.flatMap((k) => [`${BASE}/${k}.json`, `${BASE}/${k}.json.0.0.tmp`]),
   });
   chmodSync(dir, 0o700);
   const out: { written: Record<string, number>; dropped: Record<string, number>; removed: Record<string, number>; excluded: boolean } = { written: {}, dropped: {}, removed: {}, excluded };
   // Every kind, so an entry whose proof file is gone leaves also when the pass writes nothing of its kind.
   for (const kind of KINDS) {
     const list = incoming[kind];
-    const all = (load(root, kind).entries ?? []).filter((e) => isPlainObject(e) && nonEmpty(e.id));
-    const trees = headTrees(root, [...new Set(all.flatMap((e) => (isPlainObject(e.dirs) ? Object.keys(e.dirs).filter(insidePath) : [])))]);
+    const all = (load(root, kind).entries ?? []).filter((e) => isObject(e) && nonEmpty(e.id));
+    const trees = headTrees(root, [...new Set(all.flatMap((e) => (isObject(e.dirs) ? Object.keys(e.dirs).filter(insidePath) : [])))]);
     const current = all.filter((e) => !proofGone(root, e, trees));
     if (!list && current.length === all.length) continue;
     const byId = new Map(current.map((e) => [e.id, e]));
     for (const e of list ?? []) { byId.delete(e.id); byId.set(e.id, e); }
     const { entries, dropped } = capped([...byId.values()]);
     // A new file renamed over the old one replaces a link there instead of writing through it.
-    // A temporary file left by a killed run of the same process ID goes first; rmSync removes a link there without following it.
-    const path = join(dir, `${kind}.json`);
-    const temp = tempOf(path);
-    rmSync(temp, { force: true });
-    try {
-      writeFileSync(temp, serialized(entries), { mode: 0o600, flag: 'wx' });
-      renameSync(temp, path);
-    } catch (e) {
-      rmSync(temp, { force: true });
-      throw e;
-    }
-    chmodSync(path, 0o600);
+    writeFileAtomic(join(dir, `${kind}.json`), serialized(entries));
     out.written[kind] = entries.length;
     out.dropped[kind] = dropped;
     out.removed[kind] = all.length - current.length;
@@ -342,7 +329,7 @@ function run(argv: string[], { cwd, stdin, now, print }: { cwd: string; stdin: (
   print(JSON.stringify(writeBase(root, input, now), null, 2));
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     run(process.argv.slice(2), { cwd: process.cwd(), stdin: () => readFileSync(0, 'utf8'), now: new Date(), print: console.log });
   } catch (e) {

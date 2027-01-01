@@ -25,7 +25,8 @@ import { configuredHosts, host, installOf, loaderPath, PLUGIN, PLUGIN_AGENTS, ty
 import { onPath, run } from '../process.mts';
 import { atHost, ownerRepositories } from '../repositories.mts';
 import { userDoc } from '../user-config.mts';
-import { type Doc, isObject, quoted, readJson, same } from '../values.mts';
+import { type Doc, quoted, readJson, same } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const DOCS = 'https://github.com/CedarLoom/cedarloom/blob/main/docs/cli';
 const providerSettings = (name: string) => `run cedarloom config set --scope local providers.repository ${name} and cedarloom config set --scope local providers.issues ${name}, then cedarloom setup again`;

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
 import { ConfigLayer, type ConfigScope, SettingEffect, SettingScope } from './config.ts';
 import type { Refusal } from './finding.ts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 /** A node of `cedarloom config schema --json` (JSON Schema 2020-12): the keywords the Settings view reads. */
 export interface SchemaNode {
@@ -183,8 +184,6 @@ const isSettingOf = (scope: SettingScope, name: string): boolean =>
 // A $ref chain longer than this is refused rather than followed.
 const REF_HOPS = 32;
 
-const isObject = (value: unknown): value is Record<string, JsonValue> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
   record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
 
@@ -196,9 +195,9 @@ const resolved = (schema: SchemaNode, node: SchemaNode, hops = 0): SchemaNode =>
   let target: unknown = schema;
   for (const part of $ref.slice(2).split('/')) {
     const key = part.replaceAll('~1', '/').replaceAll('~0', '~');
-    target = isObject(target) && Object.hasOwn(target, key) ? target[key] : undefined;
+    target = isObject<JsonValue>(target) && Object.hasOwn(target, key) ? target[key] : undefined;
   }
-  if (!isObject(target)) throw new RangeError(`unresolvable $ref ${$ref}`);
+  if (!isObject<JsonValue>(target)) throw new RangeError(`unresolvable $ref ${$ref}`);
   return { ...resolved(schema, target, hops + 1), ...rest };
 };
 
@@ -228,7 +227,7 @@ const entryAt = (node: SchemaNode, key: string): SchemaNode | undefined => {
 // The entries of a map of key patterns that `value` holds.
 const heldEntries = (node: SchemaNode, value: JsonValue | undefined) => {
   const patterns = patternsOf(node);
-  return Object.entries(isObject(value) ? value : {}).flatMap(([key, entry]) => {
+  return Object.entries(isObject<JsonValue>(value) ? value : {}).flatMap(([key, entry]) => {
     const child = own(node.properties, key) === undefined ? patterns.find(([pattern]) => pattern.test(key)) : undefined;
     return child === undefined ? [] : [{ key, entry, child: child[1] }];
   });
@@ -306,7 +305,7 @@ export const settingFields = (read: SettingsRead, scope: SettingScope): SettingF
     // The names a map spells out are entries of it, which it holds itself.
     const named = Object.entries(isField(node) ? {} : (node.properties ?? {}));
     for (const [key, child] of named.filter(([name]) => !isOfSection([...path, name])))
-      walk(resolved(schema, child), [...path, key], isObject(value) ? own(value, key) : undefined, effects);
+      walk(resolved(schema, child), [...path, key], isObject<JsonValue>(value) ? own(value, key) : undefined, effects);
     for (const { key, entry, child } of heldEntries(node, value)) {
       const entryNode = resolved(schema, child);
       if (!isRowEntry(entryNode)) walk(entryNode, [...path, key], entry, effects);
@@ -358,7 +357,7 @@ interface Target {
 const targetUnder = (schema: SchemaNode, from: Target, path: string[], index: number): Target | null => {
   if (from.isNew && from.node.properties !== undefined) return null;
   const key = path[index] ?? '';
-  const value = isObject(from.value) ? own(from.value, key) : undefined;
+  const value = isObject<JsonValue>(from.value) ? own(from.value, key) : undefined;
   const fixed = fixedAt(schema, from.node, key, from.isEntry);
   if (fixed !== undefined)
     return key.includes('.') ? null : { node: resolved(schema, fixed), value, isEntry: false, isNew: from.isNew };
@@ -412,7 +411,7 @@ const featureNullRefusal = (
 };
 
 const isAllowedTarget = (schema: SchemaNode, node: SchemaNode, path: string[], value: JsonValue | undefined) =>
-  isField(node) || ((value === null || isObject(value)) && isWholeEntry(schema, node, path));
+  isField(node) || ((value === null || isObject<JsonValue>(value)) && isWholeEntry(schema, node, path));
 
 // Whether a path names an own rule of the guard, whose fields hold together: its examples are tried on what it matches.
 const isOwnRule = ([section, rules, id, ...rest]: string[]): boolean =>
@@ -426,7 +425,7 @@ const takes = (schema: SchemaNode, target: Target, path: string[], value: JsonVa
   if (value === null && (isNew || heldEntries(node, target.value).length > 0)) return false;
   return (
     isAllowedTarget(schema, node, path, value) ||
-    (isEntry && (isNew || (value !== null && isOwnRule(path)) ? isObject(value) : value === null))
+    (isEntry && (isNew || (value !== null && isOwnRule(path)) ? isObject<JsonValue>(value) : value === null))
   );
 };
 
@@ -460,7 +459,7 @@ export const valueRefusal = ({ path, value }: Pick<SettingSet, 'path' | 'value'>
 
 // Whether a value only names the file that holds the secret.
 const isFile = (value: JsonValue): boolean =>
-  isObject(value) &&
+  isObject<JsonValue>(value) &&
   Object.keys(value).length === 1 &&
   typeof value['file'] === 'string' &&
   value['file'].startsWith('/');
@@ -469,14 +468,14 @@ const isFile = (value: JsonValue): boolean =>
 const isFilesOfChats = (value: JsonValue): boolean =>
   Array.isArray(value) &&
   value.every((chat) => {
-    if (!isObject(chat)) return false;
+    if (!isObject<JsonValue>(chat)) return false;
     const { service, ...source } = chat;
     return typeof service === 'string' && /^[a-z-]+$/.test(service) && isFile(source);
   });
 
 // The dotted keys a section of secrets sets, without those that name a file.
 const secretKeys = (key: string, value: JsonValue): string[] =>
-  isObject(value)
+  isObject<JsonValue>(value)
     ? Object.entries(value).flatMap(([k, v]) => (isFile(v) || isFilesOfChats(v) ? [] : [`${key}.${k}`]))
     : [key];
 
@@ -485,18 +484,18 @@ export const isSecretSetting = (name: string): boolean => SECRET_SETTINGS.has(na
 
 // Whether a credential, or the key of its app, comes from a command, whose arguments can hold the secret.
 const isByCommand = (source: JsonValue | undefined): boolean =>
-  isObject(source) &&
-  (Object.hasOwn(source, 'command') || (isObject(source['app']) && isByCommand(own(source['app'], 'key'))));
+  isObject<JsonValue>(source) &&
+  (Object.hasOwn(source, 'command') || (isObject<JsonValue>(source['app']) && isByCommand(own(source['app'], 'key'))));
 
 // The dotted keys below `key` of the credentials that come from a command.
 const commandKeys = (key: string, value: JsonValue): string[] => {
   if (isByCommand(value)) return [key];
-  return isObject(value) ? Object.entries(value).flatMap(([k, v]) => commandKeys(`${key}.${k}`, v)) : [];
+  return isObject<JsonValue>(value) ? Object.entries(value).flatMap(([k, v]) => commandKeys(`${key}.${k}`, v)) : [];
 };
 
 // `value` without what `hidden` names below `key`.
 const without = (key: string, value: JsonValue, hidden: readonly string[]): JsonValue =>
-  isObject(value)
+  isObject<JsonValue>(value)
     ? Object.fromEntries(
         Object.entries(value)
           .filter(([k]) => !hidden.includes(`${key}.${k}`))

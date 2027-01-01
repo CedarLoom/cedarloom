@@ -17,6 +17,7 @@ import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { TRACKER_KEY } from '@cedarloom/contracts/names';
 import { stateFolder } from '@cedarloom/shared/state';
 import { edited, writeJson } from './common.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A cursor: where a trigger's reading of its events got to, in the form its event source gives (a time, an event id).
 const CURSOR = /^[\x21-\x7e]{1,256}$/;
@@ -38,7 +39,6 @@ type Entry = { cursor: string | null; event?: string; seen: Record<string, Seen>
 type TriggerFile = { repos: Record<string, Record<string, Entry>> };
 type Options = { env?: NodeJS.ProcessEnv | undefined; at?: string | undefined };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 // A map with no prototype, so a key such as __proto__ or constructor is only ever its own entry.
 const dict = <T,>(from: Record<string, T> = {}): Record<string, T> => Object.assign(Object.create(null) as Record<string, T>, from);
 const folder = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'watcher');

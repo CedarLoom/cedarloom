@@ -1,5 +1,5 @@
 // Safe git and executable lookup helpers shared by skill scripts.
-// Zero external dependencies; follows strict child-process hygiene (absolute binary paths, no shell,
+// Follows strict child-process hygiene (absolute binary paths, no shell,
 // GIT_* hook variable filtering, core.fsmonitor=false, windowsHide, timeout and SIGKILL).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, realpathSync, statSync } from 'node:fs';

@@ -8,9 +8,10 @@ import { runGroup } from '@cedarloom/shared/process-group';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import type { Agent, Worker } from '@cedarloom/hosts/registry';
 import { telemetryArgs, telemetryVars } from '@cedarloom/providers/session/otel';
-import { isObject, MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';
+import { MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { type BenchHost, type Doc, type Env, said, type Session, type SessionRun, sumOf, usageOf } from './session.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
 

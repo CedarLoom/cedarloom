@@ -23,7 +23,7 @@ import { type FlowStep, stepField } from './flow-step.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import { Field, Select, IdField } from './flow-fields.tsx';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 export interface KindProps {
   step: FlowStep;

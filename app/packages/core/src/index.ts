@@ -53,6 +53,7 @@ export { type BranchRule, BranchRulesRead, ProjectBranchRules } from './branch-r
 export { OwnRuleText, RuleTextFiles, RuleTexts } from './rule-texts.ts';
 export { GuardAnswer, GuardList, GuardRule, GuardTest } from './guard.ts';
 export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
+export { isObject } from '@cedarloom/shared/is-object';
 export {
   type AttentionReads,
   attentionItems,

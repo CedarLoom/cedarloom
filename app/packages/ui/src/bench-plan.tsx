@@ -11,7 +11,7 @@ import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
 import { costText, durationText, timeText, tokensText } from './task-format.ts';
 
-type Picks = components['schemas']['BenchRunPicks'];
+type Picks = components['schemas']['BenchRunPicksInput'];
 type Plan = components['schemas']['BenchPlan'];
 export type Suite = BenchSuites['suites'][number];
 export type Task = Suite['tasks'][number];

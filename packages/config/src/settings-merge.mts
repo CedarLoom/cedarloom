@@ -1,6 +1,7 @@
 // Merging and review: whose review counts, which paths stay the owner's and how long finished work is kept.
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
-import { addedUp, bool, type Effect, entries, fields, GLOB, isObject, lastOf, type Layer, type Layers, PATH, named, pattern, ruled, type Schema, strings, valuesIn, whole } from './values.mts';
+import { addedUp, bool, type Effect, entries, fields, GLOB, lastOf, type Layer, type Layers, PATH, named, pattern, ruled, type Schema, strings, valuesIn, whole } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // How the watcher posts the findings of its review follow-ups: in full, or as a summary that leaves out the details of security findings.
 const REVIEW_FINDINGS = ['full', 'summary'] as const;

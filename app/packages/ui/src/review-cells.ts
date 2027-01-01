@@ -1,6 +1,7 @@
 import { ChoiceRisk, countsFor, type JsonValue, sameSaved, type SettingField } from '@cedarloom/core';
 import { type Loosening, loosening } from './setting-rank.ts';
-import { type Back, isObject } from './setting-rows.ts';
+import { type Back } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 const RISKS = ChoiceRisk.options;
 
@@ -57,7 +58,7 @@ export const BELOW_KEY = 'recheck.below';
 /** The cells that the value of a step holds. */
 export const cellsOf = (step: ReviewStep, value: JsonValue | undefined): Cells => {
   if (step !== 'recheck') return value === undefined || value === null ? {} : { [step]: value };
-  if (!isObject(value)) return {};
+  if (!isObject<JsonValue>(value)) return {};
   return Object.fromEntries(
     ['from', 'below'].flatMap((part) => (value[part] === undefined ? [] : [[`recheck.${part}`, value[part]]])),
   );

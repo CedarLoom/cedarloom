@@ -1,5 +1,6 @@
 // The disk CedarLoom's leftovers use, as the watcher's last daily cleanup measured it (disk.json, packages/watcher/src/disk-use.mts).
-import { gib, isObject, printable } from './values.mts';
+import { gib, printable } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Kept = { kind: string; what: string; why: string; bytes: number | null; person: boolean };
 type Leftovers = { at: string; sizes: Record<string, number | null>; kept: Kept[] };

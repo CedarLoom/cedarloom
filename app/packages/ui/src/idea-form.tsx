@@ -14,7 +14,7 @@ import { accepted, Refused, useRequest } from './request.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { LockedButton } from './soft-button.tsx';
 
-type Idea = components['schemas']['TicketIdea'];
+type Idea = components['schemas']['TicketIdeaInput'];
 
 // The refusals of a command that was stopped, or whose end the server could not tell: it may have filed the ticket.
 const UNSURE = new Set<string>(['api.internal', 'command.stopped']);

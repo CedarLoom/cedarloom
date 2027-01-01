@@ -6,13 +6,13 @@ import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import type { Account, AgentUsage, Windows } from './contract.mts';
 import type { Agent } from '../registry.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Each usage call ends within CALL_MS. A model list ends within LIST_MS, below the 15 seconds of the config's listedModels (settings-models.mts), so the listing
 // process ends its child itself before the config kills it.
 const CALL_MS = 10_000;
 export const LIST_MS = 12_000;
 
-export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const percent = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100;
 // A session id of Claude Code's and Codex's form, which a command line may hold.
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

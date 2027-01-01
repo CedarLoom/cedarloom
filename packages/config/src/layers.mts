@@ -22,7 +22,8 @@ import { agentsErrors, gradeErrors, type Grades, modelErrors } from './settings-
 import { rulesErrors, rulesFolder } from './settings-rules.mts';
 import { sandboxErrors } from './settings-session.mts';
 import { entryErrors, LOGIN, mergeHoursErrors, repoKeyErrors } from './settings-watch.mts';
-import { entries, type Env, type Found, isObject, type Layer, MIGRATE, Refused, shown, unknownKeys, valueAt } from './values.mts';
+import { entries, type Env, type Found, type Layer, MIGRATE, Refused, shown, unknownKeys, valueAt } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 

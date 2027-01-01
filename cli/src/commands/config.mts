@@ -13,7 +13,7 @@ import { forward } from '../forward.mts';
 import { asked } from '../host-offers.mts';
 import { loaderPath, userFile } from '../plugin.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // config set's arguments: [--scope <scope>] <key> <value>.
 function configSet(args: string[]): SetKey {

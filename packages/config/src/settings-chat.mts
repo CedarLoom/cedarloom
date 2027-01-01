@@ -1,7 +1,8 @@
 // Chat: the messaging services in which the owner answers questions and files ideas (chat), which the watcher's intake reads (packages/watcher/src/chat.mts).
 import type { Secret } from '@cedarloom/contracts/session';
 import { isSecret, secretSchema } from './settings-session.mts';
-import { type Effect, entries, fields, isObject, type Layers, named, pattern, ruled, type Schema } from './values.mts';
+import { type Effect, entries, fields, type Layers, named, pattern, ruled, type Schema } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // token: the source of the bot's token, of both tokens for Slack; account: the one account that counts, by its id.
 export type ChatLink = { token: Secret; account: string };

@@ -1,9 +1,9 @@
-import type { BenchConfiguration, BenchToday } from '@cedarloom/core';
+import type { BenchConfiguration, BenchToday, JsonValue } from '@cedarloom/core';
 import { Button, Checkbox, Group, NumberInput, Stack, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { type CandidateItem, CandidateList } from './role-candidates.tsx';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 type JsonObject = NonNullable<BenchConfiguration['settings']>;
 export type Models = BenchToday['models'];
@@ -49,7 +49,7 @@ export const ModelFields = ({
 );
 
 const settingAt = (settings: unknown, path: readonly string[]): unknown =>
-  path.reduce((at, key) => (isObject(at) ? at[key] : undefined), settings);
+  path.reduce((at, key) => (isObject<JsonValue>(at) ? at[key] : undefined), settings);
 
 // The settings with the value at a path, or without it for undefined; an object left empty goes too.
 const withSetting = (
@@ -58,7 +58,7 @@ const withSetting = (
   value: JsonObject[string] | undefined,
 ): JsonObject => {
   const { [key]: inner, ...others } = settings;
-  const next = rest.length === 0 ? value : withSetting(isObject(inner) ? inner : {}, rest, value);
+  const next = rest.length === 0 ? value : withSetting(isObject<JsonValue>(inner) ? inner : {}, rest, value);
   return next === undefined || (rest.length > 0 && Object.keys(next ?? {}).length === 0)
     ? others
     : { ...others, [key]: next };
@@ -113,7 +113,7 @@ const jsonOf = ({ agent, model, effort }: Model): JsonObject => ({
 
 const checkerOf = (value: unknown): Model | undefined => {
   const first: unknown = Array.isArray(value) ? value[0] : undefined;
-  if (!isObject(first)) return undefined;
+  if (!isObject<JsonValue>(first)) return undefined;
   const { agent, model, effort } = first;
   if (typeof agent !== 'string' || typeof model !== 'string') return undefined;
   return { agent, model, ...(typeof effort === 'string' ? { effort } : {}) };

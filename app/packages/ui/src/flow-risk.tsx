@@ -8,7 +8,8 @@ import type { FlowTemplate } from './flow-draft.ts';
 import { type Gate, RISK_LEVELS, type RiskLevel, skippedAt } from './flow-skips.ts';
 import { dataOf, Failed, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
-import { effectiveAt, isObject } from './setting-rows.ts';
+import { effectiveAt } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 const NONE: ReadonlySet<string> = new Set();
 const KEYS = ['review', 'spec', 'securityReview', 'fixRounds', 'criticalFixRounds'] as const;

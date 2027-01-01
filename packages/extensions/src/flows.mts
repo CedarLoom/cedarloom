@@ -5,7 +5,7 @@ import { lstatSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { builtInFolder, isBuiltIn } from '@cedarloom/contracts/built-in';
 import { manifestErrors } from '@cedarloom/contracts/manifest';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { resolveConfig } from '@cedarloom/config/config';
 import { extensionOf, type FlowTemplate, isAgentStep, MAX_FLOW_BYTES, placedSteps, stepSkillsOf, validateFlowTemplate } from '@cedarloom/config/flow';
 import { REVIEWS } from '@cedarloom/config/model-override';
@@ -16,6 +16,7 @@ import { verifyPluginDir } from './plugins.mts';
 import { approvedExtension } from './run.mts';
 import { isApproved, own, storeDir } from './store.mts';
 import { GitFailed, readRegularJsonFile, recordsIn, type VerifiedExtension } from './verify.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const nameOf = (id: string) => id.slice(id.indexOf('/') + 1);
 const flowNames = (manifest: Record<string, unknown>): string[] => {

@@ -4,7 +4,6 @@ import { readFileSync, realpathSync } from 'node:fs';
 export const HOUR = 3_600_000;
 
 export type Doc = Record<string, unknown>;
-export const isObject = (v: unknown): v is Doc => v !== null && typeof v === 'object' && !Array.isArray(v);
 export const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export const readJson = (file: string): unknown => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };

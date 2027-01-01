@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { FlowDraft } from './flow-draft.ts';
 import { historyOf, type History } from './flow-history.ts';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 /** The addresses of a new flow and a new chain that are not saved yet. */
 export const NEW_FLOW = '~new';
