@@ -1,4 +1,4 @@
-// The subcommands that only read: status, resources, list, logs, sensitive, clones, pages and actions. They load nothing of the poll.
+// The subcommands that only read: status, resources, list, logs, sensitive, clones, pages and overview. They load nothing of the poll.
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -212,5 +212,10 @@ export function pages(input: string): Record<string, Pages> {
 // `resources [--since <t>]`: what CedarLoom uses now, with the readings of its polls since then.
 export const resourcesSince = (since?: string) => ({ ...resources(), ...(since === undefined ? {} : { past: pastReadings<Reading>(RESOURCES, sinceOf(since)) }) });
 
-// `actions --since <t>`: the guard's action log since then, counted.
-export const actions = (since: string) => actionCounts(sinceOf(since));
+// `overview --since <t>`: status, list and the guard's action log since then, counted (actions), in one answer for `cedarloom overview`.
+// An action log that cannot be read gives null actions, writes a warning to stderr and exits 1 with the rest.
+export function overview(since: string) {
+  let counted: ReturnType<typeof actionCounts> | null = null;
+  try { counted = actionCounts(sinceOf(since)); } catch (e) { process.exitCode = 1; console.error(`warning: action log not read: ${message(e)}`); }
+  return { status: status(), list: list(), actions: counted };
+}

@@ -3,6 +3,7 @@
 // candidate of the run's role.
 import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
 import { type Account, type AgentUsage, type Lines, type TimedWindow, type Window, type Windows } from '@cedarloom/hosts/agent/contract';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
@@ -23,7 +24,6 @@ export type UsageSamples = Partial<Record<Agent, AgentSamples>>;
 export type Burn = { b5: number | null; b7: number | null };
 export type UsageTerm = { value: number; by: 'usage-5h' | 'usage-7d' | 'usage-window' | 'model-window' | 'account' | 'usage-lines'; reason: string };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 const percent = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100;
 const clock = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)}Z`;

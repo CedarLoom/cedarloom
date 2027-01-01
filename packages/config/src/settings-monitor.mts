@@ -1,6 +1,7 @@
 // Monitor: the monitor's switches (monitor), kaizen, and what the judge and the bench run (scoring, bench).
 import { HOURS, HOURS_RULE } from './grade.mts';
-import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, lastOf, type Layer, type Layers, named, once, ownerOnly, pattern, REPOSITORY, ruled, type Schema, strings, whole } from './values.mts';
+import { ABSOLUTE, bool, type Effect, fields, inCode, isStrings, lastOf, type Layer, type Layers, named, once, ownerOnly, pattern, REPOSITORY, ruled, type Schema, strings, whole } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The percent of finished jobs the judge grades, by default.
 const SAMPLE = 20;

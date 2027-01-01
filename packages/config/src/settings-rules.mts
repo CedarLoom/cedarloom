@@ -5,7 +5,8 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { userFolder } from '@cedarloom/shared/state';
 import { readFile, userFile } from './files.mts';
 import { RULES } from './hook-config.mts';
-import { ABSOLUTE, codeOf, type Effect, type Env, fields, inCode, isObject, named, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
+import { ABSOLUTE, codeOf, type Effect, type Env, fields, inCode, named, pattern, Refused, type Schema, shown, unknownKeys } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const RULES_EFFECTS: Record<string, Effect[]> = { rules: ['security'] };
 

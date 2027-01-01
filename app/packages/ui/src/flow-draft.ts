@@ -5,6 +5,7 @@ import { type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-st
 import { refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { isObject } from '@cedarloom/core';
 
 export type FlowShowResult = components['schemas']['FlowShowResult'];
 export type FlowUses = FlowShowResult['usedBy'];
@@ -130,9 +131,6 @@ export const TERMINAL_OUTCOMES = [
 ] as const;
 export const RISK_CLASSES = ChoiceRisk.options;
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 const cloneTemplate = (template: FlowTemplate): FlowTemplate => structuredClone(template);
 
 /** Whether CedarLoom or an extension ships the flows of a layer: they are read-only. */
@@ -190,7 +188,7 @@ export const newDraft = (
 
 const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep => {
   const raw = step['transitions'];
-  const entries = isRecord(raw) ? Object.entries(raw) : [];
+  const entries = isObject(raw) ? Object.entries(raw) : [];
   const hasTransition = entries.some(([, target]) => target === oldId);
   const hasFrom = step.kind === 'merge' && step['from'] === oldId;
   if (!hasTransition && !hasFrom) return step;
@@ -234,7 +232,7 @@ export const LOOP_ROUNDS = { max: 10, default: 3 } as const;
 /** The rounds of the review loop a step starts, null for a step that starts none. */
 export const loopRounds = (step: FlowStep): number | null => {
   const loop = step['loop'];
-  if (!isRecord(loop)) return null;
+  if (!isObject(loop)) return null;
   return typeof loop['rounds'] === 'number' ? loop['rounds'] : LOOP_ROUNDS.default;
 };
 
@@ -243,7 +241,7 @@ export type WhenKey = 'has' | 'lacks';
 /** The labels the ticket must have or must lack for the step to run; none for a step that always runs. */
 export const whenLabels = (step: FlowStep, key: WhenKey): string[] => {
   const when = step['when'];
-  const labels = isRecord(when) && isRecord(when['labels']) ? when['labels'][key] : undefined;
+  const labels = isObject(when) && isObject(when['labels']) ? when['labels'][key] : undefined;
   return Array.isArray(labels) ? labels.filter((label): label is string => typeof label === 'string') : [];
 };
 
@@ -302,7 +300,7 @@ const withKindDefaults = (step: FlowStep, kind: string): FlowStep => {
   for (const [key, value] of Object.entries(KIND_DEFAULTS[kind]?.() ?? {})) next[key] ??= value;
   // A parallel step's write access follows its branches, which start read-only.
   if (kind === 'end' || kind === 'gate' || kind === 'parallel') next.writeAccess = 'read-only';
-  if (kind !== 'end' && !isRecord(next['transitions'])) next['transitions'] = {};
+  if (kind !== 'end' && !isObject(next['transitions'])) next['transitions'] = {};
   return next;
 };
 
@@ -432,7 +430,7 @@ export const insertStep = (
 
 const dropTarget = (step: FlowStep, stepId: string): FlowStep => {
   const raw = step['transitions'];
-  const next: FlowStep = isRecord(raw)
+  const next: FlowStep = isObject(raw)
     ? Object.assign({}, step, { transitions: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== stepId)) })
     : { ...step };
   if (next['from'] === stepId) delete next['from'];
@@ -454,12 +452,12 @@ export const setTransition = (
 ): FlowTemplate => {
   const trimmed = outcome.trim();
   const transitions = template.steps.find((step) => step.id === stepId)?.['transitions'];
-  const current = isRecord(transitions) ? transitions[trimmed] : undefined;
+  const current = isObject(transitions) ? transitions[trimmed] : undefined;
   if (trimmed === '' || current === (target === '' ? undefined : target)) return template;
   const steps = template.steps.map((step) => {
     if (step.id !== stepId) return step;
     const raw = step['transitions'];
-    const next: Record<string, unknown> = isRecord(raw) ? { ...raw } : {};
+    const next: Record<string, unknown> = isObject(raw) ? { ...raw } : {};
     if (target === '') delete next[trimmed];
     else next[trimmed] = target;
     return Object.assign({}, step, { transitions: next });
@@ -481,9 +479,9 @@ export const updateGate = (
   value: number | undefined,
 ): FlowTemplate => {
   const raw = template['gates'];
-  const gates: Record<string, unknown> = isRecord(raw) ? { ...raw } : {};
+  const gates: Record<string, unknown> = isObject(raw) ? { ...raw } : {};
   const existing = gates[risk];
-  const entry: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
+  const entry: Record<string, unknown> = isObject(existing) ? { ...existing } : {};
   if (value === undefined || Number.isNaN(value)) delete entry[field];
   else entry[field] = value;
   if (Object.keys(entry).length === 0) delete gates[risk];
@@ -513,7 +511,7 @@ const toJsonValue = (value: unknown): JsonValue => {
   if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
     return value;
   if (Array.isArray(value)) return value.map(toJsonValue);
-  if (isRecord(value)) {
+  if (isObject(value)) {
     const out: Record<string, JsonValue> = {};
     for (const [k, v] of Object.entries(value)) if (v !== undefined) out[k] = toJsonValue(v);
     return out;

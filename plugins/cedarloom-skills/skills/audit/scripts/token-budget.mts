@@ -7,7 +7,8 @@ import { basename, dirname, join, posix, relative, resolve, sep } from 'node:pat
 import { parseArgs } from 'node:util';
 import { isIgnored, openNoFollow, repoFiles } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
+import { globMatcher } from '@cedarloom/shared/glob';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
   measure [files...] [--json]        lines, bytes, estimated, always-loaded and listed tokens and sha256 per file
@@ -62,48 +63,6 @@ const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
 const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
 const pathExists = (p: string) => statSync(p, { throwIfNoEntry: false }) !== undefined;
 const isFile = (p: string) => Boolean(statSync(p, { throwIfNoEntry: false })?.isFile());
-
-// A glob as a matcher: `**/` any folders or none, `**` anything, `*` anything but `/`, `?` one character but `/`. It runs the
-// pattern's states side by side, so a config's glob costs at most its length times the path's: a regular expression backtracks.
-type GlobStep = 'dirs' | 'all' | 'name' | 'one' | { char: string };
-function globMatcher(glob: string) {
-  const steps: GlobStep[] = [];
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i]!;
-    if (c === '*' && glob[i + 1] === '*') {
-      i++;
-      if (glob[i + 1] === '/') { i++; steps.push('dirs'); } else steps.push('all');
-    } else steps.push(c === '*' ? 'name' : c === '?' ? 'one' : { char: c });
-  }
-  // Entering a step that can match nothing enters the next one too. A `dirs` step i is the state -1 - i, which ends only at a `/`.
-  const enter = (states: Set<number>, i: number) => {
-    for (; ; i++) {
-      const id = steps[i] === 'dirs' ? -1 - i : i;
-      if (states.has(id)) return;
-      states.add(id);
-      if (i === steps.length || typeof steps[i] === 'object' || steps[i] === 'one') return;
-    }
-  };
-  return (path: string) => {
-    let states = new Set<number>();
-    enter(states, 0);
-    // By UTF-16 code unit, as the glob's characters are read.
-    for (const c of path.split('')) {
-      const next = new Set<number>();
-      for (const id of states) {
-        if (id < 0) { next.add(id); if (c === '/') enter(next, -id); continue; }
-        const step = steps[id];
-        if (step === undefined) continue;
-        if (typeof step === 'object') { if (step.char === c) enter(next, id + 1); }
-        else if (step === 'one') { if (c !== '/') enter(next, id + 1); }
-        else if (step === 'all' || c !== '/') enter(next, id);
-      }
-      if (!next.size) return false;
-      states = next;
-    }
-    return states.has(steps.length);
-  };
-}
 
 // The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file. Never read through
 // a link at the config or its folder, for the reason saveConfig gives.
@@ -588,7 +547,6 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 // What invoking each skill loads before the files the config names as read first: its SKILL.md body, as the front matter is
@@ -789,7 +747,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
   return 2;
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2), USAGE)) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2), USAGE)) {
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {

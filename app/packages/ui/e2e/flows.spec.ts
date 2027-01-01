@@ -9,6 +9,7 @@ import {
   endedTask,
   fitsEverywhere,
   HASH,
+  polled,
   type Reply,
   type Answers,
   templateRuns,
@@ -415,7 +416,7 @@ test('flows overview: ten tasks arrive and their list opens without moving a car
   expect(before).toHaveLength(13);
   const way = ['ready', 'classify', 'spec', 'build'];
   runs.push(...Array.from({ length: 10 }, (_, nth) => runThrough(template.id, nth + 1, way)));
-  await page.clock.runFor(60_000);
+  await polled(page);
   await expect(count).toHaveText('10 tasks');
   expect(await cards()).toEqual(before);
   await overview.getByRole('button', { name: '+5 more tasks at Build' }).press('Enter');
@@ -427,7 +428,7 @@ test('flows overview: ten tasks arrive and their list opens without moving a car
   await page.keyboard.press('Escape');
   await expect(list).toHaveCount(0);
   runs.length = 0;
-  await page.clock.runFor(60_000);
+  await polled(page);
   await expect(count).toHaveText('0 tasks');
   expect(await cards()).toEqual(before);
 });

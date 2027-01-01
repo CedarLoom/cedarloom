@@ -4,7 +4,8 @@ import { type Check, type CheckModule, line, type Machine } from '../doctor.mts'
 import { listedExtensions } from '../extensions.mts';
 import { type Install, scriptIn } from '../plugin.mts';
 import { started } from '../process.mts';
-import { type Doc, isObject, printable } from '../values.mts';
+import { type Doc, printable } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The states of an account that needs a login, as the plugin's packages/config/src/account-usage.mts names them.
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];

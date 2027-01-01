@@ -1,7 +1,7 @@
 // The bench suite file (docs/plugins/suites.md): its checked reading, the parts of it a run takes, and who reviews a run's final diff. The
 // bench runs a suite.
 import { join } from 'node:path';
-import { flowRefusal, isCap, isObject, labelOf, leavesOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from './bench-lines.mts';
+import { flowRefusal, isCap, labelOf, leavesOf, reviewerOf, text, VARIANTS, VERSION, type Configuration, type Variant } from './bench-lines.mts';
 import { plainFile, userErrors, userFolder } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { AGENTS, HOSTS, isAgent, workerOf, type Agent } from '@cedarloom/hosts/registry';
@@ -9,6 +9,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { CHILDREN, judgeOf, type Candidate } from './judges.mts';
 import { ENTRY } from './queue.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;

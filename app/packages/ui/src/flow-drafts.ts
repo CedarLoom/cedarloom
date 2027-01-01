@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { FlowDraft } from './flow-draft.ts';
 import { historyOf, type History } from './flow-history.ts';
+import { isObject } from '@cedarloom/core';
 
 /** The addresses of a new flow and a new chain that are not saved yet. */
 export const NEW_FLOW = '~new';
@@ -11,15 +12,12 @@ type Drafts = ReadonlyMap<string, History<Draft>>;
 
 const STORED = 'cedarloom.flow-drafts';
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 const isStep = (step: unknown): boolean =>
-  isRecord(step) && typeof step['id'] === 'string' && typeof step['kind'] === 'string';
+  isObject(step) && typeof step['id'] === 'string' && typeof step['kind'] === 'string';
 
 // What the browser kept may be of anything: only what the page can draw is taken.
 const isDraft = (value: unknown): value is Draft => {
-  if (!isRecord(value) || !isRecord(value['template'])) return false;
+  if (!isObject(value) || !isObject(value['template'])) return false;
   const { name, id, steps, chain, entry } = value['template'];
   const drawn = Array.isArray(steps) ? steps.every(isStep) && typeof entry === 'string' : Array.isArray(chain);
   return (
@@ -34,7 +32,7 @@ const isDraft = (value: unknown): value is Draft => {
 const stored = (): Map<string, Draft> => {
   const found: unknown = JSON.parse(localStorage.getItem(STORED) ?? '{}');
   return new Map(
-    Object.entries(isRecord(found) ? found : {}).flatMap(([key, draft]) =>
+    Object.entries(isObject(found) ? found : {}).flatMap(([key, draft]) =>
       isDraft(draft) ? [[key, draft] as const] : [],
     ),
   );

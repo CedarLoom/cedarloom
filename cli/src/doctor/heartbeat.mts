@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { type Check, type CheckModule, line } from '../doctor.mts';
 import { stateFolder } from '../plugin.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, readJson } from '../values.mts';
+import { readJson } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const check = (): Check => {
   const { notify } = userDoc();

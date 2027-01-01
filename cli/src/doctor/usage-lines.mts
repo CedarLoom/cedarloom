@@ -2,7 +2,8 @@
 import { type Check, type CheckModule, line } from '../doctor.mts';
 import { type Install, type Resolved, scriptIn } from '../plugin.mts';
 import { started } from '../process.mts';
-import { type Doc, isObject, printable } from '../values.mts';
+import { type Doc, printable } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Lines = Resolved['usage']['lines'][string];
 const sourceOf = (l: Lines) => (l.layer === 'user' ? 'the user config' : 'the default');

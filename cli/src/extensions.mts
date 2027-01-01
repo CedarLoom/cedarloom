@@ -5,7 +5,8 @@ import { directoryItems, githubRepo, type IndexItem, type Rating, ratingOf } fro
 import { type Check } from './doctor.mts';
 import { scriptIn } from './plugin.mts';
 import { onPath, started } from './process.mts';
-import { isObject, LIMITS, printable, same } from './values.mts';
+import { LIMITS, printable, same } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const SAFE_SHELL_ARG = /^[A-Za-z0-9._:/@-]+$/;
 const shellArg = (s: string) => (SAFE_SHELL_ARG.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);

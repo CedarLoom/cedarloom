@@ -9,7 +9,8 @@ import { repoHere, write } from '../config-write.mts';
 import { documentOf, forward } from '../forward.mts';
 import { host, pluginScript, userFile } from '../plugin.mts';
 import { run } from '../process.mts';
-import { isObject, printable, readJson } from '../values.mts';
+import { printable, readJson } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // triggers events: the plugin's event catalog for the folder here, with the repository's labels for the label fields. labels is null
 // with no repository, an issues provider that keeps no label list (null from labelNames) or a failed read, whose error labelsError names.

@@ -9,10 +9,11 @@ import { withLockAsync } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { escaped } from '@cedarloom/shared/child';
 import { ID, NAME } from '@cedarloom/contracts/names';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { runExtensionCommand } from './run.mts';
 import { approvalOf, madeStoreDir, MAX_JSON_FILE_BYTES, readRegularJsonFile, recordsIn, storeLock } from './verify.mts';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const MINUTE = 60_000;
 // A kept output holds the command's data with its time and approval. The data is the JSON a run printed, at most 1 MiB, written

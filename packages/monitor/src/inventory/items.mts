@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { FRONT_MATTER, readFrontMatter } from '@cedarloom/shared/front-matter';
 import { redact } from '@cedarloom/shared/redact';
 import { readText } from '@cedarloom/shared/skills';
+import { json as jsonc } from '@cedarloom/shared/jsonc';
 
 // session: loaded for one session only, as claude --plugin-dir does.
 export type Scope = 'bundled' | 'managed' | 'user' | 'project' | 'local' | 'plugin' | 'session';
@@ -65,25 +66,11 @@ export function config(into: Items, file: string, what: string, limit?: number):
   return found;
 }
 
-// JSON with // and /* comments and trailing commas as plain JSON, in one pass.
-export function plainJson(source: string): string {
-  const out: string[] = [];
-  let last = -1;
-  for (let i = 0; i < source.length;) {
-    const c = source[i]!;
-    if (source.startsWith('//', i)) { const end = source.indexOf('\n', i); i = end < 0 ? source.length : end; continue; }
-    if (source.startsWith('/*', i)) { const end = source.indexOf('*/', i + 2); i = end < 0 ? source.length : end + 2; continue; }
-    let end = i + 1;
-    if (c === '"') {
-      while (end < source.length && source[end] !== '"') end += source[end] === '\\' ? 2 : 1;
-      end++;
-    }
-    if ((c === '}' || c === ']') && out[last] === ',') out[last] = '';
-    if (!/\s/.test(c)) last = out.length;
-    out.push(source.slice(i, end));
-    i = end;
-  }
-  return out.join('');
+// JSON that may hold comments and trailing commas; throws where it does not parse.
+export function parseJsonc(text: string): unknown {
+  const value = jsonc(text);
+  if (value === undefined) throw new Error('not JSON');
+  return value;
 }
 
 // A JSON file as an object, empty where there is none. what names the file's place in unread when it cannot be read or does not parse.

@@ -14,8 +14,9 @@ import { isEarlier, keyOf, type Migration } from './config-migrate.mts';
 import { agentIn, loaderPath, pluginFolder, userFile } from './plugin.mts';
 import { run } from './process.mts';
 import { userDoc } from './user-config.mts';
-import { type Doc, isObject, readJson, real } from './values.mts';
+import { type Doc, readJson, real } from './values.mts';
 import { wake } from './wake.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Whether two paths lead to one file or folder, through any link.
 const identical = (a: string, b: string) => {

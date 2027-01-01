@@ -1,5 +1,6 @@
 // What every kind of setting (settings-*.mts) is made of: the layers of a load, the checks of a value and the forms --schema prints.
 import { REPO_NAME } from '@cedarloom/contracts/names';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export type Layer = 'default' | 'user' | 'owner' | 'local' | 'project';
 export type Env = Record<string, string | undefined>;
@@ -25,7 +26,6 @@ export class Refused extends Error {
 export const MIGRATE = 'cedarloom config migrate';
 export const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? String(error.code) : undefined);
 
-export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Comment keys start with //, as in cedarloom.json.
 export const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) => !k.startsWith('//'));
 // A key from a file on its way to the terminal: a control or format character becomes a ?.

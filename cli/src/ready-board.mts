@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { RISKS } from '@cedarloom/shared/ranks';
 import { stateFolder } from './plugin.mts';
-import { isObject } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
 // packages/watcher/src/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the class of its risk

@@ -7,7 +7,8 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { gate, started } from './process.mts';
-import { isObject, warn } from './values.mts';
+import { warn } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export type Capability = 'repository' | 'issues';
 // An operation call.mts knows, of either capability: it refuses any other, and one of the other capability.
@@ -18,9 +19,29 @@ type Call = { repo: string | null; args: unknown[] };
 const BATCH = 10, PROCESSES = 4;
 const callGate = gate(PROCESSES);
 
+// The reads this run keeps, once keepReads was called. Only a command that reads alone calls it: one that writes or waits reads again.
+let kept: Map<string, Promise<unknown>> | undefined;
+export const keepReads = () => { kept ??= new Map(); };
+// The answer of each of list, in order, as ask gives them; with keepReads, one whose key was asked before is that answer, and the others
+// are asked together.
+export async function keptEach<I, A>(list: I[], keyOf: (item: I) => unknown[], ask: (unread: I[]) => Promise<A[]>): Promise<A[]> {
+  if (!kept) return ask(list);
+  const keys = list.map((item) => JSON.stringify(keyOf(item)));
+  const unread = new Map(keys.flatMap((key, i) => (kept!.has(key) ? [] : [[key, list[i]!] as const])));
+  if (unread.size) {
+    const asked = ask([...unread.values()]);
+    [...unread.keys()].forEach((key, i) => kept!.set(key, asked.then((all) => all[i])));
+  }
+  return Promise.all(keys.map((key) => kept!.get(key) as Promise<A>));
+}
+
 // The answers of calls of operation, in order: each call's result, or an Error with its first error line. A process that fails fails
 // each of its calls, with the first line of its stderr that names an error (Node puts the failed file's location first), else its first.
-export async function calls<T>(script: string, capability: Capability, operation: Operation, list: Call[]): Promise<(T | Error)[]> {
+export function calls<T>(script: string, capability: Capability, operation: Operation, list: Call[]): Promise<(T | Error)[]> {
+  const ask = (unread: Call[]) => callEach<T>(script, capability, operation, unread);
+  return WRITES.has(operation) ? ask(list) : keptEach(list, (c) => [script, capability, operation, c.repo, c.args], ask);
+}
+async function callEach<T>(script: string, capability: Capability, operation: Operation, list: Call[]): Promise<(T | Error)[]> {
   const size = Math.min(BATCH, Math.ceil(list.length / PROCESSES));
   const parts = Array.from({ length: Math.ceil(list.length / size) || 0 }, (_, i) => list.slice(i * size, i * size + size));
   const answered = await Promise.all(parts.map(async (part) => {

@@ -7,7 +7,8 @@ import {
   sameSaved,
   type SettingField,
 } from '@cedarloom/core';
-import { isInEntry, isObject } from './setting-rows.ts';
+import { isInEntry } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 /** What a looser change lets happen, as the question before it names it. */
 type Why =
@@ -70,7 +71,7 @@ type Direction = (before: JsonValue, after: JsonValue) => boolean;
 
 const changes: Direction = (before, after) => !sameSaved(before, after);
 const itemsOf = (value: JsonValue): JsonValue[] => (Array.isArray(value) ? value : []);
-const entriesOf = (value: JsonValue): Record<string, JsonValue> => (isObject(value) ? value : {});
+const entriesOf = (value: JsonValue): Record<string, JsonValue> => (isObject<JsonValue>(value) ? value : {});
 const notIn = (others: readonly JsonValue[], items: readonly JsonValue[]): JsonValue[] =>
   items.filter((item) => !others.some((other) => sameSaved(item, other)));
 const hasNew = (from: readonly JsonValue[], to: readonly JsonValue[]): boolean => notIn(from, to).length > 0;

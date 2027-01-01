@@ -9,6 +9,9 @@ export const GATE_LOG = '.cedarloom/gate.log';
 // The record of the process group a running gate command leads, which gate.mts --stop reads.
 export const GATE_RUN = '.cedarloom/gate.run';
 
+// The template of a run that follows no flow: a job or merge step of the watcher, and a take. No flow can have it, as a flow id has no dot.
+export const JOB_TEMPLATE = 'watcher.job';
+
 // A flow trigger's name.
 export const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 

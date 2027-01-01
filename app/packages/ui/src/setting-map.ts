@@ -9,7 +9,7 @@ import {
 } from '@cedarloom/core';
 import { compiled, draftOf, draftValue, stringDraftValue } from './setting-draft.ts';
 import { type RowDraft, rowDraftOf, type RowShape, rowShape, rowValue } from './setting-cells.ts';
-import { isObject } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 // A map's values: each one input, or a row of several, of which `added` is what a new entry asks for.
 type MapValues =
@@ -87,7 +87,7 @@ export const entryInputs = (map: MapSchema, entry: MapEntry): RowShape | null =>
 
 /** Initial map rows from a scope value (undefined while not set in this scope); a comment is no row. */
 export const mapDraftOf = (map: MapSchema, value: JsonValue | undefined): MapEntry[] | undefined =>
-  isObject(value)
+  isObject<JsonValue>(value)
     ? Object.entries(value)
         .filter(([key]) => !isComment(key) || map.pattern.test(key))
         .map(([key, entry]) =>
@@ -120,7 +120,7 @@ export const mapDraftValue = (map: MapSchema, entries: readonly MapEntry[] | und
 
 /** Whether the scope holds an entry of the map a setting is, whose rows are then removed one by one, never all at once. */
 export const holdsEntries = ({ node, value }: Pick<SettingField, 'node' | 'value'>): boolean =>
-  mapOf(node) !== null && isObject(value) && Object.keys(value).some((key) => !isComment(key));
+  mapOf(node) !== null && isObject<JsonValue>(value) && Object.keys(value).some((key) => !isComment(key));
 
 /**
  * The first write that gives a setting `value`, null for none: of a map, the one entry that changes, so that an entry added
@@ -134,8 +134,8 @@ export const settingWrite = (
   value: JsonValue,
 ): { path: string[]; value: JsonValue } => {
   if (mapOf(node) === null) return { path, value };
-  const before = isObject(held) ? held : {};
-  const after = isObject(value) ? value : {};
+  const before = isObject<JsonValue>(held) ? held : {};
+  const after = isObject<JsonValue>(value) ? value : {};
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     (key) => !isComment(key) && JSON.stringify(before[key]) !== JSON.stringify(after[key]),
   );

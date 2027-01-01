@@ -3,7 +3,8 @@
 import { join } from 'node:path';
 import { stateFolder } from '@cedarloom/shared/state';
 import { readFile } from './files.mts';
-import { codeOf, type Env, isObject, MIGRATE, named, type Schema, shown } from './values.mts';
+import { codeOf, type Env, MIGRATE, named, type Schema, shown } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Field = readonly [min: number, max: number, fallback: number, title: string, description: string];
 // Each number by its key. The ones of load take a part of one too.

@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { type CheckModule, line } from '../doctor.mts';
 import { userFile } from '../plugin.mts';
 import { userDoc } from '../user-config.mts';
-import { type Doc, isObject, quoted } from '../values.mts';
+import { type Doc, quoted } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The command that takes scoring.auto out of a refused config and, where it was on and kaizen.auto is not set, lets Kaizen score by itself in
 // its place; none without it.

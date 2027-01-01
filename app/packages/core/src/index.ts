@@ -53,6 +53,7 @@ export { type BranchRule, BranchRulesRead, ProjectBranchRules } from './branch-r
 export { OwnRuleText, RuleTextFiles, RuleTexts } from './rule-texts.ts';
 export { GuardAnswer, GuardList, GuardRule, GuardTest } from './guard.ts';
 export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
+export { isObject } from '@cedarloom/shared/is-object';
 export {
   type AttentionReads,
   attentionItems,
@@ -430,6 +431,7 @@ export { HookList, HookNameParam, HookTest, NotifyTest } from './deliveries.ts';
 export { ChatApp, ChatConnect, ChatLine, ChatPairing, ChatServiceBody, ChatServiceName } from './chat.ts';
 export { IssueView } from './contract/issue-view.ts';
 export { Tickets } from './contract/tickets.ts';
+export { JOB_TEMPLATE } from '@cedarloom/shared/run-files';
 export { TICKET_STATES, type TicketState } from '@cedarloom/shared/ticket-states';
 export {
   HoldDone,

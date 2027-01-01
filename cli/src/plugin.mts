@@ -21,9 +21,10 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { stateFolder as cedarloomState, userFolder } from '@cedarloom/shared/state';
 import { entryOf } from '@cedarloom/watcher/queue';
 import { Usage } from './arguments.mts';
-import { call, calls, type Capability, type Operation } from './host.mts';
+import { call, calls, type Capability, keptEach, type Operation } from './host.mts';
 import { onPath, run, started } from './process.mts';
-import { type Doc, isObject, readJson, same } from './values.mts';
+import { type Doc, readJson, same } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 export const MARKETPLACE = 'cedarloom';
@@ -374,15 +375,20 @@ export const resolving = () => (userConfig ??= readUserConfig());
 const readUserConfig = async () => loaded(await started(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL' }));
 // The config of each repository as the watcher reads it, the user config with the cedarloom.json text of its default branch (null
 // where it has none): one loader process for all of them. A repository whose config the
-// loader refuses gets the refusal.
+// loader refuses gets the refusal. With keepReads, a repository read before with the same text is not loaded again.
 export async function configsOf(files: Map<string, string | null>): Promise<Map<string, Resolved | Error>> {
+  const list = [...files];
+  const configs = await keptEach(list, ([repo, text]) => ['config', repo, text], (unread) => loadConfigs(new Map(unread)));
+  return new Map(list.map(([repo], i) => [repo, configs[i]!]));
+}
+async function loadConfigs(files: Map<string, string | null>): Promise<(Resolved | Error)[]> {
   const out = await started(process.execPath, [loaderPath(), '--repos'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input: JSON.stringify(Object.fromEntries(files)) });
   if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   const printed = JSON.parse(out.stdout) as Record<string, Resolved | { error: string }>;
-  return new Map([...files.keys()].map((repo) => {
+  return [...files.keys()].map((repo) => {
     const cfg = printed[repo];
-    return [repo, cfg === undefined ? new Error(`${repo}: no config printed`) : 'error' in cfg ? new Error(`${repo}: ${cfg.error}`) : cfg];
-  }));
+    return cfg === undefined ? new Error(`${repo}: no config printed`) : 'error' in cfg ? new Error(`${repo}: ${cfg.error}`) : cfg;
+  });
 }
 // repo's config of configsOf, or its refusal thrown.
 export function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolved {

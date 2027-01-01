@@ -13,8 +13,9 @@ import { LOCAL_TTL, newestOnly, type PolledBucket, polledRepos, type Pr, type Pr
 import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, foundProblem, watchedRepos } from './repositories.mts';
 import { readAt, storedAnswer } from './stored.mts';
-import { HOUR, isObject, printable, warn } from './values.mts';
+import { HOUR, printable, warn } from './values.mts';
 import { listsAll, ownAuthors } from './whose.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/merge/release.mts): the
 // watcher leaves it to the owner unless autonomy.actions.release passes it, whatever repository config the provider has.
