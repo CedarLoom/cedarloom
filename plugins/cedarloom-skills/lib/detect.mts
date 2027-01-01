@@ -3,6 +3,7 @@
 // Returns parsed capabilities when available, or null for standalone operation.
 import { executable } from './git.mts';
 import { crossSpawn } from './start.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 interface CedarLoomCapabilities {
   /** The installed plugin's version; absent where the output has none. */
@@ -23,10 +24,6 @@ export interface DetectOptions {
 
 const DEFAULT_TIMEOUT_MS = 2_000;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function warn(line: string): void {
   process.stderr.write(`cedarloom capabilities --json: ${line}\n`);
 }
@@ -34,7 +31,7 @@ function warn(line: string): void {
 function parseObject(stdout: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(stdout);
-    return isRecord(parsed) ? parsed : null;
+    return isObject(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -43,7 +40,7 @@ function parseObject(stdout: string): Record<string, unknown> | null {
 // No contract number (`contract`) is required: each field these skills read is checked by itself, so a release of CedarLoom
 // that changes one turns off only what needs that field.
 function readCapabilities(parsed: Record<string, unknown>, reads: readonly string[]): CedarLoomCapabilities {
-  const switches = isRecord(parsed['features']) ? parsed['features'] : {};
+  const switches = isObject(parsed['features']) ? parsed['features'] : {};
   for (const name of reads) {
     if (typeof switches[name] !== 'boolean') warn(`features.${name} is not true or false, so the CedarLoom ${name} feature is off`);
   }

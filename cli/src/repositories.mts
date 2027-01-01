@@ -6,7 +6,8 @@ import { configsOf, entryNames, host, repoConfigOf, type Resolved } from './plug
 import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';
 import { storedEach } from './stored.mts';
 import { userDoc } from './user-config.mts';
-import { isObject, same, warn } from './values.mts';
+import { same, warn } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Why a watched repository is of no use, as the commands name it, once each, with the command that stops watching it.
 export type Problem = 'missing' | 'archived';

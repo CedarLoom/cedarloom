@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     "./atomic-write": "./src/atomic-write.mts",
+    "./backlog-plan": "./src/backlog-plan.mts",
     "./child": "./src/child.mts",
     "./claim": "./src/claim.mts",
     "./codex-cache": "./src/codex-cache.mts",
@@ -22,6 +23,7 @@
     "./health-check": "./src/health-check.mts",
     "./help": "./src/help.mts",
     "./images": "./src/images.mts",
+    "./is-object": "./src/is-object.mts",
     "./issue-text": "./src/issue-text.mts",
     "./jsonc": "./src/jsonc.mts",
     "./leftovers": "./src/leftovers.mts",

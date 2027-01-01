@@ -28,7 +28,8 @@ import { agentModelsOf, type Lists } from './settings-models.mts';
 import { type Candidate, described, type Grades, LIST_ROLES, type Reviewer, type Role } from './settings-roles.mts';
 import { CONTEXT_CAP, instructionLayers } from './settings-rules.mts';
 import { SECRETS, type TokenSource } from './settings-session.mts';
-import { codeOf, isObject, type Layer, Refused, shown } from './values.mts';
+import { codeOf, type Layer, Refused, shown } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.project}: keys this plugin version does not know, ignored: ${cut(result.ignored.join(', '))}. A newer version's setting needs a plugin update; remove a stale key.`;
 

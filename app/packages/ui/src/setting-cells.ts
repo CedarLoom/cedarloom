@@ -1,7 +1,8 @@
 import type { JsonValue, SchemaNode } from '@cedarloom/core';
 import { draftKind, type SimpleDraft, simpleDraft, simpleValue } from './setting-draft.ts';
 import { offOrOf } from './off-or-value.ts';
-import { isObject, valueAt } from './setting-rows.ts';
+import { valueAt } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 /** An input of a row: its place in the row's value, its schema and whether the row needs it. */
 export interface Cell {
@@ -161,7 +162,7 @@ export const rowShape = (node: SchemaNode): RowShape | null => {
 
 /** A row of `value`, or a new one, whose kind is still to be picked where the shape has several. */
 export const rowDraftOf = ({ kinds, blank, short }: RowShape, value: JsonValue = blank): RowDraft => {
-  const whole = short === undefined || isObject(value) ? value : { [short]: value };
+  const whole = short === undefined || isObject<JsonValue>(value) ? value : { [short]: value };
   const names = [...kinds.keys()];
   const kind = names.length === 1 ? names[0] : names.find((name) => valueAt(whole, [name]) !== undefined);
   const cells = (kinds.get(kind ?? '') ?? []).map((cell): [string, SimpleDraft] => [
@@ -177,7 +178,7 @@ const withAt = (
   [key = '', ...rest]: readonly string[],
   value: JsonValue | undefined,
 ): JsonValue => {
-  const at = isObject(from) ? from : {};
+  const at = isObject<JsonValue>(from) ? from : {};
   const isLast = rest.length === 0 || (value === undefined && at[key] === undefined);
   const next = isLast ? value : withAt(at[key], rest, value);
   return next === undefined
@@ -205,8 +206,8 @@ const given = (cell: Cell, { cells, from }: RowDraft): JsonValue | undefined => 
 
 // A row that was no object stays none while it holds no more than its one field, and one of the kind that field names is its value alone.
 const shortened = ({ short }: RowShape, { kind, from }: RowDraft, value: JsonValue): JsonValue | undefined => {
-  if (short === undefined || !isObject(value)) return value;
-  return kind === short || (!isObject(from) && Object.keys(value).length === 1) ? value[short] : value;
+  if (short === undefined || !isObject<JsonValue>(value)) return value;
+  return kind === short || (!isObject<JsonValue>(from) && Object.keys(value).length === 1) ? value[short] : value;
 };
 
 /** The value a row holds; undefined while its kind is not picked, an input it needs is empty or one holds no value of its kind. */

@@ -9,7 +9,8 @@ import { globMatcher } from '@cedarloom/shared/glob';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { formErrors } from './check.mts';
-import { fields, isObject, isStrings, ownRule, pattern, ruled, type Schema } from './values.mts';
+import { fields, isStrings, ownRule, pattern, ruled, type Schema } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export type SelectLayer = 'user' | 'owner' | 'local' | 'project';
 type FlowSelectRule = { when: { risk?: Risk[]; repo?: string[]; paths?: string[]; labels?: string[] }; template: string; step?: string };

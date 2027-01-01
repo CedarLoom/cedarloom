@@ -3,7 +3,8 @@
 // kind's code what it cannot state (inCode).
 import { hash } from 'node:crypto';
 import { type Failure, validators } from './validators.mts';
-import { IN_CODE, isObject, isStrings, OWN_RULE, RULE, type Schema, shown, wholeRule } from './values.mts';
+import { IN_CODE, isStrings, OWN_RULE, RULE, type Schema, shown, wholeRule } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const METADATA = new Set(['title', 'description', 'default', 'examples']);
 // What of a form decides whether a value fits, which its validator is made of: no texts, no defaults, nothing for the parts its kind's

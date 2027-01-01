@@ -9,6 +9,7 @@ import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
 import { AGENTS, workerOf, type Agent } from '@cedarloom/hosts/registry';
 import { ENTRY } from './queue.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;
@@ -84,7 +85,6 @@ export const counts = (r: Run): boolean => r.contaminated !== true && (r.error =
 // A version: pull/<n>, or a tag, a branch or a commit id. It starts with a letter or digit, so git never reads it as an option.
 export const VERSION = /^(?:pull\/[1-9]\d{0,9}|[A-Za-z0-9][\w./-]{0,199})$/;
 
-export const isObject = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const isCap = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 1;
 export const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
 export const modelLabel = (m: Reviewer) => [m.agent, m.model, ...(m.effort === undefined ? [] : [m.effort])].join('/');

@@ -24,31 +24,17 @@ import { appBotOf, type IssueTrust, issueTrust } from './issue-trust.mts';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
 import { ownImages } from '@cedarloom/shared/images';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { type Action, APPLIES, applyPlan as applyBacklogPlan, BadPlan, BASE, firstLine, type LogEntry, marked, markedText, parsePlan as parseBacklogPlan, type Plan, preview as previewPlan, readLog, same, STATE_REASON, trimmed, WRITERS } from '@cedarloom/shared/backlog-plan';
+import { isObject } from '@cedarloom/shared/is-object';
 import { fromOutside, OUTSIDE_LINE } from '@cedarloom/shared/thread';
 
 type Gh = Run;
-type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
-type Reason = 'completed' | 'not planned' | 'duplicate';
-type Action = {
-  id: string; issue: number; kind: Kind; updatedAt: string; approved?: boolean;
-  body?: string; title?: string; add?: string[]; remove?: string[]; milestone?: string | null;
-  reason?: Reason; duplicateOf?: number; note?: string; blocker?: number | string; unblock?: boolean;
-};
-type Plan = { id: string; repo: string; actions: Action[] };
-type LogEntry = { plan: string; repo: string; action: string; kind: Kind; issue: number; result: 'done' | 'skipped' | 'failed'; why?: string; updatedAt?: string; at: string };
 type View = Issue & { comments: Post[]; blockedBy?: string[] };
 
-const BASE = '.cedarloom/backlog';
-const ID = /^[\w.-]+$/;
-const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
 // The label of an issue the owner parked (labels.deferred); the question queue skips it.
 const deferredOf = (repo: string) => resolveConfig({ project: null, repo }).labels.deferred;
 const REF = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d*)$`);
-const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
-const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
-const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
 const MAX_PROPOSALS = 10;
-const APPLIES = 'plan-and-apply';
 const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
 
 class Refused extends Error {}
@@ -56,13 +42,6 @@ class BadInput extends Error {}
 class RateLimited extends Error {}
 
 const fail = (why: string): never => { throw new Error(why); };
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const firstLine = (e: unknown) => {
-  const x = e as { stderr?: unknown; message?: unknown };
-  return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';
-};
-const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
-const trimmed = (s: string) => s.replace(/\r\n/g, '\n').trimEnd();
 
 // What run gives, which asks a provider's host. A rate limit stops the run without a retry.
 function unlimited<T>(run: () => T): T {
@@ -121,61 +100,20 @@ const blockerId = (issues: IssueProvider, plan: Plan, a: Action) => {
 };
 
 export function parsePlan(value: unknown): Plan {
-  if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) throw new BadInput('the plan needs an id of letters, digits, dot, dash or underscore');
-  if (typeof value['repo'] !== 'string' || !REPO_NAME.test(value['repo'])) throw new BadInput('the plan needs repo as owner/name');
-  if (!Array.isArray(value['actions'])) throw new BadInput('the plan needs an actions list');
-  const ids = new Set<string>();
-  const actions = value['actions'].map((a: unknown): Action => {
-    const where = isObject(a) && typeof a['id'] === 'string' ? `action ${a['id']}` : 'an action';
-    const bad = (why: string) => new BadInput(`${where}: ${why}`);
-    if (!isObject(a) || typeof a['id'] !== 'string' || !ID.test(a['id'])) throw bad('needs an id of letters, digits, dot, dash or underscore');
-    if (ids.has(a['id'])) throw bad('the id is used twice');
-    ids.add(a['id']);
-    const issue = a['issue'];
-    if (!Number.isSafeInteger(issue) || (issue as number) < 1) throw bad('needs the issue number');
-    if (!KINDS.includes(a['kind'] as Kind)) throw bad(`kind must be one of ${KINDS.join(', ')}`);
-    if (typeof a['updatedAt'] !== 'string' || Number.isNaN(Date.parse(a['updatedAt']))) throw bad('needs the updatedAt the issue had when planned');
-    if (a['approved'] !== undefined && typeof a['approved'] !== 'boolean') throw bad('approved must be true or false');
-    const text = (key: string) => a[key] === undefined || (typeof a[key] === 'string' && a[key] !== '');
-    const names = (key: string) => a[key] === undefined || (Array.isArray(a[key]) && a[key].every((n: unknown) => typeof n === 'string' && n !== '' && !n.includes(',')));
-    if (!['body', 'title', 'note'].every(text) || !['add', 'remove'].every(names)) throw bad('body, title and note must be text, add and remove lists of label names without commas');
-    const kind = a['kind'] as Kind;
-    if (a['note'] !== undefined && kind !== 'close' && kind !== 'reopen') throw bad('only a close or reopen carries a note');
-    if (kind === 'reopen' && a['note'] === undefined) throw bad('a reopen needs note, its justification');
-    if (kind === 'comment' && a['body'] === undefined) throw bad('a comment needs body');
-    if (kind === 'edit' && a['body'] === undefined && a['title'] === undefined) throw bad('an edit needs title or body');
-    if (kind === 'labels' && !((a['add'] as string[] | undefined)?.length || (a['remove'] as string[] | undefined)?.length)) throw bad('labels needs add or remove');
-    if (kind === 'milestone' && !(a['milestone'] === null || (typeof a['milestone'] === 'string' && a['milestone'] !== ''))) throw bad('milestone needs a title or null');
-    if (kind === 'close' && !REASONS.includes(a['reason'] as Reason)) throw bad(`a close needs reason ${REASONS.join(', ')}`);
-    if (kind === 'close' && a['reason'] === 'duplicate' && (!Number.isSafeInteger(a['duplicateOf']) || a['duplicateOf'] === issue || (a['duplicateOf'] as number) < 1)) throw bad('a duplicate close needs duplicateOf, another issue number');
-    const blocker = kind === 'blocked-by' ? blockerOf(value['repo'] as string, a['blocker']) : null;
-    if (kind === 'blocked-by' && (!blocker || (same(blocker.repo, value['repo'] as string) && blocker.number === issue))) throw bad('blocked-by needs blocker, another issue number or owner/repo#n');
-    if (a['unblock'] !== undefined && (kind !== 'blocked-by' || typeof a['unblock'] !== 'boolean')) throw bad('only a blocked-by carries unblock, true or false');
-    return a as Action;
+  return parseBacklogPlan(value, {
+    target: (repo) => { if (!REPO_NAME.test(repo)) throw new BadInput('the plan needs repo as owner/name'); return repo; },
+    blockerOf,
   });
-  return { id: value['id'], repo: value['repo'], actions };
 }
 
-function checkLog(plan: Plan, log: LogEntry[]) {
-  for (const e of log.filter((x) => x.plan === plan.id)) {
-    const a = plan.actions.find((x) => x.id === e.action);
-    if (e.repo !== plan.repo || (a && (a.issue !== e.issue || a.kind !== e.kind))) {
-      throw new BadInput(`the log holds action ${e.action} of plan ${plan.id} for ${e.repo} #${e.issue} (${e.kind}); give a changed action a new id, or the plan a new id`);
-    }
-  }
-}
-
-const markerOf = (plan: Plan, a: Action) => `<!-- backlog:${plan.id}/${a.id} -->`;
-const marked = (view: View, plan: Plan, a: Action, me: string) => view.comments.find((c) => c.author === me && c.body.includes(markerOf(plan, a)));
-const posted = (view: View, plan: Plan, a: Action, me: string) => marked(view, plan, a, me) !== undefined;
-const markedText = (plan: Plan, a: Action, text: string) => `${ownImages(text).text}\n\n${markerOf(plan, a)}`;
+const textOf = (plan: Plan, a: Action, text: string) => markedText(plan, a, ownImages(text).text);
 
 function act(issues: IssueProvider, plan: Plan, a: Action, id: string) {
   const { repo } = plan, n = a.issue;
   switch (a.kind) {
-    case 'comment': return void issues.comment(repo, n, markedText(plan, a, a.body ?? ''));
+    case 'comment': return void issues.comment(repo, n, textOf(plan, a, a.body ?? ''));
     case 'edit': return issues.edit(repo, n, { ...(a.title !== undefined ? { title: a.title } : {}), ...(a.body !== undefined ? { body: ownImages(a.body).text } : {}) });
-    case 'labels': return issues.edit(repo, n, { addLabels: a.add ?? [], removeLabels: a.remove ?? [] });
+    case 'labels': return issues.edit(repo, n, { addLabels: [...(a.add ?? [])], removeLabels: [...(a.remove ?? [])] });
     case 'defer': return issues.edit(repo, n, { addLabels: [deferredOf(repo)] });
     case 'milestone': return issues.edit(repo, n, { milestone: a.milestone ?? null });
     case 'close': return issues.close(repo, n, a.reason === 'duplicate' ? { duplicateOf: a.duplicateOf as number } : { reason: a.reason ?? '' });
@@ -187,7 +125,7 @@ function act(issues: IssueProvider, plan: Plan, a: Action, id: string) {
 function shows(view: View, plan: Plan, a: Action, me: string, issueProvider: string): boolean {
   const labels = view.labels.map((l) => l.name);
   switch (a.kind) {
-    case 'comment': return posted(view, plan, a, me);
+    case 'comment': return marked(view, plan, a, me) !== undefined;
     case 'edit': return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(ownImages(a.body).text));
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
     case 'defer': return labels.some((n) => same(n, deferredOf(plan.repo)));
@@ -198,7 +136,6 @@ function shows(view: View, plan: Plan, a: Action, me: string, issueProvider: str
   }
 }
 
-const runOrder = (actions: Action[]) => [...actions.filter((a) => a.kind !== 'close'), ...actions.filter((a) => a.kind === 'close')];
 const shell = (args: string[]) => `gh ${args.map((x) => (/^[\w:./=-]+$/.test(x) ? x : `'${x.replace(/'/g, `'\\''`)}'`)).join(' ')}`;
 
 function recorded(repo: string, fn: (issues: IssueProvider) => unknown, answer = '') {
@@ -210,15 +147,13 @@ function recorded(repo: string, fn: (issues: IssueProvider) => unknown, answer =
 
 // Dry-run preview of each action in run order without performing writes.
 export function preview(plan: Plan, log: LogEntry[]) {
-  checkLog(plan, log);
   const providers = resolveConfig({ project: null, repo: plan.repo }).providers;
-  return runOrder(plan.actions).map((a) => {
-    const status = a.approved !== true ? 'not approved' : log.some((e) => e.plan === plan.id && e.action === a.id && e.result === 'done') ? 'done before' : 'would run';
+  return previewPlan(plan, log, (a, status) => {
     if (providers.issues !== 'github') return { id: a.id, issue: a.issue, kind: a.kind, provider: providers.issues, status };
     const id = a.kind === 'blocked-by' ? `<id of ${refOf(plan, a)}>` : '';
     const { args, input } = recorded(plan.repo, (issues) => act(issues, plan, a, id))[0]!;
     const text = a.note;
-    const note = text !== undefined ? recorded(plan.repo, (issues) => issues.comment(plan.repo, a.issue, markedText(plan, a, text)))[0] : undefined;
+    const note = text !== undefined ? recorded(plan.repo, (issues) => issues.comment(plan.repo, a.issue, textOf(plan, a, text)))[0] : undefined;
     const lookup = a.kind === 'blocked-by' ? recorded(plan.repo, (issues) => blockerId(issues, plan, a), id)[0] : undefined;
     return {
       id: a.id,
@@ -234,66 +169,30 @@ export function preview(plan: Plan, log: LogEntry[]) {
 
 // Runs approved actions not done before through the configured IssueProvider.
 export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh: Gh; now: () => Date; record: (e: LogEntry) => void }) {
-  checkLog(plan, log);
-  const entries = [...log];
-  const doneIds = () => new Set(entries.filter((e) => e.plan === plan.id && e.result === 'done').map((e) => e.action));
-  const note = (a: Action, result: LogEntry['result'], extra: { why?: string; updatedAt?: string } = {}) => {
-    const entry: LogEntry = { plan: plan.id, repo: plan.repo, action: a.id, kind: a.kind, issue: a.issue, result, ...extra, at: now().toISOString() };
-    entries.push(entry);
-    record(entry);
-  };
   const issueProvider = resolveConfig({ project: null, repo: plan.repo }).providers.issues;
   const { repository: host, issues } = hostsOf(plan.repo, gh);
-  const view = (a: Action): View => {
-    const v: View = { ...issues.view(plan.repo, a.issue), comments: issues.comments(plan.repo, a.issue, false) };
-    if (a.kind === 'blocked-by') v.blockedBy = issues.blockers(plan.repo, a.issue, false).map((b) => `${b.repo}#${b.number}`);
-    return v;
-  };
-  const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
-  const pending = runOrder(plan.actions).filter((a) => a.approved === true && !doneIds().has(a.id));
-  const me = pending.length ? host.login() : '';
-  const access = pending.length ? host.viewerPermission(plan.repo) : '';
-  if (pending.length && !WRITERS.includes(access)) throw new Error(`the gh user has ${access || 'no'} access to ${plan.repo}; applying needs triage or higher`);
-  if (pending.some((a) => a.reason === 'duplicate') && !issues.canCloseAsDuplicate()) throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
-  let stopped: string | null = null;
-  for (const a of pending) {
-    if (stopped) break;
-    try {
-      if (a.kind === 'close' && a.reason === 'duplicate') {
-        const open = plan.actions.filter((c) => c.issue === a.duplicateOf && !doneIds().has(c.id));
-        if (open.length) { note(a, 'skipped', { why: `actions on #${a.duplicateOf} not done: ${open.map((c) => c.id).join(', ')}` }); continue; }
-      }
-      const before = view(a);
-      if (shows(before, plan, a, me, issueProvider)) { note(a, 'done', { why: 'found in place' }); continue; }
-      if (a.kind === 'close' && before.state === 'CLOSED') { note(a, 'skipped', { why: `already closed as ${String(before.stateReason)}` }); continue; }
-      const expected = entries.toReversed().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
-      const own = a.note !== undefined ? marked(before, plan, a, me)?.at : undefined;
-      const limit = own === undefined ? Date.parse(expected) : Math.max(Date.parse(expected), Date.parse(own));
-      if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
-      if (a.kind === 'edit' && a.body !== undefined && fromOutside(before.body) && !fromOutside(a.body)) { note(a, 'skipped', { why: `its new text leaves out the line ${OUTSIDE_LINE}, which only the owner removes` }); continue; }
-      if (a.note !== undefined && !posted(before, plan, a, me)) issues.comment(plan.repo, a.issue, markedText(plan, a, a.note));
+  return applyBacklogPlan<View>(plan, log, {
+    login: (pending) => {
+      const me = host.login(), access = host.viewerPermission(plan.repo);
+      if (!WRITERS.includes(access)) throw new Error(`the gh user has ${access || 'no'} access to ${plan.repo}; applying needs triage or higher`);
+      if (pending.some((a) => a.reason === 'duplicate') && !issues.canCloseAsDuplicate()) throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
+      return me;
+    },
+    view: (a) => {
+      const v: View = { ...issues.view(plan.repo, a.issue), comments: issues.comments(plan.repo, a.issue, false) };
+      if (a.kind === 'blocked-by') v.blockedBy = issues.blockers(plan.repo, a.issue, false).map((b) => `${b.repo}#${b.number}`);
+      return v;
+    },
+    shows: (view, a, me) => shows(view, plan, a, me, issueProvider),
+    refusal: (a, before) => (a.kind === 'edit' && a.body !== undefined && fromOutside(before.body) && !fromOutside(a.body) ? `its new text leaves out the line ${OUTSIDE_LINE}, which only the owner removes` : undefined),
+    comment: (a, text) => void issues.comment(plan.repo, a.issue, textOf(plan, a, text)),
+    write: (a) => {
       const id = a.kind === 'blocked-by' ? blockerId(issues, plan, a) : '';
       if (a.kind === 'blocked-by' && !id.trim()) throw new Error(`no issue id for ${refOf(plan, a)}`);
       act(issues, plan, a, id);
-      const after = view(a);
-      if (shows(after, plan, a, me, issueProvider)) note(a, 'done', { updatedAt: after.updatedAt });
-      else note(a, 'failed', { why: 'a fresh read does not show the change' });
-    } catch (e) {
-      note(a, 'failed', { why: firstLine(e) });
-      if (e instanceof RateLimited || RATE_LIMIT.test(firstLine(e))) stopped = firstLine(e);
-    }
-  }
-  const done = doneIds();
-  const remaining = pending.filter((a) => !done.has(a.id)).map((a) => a.id);
-  const ran = entries.slice(log.length);
-  return {
-    done: ran.filter((e) => e.result === 'done').map((e) => e.action),
-    skipped: ran.filter((e) => e.result === 'skipped').map((e) => ({ id: e.action, why: e.why })),
-    failed: ran.filter((e) => e.result === 'failed').map((e) => ({ id: e.action, why: e.why })),
-    notApproved,
-    remaining,
-    stopped,
-  };
+    },
+    rateLimited: (e) => e instanceof RateLimited || RATE_LIMIT.test(firstLine(e)),
+  }, { now, record });
 }
 
 // Parses a backlog proposals JSON file into normalized ProposalInput items keyed by sorted issue numbers.
@@ -382,13 +281,9 @@ const writeJson = (dir: string, name: string, value: unknown) => {
   writeFileAtomic(join(dir, name), `${JSON.stringify(value, null, 2)}\n`);
 };
 
-function readLog(dir: string): LogEntry[] {
-  let text: string;
-  try { text = readFileSync(join(dir, 'applied.json'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
-  const doc: unknown = JSON.parse(text);
-  if (!isObject(doc) || !Array.isArray(doc['entries'])) throw new BadInput(`${BASE}/applied.json has no entries list`);
-  return doc['entries'] as LogEntry[];
-}
+const readText = (path: string): string | null => {
+  try { return readFileSync(path, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+};
 
 const realGh: Gh = runner({ stderr: 'echo', maxBuffer: 1 << 28 });
 
@@ -450,7 +345,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
     try { raw = JSON.parse(readFileSync(values.plan, 'utf8')); } catch (e) { throw new BadInput(`the plan file: ${firstLine(e)}`); }
     const plan = parsePlan(raw);
     const dir = ledgerDir(git(cwd, 'rev-parse', '--show-toplevel'));
-    const log = readLog(dir);
+    const log = readLog(dir, readText);
     if (!values.apply) {
       print(printable({ dryRun: true, actions: preview(plan, log) }));
       return 0;
@@ -480,6 +375,6 @@ if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
     process.exitCode = run(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {
     console.error(printable(firstLine(e)));
-    process.exitCode = e instanceof Refused || e instanceof RateLimited ? 1 : e instanceof BadInput || e instanceof ProposalBadInput ? 2 : 3;
+    process.exitCode = e instanceof Refused || e instanceof RateLimited ? 1 : e instanceof BadInput || e instanceof BadPlan || e instanceof ProposalBadInput ? 2 : 3;
   }
 }

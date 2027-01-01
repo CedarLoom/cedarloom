@@ -13,9 +13,10 @@ import { releasedTag } from './release.mts';
 import { problems, watchedRepos } from './repositories.mts';
 import { queuedIssues } from './starts.mts';
 import { storedAnswer, storedEach, storedLogin } from './stored.mts';
-import { type Doc, isObject, printable, same, warn } from './values.mts';
+import { type Doc, printable, same, warn } from './values.mts';
 import { endedByUpdate, watcherNotes } from './watcher-state.mts';
 import { listsAll, ownIssues } from './whose.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's

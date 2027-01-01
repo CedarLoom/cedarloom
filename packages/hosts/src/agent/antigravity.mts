@@ -6,7 +6,8 @@ import { program } from '@cedarloom/shared/git';
 import { agyInstall } from './installs.mts';
 import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, SESSION_ID, sessions, text, TEXT_PREFIX, toolCall, unknown } from './usage.mts';
+import { blank, boundedReset, call, iso, json, lastJson, LIST_MS, reading, SESSION_ID, sessions, text, TEXT_PREFIX, toolCall, unknown } from './usage.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const flags = ({ mode, model }: Worker) => [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 

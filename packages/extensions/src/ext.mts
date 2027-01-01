@@ -19,7 +19,7 @@ import { Failure, report } from '@cedarloom/shared/failure';
 import { contributions } from '@cedarloom/contracts/manifest';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { ID, NAME, parseUrl, type Scheme } from '@cedarloom/contracts/names';
-import { hasNonFiniteNumber, hasSecretSchema, isObject, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
+import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
 import { approveExtension, grantAction, revokeAction } from './approve.mts';
 import { switchHint, withBuiltIns } from './built-in.mts';
 import { commitArg, commitOption, parseFlags, type Runtime } from './command-line.mts';
@@ -28,6 +28,7 @@ import { escapeLines, runExtensionCommand } from './run.mts';
 import { CliError, dropGrants, type ExtensionRecord, fail, folderOf, isApproved, LOCK_WAIT_MS, nextFolder, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, swapFolder, usage, writeMap, writeRecords } from './store.mts';
 import { storeLock, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 import { forgetViews, hasAction, hasKeptViews, viewData } from './views.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 const USAGE = 'usage: cedarloom ext add <git url> [--id <id>] [--commit <sha>] [--json] | list [--json] | approve <id> [--commit <sha>] [--confirm <id> | --dry-run] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 

@@ -7,7 +7,8 @@ import { command } from '../command.mts';
 import { write } from '../config-write.mts';
 import { forward } from '../forward.mts';
 import { pluginScript, userFile } from '../plugin.mts';
-import { isObject, readJson } from '../values.mts';
+import { readJson } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const USAGE = 'hooks list [--json], hooks add <name> --repo <owner/repo> (--standard | --hmac-header <header> | --token-header <header>) --secret-file <path> --title <field> [--link <field>] [--alert <field>], hooks remove <name> or hooks test <name> [<payload file>|-] [--json]';
 type Hooks =

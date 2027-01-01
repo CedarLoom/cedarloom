@@ -11,9 +11,10 @@ import type { Worker } from '@cedarloom/hosts/registry';
 import { CEDARLOOM, INLINE, workerSettings, workerStyle } from '@cedarloom/providers/session/worker';
 import { ENV_FILE, pinEnv } from '@cedarloom/providers/session/pinned-env';
 import { escaped } from '@cedarloom/shared/child';
-import { isObject, MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';
+import { MODEL_ID, spent, type Tokens } from '@cedarloom/watcher/bench-lines';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { type BenchHost, type Doc, type Env, type Session, type SessionRun, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The text a tool call of a Claude Code worker puts out of the run: a Bash command, a fetched URL or a search.
 const toolText = (name: unknown, input: unknown): string => (isObject(input) ? [name === 'Bash' ? input['command'] : name === 'WebFetch' ? input['url'] : name === 'WebSearch' && typeof input['query'] === 'string' ? `search: ${input['query']}` : undefined].filter((v) => typeof v === 'string').join('') : '');

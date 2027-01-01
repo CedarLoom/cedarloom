@@ -15,7 +15,8 @@ import { program } from '@cedarloom/shared/git';
 import { belowHigh, RISKS } from '@cedarloom/shared/ranks';
 import { AGENT_NAMES } from './agent-names.mts';
 import { candidatesOf, GRADES, type Grades, gradeTable, rowsOf } from './settings-roles.mts';
-import { entries, type Env, type Found, inCode, isObject, keyed, named, pattern, Refused, type Schema } from './values.mts';
+import { entries, type Env, type Found, inCode, keyed, named, pattern, Refused, type Schema } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The model a role without a candidate on agent runs there, as the model line and review.mts name it.
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;

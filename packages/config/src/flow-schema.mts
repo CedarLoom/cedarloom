@@ -43,6 +43,7 @@ import {
   WRITE_ACCESS_MODES,
   type WriteAccess,
 } from './flow-steps.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const MAX_FLOW_STEPS = 128;
 const MAX_PARALLEL_BRANCHES = 16;
@@ -86,7 +87,6 @@ const PARTIAL_GATE_KEYS = new Set(['review', 'fixRounds', 'recheck', 'spec', 'se
 const RISK_KEY_SET = new Set<string>(RISKS);
 const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
 
-export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isIntInRange = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
 function codePointLength(s: string): number {

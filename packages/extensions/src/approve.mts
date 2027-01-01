@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import { FULL_SHA } from '@cedarloom/contracts/manifest';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { ID, NAME, parseUrl } from '@cedarloom/contracts/names';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { escaped } from '@cedarloom/shared/child';
 import { gitProgram } from '@cedarloom/shared/git';
 import { withLock } from '@cedarloom/shared/lock';
@@ -16,6 +16,7 @@ import { flowFacts } from './flows.mts';
 import { dropGrants, type ExtensionRecord, fail, isApproved, LOCK_WAIT_MS, nextFolder, orFail, outsideOnly, own, readMap, readRecords, recordOf, storeDir, storeWith, swapFolder, usage, writeMap, writeRecords } from './store.mts';
 import { offReason } from './built-in.mts';
 import { storedManifest, storeLock, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A review nobody can read to its end approves nothing.
 const MAX_REVIEW_BYTES = 1024 * 1024;

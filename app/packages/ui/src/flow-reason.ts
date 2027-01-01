@@ -1,8 +1,9 @@
 // The validator words its reasons by the keys of the file; this says the place as the page calls it.
-import { isRecord } from './flow-draft.ts';
+
 import { stepField, stepName } from './flow-step.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
+import { isObject } from '@cedarloom/core';
 
 const FIELDS: Readonly<Record<string, keyof MessagePlaceholders>> = {
   name: 'ui.flows.edit.name',
@@ -57,7 +58,7 @@ const stepLabel = (id: string): string => text('ui.flows.reason.step', { name: s
 
 const recordAt = (list: unknown, index: number): Record<string, unknown> => {
   const one: unknown = Array.isArray(list) ? list[index] : undefined;
-  return isRecord(one) ? one : {};
+  return isObject(one) ? one : {};
 };
 
 const fieldLabel = (key: string): string => {

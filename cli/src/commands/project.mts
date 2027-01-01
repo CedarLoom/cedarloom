@@ -17,8 +17,9 @@ import { cedarloomFile, refuseUndiscovered, watchedRepos } from '../repositories
 import { reads, storedEach, takeStored } from '../stored.mts';
 import { table } from '../table.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, printable, warn } from '../values.mts';
+import { printable, warn } from '../values.mts';
 import { type Acts, whoActs } from '../who-acts.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const USAGE = 'project [<owner/repo> [--branch-rules]] [--json]';
 type Setting = { value: unknown; layer: string; key: string[] };

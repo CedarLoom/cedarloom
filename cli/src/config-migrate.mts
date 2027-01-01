@@ -6,7 +6,8 @@ import { rowRefusals } from '@cedarloom/config/per-class';
 import { OFF_ONLY, PLACED } from '@cedarloom/config/setting-keys';
 import { actionsOf, autonomyOf, entriesIn, entryOf, type Mode, modeOf, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
-import { type Doc, isObject, same } from './values.mts';
+import { type Doc, same } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // byRow: whether the version whose watcher reads doc decides by the row alone what merges by itself; undefined where that is not known. maxWorkers:
 // host.json's, which the user config takes where it sets no number.

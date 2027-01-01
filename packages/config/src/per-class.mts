@@ -3,7 +3,8 @@ import { type Answer, ANSWERS, type Risk, RISKS } from '@cedarloom/shared/ranks'
 import { type Action, ACTIONS, type AnswerRow, BUILT_IN, contextsOf, isScoped, type Overrides, presetRow, READ_AT, risksOf, rowOver, settingOf, stricter, upToOf } from './action-rows.mts';
 import { FLOW } from './flow-gates.mts';
 import { type Gate, GATE_FIELDS, GATE_KEYS, GATES, type Gates, gatesByRisk, STARTS } from './gates.mts';
-import { isObject, shown, valueAt } from './values.mts';
+import { shown, valueAt } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const holdsClasses = (value: unknown): value is Record<string, unknown> => isObject(value) && RISKS.some((r) => value[r] !== undefined);
 const isAnswer = (v: unknown): v is Answer => (ANSWERS as readonly unknown[]).includes(v);

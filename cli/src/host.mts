@@ -7,7 +7,8 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 import { gate, started } from './process.mts';
-import { isObject, warn } from './values.mts';
+import { warn } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export type Capability = 'repository' | 'issues';
 // An operation call.mts knows, of either capability: it refuses any other, and one of the other capability.

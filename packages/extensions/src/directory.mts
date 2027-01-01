@@ -1,5 +1,5 @@
 // The CedarLoom Directory's published ratings.
-import { isObject } from '@cedarloom/contracts/schema';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // The CedarLoom Directory's published data: its index, and one record per item the caller matches, kept in memory for the

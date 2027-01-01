@@ -15,7 +15,6 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   unlinkSync,
@@ -30,7 +29,8 @@ import { detectCedarLoom, hasFeature } from '../../../lib/detect.mts';
 import { GIT, gitOptions, NO_FSMONITOR, openNoFollow } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
 import { stateFolder, userFolder } from '@cedarloom/shared/state';
-import { isMain } from '../../../lib/main.mts';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'] as const;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -118,10 +118,6 @@ else mishaps/ in the state folder: $CEDARLOOM_STATE_DIR, else
 
 class Refused extends Error {}
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function homeDir(env: NodeJS.ProcessEnv = process.env): string {
   return env['HOME'] || homedir();
 }
@@ -143,8 +139,8 @@ function folder(env: NodeJS.ProcessEnv = process.env): string {
     } catch {
       throw new Refused(`${config}: is not valid JSON`);
     }
-    const monitor = isRecord(parsed) ? parsed['monitor'] : undefined;
-    if (monitor !== undefined && !isRecord(monitor)) {
+    const monitor = isObject(parsed) ? parsed['monitor'] : undefined;
+    if (monitor !== undefined && !isObject(monitor)) {
       throw new Refused(`${config}: monitor must be an object`);
     }
     set = monitor !== undefined ? monitor['folder'] : undefined;
@@ -470,13 +466,8 @@ function status(args: string[]): void {
     if (to === 'done' && !(['accepted', 'done'].includes(was.trim()) && date)) {
       throw new Refused(`${slug} is ${was.trim()}: done takes an accepted cause, and keeps its accepted date`);
     }
-    const temp = join(dir, `.${slug}.${process.pid}.tmp`);
-    writeFileSync(temp, `${text.slice(0, now.index)}- Status: ${to} ${to === 'done' ? `${date} ${version}` : today()}${text.slice(now.index + line.length)}`);
-    try {
-      renameSync(temp, file);
-    } finally {
-      rmSync(temp, { force: true });
-    }
+    // The file keeps its permissions.
+    writeFileAtomic(file, `${text.slice(0, now.index)}- Status: ${to} ${to === 'done' ? `${date} ${version}` : today()}${text.slice(now.index + line.length)}`, { mode: statSync(file).mode & 0o777 });
   });
   console.log(`${slug}: ${to}${version ? ` ${version}` : ''}`);
 }
@@ -486,7 +477,7 @@ function checkAllowlist(value: unknown, allowed: ReadonlySet<string>): void {
     for (const item of value) checkAllowlist(item, allowed);
     return;
   }
-  if (isRecord(value)) {
+  if (isObject(value)) {
     for (const [key, inner] of Object.entries(value)) {
       if (!allowed.has(key)) throw new Error(`mishap: the output key ${key} is not on the allowlist`);
       checkAllowlist(inner, allowed);
@@ -715,7 +706,7 @@ async function scanLocalHistory(options: HistoryOptions = {}): Promise<HistorySu
         skippedLines += 1;
         continue;
       }
-      if (isRecord(parsed)) yield parsed;
+      if (isObject(parsed)) yield parsed;
     }
   }
 
@@ -741,13 +732,13 @@ async function scanLocalHistory(options: HistoryOptions = {}): Promise<HistorySu
         for await (const rec of jsonRecords(full)) {
           if (!inWindow(rec['timestamp'])) continue;
           const type = rec['type'];
-          const msg = isRecord(rec['message']) ? rec['message'] : undefined;
+          const msg = isObject(rec['message']) ? rec['message'] : undefined;
           const content = msg ? msg['content'] : undefined;
-          const blocks = Array.isArray(content) ? content.filter(isRecord) : [];
+          const blocks = Array.isArray(content) ? content.filter(isObject) : [];
           if (type === 'assistant' && msg) {
             const msgId = typeof msg['id'] === 'string' ? `claude:${msg['id']}` : undefined;
             const model = typeof msg['model'] === 'string' && NAME.test(msg['model']) ? msg['model'] : undefined;
-            const usage = isRecord(msg['usage']) ? msg['usage'] : undefined;
+            const usage = isObject(msg['usage']) ? msg['usage'] : undefined;
             if (usage && model) {
               const nextInput = Number(usage['input_tokens']) || 0;
               const nextOutput = Number(usage['output_tokens']) || 0;
@@ -806,11 +797,11 @@ async function scanLocalHistory(options: HistoryOptions = {}): Promise<HistorySu
       let session = `codex:${safeName(rel.replace(/\.jsonl$/, '').replaceAll(sep, '_'))}`;
       for await (const rec of jsonRecords(full)) {
         const type = rec['type'];
-        const payload = isRecord(rec['payload']) ? rec['payload'] : undefined;
+        const payload = isObject(rec['payload']) ? rec['payload'] : undefined;
         if (type === 'session_meta' && payload) {
-          const source = isRecord(payload['source']) ? payload['source'] : undefined;
-          const subagent = source && isRecord(source['subagent']) ? source['subagent'] : undefined;
-          const spawn = subagent && isRecord(subagent['thread_spawn']) ? subagent['thread_spawn'] : undefined;
+          const source = isObject(payload['source']) ? payload['source'] : undefined;
+          const subagent = source && isObject(source['subagent']) ? source['subagent'] : undefined;
+          const spawn = subagent && isObject(subagent['thread_spawn']) ? subagent['thread_spawn'] : undefined;
           const parentId = spawn?.['parent_thread_id'];
           session = `codex:${safeName(parentId ?? payload['id'])}`;
           continue;
@@ -819,7 +810,7 @@ async function scanLocalHistory(options: HistoryOptions = {}): Promise<HistorySu
         if (type === 'token_usage_record') {
           const model = typeof payload['model'] === 'string' && NAME.test(payload['model']) ? payload['model'] : undefined;
           const respId = typeof payload['response_id'] === 'string' ? `codex:${payload['response_id']}` : undefined;
-          const usage = isRecord(payload['usage']) ? payload['usage'] : undefined;
+          const usage = isObject(payload['usage']) ? payload['usage'] : undefined;
           if (!usage || !model || (respId && seenMessages.has(respId))) continue;
           if (respId) seenMessages.add(respId);
           const cached = Number(usage['cached_input_tokens']) || 0;
@@ -872,7 +863,7 @@ async function scanLocalHistory(options: HistoryOptions = {}): Promise<HistorySu
           }
         }
         if (active && type === 'PLANNER_RESPONSE' && Array.isArray(rec['tool_calls'])) {
-          for (const call of rec['tool_calls']) recordToolCall('antigravity', session, safeName(isRecord(call) ? call['name'] : undefined));
+          for (const call of rec['tool_calls']) recordToolCall('antigravity', session, safeName(isObject(call) ? call['name'] : undefined));
         }
       }
     }
@@ -975,7 +966,7 @@ function modeCommand(args: string[]): void {
   console.log(`mode: ${result.mode} (improve: ${result.improve ? 'on' : 'off'})`);
 }
 
-if (isMain(import.meta.url)) {
+if (import.meta.main) {
   const argv = process.argv.slice(2);
   if (help(import.meta.url, argv, HELP)) {
     process.exit(0);

@@ -7,7 +7,8 @@ import { readJson, userFile } from './files.mts';
 import { labelRisk } from './flow.mts';
 import { type GuardRules, type GuardTool, isOwn, type OwnRule, type OwnText, RULE_ACTIONS, type RuleAction, type RuleId, RULES, shippedAnswer, type ToolInputs } from './guard-rules.mts';
 import { MACHINE_LIMITS, REPO_KEYS } from './setting-keys.mts';
-import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, keyed, lastOf, type Layer, type Layers, named, ownRule, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
+import { addedUp, bool, type Effect, entries, type Env, fields, inCode, keyed, lastOf, type Layer, type Layers, named, ownRule, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one

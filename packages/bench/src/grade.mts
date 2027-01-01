@@ -15,11 +15,12 @@ import { resolveConfig } from '@cedarloom/config/config';
 import { withLock } from '@cedarloom/shared/lock';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
-import { type Configuration, type Defect, isObject, labelOf, modelLabel, type Reviewer, type Run, type Scorer, SCORERS, SEVERITIES, text } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, type Defect, labelOf, modelLabel, type Reviewer, type Run, type Scorer, SCORERS, SEVERITIES, text } from '@cedarloom/watcher/bench-lines';
 import { reap } from '@cedarloom/shared/leftovers';
 import { diffReviewers, type Suite, type Task } from '@cedarloom/watcher/bench-suite';
 import { graded } from './screen.mts';
 import { type Env, said } from './session.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const CHECK_MS = 10 * 60_000;
 // The variables a check gets, as the ready check's red-first run gives them, and a run's own folders, where its install commands left

@@ -10,11 +10,12 @@ import { loadChainById, loadFlowById } from '@cedarloom/flow/flows';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
-import { type Configuration, isObject, labelOf, leavesOf, mergedSettings } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, labelOf, leavesOf, mergedSettings } from '@cedarloom/watcher/bench-lines';
 import { measure, readings } from '@cedarloom/watcher/capacity';
 import { type Job, live } from '@cedarloom/watcher/common';
 import { emptyFolders, launched } from './grade.mts';
 import type { Doc, Env } from './session.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Resolved = ReturnType<typeof resolveConfig>;
 

@@ -12,7 +12,6 @@
     "./merge-cost": "./src/merge-cost.mts",
     "./otel": "./src/otel.mts",
     "./owner-scores": "./src/owner-scores.mts",
-    "./scan": "./src/scan.mts",
-    "./score": "./src/score.mts"
+    "./scan": "./src/scan.mts"
   }
 }

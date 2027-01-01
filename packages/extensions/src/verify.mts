@@ -9,8 +9,9 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { escaped } from '@cedarloom/shared/child';
 import { MANIFEST_FILE } from '@cedarloom/contracts/built-in';
 import { manifestErrors } from '@cedarloom/contracts/manifest';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { withBuiltIns } from './built-in.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const MAX_JSON_FILE_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 64 * 1024;

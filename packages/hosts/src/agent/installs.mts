@@ -13,7 +13,7 @@ import { codex } from '../codex.mts';
 import { copilot } from '../copilot.mts';
 import { PLUGIN_ID } from '../host.mts';
 import { type Agent, HOSTS } from '../registry.mts';
-import { isObject } from './usage.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 /** Whether folder holds the plugin of agent's host. */
 export const servesHost = (folder: string, agent: Agent) => existsSync(join(folder, HOSTS[agent].hookFile));
