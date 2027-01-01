@@ -1,0 +1,38 @@
+name: Browser cache
+
+# Writes main's caches of the browsers and their system packages: the merge queue and pull requests of ci.yml read main's caches, and
+# what a merge group writes no other run reads. A push changes what is cached only with Playwright's version or the action; the daily run
+# follows a new runner image and writes again what GitHub evicted.
+on:
+  push:
+    branches: [main]
+    paths: ['pnpm-lock.yaml', '.github/actions/playwright-browser/**']
+  schedule:
+    - cron: '17 4 * * *'
+      timezone: Europe/Berlin
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  browser-cache:
+    # The image app-e2e of ci.yml renders on.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+        with:
+          browser: ${{ matrix.browser }}

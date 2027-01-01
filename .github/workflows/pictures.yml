@@ -1,12 +1,12 @@
 name: Pictures
 
 # The pictures of README.md and the docs (app/docs/screenshots) follow main: after a merge this renders every view of the app and brings the
-# pictures that changed in as one pull request, which merges itself when green and whose branch a later run writes again. The merge of that pull request changes pictures
-# alone and starts no run.
+# pictures that changed in as one pull request, which merges itself when green and whose branch a later run writes again. Only a merge that
+# can change a view starts it: the merge of that pull request changes pictures alone and starts no run.
 on:
   push:
     branches: [main]
-    paths-ignore: ['app/docs/screenshots/**']
+    paths: ['app/**', 'packages/**', 'ci/tools/**', '.github/actions/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.github/workflows/pictures.yml', '!app/docs/screenshots/**']
 
 permissions: {}
 
@@ -88,6 +88,12 @@ jobs:
             done
             return 1
           }
+          # The merge queue holds the branch of its pull request, which then takes no write.
+          id=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --json id,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .id')
+          if [ -n "$id" ] && [ "$(gh api graphql -f id="$id" -f query="$QUEUED" --jq .data.node.isInMergeQueue)" = true ]; then
+            echo "The merge queue holds the pull request: the next run brings the pictures."
+            exit 0
+          fi
           git add -- app/docs/screenshots
           git diff --cached --name-only -- app/docs/screenshots > "$RUNNER_TEMP/changed"
           tip=$(gh api "repos/$REPO/git/matching-refs/heads/$BRANCH" --jq ".[] | select(.ref == \"refs/heads/$BRANCH\") | .object.sha")
@@ -101,9 +107,9 @@ jobs:
           # The open pull request holds these pictures already: a push would only run its checks again.
           if [ "$open" -gt 0 ] && git fetch --quiet --depth 1 origin "$tip" && git diff --cached --quiet "$tip" -- app/docs/screenshots; then
             echo "The open pull request holds these pictures."
-            # A run that failed to turn auto-merge on left it off. In the merge queue it shows as off too, and GitHub would refuse to add it again.
+            # A run that failed to turn auto-merge on left it off.
             id=$(gh pr list --repo "$REPO" --state open --head "$BRANCH" --json id,autoMergeRequest,isCrossRepository --jq '.[] | select(.autoMergeRequest == null and (.isCrossRepository | not)) | .id')
-            [ -z "$id" ] || [ "$(gh api graphql -f id="$id" -f query="$QUEUED" --jq .data.node.isInMergeQueue)" = true ] || enable "$id" "$tip"
+            [ -z "$id" ] || enable "$id" "$tip"
             exit 0
           fi
           while IFS= read -r file; do
