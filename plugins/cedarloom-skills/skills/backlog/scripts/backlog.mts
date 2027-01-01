@@ -17,7 +17,7 @@ import { detectMode } from '../../../lib/detect.mts';
 import { executable, gitArgs, gitOptions, openNoFollow } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
-import { type Action, type ActionKind, type ActionStatus, APPLIES, applyPlan as applyBacklogPlan, type ApplyResult, BadPlan, BASE, type CloseReason, firstLine, ID, KINDS, type LogEntry, marked, markedText, markerCount, parsePlan as parseBacklogPlan, type Plan, preview as previewPlan, readLog, REASONS, same, STATE_REASON, trimmed, WRITERS } from '@cedarloom/shared/backlog-plan';
+import { type Action, type ActionStatus, APPLIES, applyPlan as applyBacklogPlan, type ApplyResult, BadPlan, BASE, firstLine, ID, type LogEntry, marked, markedText, markerCount, parsePlan as parseBacklogPlan, type Plan, preview as previewPlan, readLog, same, STATE_REASON, trimmed, WRITERS } from '@cedarloom/shared/backlog-plan';
 import { isObject } from '@cedarloom/shared/is-object';
 import { RISK_LABEL_USAGE, formatCommand, labelCall, namesRiskLabel, normalizeLabels, riskLabelCommand, riskPrefix, ticketLabels } from '../../../lib/labels.mts';
 import { Refused, prepareLocalFolder } from '../../../lib/local-folder.mts';

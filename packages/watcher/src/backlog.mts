@@ -113,7 +113,7 @@ function act(issues: IssueProvider, plan: Plan, a: Action, id: string) {
   switch (a.kind) {
     case 'comment': return void issues.comment(repo, n, textOf(plan, a, a.body ?? ''));
     case 'edit': return issues.edit(repo, n, { ...(a.title !== undefined ? { title: a.title } : {}), ...(a.body !== undefined ? { body: ownImages(a.body).text } : {}) });
-    case 'labels': return issues.edit(repo, n, { addLabels: a.add ?? [], removeLabels: a.remove ?? [] });
+    case 'labels': return issues.edit(repo, n, { addLabels: [...(a.add ?? [])], removeLabels: [...(a.remove ?? [])] });
     case 'defer': return issues.edit(repo, n, { addLabels: [deferredOf(repo)] });
     case 'milestone': return issues.edit(repo, n, { milestone: a.milestone ?? null });
     case 'close': return issues.close(repo, n, a.reason === 'duplicate' ? { duplicateOf: a.duplicateOf as number } : { reason: a.reason ?? '' });
