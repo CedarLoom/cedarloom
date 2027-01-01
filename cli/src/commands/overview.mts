@@ -3,6 +3,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { endedInQueue } from '@cedarloom/shared/task-record';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
+import { keepReads } from '../host.mts';
 import { inProgress, type Job, usage } from '../jobs.mts';
 import { type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, resolving, watcherAsync } from '../plugin.mts';
 import { openRows, ownerReasons } from '../open-pulls.mts';
@@ -27,10 +28,13 @@ type TaskWaitCause = (typeof CAUSES)[number];
 // host login in the watched repositories, and the titles of the issues and pull requests its jobs work on. A host read that fails warns
 // and leaves its part empty.
 async function overview(since: number, localOnly: boolean) {
+  keepReads();
   takeStored(localOnly);
   // One cutoff, to the second, for the reads and the filter.
   const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
-  const [s, cfg, listedJobs] = await Promise.all([watcherAsync('status'), resolving(), watcherAsync<Job[]>('list')]);
+  // The action log is counted per day and action from the day of from on (docs/monitor.md#action-log), null where it is not read.
+  type Watched = { status: Record<string, unknown>; list: Job[]; actions: { days: { day: string; counts: Record<string, number> }[] } | null };
+  const [{ status: s, list: listedJobs, actions }, cfg] = await Promise.all([watcherAsync<Watched>('overview', '--since', from), resolving()]);
   const jobs = inProgress(listedJobs);
   // Notes or reasons that cannot be read warn and leave those parts empty, as the host reads do theirs.
   let notes = new Map<string, Note>(), owned: ReturnType<typeof ownerReasons> = new Map();
@@ -43,7 +47,6 @@ async function overview(since: number, localOnly: boolean) {
   const local = Promise.all([
     started(process.execPath, [pluginScript('packages/providers/src/session/run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' }),
     started(process.execPath, [pluginScript('packages/watcher/src/tasks.mts'), '--json', '--since', from]),
-    watcherAsync<{ days: { day: string; counts: Record<string, number> }[] }>('actions', '--since', from).catch((e: Error) => e),
   ]);
   const kindOf = (j: Job) => (j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only.
@@ -121,7 +124,7 @@ async function overview(since: number, localOnly: boolean) {
   const pullRequests = open.map((o) => o.row);
   const merged = mergedAsks.flatMap(({ repo }, k) => (value(mergedRead[k], `${repo}: merged pull requests`) ?? []).filter((p) => p.closedAt !== null && Date.parse(p.closedAt) >= Date.parse(from))
     .map((p) => ({ repo, number: p.number, title: p.title, url: p.url, mergedAt: p.closedAt! }))).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
-  const [probed, listed, counted] = await local;
+  const [probed, listed] = await local;
   let permissions: string | undefined;
   if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
   else {
@@ -139,10 +142,6 @@ async function overview(since: number, localOnly: boolean) {
     const ended = (JSON.parse(listed.stdout) as (Parameters<typeof endedInQueue>[0] & { end: string | null; waits: Record<TaskWaitCause, number> })[]).filter((t) => t.end !== null && !endedInQueue(t));
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
-  // The guard's action log counted per day and action from the day of from on, from the watcher script (docs/monitor.md#action-log);
-  // one it cannot read warns and leaves null.
-  const actions = counted instanceof Error ? null : counted;
-  if (counted instanceof Error) warn(`action log not read: ${counted.message}`);
 
   const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, ...(j.run === undefined ? {} : { run: j.run }), numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo, n)?.title ?? ''), sessionProvider: j.sessionProvider, branch: j.branch, worktree: j.worktree, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress, lastOutput: j.lastOutput }));
   // Once it was read, a hold on an issue or pull request that is no longer open, or on a default branch no longer red, is over; one
