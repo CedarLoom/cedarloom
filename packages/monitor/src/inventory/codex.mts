@@ -2,7 +2,8 @@
 // trusted project, the plugin cache, skill and agent folders.
 import { join } from 'node:path';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
-import { agents, config as configText, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
+import { real } from './chain.mts';
+import { agents, config as configText, effort, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 export const MANAGED = '/etc/codex';
 const LAYOUT: Layout = { manifest: ['.codex-plugin/plugin.json', '.claude-plugin/plugin.json'], hooks: ['hooks/hooks.json'], mcp: ['.mcp.json'] };

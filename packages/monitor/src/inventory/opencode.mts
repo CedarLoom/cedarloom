@@ -3,7 +3,8 @@
 import { readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agents, type Doc, doc, effort, isDoc, type Items, json, model, name, parseJsonc, real, type Scope, servers, type Setup, skills, UNNAMED, version } from './items.mts';
+import { real } from './chain.mts';
+import { agents, type Doc, doc, effort, isDoc, type Items, json, model, name, parseJsonc, type Scope, servers, type Setup, skills, UNNAMED, version } from './items.mts';
 
 export const MANAGED = '/etc/opencode';
 

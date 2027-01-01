@@ -2,7 +2,8 @@
 // .agents in the project, each with plugins, skills, hooks.json and mcp_config.json. A plugin's switch is in the user's config.json.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { doc, eventMaps, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
+import { real } from './chain.mts';
+import { doc, eventMaps, hooks, type Items, json, type Layout, manifestOf, model, name, type PluginItem, provided, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 const LAYOUT: Layout = { manifest: ['plugin.json', '.antigravity-plugin/plugin.json'], hooks: ['hooks.json'], mcp: ['mcp_config.json'] };
 

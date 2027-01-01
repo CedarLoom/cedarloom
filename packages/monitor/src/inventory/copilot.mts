@@ -4,7 +4,8 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { hooksDisabled } from '@cedarloom/hosts/copilot';
-import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, parseJsonc, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
+import { real } from './chain.mts';
+import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, parseJsonc, type PluginItem, provided, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 const POLICY = '/etc/github-copilot';
 export const MANAGED = process.platform === 'darwin' ? '/Library/Application Support/GitHubCopilot' : POLICY;
