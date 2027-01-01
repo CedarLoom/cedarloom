@@ -415,12 +415,6 @@ export const owned = (change: (all: Record<string, Owned>) => boolean | void) =>
   if (change(all) === false) return;
   try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
 };
-// Drops repo's entries whose pull request merged or closed.
-export const pruneOwned = (repo: string, closed: (pr: number) => boolean) => owned((all) => {
-  const gone = Object.keys(all).filter((at) => at.startsWith(key(repo, '')) && closed(Number(at.slice(at.lastIndexOf('#') + 1))));
-  for (const at of gone) delete all[at];
-  return gone.length > 0;
-});
 // Why the watcher last gave pull request n to the owner, as owner.json holds it.
 export const ownedFor = (repo: string, n: number) => readJson<Record<string, Owned>>(OWNED, {})[key(repo, n)]?.reason;
 // n goes to the owner: needs-human, then a pull request's reason in owner.json, which holds no issue: on some hosts one has the same number.

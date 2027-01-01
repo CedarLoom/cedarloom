@@ -4,7 +4,7 @@ import { checkStates } from '@cedarloom/config/merge';
 import { inActiveHours, inMode, NOT_MINE, triggerState } from '@cedarloom/config/triggers';
 import { budget } from '@cedarloom/providers/registry';
 import { batchCommand } from '../batch-command.mts';
-import { headChecks, log, message, note, noteHeld, pruneOwned, repositoryOf } from '../common.mts';
+import { headChecks, log, message, note, noteHeld, owned, repositoryOf } from '../common.mts';
 import { pollDequeued } from '../dequeue.mts';
 import { chose } from '../ends.mts';
 import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
@@ -66,8 +66,14 @@ export function pollDue(r: RepoPoll) {
   // Last, with the ready issues' read, so its lookups of closed pull requests take no API calls from the reads above.
   const closed = (n: number) => !prs.some((pr) => pr.number === n) && repositoryOf(repo).pullRequest(repo, n).state !== 'OPEN';
   if (issuesDue) try { pruneDrafts(repo, closed); } catch (e) { note(poll, `${repo} drafts`, `not pruned: ${message(e)}`, 'warn'); }
-  if (issuesDue) try { pruneOwned(repo, closed); } catch (e) { note(poll, `${repo} owner reasons`, `not pruned: ${message(e)}`, 'warn'); }
+  if (issuesDue) try { pruneOwners(repo, closed); } catch (e) { note(poll, `${repo} owner reasons`, `not pruned: ${message(e)}`, 'warn'); }
 }
+// Drops owner.json's entries of repo whose pull request merged or closed.
+const pruneOwners = (repo: string, closed: (pr: number) => boolean) => owned((all) => {
+  const gone = Object.keys(all).filter((at) => at.startsWith(`${repo.toLowerCase()}#`) && closed(Number(at.slice(at.lastIndexOf('#') + 1))));
+  for (const at of gone) delete all[at];
+  return gone.length > 0;
+});
 // The red checks of the newest commit of open pull request n that its base branch requires, or each red one where it requires none by
 // name. A check bound to an app counts from that app, or as a commit status, which names none (branch-check.mts checkPull). All of its checks,
 // as the list holds the first 100 alone. What was not read counts as none failed.
