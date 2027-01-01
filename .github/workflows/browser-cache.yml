@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   browser-cache:
+    if: github.repository == 'CedarLoom/cedarloom'
     # The image app-e2e of ci.yml renders on.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -36,3 +37,11 @@ jobs:
       - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
         with:
           browser: ${{ matrix.browser }}
+
+  failure-issue:
+    needs: browser-cache
+    if: ${{ !cancelled() && github.repository == 'CedarLoom/cedarloom' && github.event_name == 'schedule' }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
+    with:
+      failed: ${{ needs.browser-cache.result == 'failure' }}
