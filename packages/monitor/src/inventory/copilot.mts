@@ -3,6 +3,7 @@
 // .claude, .agents and .mcp.json, and managed settings and policy hooks. config.json holds its sign-in, so it is not read.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { agents, type Doc, doc, effort, hooks, type Items, json, type Layout, manifestOf, model, name, parseJsonc, type PluginItem, provided, real, type Scope, servers, type Setup, skills, version } from './items.mts';
 
 const POLICY = '/etc/github-copilot';
@@ -19,18 +20,24 @@ const folders = (dir: string) => { try { return readdirSync(dir).filter((f) => !
 export function copilot(into: Items, { home, config, dirs, managed }: Setup) {
   const root = dirs[0]!, github = join(root, '.github');
   // Of Claude Code's files Copilot takes the hooks, their switch and the plugin switches.
+  const read = new Map<string, Doc>();
+  const settingsFile = (file: string, what: string): Doc => {
+    const own = json(into, file, what, { parse: parseJsonc });
+    read.set(file, own);
+    return own;
+  };
   const claude = (file: string, what: string): Doc => {
-    const own = json(into, join(root, '.claude', file), what, { parse: parseJsonc });
-    return { hooks: own['hooks'], disableAllHooks: own['disableAllHooks'], enabledPlugins: own['enabledPlugins'] };
+    const own = settingsFile(join(root, '.claude', file), what);
+    return { hooks: own['hooks'], enabledPlugins: own['enabledPlugins'] };
   };
   // The later one wins.
   const settings: [Scope, Doc][] = [
-    ['managed', json(into, join(managed, 'managed-settings.json'), 'managed settings', { parse: parseJsonc })],
-    ['user', json(into, join(config, 'settings.json'), 'user settings', { parse: parseJsonc })],
+    ['managed', settingsFile(join(managed, 'managed-settings.json'), 'managed settings')],
+    ['user', settingsFile(join(config, 'settings.json'), 'user settings')],
     ['project', claude('settings.json', 'project settings')],
-    ['project', json(into, join(github, 'copilot', 'settings.json'), 'project settings', { parse: parseJsonc })],
+    ['project', settingsFile(join(github, 'copilot', 'settings.json'), 'project settings')],
     ['local', claude('settings.local.json', 'local settings')],
-    ['local', json(into, join(github, 'copilot', 'settings.local.json'), 'local settings', { parse: parseJsonc })],
+    ['local', settingsFile(join(github, 'copilot', 'settings.local.json'), 'local settings')],
   ];
   const effective = (key: string) => settings.map(([, s]) => s[key]).findLast((v) => v !== undefined);
   const off = (key: string) => settings.flatMap(([, s]) => (Array.isArray(s[key]) ? s[key] as unknown[] : []));
@@ -74,5 +81,5 @@ export function copilot(into: Items, { home, config, dirs, managed }: Setup) {
   }
   const without = new Set(off('disabledSkills'));
   into.skills = into.skills.filter((s) => !without.has(s.name));
-  if (effective('disableAllHooks') === true) into.hooks = into.hooks.filter((h) => h.source === 'managed');
+  if (hooksDisabled(config, root, (file) => read.get(file) ?? {}, [join(managed, 'managed-settings.json')]).off) into.hooks = into.hooks.filter((h) => h.source === 'managed');
 }

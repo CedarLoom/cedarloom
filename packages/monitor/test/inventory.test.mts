@@ -309,6 +309,15 @@ test('inventory: Copilot CLI\'s plugins, skills, agents, hooks and MCP servers, 
   box.put('repo/.claude/settings.local.json', { disableAllHooks: true });
   assert.deepEqual(inventory('copilot', box.repo, { env: box.env, version: '1.0.120', managed: box.managed }).hooks, [{ event: 'sessionStart', source: 'managed', plugin: null, count: 1 }]);
 
+  box.put('repo/.claude/settings.local.json', {});
+  for (const file of ['home/.copilot/settings.json', 'repo/.github/copilot/settings.json', 'repo/.github/copilot/settings.local.json', 'repo/.claude/settings.json', 'repo/.claude/settings.local.json']) {
+    for (const key of ['disableAllHooks', 'disable_all_hooks']) {
+      box.put(file, { [key]: true });
+      assert.deepEqual(inventory('copilot', box.repo, { env: box.env, version: '1.0.120', managed: box.managed }).hooks.map((h) => h.source), ['managed'], `${file} ${key}`);
+    }
+    box.put(file, {});
+  }
+
   // Five files of 1 MB each: what comes after the first four is not read.
   for (const n of [1, 2, 3, 4, 5]) box.put(`repo/.github/hooks/${n}.json`, `{"hooks":{}}`.padEnd(1024 * 1024));
   const full = inventory('copilot', box.repo, { env: box.env, version: '1.0.120', managed: box.managed });

@@ -86,7 +86,8 @@ function hooksOff(env: NodeJS.ProcessEnv): string | null {
   const own: unknown = Array.isArray(plugins) ? plugins.find((p) => isObject(p) && p['name'] === 'cedarloom' && p['marketplace'] === 'cedarloom') : undefined;
   if (!isObject(own)) return `copilot plugin list --json names no cedarloom plugin of the marketplace cedarloom: (${host.install('stable').join(' && ')})`;
   if (own['enabled'] !== true) return 'turn the plugin on with copilot plugin enable cedarloom';
-  const file = join(host.stateFolder(env), 'settings.json'), off = hooksDisabled(env);
+  // The project's settings files refuse a start by their presence (refuseBranchHooks), so the user's alone is read here.
+  const { off, file } = hooksDisabled(host.stateFolder(env), null);
   return off === null ? `make ${file} readable as plain JSON without comments` : off ? `remove disableAllHooks from ${file}` : null;
 }
 

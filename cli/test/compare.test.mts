@@ -1,9 +1,11 @@
 // cedarloom config compare beside an install older than the command.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { released, setup } from './fixtures.mts';
+import { initRepo } from '../../packages/shared/test/git-repo.mts';
+import { CLI, released, setup } from './fixtures.mts';
 
 test('cli: config compare reads the plugin folder Codex loads: local, at the version its release.json holds, else the highest version', () => {
   const { home, cli } = setup('{}');
@@ -19,4 +21,26 @@ test('cli: config compare reads the plugin folder Codex loads: local, at the ver
   mkdirSync(join(cache, 'local'));
   writeFileSync(join(cache, 'local', 'release.json'), '{"version":"9.7.0"}');
   assert.equal(version(), '9.7.0');
+});
+
+test('cli: config compare tells Copilot CLI\'s hooks off for each settings file and spelling', () => {
+  const { home, env } = setup('{}');
+  const bin = join(home, 'bin'), repo = join(home, 'repo'), sub = join(repo, 'sub');
+  for (const dir of [bin, sub, join(home, 'copilot', 'installed-plugins', 'cedarloom', 'cedarloom')]) mkdirSync(dir, { recursive: true });
+  initRepo(repo);
+  writeFileSync(join(home, 'copilot', 'installed-plugins', 'cedarloom', 'cedarloom', 'plugin.json'), '{"version":"9.9.0"}');
+  const hooks = () => {
+    const out = spawnSync(process.execPath, [CLI, 'config', 'compare'], { cwd: sub, env: { ...env, ...released(home, 'v9.9.0'), COPILOT_HOME: join(home, 'copilot'), PATH: bin + ':/usr/bin:/bin' }, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    return (JSON.parse(out.stdout) as { rows: { agent: string; key: string; actual: unknown }[] }).rows.find((r) => r.agent === 'copilot' && r.key === 'hooks')?.actual;
+  };
+  assert.equal(hooks(), true);
+  for (const file of [join(home, 'copilot', 'settings.json'), ...['.github/copilot/settings.json', '.github/copilot/settings.local.json', '.claude/settings.json', '.claude/settings.local.json'].map((path) => join(repo, path))]) {
+    mkdirSync(dirname(file), { recursive: true });
+    for (const key of ['disableAllHooks', 'disable_all_hooks']) {
+      writeFileSync(file, `{"${key}":true}`);
+      assert.equal(hooks(), false, `${file} ${key}`);
+    }
+    writeFileSync(file, '{}');
+  }
 });
