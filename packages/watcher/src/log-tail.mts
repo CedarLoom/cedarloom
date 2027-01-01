@@ -16,11 +16,12 @@ import { Failure, report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
 import { readJournal, validateRunId } from '@cedarloom/flow/journal';
 import { agent } from '@cedarloom/hosts/agent/contract';
-import { isObject } from '@cedarloom/hosts/agent/usage';
+
 import type { Agent } from '@cedarloom/hosts/registry';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { dashValues } from '@cedarloom/shared/dash-values';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const USAGE = 'usage: node log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;

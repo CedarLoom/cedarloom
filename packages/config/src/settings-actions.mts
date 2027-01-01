@@ -5,7 +5,8 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { type Answer, ANSWERS, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, isLevelName, levelOf, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, READ_AT, risksOf, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
 import { isPerClassRow, projectRowRefusal } from './per-class.mts';
-import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, Refused, type Schema, shown, type Sources, unknownKeys } from './values.mts';
+import { type Effect, entries, fields, inCode, type Layer, type Layers, named, oneOf, Refused, type Schema, shown, type Sources, unknownKeys } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
 // cannot read it, absent where the thing has no such field. repo, label and provider match case-blind, as GitHub reads the first two.

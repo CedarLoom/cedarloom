@@ -7,7 +7,6 @@ import {
   type FlowDraft,
   type FlowShowResult,
   kindLabel,
-  isRecord,
   type KnownModels,
   RISK_CLASSES,
   STEP_KINDS,
@@ -25,6 +24,7 @@ import { text } from './message.ts';
 import { STEP_ID_FIELD, parseNum, Field, Select, IdField } from './flow-fields.tsx';
 import { type KindProps, KindFields } from './flow-kind-fields.tsx';
 import { WHEN_LABELS, WhenFields } from './flow-when-fields.tsx';
+import { isObject } from '@cedarloom/core';
 
 // A new transition: an outcome the step may still route (freeOutcomes: ok and fail alone for a parallel or fanOut step), and its target.
 const AddTransition = ({
@@ -135,9 +135,9 @@ const TransitionsEditor = ({
 
 const gateNumber = (template: FlowDraft['template'], risk: string, field: string): string => {
   const gates = template['gates'];
-  if (!isRecord(gates)) return '';
+  if (!isObject(gates)) return '';
   const entry = gates[risk];
-  if (!isRecord(entry)) return '';
+  if (!isObject(entry)) return '';
   const val = entry[field];
   return typeof val === 'number' ? String(val) : '';
 };

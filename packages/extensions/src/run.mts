@@ -14,11 +14,12 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { FULL_SHA, inFolder, PROVIDER_CAPABILITIES, type ProviderCapability } from '@cedarloom/contracts/manifest';
 import { ID, NAME, parseExtensionProvider, parseUrl } from '@cedarloom/contracts/names';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { verifyBuiltIn } from './built-in.mts';
 import { gitStderr, readRegularJsonFile, storedManifest, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Same allowlist as CHECK_ENV in skills/workflow/scripts/text.mts: no GitHub, agent, cloud or provider tokens reach extension code.
 export const EXT_ENV_ALLOWLIST = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'] as const;

@@ -3,7 +3,8 @@ import { mergesItself, presetRow } from '@cedarloom/config/action-rows';
 import { ENTRY_KEYS, REPO_KEYS } from '@cedarloom/config/setting-keys';
 import { entriesIn, entryOf, isLeftAlone, type Mode, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
 import { keyOf, mergeRow, type Migration, migrate, NOTHING, section, setMerges } from './config-migrate.mts';
-import { type Doc, isObject, same } from './values.mts';
+import { type Doc, same } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The config files config set writes, named as the loader names its layers.
 export const SCOPES = ['user', 'project', 'owner', 'local'] as const;

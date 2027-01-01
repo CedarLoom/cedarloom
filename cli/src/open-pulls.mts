@@ -9,8 +9,9 @@ import { hostEach, type Labels, stateFolder } from './plugin.mts';
 import { newestOnly, type PolledPulls, type PrCheck, unchanged } from './polled-pulls.mts';
 import { allGreen, labelled } from './pulls.mts';
 import { readAt, storedEach } from './stored.mts';
-import { isObject, warn } from './values.mts';
+import { warn } from './values.mts';
 import { listsAll, ownAuthors } from './whose.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // owner.json, which the watcher writes as it labels a pull request needs-human (ownerLabel in the plugin's packages/watcher/src/common.mts): by
 // owner/repo#n in lower case, the line it logged for it and, for a worker it stopped past its usage cap, that cap's metric, else null.

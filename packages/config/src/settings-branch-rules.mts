@@ -1,7 +1,8 @@
 // The owner's own word on the host's branch rules: each rule's check turned off, or a rule checked beside what the host has.
 import { noRules } from '@cedarloom/contracts/tracker';
 import { BRANCH_RULE_NAMES, type BranchRuleName, joined, type NamePattern, type OwnBranchRules, rulePattern, type RuleSet } from '@cedarloom/contracts/tracker-rules';
-import { bool, type Effect, entries, fields, type Found, isObject, type Layer, type Layers, named, ruled, type Schema, strings, whole } from './values.mts';
+import { bool, type Effect, entries, fields, type Found, type Layer, type Layers, named, ruled, type Schema, strings, whole } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export type BranchRuleSettings = { branchRules: OwnBranchRules };
 export const BRANCH_RULE_EFFECTS: Record<string, Effect[]> = { branchRules: ['merging'] };

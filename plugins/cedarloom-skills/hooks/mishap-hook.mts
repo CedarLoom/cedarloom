@@ -6,14 +6,10 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isMain } from '../lib/main.mts';
 import { MISHAP_HOSTS } from '../lib/mishap-hosts.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const AGENTS = Object.keys(MISHAP_HOSTS);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 // Returns true only when explicitly disabled via env or user cedarloom.json monitor.mishaps === false.
 function mishapsDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -30,9 +26,9 @@ function mishapsDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
   }
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return false;
+    if (!isObject(parsed)) return false;
     const monitor = parsed['monitor'];
-    if (!isRecord(monitor)) return false;
+    if (!isObject(monitor)) return false;
     return monitor['mishaps'] === false;
   } catch {
     return false;
@@ -49,13 +45,13 @@ function mishapGuidance(scriptPath: string = fileURLToPath(new URL('../skills/ka
 function sourceOf(stdinText: string): unknown {
   try {
     const parsed: unknown = JSON.parse(stdinText);
-    return isRecord(parsed) ? parsed['source'] : undefined;
+    return isObject(parsed) ? parsed['source'] : undefined;
   } catch {
     return undefined;
   }
 }
 
-if (isMain(import.meta.url)) {
+if (import.meta.main) {
   const argv = process.argv.slice(2);
   if (argv[0] === '--help') {
     process.stdout.write(`Slim mishap-only SessionStart hook.\nUsage: node mishap-hook.mts [--agent ${AGENTS.join('|')}] | --help\n`);

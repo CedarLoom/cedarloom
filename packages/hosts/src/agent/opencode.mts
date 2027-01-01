@@ -8,7 +8,8 @@ import { opencode as host } from '../opencode.mts';
 import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { openCodeConfig, openCodeInstall } from './installs.mts';
-import { firstSession, isObject, lastJson, reading, text, toolCall } from './usage.mts';
+import { firstSession, lastJson, reading, text, toolCall } from './usage.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The session errors of a usage limit (packages/core/src/session/to-session-error.ts of 2.7.0); OpenCode retries a passing rate limit itself,
 // so one that ends the run is no passing one. go-active is the free limit of a workspace that also has OpenCode Go.

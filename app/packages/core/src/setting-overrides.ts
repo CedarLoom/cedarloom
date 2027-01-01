@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { JsonValue } from './canonical-json.ts';
 import { Finding } from './finding.ts';
 import type { SettingValues } from './settings.ts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 /** The settings that watched repositories (owner/repo) and organizations (a login) set for themselves, by dotted key. */
 export const SettingOverrides = z.strictObject({
@@ -14,13 +15,11 @@ export type SettingOverrides = z.infer<typeof SettingOverrides>;
 // Of what the watcher reads of an entry, the settings that hold over the user config's top-level key; the others are limits of their own.
 const OF_ENTRY: ReadonlySet<string> = new Set(['session', 'autonomy']);
 
-const isObject = (value: JsonValue | undefined): value is SettingValues =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const section = (value: JsonValue | undefined): SettingValues => (isObject(value) ? value : {});
+const section = (value: JsonValue | undefined): SettingValues => (isObject<JsonValue>(value) ? value : {});
 
 // The dotted key of each value under `value`; comments (//) and $schema set nothing.
 const keysOf = (value: JsonValue, path: readonly string[] = []): string[] =>
-  isObject(value)
+  isObject<JsonValue>(value)
     ? Object.entries(value).flatMap(([key, child]) =>
         key.startsWith('//') || key === '$schema' ? [] : keysOf(child, [...path, key]),
       )

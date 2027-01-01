@@ -6,12 +6,13 @@
 // Exit 0 with one line per finding, `note <text>`, or `skip <text>` for what it could not read (no line: nothing found), 2 usage error.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { escaped } from '@cedarloom/shared/child';
 import { help } from '@cedarloom/shared/help';
 import { directoryAdvice } from './advice/directory.mts';
 import { memoryAdvice } from './advice/memory.mts';
 import { skillAdvice, UNUSED_DAYS } from './advice/skills.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The usage rows of the last UNUSED_DAYS days, or why there are none.
 function usageRows(): Record<string, unknown>[] | string {

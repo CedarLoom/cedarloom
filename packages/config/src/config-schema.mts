@@ -22,7 +22,8 @@ import { type Grades, ROLE_EFFECTS } from './settings-roles.mts';
 import { RULES_EFFECTS } from './settings-rules.mts';
 import { SESSION_EFFECTS } from './settings-session.mts';
 import { ENTRY_FORMS, LOGIN, WATCH_EFFECTS } from './settings-watch.mts';
-import { type Effect, entries, fields, isObject, keyed, named, Refused, REPOSITORY, type Schema } from './values.mts';
+import { type Effect, entries, fields, keyed, named, Refused, REPOSITORY, type Schema } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The keys of each effect, as --schema labels them; features and repos carry the effects of what they hold.
 const EFFECTS: Record<string, Effect[]> = {

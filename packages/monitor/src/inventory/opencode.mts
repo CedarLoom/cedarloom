@@ -3,7 +3,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agents, type Doc, doc, effort, isDoc, type Items, json, model, name, plainJson, real, type Scope, servers, type Setup, skills, UNNAMED, version } from './items.mts';
+import { agents, type Doc, doc, effort, isDoc, type Items, json, model, name, parseJsonc, real, type Scope, servers, type Setup, skills, UNNAMED, version } from './items.mts';
 
 export const MANAGED = '/etc/opencode';
 
@@ -38,7 +38,7 @@ export function opencode(into: Items, { home, config, dirs, managed }: Setup) {
   };
   for (const [scope, dir, what] of layers) {
     for (const file of ['opencode.json', 'opencode.jsonc']) {
-      const own = json(into, join(dir, file), what, { parse: (t) => JSON.parse(plainJson(t)) });
+      const own = json(into, join(dir, file), what, { parse: parseJsonc });
       // A model may carry its effort: <provider>/<model>#<effort>.
       if (typeof own['model'] === 'string') {
         const [id, level] = own['model'].split('#');

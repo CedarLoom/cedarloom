@@ -16,7 +16,8 @@ import { valueText } from './back-link.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import type { Loosening } from './setting-rank.ts';
-import { isInEntry, isObject } from './setting-rows.ts';
+import { isInEntry } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 // What the bars at the window's top and bottom leave of it.
 const roomIn = (window: Window): { top: number; bottom: number } => {
@@ -151,7 +152,7 @@ const isPlain = (value: JsonValue): value is string | number => typeof value ===
 // The items of a list and the entries of a map by their names; none for rows and fields, which have none.
 const namesIn = (value: JsonValue, named: boolean): string[] => {
   if (Array.isArray(value)) return value.every(isPlain) ? value.map(valueText) : [];
-  return named && isObject(value) ? Object.keys(value).filter((key) => !isComment(key)) : [];
+  return named && isObject<JsonValue>(value) ? Object.keys(value).filter((key) => !isComment(key)) : [];
 };
 
 // What a change of a list or a map adds or takes out; a change of what it holds names nothing.

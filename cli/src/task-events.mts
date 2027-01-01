@@ -7,7 +7,8 @@ import type { JournalEvent } from '@cedarloom/flow/journal';
 import { outputOf } from './forward.mts';
 import { pluginScript, resolved, stateFolder } from './plugin.mts';
 import type { taskOf, Worker } from './task-views.mts';
-import { isObject, readJson, same } from './values.mts';
+import { readJson, same } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const EVENT_KINDS = ['step', 'push', 'ci', 'review', 'refusal', 'question', 'answer', 'approval', 'merge'] as const;
 // by: null where no record names who; step: the flow step or kind of job it belongs to, null for none. end and cost_usd: of a step alone.

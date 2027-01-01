@@ -16,8 +16,8 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
 import { executable, gitEnv, openNoFollow, repoFiles } from '../../../lib/git.mts';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
 import { crossSpawn } from '../../../lib/start.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 class BadInput extends Error {}
 
@@ -32,14 +32,13 @@ type Vendor = {
 type Status = 'answered' | 'missing' | 'signed out' | 'usage limit' | 'timed out' | 'failed';
 type Result = { vendor: string; model: string | null; status: Status; seconds: number; answer?: string; denied?: string[]; reason?: string };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const plain = (stdout: string): Reply => ({ answer: stripVTControlCharacters(stdout).trim() });
 
 function json(stdout: string): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(stdout);
-    return isRecord(value) ? value : {};
+    return isObject(value) ? value : {};
   } catch {
     return {};
   }
@@ -71,7 +70,7 @@ const VENDORS: Readonly<Record<string, Vendor>> = {
     read: (stdout) => {
       const reply = json(stdout);
       const actions: unknown[] = Array.isArray(reply['denied_actions']) ? reply['denied_actions'] : [];
-      const denied = actions.map((action) => (isRecord(action) ? text(action['action']) : '')).filter(Boolean);
+      const denied = actions.map((action) => (isObject(action) ? text(action['action']) : '')).filter(Boolean);
       if (reply['status'] !== 'SUCCESS') return { answer: '', error: text(reply['error']) };
       return { answer: text(reply['response']), ...(denied.length ? { denied } : {}) };
     },
@@ -309,7 +308,7 @@ async function main(argv: readonly string[]): Promise<void> {
   }
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     await main(process.argv.slice(2));
   } catch (e) {

@@ -17,9 +17,10 @@ import { text } from './message.ts';
 import { RemoveRow } from './setting-cells-control.tsx';
 import { AddKey } from './setting-map-control.tsx';
 import { SettingName } from './setting-name.tsx';
-import { isObject, valueAt } from './setting-rows.ts';
+import { valueAt } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
-const levelsIn = (value: JsonValue | undefined): Record<string, JsonValue> => (isObject(value) ? value : {});
+const levelsIn = (value: JsonValue | undefined): Record<string, JsonValue> => (isObject<JsonValue>(value) ? value : {});
 
 const levelNames = (levels: Record<string, JsonValue>): string[] =>
   Object.keys(levels).filter((name) => !isComment(name));

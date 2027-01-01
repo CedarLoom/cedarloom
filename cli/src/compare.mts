@@ -11,7 +11,8 @@ import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { AGY_INSTALL, agyListed, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
-import { type Doc, isObject, quoted, readJson, same } from './values.mts';
+import { type Doc, quoted, readJson, same } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A host as the rows name it: by its plugin bundle.
 export type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode' | 'copilot';

@@ -14,6 +14,7 @@ import {
   type SettingOverrides,
   type SettingsRead,
 } from '@cedarloom/core';
+import { isObject } from '@cedarloom/core';
 
 /** Where a change for an organization or a project is saved, as `cedarloom config set --scope` names it. */
 export type Place = 'owner' | 'local';
@@ -42,13 +43,12 @@ export interface SettingRow {
   limit?: number;
 }
 
-/** Whether a value is an object of keys, so neither null nor a list. */
-export const isObject = (value: unknown): value is Record<string, JsonValue> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** The value at `path`, undefined where `from` holds none. */
 export const valueAt = (from: JsonValue | undefined, path: readonly string[]): JsonValue | undefined =>
-  path.reduce<JsonValue | undefined>((at, key) => (isObject(at) && Object.hasOwn(at, key) ? at[key] : undefined), from);
+  path.reduce<JsonValue | undefined>(
+    (at, key) => (isObject<JsonValue>(at) && Object.hasOwn(at, key) ? at[key] : undefined),
+    from,
+  );
 
 /** Whether one of two dotted keys is the other or holds it. */
 export const covers = (a: string, b: string): boolean => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
@@ -76,14 +76,17 @@ export const reviewedNow = (
 
 // The user config with an empty entry at `path` where it has none, so its settings are listed as those of one that has.
 const withEntry = (from: JsonValue | undefined, [key, ...rest]: readonly string[]): JsonValue => {
-  const at = isObject(from) ? from : {};
+  const at = isObject<JsonValue>(from) ? from : {};
   return key === undefined ? at : { ...at, [key]: withEntry(at[key], rest) };
 };
 
 // What the watcher reads of the owners or repos entry at `path`, by name.
 const entryFields = (read: SettingsRead, path: readonly string[]): Map<EntrySetting, SettingField> => {
   const user = withEntry(read.values.user, path);
-  const fields = settingFields({ ...read, values: { ...read.values, user: isObject(user) ? user : {} } }, 'user');
+  const fields = settingFields(
+    { ...read, values: { ...read.values, user: isObject<JsonValue>(user) ? user : {} } },
+    'user',
+  );
   return new Map(
     fields.flatMap((field) => {
       const own = field.path.slice(path.length);
@@ -98,13 +101,13 @@ const entryFields = (read: SettingsRead, path: readonly string[]): Map<EntrySett
 // whole stands beside another of its id.
 const rulesOf = (held: readonly JsonValue[]): Record<string, JsonValue> => {
   const all: Record<string, JsonValue> = {};
-  for (const [at, rules] of held.filter(isObject).entries())
+  for (const [at, rules] of held.filter(isObject<JsonValue>).entries())
     for (const [id, entry] of Object.entries(rules).filter(([one]) => !isComment(one))) {
       const under = all[id];
       const whole = valueAt(under, ['match']) !== undefined && valueAt(entry, ['match']) !== undefined;
       all[whole ? `${id} ${at}` : id] = {
-        ...(whole || !isObject(under) ? {} : under),
-        ...(isObject(entry) ? entry : {}),
+        ...(whole || !isObject<JsonValue>(under) ? {} : under),
+        ...(isObject<JsonValue>(entry) ? entry : {}),
       };
     }
   return all;
@@ -229,14 +232,14 @@ export const inFile = (key: string): string[] => {
 
 /** An action's row with one of a more specific layer over it, whose answer replaces the one below whole. */
 export const rowOver = (under: JsonValue | undefined, over: JsonValue): JsonValue => {
-  if (under === undefined || !isObject(over)) return over;
+  if (under === undefined || !isObject<JsonValue>(over)) return over;
   const { answer: _answer, upTo: _upTo, ...lists } = rowObject(under);
   return { ...(setsAnswer(over) ? lists : rowObject(under)), ...over };
 };
 
 // The actions the user config and then each of `held` set, the later ones over the earlier, action by action.
 const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {
-  const set = [valueAt(read.values.user, ['autonomy', 'actions']), ...held].filter(isObject);
+  const set = [valueAt(read.values.user, ['autonomy', 'actions']), ...held].filter(isObject<JsonValue>);
   if (set.length === 0) return undefined;
   const all: Record<string, JsonValue> = {};
   for (const layer of set) for (const [action, over] of Object.entries(layer)) all[action] = rowOver(all[action], over);
@@ -246,7 +249,9 @@ const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[])
 // The entry of the organization in the user config, by its name there in any case; undefined without one.
 const ownerAt = (read: SettingsRead, owner: string): string[] | undefined => {
   const owners = valueAt(read.values.user, ['owners']);
-  const login = Object.keys(isObject(owners) ? owners : {}).find((key) => key.toLowerCase() === owner.toLowerCase());
+  const login = Object.keys(isObject<JsonValue>(owners) ? owners : {}).find(
+    (key) => key.toLowerCase() === owner.toLowerCase(),
+  );
   return login === undefined ? undefined : ['owners', login];
 };
 

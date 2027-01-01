@@ -6,7 +6,8 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { type AgentName, agentOf, compare } from '../compare.mts';
 import { type Check, type CheckModule, line, type Machine } from '../doctor.mts';
 import { onPath, run, started, startedLine } from '../process.mts';
-import { isObject, printable, readJson } from '../values.mts';
+import { printable, readJson } from '../values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The forbidden call doctor plants in the guard's input: a locked rule refuses it whatever the settings are.
 const PLANTED = 'cedarloom config set features.guard false';

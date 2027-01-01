@@ -10,7 +10,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { entryOf } from '@cedarloom/shared/order';
 import { type Risk, RISKS, SIZES } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Configuration, counts, isObject, labelOf, modelLabel, type Run, tokensOf } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, counts, labelOf, modelLabel, type Run, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { median } from '@cedarloom/shared/task-record';
 import type { Suite } from '@cedarloom/watcher/bench-suite';
 import { BENCH_HOSTS } from './hosts.mts';
@@ -18,6 +18,7 @@ import { failsOften, usdOf } from './measures.mts';
 import { REGRESSION } from './regression.mts';
 import { type Compared, compareRuns, type Held, HELD, pickOf, type ModelPick, shown, table, UNDECIDED } from './report.mts';
 import { riskOf } from './suite.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Config = ReturnType<typeof resolveConfig>;
 // The flow Implement runs without one named: a replay stands for it, as each is one worker session on the task.

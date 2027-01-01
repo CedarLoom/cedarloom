@@ -7,7 +7,6 @@ import {
   type FlowTemplate,
   GATE_KINDS,
   instructionMode,
-  isRecord,
   type KnownModels,
   LIST_BOUNDS,
   LOOP_ROUNDS,
@@ -24,6 +23,7 @@ import { type FlowStep, stepField } from './flow-step.ts';
 import { text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import { Field, Select, IdField } from './flow-fields.tsx';
+import { isObject } from '@cedarloom/core';
 
 export interface KindProps {
   step: FlowStep;
@@ -238,7 +238,7 @@ const InstructionFields = (p: KindProps): ReactNode => {
 const commandWords = (step: FlowStep): string[] =>
   Array.isArray(step['run']) ? step['run'].map((w) => (typeof w === 'string' ? w : '')) : [''];
 const exitRows = (step: FlowStep): [string, string][] =>
-  isRecord(step['exits'])
+  isObject(step['exits'])
     ? Object.entries(step['exits']).filter((e): e is [string, string] => typeof e[1] === 'string')
     : [];
 
@@ -446,7 +446,7 @@ const ScriptFields = (p: KindProps): ReactNode => {
   );
 };
 
-const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isObject) : []);
 
 // A list the format bounds (a parallel step's branches, a fanOut step's targets): one fieldset per item, removable
 // above the minimum, and an add button below the maximum.

@@ -14,6 +14,7 @@ import { type Answer, ANSWERS, AUTONOMY, type Risk, RISKS } from '@cedarloom/sha
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SettingValues } from './settings.ts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export { isLevelName };
 
@@ -49,10 +50,9 @@ const GROUP_OF: Record<Action, ActionGroup> = {
 };
 const SHOWN_AT = Object.keys(GROUP_OF);
 
-const isObject = (value: unknown): value is Record<string, JsonValue> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 /** The object a value is, an empty one for any other. */
-export const objectOf = (value: JsonValue | undefined): Record<string, JsonValue> => (isObject(value) ? value : {});
+export const objectOf = (value: JsonValue | undefined): Record<string, JsonValue> =>
+  isObject<JsonValue>(value) ? value : {};
 
 /** What an action answers: at the one risk it is read at, or up to the risk `upTo`, above which it asks; `upTo` is null for the first and where it always asks. */
 export interface ActionAnswer {
@@ -259,7 +259,10 @@ export const actionChange = (before: JsonValue | undefined, after: JsonValue | u
     isLifted: changed.includes('allow') && now['allow'] === undefined,
   };
   const isAlone =
-    !words.isSlid && changed.join(' ') === 'answer' && typeof from[action] !== 'string' && isObject(to[action]);
+    !words.isSlid &&
+    changed.join(' ') === 'answer' &&
+    typeof from[action] !== 'string' &&
+    isObject<JsonValue>(to[action]);
   return isAlone
     ? { ...words, path: [...row, 'answer'], value: now['answer'] ?? null }
     : { ...words, path: row, value: rowOver(from[action], to[action]) };

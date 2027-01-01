@@ -1,6 +1,7 @@
 import { focusManager, type Query, type QueryClient, type QueryFilters, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { type EventStream, eventStream } from './event-stream.ts';
+import { isObject } from '@cedarloom/core';
 
 // The reads each of the server's events changes; the stream's opening changes all, as no event tells of a change while
 // it was closed.
@@ -26,7 +27,6 @@ const CONFIG = [...CONFIG_READS].map((key) => ({ queryKey: [key] }));
 // One on its way as the page opens the stream reads what is there now: asked twice, a page would load twice.
 const AT_OPEN = [...STORE_KEYS, ...CONFIG_READS].map((key) => ({ queryKey: [key], fetchStatus: 'idle' as const }));
 const HELD = [{ queryKey: ['held'] }];
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 // An answer the server was reading anew as it gave it, or one of its kept answers on its way again (Received in load.tsx).
 const RENEWED = {
   predicate: ({ state: { data, fetchStatus } }: Query): boolean => {

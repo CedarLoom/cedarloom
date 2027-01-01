@@ -18,8 +18,9 @@ import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
 import { complain, trace, traced } from '../update-log.mts';
-import { isObject, printable, real } from '../values.mts';
+import { printable, real } from '../values.mts';
 import { endAfterPoll, start } from './start.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Best-effort read of the latest release version (releasedTag), null when it is not read or its tag names no version.
 const latestReleaseVersion = (): Promise<string | null> => releasedTag(15_000).then((tag) => /^v?(\d+\.\d+\.\d+)$/.exec(tag)?.[1] ?? null, () => null);

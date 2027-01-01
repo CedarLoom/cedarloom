@@ -3,7 +3,8 @@ import { BUILT_IN_EXTENSIONS, isBuiltIn } from '@cedarloom/contracts/built-in';
 import { FULL_SHA } from '@cedarloom/contracts/manifest';
 import { HOSTED, type Hosted, names, parseUrl, sourceKey, status, TRACKER_KEY } from '@cedarloom/contracts/names';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Effect, entries, fields, isObject, keyed, type Layers, named, once, pattern, REPOSITORY, ruled, type Schema, setsField, shown, unknownKeys, valueAt } from './values.mts';
+import { type Effect, entries, fields, keyed, type Layers, named, once, pattern, REPOSITORY, ruled, type Schema, setsField, shown, unknownKeys, valueAt } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The entry of an outside tracker's key in providers.issueMap (TRACKER_KEY): the issue provider that serves it and the watched repository
 // its issues build in.

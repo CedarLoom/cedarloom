@@ -13,12 +13,13 @@ import type { Agent } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { EFFORT_ORDER, RISKS, SIZES } from '@cedarloom/shared/ranks';
 import { redact } from '@cedarloom/shared/redact';
-import { type Configuration, counts, isObject, labelOf, leavesOf, type Reviewer, type Run, rowsOf, tokensOf, type Variant } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, counts, labelOf, leavesOf, type Reviewer, type Run, rowsOf, tokensOf, type Variant } from '@cedarloom/watcher/bench-lines';
 import { type Owner, type Part, partOf, scoreOf, stateOf, usdOf } from './measures.mts';
 import { recordedRun } from './records.mts';
 import { partLines } from './report.mts';
 import type { Env } from './session.mts';
 import { LANGUAGES } from './suite.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type Named = { agent: string; model: string; effort: string | null };
 type Setup = Named & { variant: string; flow: string | null; review: Named | null; pinned: boolean; tokenCap: number | null; settings: string[]; models: string[]; reviewModels: string[]; cedarloom: string | null; agentVersions: string[] };

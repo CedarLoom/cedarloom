@@ -6,12 +6,13 @@ import { program, RUNNERS, shown } from '@cedarloom/config/guard-names';
 import type { RuleText } from '@cedarloom/config/guard-rules';
 import { BUILT_IN_EXTENSIONS, builtInFolder } from '@cedarloom/contracts/built-in';
 import { ID, NAME } from '@cedarloom/contracts/names';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { stateFolder } from '@cedarloom/shared/state';
 import { OWNER_GRANTS, TEXTS } from './cedarloom.mts';
 import { SHELLS } from './commands.mts';
 import { above, expand, from, home, identity, isFolder, type Keys, readings, whole } from './owner-files.mts';
 import { ASSIGNMENT, RUN_FILL, unwrap } from './unwrap.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Programs that run a file they are given, beside the shells and the runners.
 const INTERPRETERS = /^(?:\.|source|python[\d.]*|perl|ruby|php|osascript|uv)$/;

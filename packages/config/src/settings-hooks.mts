@@ -3,7 +3,8 @@ import type { Secret } from '@cedarloom/contracts/session';
 import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
 import { chatOf } from './settings-chat.mts';
 import { SECRET_RULE } from './settings-session.mts';
-import { ABSOLUTE, type Effect, entries, fields, isObject, keyed, type Layers, named, ownRule, pattern, REPOSITORY, ruled, type Schema, strings, whole } from './values.mts';
+import { ABSOLUTE, type Effect, entries, fields, keyed, type Layers, named, ownRule, pattern, REPOSITORY, ruled, type Schema, strings, whole } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // How a delivery proves its sender: Standard Webhooks, an HMAC-SHA256 of the raw body in the header hmac names, or the secret itself in
 // the header token names.

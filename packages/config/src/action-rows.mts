@@ -3,8 +3,7 @@
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { actionsOf, autonomyOf, entriesIn } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, ASKS_FROM, AUTONOMY, type Autonomy, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
-
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+import { isObject } from '@cedarloom/shared/is-object';
 
 // The actions a level of autonomy answers for (docs/watcher/config.md#autonomy). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at medium; every other stop at

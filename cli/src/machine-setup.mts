@@ -14,7 +14,8 @@ import { untrustedHooks } from './plugin-update.mts';
 import { onPath, run } from './process.mts';
 import { SKILLS } from './skills-bundle.mts';
 import { userDoc } from './user-config.mts';
-import { type Doc, isObject, warn } from './values.mts';
+import { type Doc, warn } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // Where to get each program the setup needs.
 const FROM: Record<Agent | 'git' | 'gh', string> = {

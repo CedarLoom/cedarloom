@@ -17,8 +17,9 @@ import {
 } from './journal-files.mts';
 import { readJournal } from './journal-read.mts';
 import type { ScoreState, TaskIndexEvent } from './journal-records.mts';
-import { isNonNegInt, isObject, validateRunId } from './journal-schema.mts';
+import { isNonNegInt, validateRunId } from './journal-schema.mts';
 import { reduceRun } from './journal-state.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 type FoldedMarkers = {
   tasksSeq: number;

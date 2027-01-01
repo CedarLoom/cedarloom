@@ -8,6 +8,7 @@ import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { cedarLoomJson, detectCedarLoom } from './detect.mts';
 import type { DetectOptions } from './detect.mts';
 import { BadInput, readRegularFile, readyCheck } from './ready-check.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const LABEL_TRACKERS = ['gh', 'glab', 'tea', 'fj', 'az', 'acli', 'cedarloom'] as const;
 type LabelTracker = (typeof LABEL_TRACKERS)[number];
@@ -19,7 +20,6 @@ const KEY = /^([A-Za-z][A-Za-z0-9_]{0,31})-([1-9]\d{0,9})$/;
 // Control characters and bidi marks, which could rewrite what a terminal shows of a command.
 const UNPRINTABLE = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const same = (x: string, y: string): boolean => x.toLowerCase() === y.toLowerCase();
 
 export function normalizeLabels(raw: unknown): { readonly nodes: readonly { readonly name: string }[] } {

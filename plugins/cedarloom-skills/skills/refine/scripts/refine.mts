@@ -9,7 +9,6 @@
 import { parseArgs } from 'node:util';
 import { detectMode } from '../../../lib/detect.mts';
 import { help } from '@cedarloom/shared/help';
-import { isMain } from '../../../lib/main.mts';
 import { riskLabelCommand, riskLabelWarnings } from '../../../lib/labels.mts';
 import { shown } from '@cedarloom/shared/prose';
 import { BadInput, readyCommand } from '../../../lib/ready-check.mts';
@@ -61,7 +60,7 @@ function runCli(argv: readonly string[]): number {
   throw new BadInput(`unknown subcommand ${shown(sub)}: expected ready-check, risk-label or mode`);
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2));
   } catch (error) {

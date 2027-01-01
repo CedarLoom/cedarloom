@@ -3,11 +3,12 @@
 // stranger's: what Claude Code may read in another way than this file shows raw, and a path two file systems read apart is refused.
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { isObject } from '@cedarloom/contracts/schema';
+
 import { printableJson } from '@cedarloom/shared/child';
 import { foldedPath, verifyPluginDir } from './plugins.mts';
 import { own } from './store.mts';
 import type { VerifiedExtension } from './verify.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const MAX_TEXT_BYTES = 5 * 1024 * 1024;
 const MAX_READ_BYTES = 200 * 1024 * 1024;

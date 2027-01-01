@@ -7,7 +7,8 @@ import { type Risk, RISKS, SIZES } from '@cedarloom/shared/ranks';
 import { AGENT_NAMES } from './agent-names.mts';
 import { MODEL_ROLES, type ModelFloor, MONITOR_ROLES } from './flow.mts';
 import { onlyInLowerLevel, sameModel } from './model-pick.mts';
-import { COMMAND, type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, pattern, Refused, type Schema, unknownKeys } from './values.mts';
+import { COMMAND, type Effect, entries, fields, inCode, type Layer, type Layers, named, pattern, Refused, type Schema, unknownKeys } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;

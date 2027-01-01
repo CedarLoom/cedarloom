@@ -23,7 +23,8 @@ import { entryOf } from '@cedarloom/watcher/queue';
 import { Usage } from './arguments.mts';
 import { call, calls, type Capability, type Operation } from './host.mts';
 import { onPath, run, started } from './process.mts';
-import { type Doc, isObject, readJson, same } from './values.mts';
+import { type Doc, readJson, same } from './values.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 export const MARKETPLACE = 'cedarloom';

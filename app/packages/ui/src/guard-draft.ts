@@ -1,5 +1,6 @@
 import { isComment, type JsonValue } from '@cedarloom/core';
-import { isObject, valueAt } from './setting-rows.ts';
+import { valueAt } from './setting-rows.ts';
+import { isObject } from '@cedarloom/core';
 
 /** How the id of every own rule starts; alone it is the id of a rule still to be added, which no rule can have. */
 export const OWN_PREFIX = 'custom-';
@@ -71,7 +72,7 @@ export const draftOf = (id: string, entry: JsonValue | undefined): RuleDraft => 
   };
 };
 
-const fieldsOf = (held: JsonValue | undefined): Record<string, JsonValue> => (isObject(held) ? held : {});
+const fieldsOf = (held: JsonValue | undefined): Record<string, JsonValue> => (isObject<JsonValue>(held) ? held : {});
 // A text without the space around it, but one the config holds as it is: the space may be part of a file's name.
 const written = (typed: string, held: JsonValue | undefined): string => (typed === held ? typed : typed.trim());
 

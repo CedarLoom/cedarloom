@@ -22,7 +22,7 @@ import { advanceFlowRun, type FlowHooks, flowWorktree, localSteps, startFlowRun 
 import { readResult } from '@cedarloom/providers/session/worker-files';
 import type { Status } from '@cedarloom/contracts/session';
 import { stateFolder } from '@cedarloom/shared/state';
-import { benchLines, type Configuration, counts, type Defect, isObject, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend, tokensOf } from '@cedarloom/watcher/bench-lines';
+import { benchLines, type Configuration, counts, type Defect, labelOf, leavesOf, modelLabel, type Reviewer, type Run, spent, type StepSpend, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { reap } from '@cedarloom/shared/leftovers';
 import { requireProgram, withLock, withLockAsync } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -36,6 +36,7 @@ import { scoreOf, usdOf } from './measures.mts';
 import { type Doc, type Env, said, type Session, sumOf, TRANSCRIPT_MAX, usageOf } from './session.mts';
 import { refuseUnread, riskOf, tagged } from './suite.mts';
 import { type Basis, basisOf } from './today.mts';
+import { isObject } from '@cedarloom/shared/is-object';
 
 const RUN_MS = 60 * 60_000;
 const range = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
