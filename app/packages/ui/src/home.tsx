@@ -32,7 +32,6 @@ type Watched = components['schemas']['WatcherOverview'];
 
 // The rows of the finished list before Show all.
 const FIRST = 10;
-const REFRESH_MS = 60_000;
 
 // A number on top of the page over what it counts, a dash until it is read, so a longer one moves no other.
 const Fact = ({ value, label }: { value: string | null; label: string }): ReactNode => (
