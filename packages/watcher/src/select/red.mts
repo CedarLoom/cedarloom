@@ -68,11 +68,12 @@ function counted(repo: string, oid: string, runs: CiRun[]): CiRun[] {
   return runs.map((r) => (again.has(r.id) ? { ...r, attempt: Math.max(r.attempt, 2) } : r));
 }
 // The last lines of each failed step of runs (withLogs); a log that was not read gives why as its line. A job that started once
-// every other failed job of its run had ended gives one line in all, as a job that only reports them does (a required gate job).
+// every other failed job of its run had ended gives one line in all, as a job that only reports them does (a required gate job), but
+// keeps its log where none of them has a failed step to quote.
 export const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => {
   const steps = j.steps.filter((s) => s.conclusion === 'failure');
-  const others = r.jobs.filter((o) => o !== j && failedStep(o));
-  const reports = others.length > 0 && others.every((o) => Date.parse(j.startedAt ?? '') >= Date.parse(o.completedAt ?? ''));
+  const others = r.jobs.filter((o) => o !== j && (o.conclusion === 'failure' || failedStep(o)));
+  const reports = others.some(failedStep) && others.every((o) => Date.parse(j.startedAt ?? '') >= Date.parse(o.completedAt ?? ''));
   return (reports ? steps.slice(0, 1) : steps).map((s) => ({ run: r.name, job: j.name, step: s.name,
     lines: reports ? ['(not quoted: it started after the other failed jobs of its run had ended, as a job that only reports them does)']
       : j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }));

@@ -1207,6 +1207,11 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   const quoted = (jobs: typeof unit[]) => failedLogs([{ id: 1, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: jobs.map((j) => ({ ...j, log })) }]).map((l) => [l.job, l.lines[0]]);
   assert.deepEqual(quoted([unit, gate]), [['unit', 'expected 2, got 3'], ['checks', '(not quoted: it started after the other failed jobs of its run had ended, as a job that only reports them does)']]);
   assert.deepEqual(quoted([unit]), [['unit', 'expected 2, got 3']]);
+  // A failed job without a failed step (a lost runner) counts too while it runs, and alone it leaves the other one's log.
+  const noStep = (end: string) => job('mac', 'failure', '2026-12-07T15:53:29Z', end);
+  const late = { ...unit, startedAt: '2026-12-07T15:55:00Z', name: 'late' };
+  assert.deepEqual(quoted([unit, late, noStep('2026-12-07T16:08:30Z')]), [['unit', 'expected 2, got 3'], ['late', 'expected 2, got 3']]);
+  assert.deepEqual(quoted([late, noStep('2026-12-07T15:54:00Z')]), [['late', 'expected 2, got 3']]);
 });
 
 test('watch: a failed job whose runner log says no runner took it is rerun in place of a follow-up worker', () => {
