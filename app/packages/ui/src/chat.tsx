@@ -229,7 +229,7 @@ const Disconnect = ({
 };
 
 const State = ({ connected }: { connected: boolean }): ReactNode => (
-  <Badge variant="light" color={connected ? 'green' : 'gray'}>
+  <Badge size="lg" variant="light" color={connected ? 'green' : 'gray'}>
     {text(connected ? 'ui.chat.connected' : 'ui.chat.not-connected')}
   </Badge>
 );
