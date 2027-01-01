@@ -1,5 +1,7 @@
 # 0006: One reviewer by default, picked across agents by usage room
 
+The default flow `implement` has no review step; a flow with one keeps this record.
+
 ## Context
 
 Every change but a behavior-free one gets a review before its pull request ([Risk classes and flows](../workflow.md)). Each reviewer reads the whole diff and costs a session's tokens and an agent's usage.
