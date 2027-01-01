@@ -1,4 +1,11 @@
-import { type JsonValue, type SettingField, type SettingScope, type SettingsRead, sameSaved } from '@cedarloom/core';
+import {
+  type Finding,
+  type JsonValue,
+  type SettingField,
+  type SettingScope,
+  type SettingsRead,
+  sameSaved,
+} from '@cedarloom/core';
 import { Text } from '@mantine/core';
 import { type QueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -73,11 +80,15 @@ interface SettingChange {
   byButton: boolean;
 }
 
-/** Whether the line of the change `last` takes the focus, as what had it is gone; after a cancelled question only for one about Undo. */
+/**
+ * Whether the line of the change `last` takes the focus, as what had it is gone; after a cancelled question only for one about
+ * Undo. With `controlStays`, as a switch does, a removed value takes no control away.
+ */
 export const lineTakesFocus = (
   { undo, value, byButton }: SettingChange,
   { cancelled, undoCancelled }: { cancelled: boolean; undoCancelled: boolean },
-): boolean => (cancelled ? undoCancelled : undo || value === null || byButton);
+  controlStays = false,
+): boolean => (cancelled ? undoCancelled : undo || (value === null && !controlStays) || byButton);
 
 /** The line under an unsaved draft once the saved value changed under it: the draft stays. */
 export const ChangedUnder = ({ value }: { value: JsonValue | undefined }): ReactNode => (
@@ -93,11 +104,17 @@ const READ_AT_START: ReadonlySet<string> = new Set(['models', 'grades', 'workers
 export const holdsFrom = ([top = '']: readonly string[]): string =>
   text('ui.settings.holds', { from: READ_AT_START.has(top) ? 'tasks' : 'now' });
 
+/** The refusal of a change, null once made, and what a made one left to look at. */
+type Answer = string | null | { refused: string | null; findings?: readonly Finding[] };
+
 /**
- * Makes a change of a setting by its `save`, which gives its refusal or null once made. With `over`, the setting must hold
- * that still, as for an Undo on another page, which no longer follows what the setting holds.
+ * Makes a change of a setting by its `save`. With `over`, the setting must hold that still, as for an Undo on another page,
+ * which no longer follows what the setting holds.
  */
-export type Save = (value: JsonValue, over?: JsonValue) => Promise<string | null>;
+export type Save = (value: JsonValue, over?: JsonValue) => Promise<Answer>;
+
+const answered = (answer: Answer): Exclude<Answer, string | null> =>
+  answer === null || typeof answer === 'string' ? { refused: answer } : answer;
 
 /** Why an Undo that would write over `over` is none, as the setting `key` holds `held` by now; null where it is one. */
 export const changedSince = (key: string, held: JsonValue | undefined, over: JsonValue): string | null =>
@@ -147,7 +164,7 @@ export const Outcome = ({
     ReturnType<typeof useSettingChange>,
     'saving' | 'last' | 'isLast' | 'undo' | 'moved' | 'cancelled' | 'undoCancelled'
   >;
-  field: Pick<SettingField, 'path'> & Wording;
+  field: Pick<SettingField, 'path'> & Wording & { controlStays?: boolean };
   scope: SettingScope;
 }): ReactNode => {
   const { error, sending } = saving;
@@ -165,7 +182,13 @@ export const Outcome = ({
   return (
     <>
       {last !== null && isLast && (
-        <SavedLine key={last.count} name={key} undo={undo} focus={error === null && lineTakesFocus(last, question)}>
+        <SavedLine
+          key={last.count}
+          name={key}
+          undo={undo}
+          findings={last.findings ?? []}
+          focus={error === null && lineTakesFocus(last, question, field.controlStays)}
+        >
           {line()}
         </SavedLine>
       )}
@@ -176,9 +199,13 @@ export const Outcome = ({
 
 // What Undo of the last change `last` writes while the scope holds `held`, or why there is none once the value changed
 // since: Undo would overwrite that change. Until the read after the save arrives, the scope still holds what was before.
-const undoOf = (held: JsonValue | undefined, last: (SettingChange & { before: JsonValue | undefined }) | null) => {
+const undoOf = (
+  { value: held, unknown }: Pick<Changing, 'value' | 'unknown'>,
+  last: (SettingChange & { before: JsonValue | undefined }) | null,
+) => {
   const before = last?.undo === false ? last.before : undefined;
-  if (before === undefined || sameSaved(held, last?.value) || sameSaved(held, before)) return { before, moved: null };
+  if (before === undefined || unknown || sameSaved(held, last?.value) || sameSaved(held, before))
+    return { before, moved: null };
   return { before: undefined, moved: { removed: String(held === undefined), value: valueText(held ?? null) } };
 };
 
@@ -194,6 +221,8 @@ type Changing = Pick<SettingField, 'path' | 'scope' | 'effects' | 'value' | 'hid
     /** The user's own levels of autonomy, for a setting that names one. */
     levels?: JsonValue | undefined;
     rate?: Rate;
+    /** Whether the page cannot tell what the scope holds, so a change has no Undo. */
+    unknown?: boolean;
   };
 
 /** What a change of the scope's own value from `from` to `to`, null for none, loosens; null where it asks nothing. */
@@ -243,18 +272,24 @@ const isBack = ({ undo, value }: SettingChange, before: JsonValue | undefined): 
   undo || (before !== undefined && sameSaved(before, value));
 
 // The change of `field` to `value` as the next page says it, with an Undo that asks as one by hand does.
-const carriedOf = (field: Changing, change: SettingChange, before: JsonValue | undefined, save: Save): Carried => {
+const carriedOf = (
+  field: Changing,
+  change: SettingChange & { findings?: readonly Finding[] | undefined },
+  before: JsonValue | undefined,
+  save: Save,
+): Carried => {
   const { path, scope = 'user', name = path.join('.') } = field;
   if (isBack(change, before)) return { name, words: text('ui.settings.undone', { key: name }), undo: null };
   const asked = before === undefined ? null : askedOf(field, change.value ?? undefined, before);
   return {
     name,
     words: savedText(field, change.value, field),
+    ...(change.findings && { findings: change.findings }),
     undo:
       before === undefined
         ? null
         : {
-            run: () => save(before, change.value),
+            run: async () => answered(await save(before, change.value)).refused,
             ask:
               asked &&
               ((send, cancel) => <Ask field={field} scope={scope} asked={asked} confirm={send} cancel={cancel} />),
@@ -265,27 +300,32 @@ const carriedOf = (field: Changing, change: SettingChange, before: JsonValue | u
 // Sends a change through `save`, and keeps the last one made with what the scope held before it, and whether it is the
 // page's last one. A page that is left hands it, or why it failed, to the next.
 const useSentChange = (field: Changing, save: Save) => {
-  const { path, scope, value: held, hidden, name = path.join('.') } = field;
+  const { path, scope, value: held, hidden, unknown, name = path.join('.') } = field;
   const { isLast, mark } = useLastChange();
   // The last change made, which a later one that is refused or cancelled leaves, and what the scope held before it.
-  const [last, setLast] = useState<(SettingChange & { before: JsonValue | undefined; count: number }) | null>(null);
+  const [last, setLast] = useState<
+    (SettingChange & { before: JsonValue | undefined; findings?: readonly Finding[] | undefined; count: number }) | null
+  >(null);
   const carry = useCarry(
     last !== null && isLast && !isBack(last, last.before) ? carriedOf(field, last, last.before, save) : null,
   );
   const fail = (why: string): void => carry({ name, words: `${name}: ${why}`, failed: true, undo: null });
   const saving = useRequest(async (change: SettingChange) => {
-    const failed = await save(change.value).catch((error: unknown) => {
-      fail(error instanceof Error ? errorText(error) : refusalText(undefined));
-      throw error;
-    });
-    if (failed !== null) {
-      fail(failed);
-      throw new Refused(failed);
+    const { refused, findings } = answered(
+      await save(change.value).catch((error: unknown) => {
+        fail(error instanceof Error ? errorText(error) : refusalText(undefined));
+        throw error;
+      }),
+    );
+    if (refused !== null) {
+      fail(refused);
+      throw new Refused(refused);
     }
     mark({ path, scope });
-    const before = hidden ? undefined : (held ?? null);
-    carry(carriedOf(field, change, before, save));
-    setLast((now) => ({ ...change, before, count: (now?.count ?? 0) + 1 }));
+    const before = hidden || unknown ? undefined : (held ?? null);
+    const made = { ...change, findings };
+    carry(carriedOf(field, made, before, save));
+    setLast((now) => ({ ...made, before, count: (now?.count ?? 0) + 1 }));
     return change;
   });
   return { isLast, last, saving };
@@ -322,7 +362,7 @@ export const useSettingChange = (field: Changing, save: Save, made: (value: Json
     setCancelled(asked);
     setAsked(null);
   };
-  const { before, moved } = undoOf(held, isLast && asked === null && !saving.sending ? last : null);
+  const { before, moved } = undoOf(field, isLast && asked === null && !saving.sending ? last : null);
   return {
     saving,
     last,
