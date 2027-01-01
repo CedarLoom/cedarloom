@@ -6,13 +6,13 @@ import { isObject } from './is-object.mts';
 export const BASE = '.cedarloom/backlog';
 export const APPLIES = 'plan-and-apply';
 export const ID = /^[\w.-]+$/;
-export const KINDS = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'] as const;
-export const REASONS = ['completed', 'not planned', 'duplicate'] as const;
+const KINDS = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'] as const;
+const REASONS = ['completed', 'not planned', 'duplicate'] as const;
 export const STATE_REASON: Record<CloseReason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
 export const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
 
-export type ActionKind = (typeof KINDS)[number];
-export type CloseReason = (typeof REASONS)[number];
+type ActionKind = (typeof KINDS)[number];
+type CloseReason = (typeof REASONS)[number];
 
 export interface Action {
   readonly id: string;

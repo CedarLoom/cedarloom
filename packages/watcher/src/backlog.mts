@@ -24,7 +24,7 @@ import { appBotOf, type IssueTrust, issueTrust } from './issue-trust.mts';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
 import { ownImages } from '@cedarloom/shared/images';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
-import { type Action, APPLIES, applyPlan as applyBacklogPlan, BadPlan, BASE, type CloseReason, firstLine, type LogEntry, marked, markedText, parsePlan as parseBacklogPlan, type Plan, preview as previewPlan, readLog, same, STATE_REASON, trimmed, WRITERS } from '@cedarloom/shared/backlog-plan';
+import { type Action, APPLIES, applyPlan as applyBacklogPlan, BadPlan, BASE, firstLine, type LogEntry, marked, markedText, parsePlan as parseBacklogPlan, type Plan, preview as previewPlan, readLog, same, STATE_REASON, trimmed, WRITERS } from '@cedarloom/shared/backlog-plan';
 import { isObject } from '@cedarloom/shared/is-object';
 import { fromOutside, OUTSIDE_LINE } from '@cedarloom/shared/thread';
 
@@ -130,7 +130,7 @@ function shows(view: View, plan: Plan, a: Action, me: string, issueProvider: str
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
     case 'defer': return labels.some((n) => same(n, deferredOf(plan.repo)));
     case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone === a.milestone;
-    case 'close': return view.state === 'CLOSED' && (issueProvider !== 'github' || view.stateReason === STATE_REASON[(a.reason ?? 'completed') as CloseReason]);
+    case 'close': return view.state === 'CLOSED' && (issueProvider !== 'github' || view.stateReason === STATE_REASON[a.reason ?? 'completed']);
     case 'reopen': return view.state === 'OPEN';
     case 'blocked-by': return (view.blockedBy ?? []).some((r) => same(r, refOf(plan, a))) !== (a.unblock === true);
   }
