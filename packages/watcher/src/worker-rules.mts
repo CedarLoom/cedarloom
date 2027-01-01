@@ -6,8 +6,8 @@ import { BRANCH_CHECK } from './alerts.mts';
 
 export const WORKER = join(PLUGIN, 'instructions/worker.md');
 
-// The rules, filled. work: the branch its commits go to and that branch's
-// base, quoted for the shell; null for a step that commits nothing, whose rules leave out the branch check.
+// The rules, filled. work: the branch its commits go to and that branch's base, quoted for the shell; null leaves out the branch check,
+// for a step that commits nothing and a follow-up, whose own steps name it.
 export function workerRules(text: string, work: { branch: string; base: string } | null): string {
   const arg = (name: string) => `'${name.replaceAll("'", "'\\''")}'`;
   const rules = work === null

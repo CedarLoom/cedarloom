@@ -43,10 +43,11 @@ const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find
 writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; *" push "*) for last; do :; done; echo "$last" >> '${join(root, 'pushes')}'; exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 
-// A session provider whose start runs a worker named started, which runs until the file done exists.
-const done = join(root, 'done');
-const provider = installSessionProvider(`import { existsSync } from 'node:fs';
+// A session provider whose start runs a worker named started, which runs until the file done exists, and adds its brief to briefs.
+const done = join(root, 'done'), briefs = join(root, 'briefs');
+const provider = installSessionProvider(`import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
+if (cmd === 'start') appendFileSync(${JSON.stringify(briefs)}, JSON.stringify(readFileSync(process.argv[process.argv.indexOf('--brief-file') + 1], 'utf8')) + '\\n');
 console.log(JSON.stringify(cmd === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false } : cmd === 'start' ? { job: 'started', worktree: '/w/started' } : cmd === 'status' ? { job: id, status: existsSync(${JSON.stringify(done)}) ? 'done' : 'running', result: existsSync(${JSON.stringify(done)}) ? { question: null, reason: null } : null } : { job: id, stopped: true }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
@@ -70,7 +71,7 @@ const poll = async () => {
 
 // One poll over the pull requests #21 and #22, whose merge of main conflicts in a.js and in b.js, and which change files as listed; its
 // lines on follow-ups.
-const conflicting = async (files: Record<21 | 22, string[]>) => {
+const conflicting = async (files: Record<21 | 22, string[]>, labels: { name: string }[] = []) => {
   const commit = (parent: string[], a: string, b: string) => {
     writeFileSync(join(clone, 'a.js'), a);
     writeFileSync(join(clone, 'b.js'), b);
@@ -82,12 +83,31 @@ const conflicting = async (files: Record<21 | 22, string[]>) => {
   git('update-ref', 'refs/remotes/origin/main', commit(['-p', fork], '3\n', '3\n'));
   for (const n of [21, 22] as const) git('update-ref', `refs/remotes/origin/feat/${n}-x`, heads[n]);
   writeFileSync(join(dir, 'jobs.json'), '[]');
-  writeFileSync(prs, JSON.stringify(([21, 22] as const).map((n) => ({ ...pr, number: n, url: `https://github.com/o/a/pull/${n}`, headRefName: `feat/${n}-x`, headRefOid: heads[n], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: files[n].map((path) => ({ path })), changedFiles: files[n].length }))));
+  writeFileSync(prs, JSON.stringify(([21, 22] as const).map((n) => ({ ...pr, labels, number: n, url: `https://github.com/o/a/pull/${n}`, headRefName: `feat/${n}-x`, headRefOid: heads[n], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: files[n].map((path) => ({ path })), changedFiles: files[n].length }))));
   try { return (await poll()).flatMap((l) => /^o\/a#2[12]: (?:follow-up held: .*|conflict follow-up started)/.exec(l)?.[0] ?? []).sort(); } finally { writeFileSync(prs, JSON.stringify([pr])); }
 };
 
 test('conflict follow-ups: two pull requests that share a changed file both get theirs in one round', async () => {
   assert.deepEqual(await conflicting({ 21: ['a.js', 'c.js'], 22: ['b.js', 'c.js'] }), ['o/a#21: conflict follow-up started', 'o/a#22: conflict follow-up started']);
+});
+
+test('conflict follow-up: the config facts list the reviewers only for a critical pull request', async () => {
+  const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
+  const former = readFileSync(user, 'utf8');
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(former), flow: { triggers: { 'pull-requests': { flow: 'builtin/implement-review' } } } }));
+  const started = async (labels: { name: string }[]) => {
+    writeFileSync(briefs, '');
+    await conflicting({ 21: ['a.js'], 22: ['b.js'] }, labels);
+    return String(JSON.parse(readFileSync(briefs, 'utf8').split('\n')[0]!));
+  };
+  try {
+    const high = await started([]), critical = await started([{ name: 'cl:risk:critical' }]);
+    assert.match(high, /model roles[\s\S]*\n- trustedAuthors: [\s\S]* --risk high /);
+    assert.doesNotMatch(high, /\n- Reviewer |End of the text of the skill/);
+    assert.match(critical, /\n- Reviewer [\s\S]*End of the text of the skill/);
+  } finally {
+    writeFileSync(user, former);
+  }
 });
 
 test('followUp.conflictFix: a conflict only in generated files is solved by the command on this machine, without an agent or a dev container', async () => {
