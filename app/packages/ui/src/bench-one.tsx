@@ -342,7 +342,7 @@ const useRun = ({ client, repo, suites, task, today, latest, setups, tries }: Ru
     k,
     ...(best ? { best: BEST } : {}),
   });
-  const body: components['schemas']['BenchRunPicks'] = JSON.parse(now);
+  const body: components['schemas']['BenchRunPicksInput'] = JSON.parse(now);
   const add = async (): Promise<void> => {
     if (task === undefined || suite.holds) return;
     const added = { issue: task.task, suite: suite.name, scope: suite.scope };

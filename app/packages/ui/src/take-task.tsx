@@ -14,7 +14,7 @@ import { itemOf } from './starts.tsx';
 import { useReadAnew } from './stop-agent.tsx';
 import type { Task } from './task-measures.ts';
 
-type Handback = components['schemas']['TaskHandback'];
+type Handback = components['schemas']['TaskHandbackInput'];
 
 const CHANGES = ['keep', 'push', 'discard'] as const;
 // `here` passes no stage: the watcher goes on from where the job stood.
