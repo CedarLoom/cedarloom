@@ -32,7 +32,6 @@ type Watched = components['schemas']['WatcherOverview'];
 
 // The rows of the finished list before Show all.
 const FIRST = 10;
-const REFRESH_MS = 60_000;
 
 // A number on top of the page over what it counts, a dash until it is read, so a longer one moves no other.
 const Fact = ({ value, label }: { value: string | null; label: string }): ReactNode => (
@@ -265,7 +264,7 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   // Also asks for the owner steps, which Home does not show, so the top bar counts them.
   const answers = useAttentionAnswers(client, true);
   const { overview } = answers;
-  const journalRead = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS);
+  const journalRead = useAnswer(['journal'], () => client.GET('/api/journal'));
   // Slow: the server answers with its last report while it reads a new one.
   const reportRead = useAnswer(['report', { since: '7d' }], () =>
     client.GET('/api/report', { params: { query: { since: '7d' } } }),

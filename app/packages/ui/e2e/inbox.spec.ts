@@ -475,7 +475,7 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   const pane = page.locator('.side-pane');
   await expect(pane.getByRole('heading', { name: 'Approvals: 1 of 1' })).toBeVisible();
   runs = [...runs, gateRun(14, 'critical', '2026-11-19T05:00:00.000Z')];
-  await page.clock.runFor(61_000);
+  await polled(page);
   await expect(approvals).toHaveText(/^Approvals 2, 1\scritical/);
   await expect(pane.getByRole('heading', { name: 'Approvals: 2 of 2' })).toBeVisible();
   await pane.getByRole('button', { name: 'Approve' }).click();
