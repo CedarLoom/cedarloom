@@ -36,7 +36,7 @@ export const WORKERS = ['build', 'follow-up', 'conflict', 'fix'];
 // The most characters of the condensed transcripts of a run, and of one message, tool input or error in them.
 const MAX = 200_000;
 const PART = 2_000;
-// One graded run: a watcher job (job and repo set) or a local session (both null). brief: the class a flow run's brief named, else null.
+// One graded run: a watcher job (job and repo set) or a local session (both null). brief: the class briefOf gives a job, else null.
 // reviews: whether the job's flow has a review step.
 type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; outcome: unknown; transcripts: string[]; brief: string | null; reviews: boolean };
 type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate | null; tokens: Tokens | null; scoreId?: string };
@@ -354,7 +354,8 @@ function scoreRows(file: string, { env, configOf, scorers, selected, reviewsOf, 
   scorers();
   const { done, doneIds, old } = graded();
   if (task && !configOf(task.repo).features.judge) throw new Error(`${task.repo}: features.judge is off. Turn it on in the user or local config: cedarloom config set features.judge true`);
-  const briefOf = (e: Ended) => (e.step === undefined ? null : e.risk ?? 'high');
+  // A follow-up's and a conflict repair's brief asks for no Risk: line, and their ended event carries no class.
+  const briefOf = (e: Ended) => (e.kind === 'follow-up' || e.kind === 'conflict' ? 'high' : e.step === undefined ? null : e.risk ?? 'high');
   // The transcripts of the sessions of e's chain, by session id, as a run that continued another holds its session too: a chain can move
   // from one agent to another.
   const transcriptsOf = (e: Ended) => {

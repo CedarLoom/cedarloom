@@ -1,6 +1,6 @@
 // The procedure-compliance scorer, a script scorer: checks the workflow steps a run's transcript shows, with no model call. A run with
-// no edit is compliant. Otherwise it needs a risk class (a flow run's brief names it, any other run a `Risk:` line before the first
-// edit) and a test or check run after the last edit before a push, else skipped-rules. A local end-to-end run, or no review (a review
+// no edit is compliant. Otherwise it needs a risk class (a flow run's brief names it, a follow-up or conflict repair counts as high,
+// any other run needs a `Risk:` line before the first edit) and a test or check run after the last edit before a push, else skipped-rules. A local end-to-end run, or no review (a review
 // agent, skill or script) of high or critical work in a flow with a review step, which a separate review job of the watcher may have done,
 // is a minor-gap. The script
 // e2e:failed, which runs the failed browser tests of a red CI, is no local end-to-end run.
@@ -8,7 +8,7 @@ import { editsOf, events } from './transcript.mts';
 import { TESTS } from './tests-run.mts';
 
 export const name = 'procedure-compliance';
-export const version = 4;
+export const version = 5;
 export const description = 'Whether the run followed the workflow steps its instructions name.';
 export const passingScore = 0.5;
 export const samplingRate = 100;

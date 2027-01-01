@@ -301,6 +301,19 @@ test('ask hook: where the input shows an unattended session, off changes nothing
   }
 });
 
+test('ask hook: a worker reads its own rule, also while every session is away, and another unattended session the full one', async () => {
+  const worker = { CEDARLOOM_WORKER: '1', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' };
+  const own = /ask nothing: no question tool and no plan mode\. A question goes where your brief says, else in the summary of your result\./;
+  const reason = async (data: string, env: NodeJS.ProcessEnv): Promise<string> => (await run(data, QUESTION, env)).permissionDecisionReason;
+  assert.match(await reason(scratch(), worker), own);
+  assert.match(await reason(scratch(), { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), /one issue per question/);
+  const data = scratch();
+  await run(data, typed('2h'));
+  const away = await reason(data, worker);
+  assert.match(away, own);
+  assert.doesNotMatch(away, /issue/);
+});
+
 test('ask hook: off typed under an agent that starts its own sessions, as a chat app, ends the away of every session', async () => {
   const data = scratch();
   const agent = { CLAUDE_CODE_ENTRYPOINT: 'something' };
