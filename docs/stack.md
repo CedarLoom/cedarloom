@@ -31,7 +31,7 @@ Each path with what it holds and how it reaches a session.
 
 - [plugins/cedarloom/skills/setup/assets/project.md](../plugins/cedarloom/skills/setup/assets/project.md): lines that point at the sections of a project's `AGENTS.md`.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
-- [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the rules of the workers the watcher starts for a flow run's steps.
+- [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the rules of the workers the watcher starts for a flow run's steps and for follow-ups.
   - Added by the watcher at the end of each step's brief (`packages/watcher/src/runs/briefs.mts`); no setup installs it as a rule file.
 - [plugins/cedarloom/instructions/worker-files.md](../plugins/cedarloom/instructions/worker-files.md): the formats of the files those workers write.
   - Named in each step's brief, which the worker reads it from; no setup installs it as a rule file.

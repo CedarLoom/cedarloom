@@ -154,7 +154,7 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
   const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
   if (!regenerating && resolvedRoom) {
     const reviews = { reviewAfter: reviewAfter(), noReviews: noReviews() };
-    await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk, reviewsItself({ ...f, ...reviews }) ? undefined : 'repair'), risk: prRisk, redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, ...reviews, causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
+    await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk, !reviewsItself({ ...f, ...reviews }) ? 'repair' : prRisk === 'critical' ? undefined : 'follow-up'), risk: prRisk, redCi: cfg.flow.points.followUp.redCi, reviewBots: cfg.reviewBots.logins, ...reviews, causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
   }
   if (f.resume) pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   poll.running.add(key(repo, pr.number));

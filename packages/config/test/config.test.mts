@@ -265,6 +265,10 @@ void test('config: the reviewers named are those of the task\'s risk for a worke
   assert.match(lines('high')[1] ?? '', /, reviewers for high claude sonnet medium \(each/);
   assert.match(lines('critical')[1] ?? '', /, reviewers for critical claude opus high; codex gpt-6\.2-sol high \(each/);
   assert.match(modelLine(config, 'claude', () => null), /, reviewers for low claude haiku medium, for medium and high claude sonnet medium, for critical claude opus high; codex gpt-6\.2-sol high \(each/);
+  // A follow-up without the workflow skill's text keeps the other review facts.
+  const followUp = configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }, 'high', 'follow-up');
+  assert.doesNotMatch(followUp, /^- Reviewer /m);
+  assert.match(followUp, /model roles[\s\S]*CedarLoom gates: [\s\S]*- trustedAuthors: /);
 });
 
 void test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
