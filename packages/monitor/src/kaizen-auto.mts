@@ -4,11 +4,12 @@
 // in the last 7 days leave room for it. kaizen-auto.jsonl in the CedarLoom state folder keeps what each cost. It never files an issue.
 // Usage: node kaizen-auto.mts run [--model <agent>:<model>]...   (--model: the models with room for a call, all by default)
 //        node kaizen-auto.mts state   (as JSON: its rules, the tokens spent, whether it stopped at the limit and, while it is off, what waits)
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { stateFolder } from '@cedarloom/shared/state';
+import { append } from '@cedarloom/watcher/common';
 import { improverOf, modelName } from '@cedarloom/watcher/judges';
 import { since } from '@cedarloom/watcher/tasks';
 import { find, findPlan } from './improve.mts';
@@ -24,8 +25,8 @@ type Entry = { at: string; what: string; tokens: number; done?: true } | { at: s
 const FILE = () => join(stateFolder(), 'kaizen-auto.jsonl');
 function write(entry: Entry) {
   mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
-  // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
-  appendFileSync(FILE(), `\n${JSON.stringify(entry)}`);
+  // Under the file's lock, as the watcher's cleanup cuts its old lines (cleanup.mts retain).
+  append(FILE(), entry);
 }
 // The entries of the last 7 days and the tokens they cost: work that never ended, as a stopped run's, costs its estimate.
 function week() {

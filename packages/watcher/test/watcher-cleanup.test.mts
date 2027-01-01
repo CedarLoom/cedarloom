@@ -1179,12 +1179,15 @@ test('log retention: a log over 10 MB rotates, and parts, session lines, tasks a
     utimesSync(join(state, 'inventories', `${name}.json`), new Date(at), new Date(at));
   }
 
-  assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), ['1 log parts', '1 task events', '1 session lines', '1 inventories', '1 salvaged jobs']);
+  lines(join(state, 'kaizen-auto.jsonl'), [{ at: '2026-01-01T00:00:00.000Z', what: 'old', tokens: 1 }, { at: '2026-07-01T00:00:00.000Z', what: 'new', tokens: 1 }]);
+
+  assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), ['1 log parts', '1 task events', '1 session lines', '1 Kaizen cost lines', '1 inventories', '1 salvaged jobs']);
   assert.deepEqual(readdirSync(join(state, 'inventories')).sort(), [`${benched}.json`, `${recent}.json`, 'mine.json']);
   assert.deepEqual(readdirSync(join(state, 'salvage')), ['new']);
   assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('watcher.log')).sort(), ['watcher.log', 'watcher.log.2026-07-02T00-00-00-000Z']);
   assert.deepEqual(readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [event(1, '2026-01-01T00:00:00.000Z'), event(1, '2026-07-01T00:00:00.000Z')]);
   assert.deepEqual(readFileSync(join(state, 'sessions.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).session), ['b', 'c']);
+  assert.deepEqual(readFileSync(join(state, 'kaizen-auto.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).what), ['new']);
   // Nothing more past the days: no file is written again.
   assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), []);
 });

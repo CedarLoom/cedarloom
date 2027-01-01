@@ -4,9 +4,10 @@ import { checkStates } from '@cedarloom/config/merge';
 import { inActiveHours, inMode, NOT_MINE, triggerState } from '@cedarloom/config/triggers';
 import { budget } from '@cedarloom/providers/registry';
 import { batchCommand } from '../batch-command.mts';
-import { headChecks, log, message, note, noteHeld, repositoryOf } from '../common.mts';
+import { headChecks, log, message, note, noteHeld, owned, repositoryOf } from '../common.mts';
 import { pollDequeued } from '../dequeue.mts';
 import { chose } from '../ends.mts';
+import { hostPause } from '../host-pause.mts';
 import { pollIssues, pollLabelRuns, releaseStaleClaims } from '../issues.mts';
 import { pruneDrafts } from '../merge/objection.mts';
 import { pollPlans } from '../plan.mts';
@@ -64,7 +65,23 @@ export function pollDue(r: RepoPoll) {
   if (alertsDue && configRead) r.tellRules();
   if (cfg.alerts.enabled && alertsDue && shared) pollAlerts(repo, clone, base, prs, (n) => failing(r, n), cfg, poll);
   // Last, with the ready issues' read, so its lookups of closed pull requests take no API calls from the reads above.
-  if (issuesDue) try { pruneDrafts(repo, (n) => !prs.some((pr) => pr.number === n) && repositoryOf(repo).pullRequest(repo, n).state !== 'OPEN'); } catch (e) { note(poll, `${repo} drafts`, `not pruned: ${message(e)}`, 'warn'); }
+  const closed = (n: number) => !prs.some((pr) => pr.number === n) && repositoryOf(repo).pullRequest(repo, n).state !== 'OPEN';
+  if (issuesDue) try { pruneDrafts(repo, closed); } catch (e) { note(poll, `${repo} drafts`, `not pruned: ${message(e)}`, 'warn'); }
+  if (issuesDue) try { pruneOwners(repo, poll, closed); } catch (e) { note(poll, `${repo} owner reasons`, `not pruned: ${message(e)}`, 'warn'); }
+}
+// Drops owner.json's entries of repo whose pull request merged or closed, each at once, as a pending stop may end the watcher between two
+// (beat). One it cannot tell stays, and the first such error is thrown after the others; the rest waits while the host's calls do.
+// shortcut: one lookup per entry holds the loop; read their states in one call once many close between two reads.
+function pruneOwners(repo: string, poll: RepoPoll['poll'], closed: (pr: number) => boolean) {
+  let ids: string[] = [];
+  owned((all) => { ids = Object.keys(all).filter((id) => id.startsWith(`${repo.toLowerCase()}#`)); return false; });
+  const errors: unknown[] = [];
+  for (const id of ids) {
+    if (hostPause(repo)) break;
+    poll.beat?.();
+    try { if (closed(Number(id.slice(id.lastIndexOf('#') + 1)))) owned((all) => { delete all[id]; }); } catch (e) { errors.push(e); }
+  }
+  if (errors.length) throw errors[0];
 }
 // The red checks of the newest commit of open pull request n that its base branch requires, or each red one where it requires none by
 // name. A check bound to an app counts from that app, or as a commit status, which names none (branch-check.mts checkPull). All of its checks,

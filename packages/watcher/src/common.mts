@@ -409,7 +409,6 @@ export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'need
 // cap's metric, else null; gate: the head whose owner gate asks all the label waits for, so its approval takes the label off.
 type Owned = { reason: string; cap: Metric | null; gate?: string };
 // owner.json, rewritten with change, unless it returns false, by the watcher process alone; one that cannot be read or written is logged and left as it is.
-// shortcut: an entry stays once its pull request merges or closes; drop those once owner.json grows large.
 export const owned = (change: (all: Record<string, Owned>) => boolean | void) => {
   let all: Record<string, Owned>;
   try { all = readJson<Record<string, Owned>>(OWNED, {}); } catch (e) { log(`owner.json not read, not changed: ${message(e)}`, 'error'); return; }
