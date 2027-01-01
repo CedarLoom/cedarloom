@@ -1,2 +1,3 @@
 packages/config/src/validators.mts linguist-generated
+packages/config/src/cedarloom.schema.json linguist-generated
 site/schema/*.json linguist-generated

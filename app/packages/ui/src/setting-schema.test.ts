@@ -7,8 +7,8 @@ import {
   type SettingsRead,
 } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-// oxlint-disable-next-line no-restricted-imports -- the text of a recorded answer of cedarloom, no code of another package
-import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
+// oxlint-disable-next-line no-restricted-imports -- what cedarloom prints, no code of another package
+import { configSchemaText } from '../../use-cases/src/fixtures/config-schema.js';
 import { compiled } from './setting-draft.ts';
 import { germanOf, inGerman } from './schema-text.ts';
 import { isRated, warningsOf } from './setting-rank.ts';
@@ -16,7 +16,7 @@ import { onTriggersPage, titleOf } from './setting-rows.ts';
 import { isOfProjects, PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
 import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
 
-const schema = SchemaNode.parse(JSON.parse(recorded));
+const schema = SchemaNode.parse(JSON.parse(configSchemaText()));
 
 // A value with two entries, where two names fit, of each map whose entries have settings of their own, so those are listed too.
 const sampleOf = (node: SchemaNode | undefined): Record<string, JsonValue> => {

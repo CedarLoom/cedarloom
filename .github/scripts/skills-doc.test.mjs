@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -43,7 +43,7 @@ test('--check fails on a page that differs from its sources', () => {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'skills-doc-')));
   const dir = join(tmp, 'repo');
   try {
-    for (const p of ['.github/scripts', 'plugins', 'packages', 'docs/skills.md', 'app/packages/use-cases/src/fixtures/config-schema.json']) cpSync(join(root, p), join(dir, p), { recursive: true });
+    for (const p of ['.github/scripts', 'plugins', 'packages', 'docs/skills.md']) cpSync(join(root, p), join(dir, p), { recursive: true });
     linkPackages(dir);
     symlinkSync(dir, join(tmp, 'link'), 'dir');
     const page = join(dir, 'docs/skills.md');
@@ -55,10 +55,9 @@ test('--check fails on a page that differs from its sources', () => {
     writeFileSync(page, readFileSync(join(root, 'docs/skills.md'), 'utf8'));
     execFileSync(process.execPath, [join(tmp, 'link/.github/scripts/skills-doc.mjs'), '--check']);
     // Each file of the config is checked against what it is made of, and written from it, also where the loader's validators are gone.
-    const made = ['packages/config/src/validators.mts', 'packages/config/src/cedarloom.schema.json', 'app/packages/use-cases/src/fixtures/config-schema.json'];
-    const copies = made.slice(2);
-    for (const file of copies) writeFileSync(join(dir, file), '{}\n');
-    assert.throws(() => execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs'), '--check'], { stdio: 'pipe' }), (e) => e.status === 1 && copies.every((file) => String(e.stdout).includes(`${file} differs`)));
+    const made = ['packages/config/src/validators.mts', 'packages/config/src/cedarloom.schema.json'];
+    appendFileSync(join(dir, made[1]), '\n');
+    assert.throws(() => execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs'), '--check'], { stdio: 'pipe' }), (e) => e.status === 1 && String(e.stdout).includes(`${made[1]} differs`));
     rmSync(join(dir, made[0]));
     execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs')]);
     for (const file of made) assert.equal(readFileSync(join(dir, file), 'utf8'), readFileSync(join(root, file), 'utf8'), file);

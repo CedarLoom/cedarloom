@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { choiceOf, issueUrl, type JsonValue, type ModelRole, valueOf } from '@cedarloom/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type Exec, type Executed, execIn } from './command-runner.ts';
+import { configSchemaText } from './fixtures/config-schema.js';
 import { attentionThresholds, configCompare, settingSet } from './settings.ts';
 import { cliCompatibility, cliUpdate, runCliFix } from './machine.ts';
 import { projectStates, holdIssue } from './watcher-control.ts';
@@ -49,7 +50,7 @@ const userConfig = async () => ({ ok: true as const, value: { models: { build: B
 const write = async (role: ModelRole, value: JsonValue) => {
   const set = `cedarloom config set --scope user models.${role} ${JSON.stringify(value)}`;
   const { exec, ran } = fake({
-    'cedarloom config schema --json': printed(recorded('config-schema.json')),
+    'cedarloom config schema --json': printed(configSchemaText()),
     'cedarloom config show --json --local': printed(recorded('config-show.json')),
     [set]: printed('written\n'),
   });
@@ -110,7 +111,7 @@ const ruleWrite = async (path: string[], value: JsonValue) => {
   const exec: Exec = async (command, args) => {
     const line = [command, ...args].join(' ');
     if (!reads.includes(line)) ran.push(line);
-    if (line === reads[0]) return printed(recorded('config-schema.json'));
+    if (line === reads[0]) return printed(configSchemaText());
     return line === reads[1] ? printed(recorded('config-show.json')) : printed('written\n');
   };
   const saved = await settingSet(exec, ruleConfig, {}, { path: ['guard', 'rules', ...path], scope: 'user', value });

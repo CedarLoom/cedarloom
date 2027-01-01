@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+// oxlint-disable-next-line no-restricted-imports -- what cedarloom prints, no code of another package
+import { configSchemaText } from '../../use-cases/src/fixtures/config-schema.js';
 import { githubPages } from '../src/fixtures/pages.ts';
 import { healthReport, recordedRead, resources } from './fixtures.ts';
 import { agentsRead } from './view-fixtures.ts';
@@ -420,11 +422,9 @@ export const ANSWERS: Record<string, unknown> = {
       },
     },
   }),
-  // The settings of cedarloom's config schema, the fixture the fake cedarloom answers with, in the user config.
+  // The settings of cedarloom's config schema, which the fake cedarloom answers with too, in the user config.
   'GET /api/settings': SettingsRead.parse({
-    schema: JSON.parse(
-      readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8'),
-    ),
+    schema: JSON.parse(configSchemaText()),
     values: {
       user: { stacks: true, mode: 'away', maxWorkers: 3, workerPermissionMode: 'auto', watch: { logLevel: 'info' } },
       owner: {},

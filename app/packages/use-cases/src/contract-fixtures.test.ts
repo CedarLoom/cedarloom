@@ -3,6 +3,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import { contractReaders, inputSchema } from '../scripts/contract-readers.ts';
+import { configSchemaText } from './fixtures/config-schema.js';
 
 // The schema of the file bench export writes, which no reader of a document takes.
 const benchExport = new URL('../../../../packages/bench/src/export.schema.json', import.meta.url);
@@ -23,7 +24,6 @@ const documents: [string, string, () => unknown][] = [
     'choices-as',
     'clean',
     'config-compare',
-    'config-schema',
     'config-show',
     'doctor',
     'ext-list',
@@ -71,6 +71,7 @@ const documents: [string, string, () => unknown][] = [
     'triggers-test',
     'watch-list',
   ].map((name): [string, string, () => unknown] => [`${name}.json`, name, () => fixture(`${name}.json`)]),
+  ['config schema --json', 'config-schema', () => JSON.parse(configSchemaText())],
   ['pr-list.json', 'pr', () => fixture('pr-list.json')],
   ['project-list.json', 'project-list', () => fixture('project-list.json')],
   ['config-show-full.json', 'config-show', () => fixture('config-show-full.json')],
