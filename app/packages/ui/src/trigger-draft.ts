@@ -8,8 +8,8 @@ import { isStepFlow, type OneStep, type ReadStep } from './trigger-step.ts';
 
 export type TriggerList = components['schemas']['TriggerList'];
 export type TriggerRow = TriggerList['triggers'][number];
-export type TriggerPutBody = components['schemas']['TriggerPutBody'];
-export type TriggerPreviewBody = components['schemas']['TriggerPreviewBody'];
+export type TriggerPutBody = components['schemas']['TriggerPutBodyInput'];
+export type TriggerPreviewBody = components['schemas']['TriggerPreviewBodyInput'];
 export type TriggerPreview = components['schemas']['TriggerPreview'];
 export type TriggerTestResult = components['schemas']['TriggerTestResult'];
 export type TriggerEvent = components['schemas']['TriggerEvents']['events'][number];
