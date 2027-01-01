@@ -88,7 +88,7 @@ function hooksOff(env: NodeJS.ProcessEnv): string | null {
   if (own['enabled'] !== true) return 'turn the plugin on with copilot plugin enable cedarloom';
   // The project's settings files refuse a start by their presence (refuseBranchHooks), so the user's alone is read here.
   const { off, file } = hooksDisabled(host.stateFolder(env), null);
-  return off === null ? `make ${file} readable as plain JSON without comments` : off ? `remove disableAllHooks from ${file}` : null;
+  return off === null ? `make ${file} readable as plain JSON without comments` : off ? `remove disableAllHooks or disable_all_hooks from ${file}` : null;
 }
 
 export const copilot = {

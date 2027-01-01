@@ -166,7 +166,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
         compared('copilot', 'installed', true, true, ''),
         compared('copilot', 'version', latest, inCopilot.version, versionFix(updateFix())),
         compared('copilot', 'enabled', true, isObject(entry) && typeof entry['enabled'] === 'boolean' ? entry['enabled'] : null, `copilot plugin enable ${PLUGIN}`),
-        compared('copilot', 'hooks', true, hooks.off === null ? null : !hooks.off, `remove disableAllHooks from ${hooks.file}, in plain JSON without comments`),
+        compared('copilot', 'hooks', true, hooks.off === null ? null : !hooks.off, `remove disableAllHooks or disable_all_hooks from ${hooks.file}, in plain JSON without comments`),
       ];
     }));
   }

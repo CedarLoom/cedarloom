@@ -44,4 +44,9 @@ test('cli: config compare tells Copilot CLI\'s hooks off for each settings file 
     }
     writeFileSync(file, '{}');
   }
+  // A project's file with comments is read, as the inventory reads it.
+  for (const [value, on] of [[false, true], [true, false]] as const) {
+    writeFileSync(join(repo, '.github', 'copilot', 'settings.json'), `// comment\n{"disableAllHooks":${value}}`);
+    assert.equal(hooks(), on);
+  }
 });

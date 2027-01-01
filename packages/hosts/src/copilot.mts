@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { json } from '@cedarloom/shared/jsonc';
 import { type Host, listErrors, listProblem, PLUGIN_ID, REPOSITORY, UNATTENDED, vendorModelErrors, vendorModelProblem } from './host.mts';
 
 // --effort also takes low, below what CedarLoom starts (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#command-line-options).
@@ -103,23 +104,23 @@ export const copilot = {
   },
 } satisfies Host;
 
-// A settings file as an object, empty where there is none, or null for one that is no plain JSON.
-// shortcut: reads plain JSON, where Copilot takes comments too, and tells such a file as not read; add a reader once a user keeps comments.
-function plainJson(file: string): object | null {
+// A settings file as an object, empty where there is none, or null for one that parse does not take.
+function settingsIn(file: string, parse: (text: string) => unknown): object | null {
   let settings: unknown;
-  try { settings = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? {} : null; }
-  return settings === null || typeof settings !== 'object' || Array.isArray(settings) ? null : settings;
+  try { settings = parse(readFileSync(file, 'utf8')); } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT' ? {} : null; }
+  return !settings || typeof settings !== 'object' || Array.isArray(settings) ? null : settings;
 }
 
 /** Whether a settings file turns every hook off: the user's settings.json in folder (Copilot's state folder), those of the project at
  * root, none for null, and those in also. off is null for a file that is not read, and file names the one that gave the answer.
- * Copilot takes the key in snake_case too. */
-export function hooksDisabled(folder: string, root: string | null, read: (file: string) => object | null = plainJson, also: string[] = []): { off: boolean | null; file: string } {
+ * Copilot takes the key in snake_case too, and comments.
+ * shortcut: the user's file is read as plain JSON, as a worker's start refuses one with comments; read it with json once a user keeps comments. */
+export function hooksDisabled(folder: string, root: string | null, read?: (file: string) => object | null, also: string[] = []): { off: boolean | null; file: string } {
   const user = join(folder, 'settings.json');
   const project = root === null ? [] : ['.github/copilot', '.claude'].flatMap((dir) => ['settings.json', 'settings.local.json'].map((name) => join(root, dir, name)));
   let unread: string | undefined;
   for (const file of [user, ...project, ...also]) {
-    const settings = read(file);
+    const settings = read ? read(file) : settingsIn(file, file === user ? JSON.parse : json);
     if (settings === null) unread ??= file;
     else if (Object.entries(settings).some(([key, value]) => /^disable_?all_?hooks$/i.test(key) && value !== false)) return { off: true, file };
   }
