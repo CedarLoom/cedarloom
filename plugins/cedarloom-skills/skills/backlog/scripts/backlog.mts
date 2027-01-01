@@ -131,7 +131,6 @@ const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $a
   repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
     pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`.replace(/\s+/g, ' ');
 
-
 function deferLabelOf(a: Action): string {
   return a.label ?? DEFAULT_DEFER_LABEL;
 }
@@ -1346,8 +1345,8 @@ function readRegularNoFollow(path: string): string | null {
 
 // Local ledger folder: refuse links, tracked files or .gitignore rules that unignore it; ensure info/exclude covers it.
 function ledgerDir(root: string): string {
-  // Beside each file a name like its temporary file's (writeFileAtomic), which a rule for the files alone would leave visible.
-  const paths = ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json'].flatMap((name) => [`${BASE}/${name}`, `${BASE}/${name}.tmp`]);
+  // Beside each file a name of its temporary file's form (writeFileAtomic), which a rule for the files alone would leave visible.
+  const paths = ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json'].flatMap((name) => [`${BASE}/${name}`, `${BASE}/${name}.0.0.tmp`]);
   return prepareLocalFolder(root, BASE, { paths }).dir;
 }
 

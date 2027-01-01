@@ -295,8 +295,8 @@ export function writeBase(root: string, input: unknown, now: Date) {
   // Every entry is checked before the first write, so bad input changes nothing.
   const incoming: Record<string, Stored[]> = Object.fromEntries(Object.entries(input).map(([kind, list]) => [kind, (list as Input[]).map((e) => stored(root, kind, e, context))]));
   const { dir, excluded } = prepareLocalFolder(root, BASE, {
-    // Beside each file a name like its temporary file's (writeFileAtomic), which a rule for the files alone would leave visible.
-    paths: KINDS.flatMap((k) => [`${BASE}/${k}.json`, `${BASE}/${k}.json.tmp`]),
+    // Beside each file a name of its temporary file's form (writeFileAtomic), which a rule for the files alone would leave visible.
+    paths: KINDS.flatMap((k) => [`${BASE}/${k}.json`, `${BASE}/${k}.json.0.0.tmp`]),
   });
   chmodSync(dir, 0o700);
   const out: { written: Record<string, number>; dropped: Record<string, number>; removed: Record<string, number>; excluded: boolean } = { written: {}, dropped: {}, removed: {}, excluded };
