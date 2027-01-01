@@ -6,6 +6,7 @@
       "kind": "failure",
       "status": "new",
       "status_date": null,
+      "returned": false,
       "seen": [
         "2026-12-09",
         "2026-12-09",
@@ -111,6 +112,7 @@
       "kind": "failure",
       "status": "done",
       "status_date": "2026-11-01",
+      "returned": false,
       "seen": ["2026-10-08", "2026-10-15", "2026-10-20", "2026-10-29", "2026-11-01", "2026-11-20", "2026-12-10"],
       "places": [
         {
@@ -150,6 +152,7 @@
       "kind": "waste",
       "status": "proposed",
       "status_date": "2026-12-12",
+      "returned": false,
       "seen": ["2026-12-02", "2026-12-08", "2026-12-11", "2026-12-13"],
       "places": [
         {
@@ -175,6 +178,7 @@
       "kind": "failure",
       "status": "accepted",
       "status_date": "2026-12-05",
+      "returned": false,
       "seen": ["2026-11-25", "2026-12-01", "2026-12-09"],
       "places": [
         {
@@ -198,6 +202,7 @@
       "kind": "correction",
       "status": "declined",
       "status_date": "2026-12-01",
+      "returned": false,
       "seen": ["2026-11-28", "2026-11-30"],
       "places": [
         {

@@ -5545,6 +5545,7 @@
                     { "type": "null" }
                   ]
                 },
+                "returned": { "type": "boolean" },
                 "places": {
                   "type": "array",
                   "items": {
@@ -5569,7 +5570,7 @@
                   }
                 }
               },
-              "required": ["slug", "kind", "status", "status_date", "places"]
+              "required": ["slug", "kind", "status", "status_date", "returned", "places"]
             }
           }
         },
@@ -19243,6 +19244,7 @@
                     { "type": "null" }
                   ]
                 },
+                "returned": { "type": "boolean" },
                 "places": {
                   "type": "array",
                   "items": {
@@ -19268,7 +19270,7 @@
                   }
                 }
               },
-              "required": ["slug", "kind", "status", "status_date", "places"],
+              "required": ["slug", "kind", "status", "status_date", "returned", "places"],
               "additionalProperties": false
             }
           }

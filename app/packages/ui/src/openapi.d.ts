@@ -12838,6 +12838,7 @@ export interface components {
         kind: string;
         status: string;
         status_date: string | null;
+        returned: boolean;
         places: {
           /** Format: date */
           date: string;
@@ -19627,6 +19628,7 @@ export interface components {
         kind: string;
         status: string;
         status_date: string | null;
+        returned: boolean;
         places: {
           /** Format: date */
           date: string;

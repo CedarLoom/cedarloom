@@ -27,7 +27,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 // Past these, a check warns, then fails.
 const LIMITS = {
-  pollAgeMin: [15, 60], pollSeconds: [120, 600], readyToMergeHours: [24, 72], followUpRounds: [2, 4], failedShare: [0.25, 0.5],
+  pollAgeMin: [15, 60], unreadMin: 15, pollSeconds: [120, 600], readyToMergeHours: [24, 72], followUpRounds: [2, 4], failedShare: [0.25, 0.5],
   startupMs: [5000, 15_000], renderMs: [2000, 10_000], routeMs: [1000, 5000], clientErrors: [0, 10], readyWaitHours: [6, 24], staleClaimHours: [24, 72], releaseHours: [12, 48], freeMiB: [256, 64], logErrors: [5, 50], repeatedFailures: [3, 6], tokenRatio: [3, 6],
 } as const;
 
@@ -121,6 +121,19 @@ export function health(src: Sources = defaults()): Health {
       one('watcher-poll-age', 'watcher', alive ? over(age, LIMITS.pollAgeMin) : 'unknown', age === null ? null : round(age), `${LIMITS.pollAgeMin[0]} minutes`, 'cedarloom status'),
       one('watcher-poll-duration', 'watcher', over(poll?.ms === undefined ? null : poll.ms / 1000, LIMITS.pollSeconds), poll?.ms === undefined ? null : round(poll.ms / 1000), `${LIMITS.pollSeconds[0]} seconds`, 'cedarloom logs'),
     ];
+  });
+
+  guard('watcher', ['repo-read'], () => {
+    const state = json<{ repos?: Record<string, { since: string; error?: string }> }>(join(folder, 'poll.json'));
+    // Up to the last poll, a failed one too, which leaves poll.json as it was: a watcher that stopped polling is watcher-poll-age's finding.
+    const w = json<{ polled?: string; failed?: string }>(join(folder, 'watcher.json'));
+    const polled = Date.parse(w?.polled ?? '');
+    const fresh = now - polled <= LIMITS.pollAgeMin[1] * 60_000;
+    return Object.entries(state?.repos ?? {}).map(([repo, r]) => {
+      const age = (polled - Date.parse(r.since)) / 60_000;
+      const status = !fresh ? 'unknown' : age >= LIMITS.unreadMin ? 'warn' : 'ok';
+      return one(`repo-read:${repo}`, 'watcher', status, !fresh ? null : named(status, (r.error ?? w?.failed)?.slice(0, 200), Math.round(age)), `read within ${LIMITS.unreadMin} minutes`, 'cedarloom logs --level error');
+    });
   });
 
   guard('throughput', ['merges-per-day', 'ready-to-merge-hours', 'follow-up-rounds', 'failed-runs'], () => {
@@ -286,7 +299,7 @@ const record = (h: Health): void => {
   // An unknown read keeps the check's last known state, so a fail that reads unknown once is still the same episode when it fails again.
   const before = (() => { try { return json<Recorded>(file) ?? {}; } catch { return {}; } })();
   // The per-repository checks (their id holds a colon) keep their last state while the branches read unknown.
-  const kept = h.checks.some((c) => c.id === 'branches' && c.status === 'unknown') ? Object.entries(before).filter(([id]) => id.includes(':')) : [];
+  const kept = h.checks.some((c) => (c.id === 'branches' || c.id === 'repo-read') && c.status === 'unknown') ? Object.entries(before).filter(([id]) => id.includes(':')) : [];
   writeFileAtomic(file, JSON.stringify({ ...Object.fromEntries(kept), ...Object.fromEntries(h.checks.map((c) => [c.id, c.status === 'unknown' && before[c.id] ? before[c.id] : { status: c.status, since: c.since }])) }));
 };
 
