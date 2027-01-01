@@ -1,8 +1,8 @@
 import { Anchor, Group, Stack, Text } from '@mantine/core';
-import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import { useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { DetailHead } from './detail-head.tsx';
+import { DetailHead, useBack } from './detail-head.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { useLinks } from './github-page.ts';
 import { Load } from './load.tsx';
@@ -55,13 +55,8 @@ const ToolBody = ({ detail }: { detail: ToolInfo }): ReactNode => (
 /** Details page for a tool, skill or subagent row from `cedarloom report --json`. */
 export const ToolDetailView = ({ client }: { client: Api }): ReactNode => {
   const { kind = '', name = '', agent = '', since = '7d' } = useSearch({ from: '/cost/usage/call' });
-  const { history } = useRouter();
-  const navigate = useNavigate();
   const links = useLinks();
-  const back = (): void => {
-    if (history.canGoBack()) history.back();
-    else void navigate({ to: '/cost', search: { tab: 'usage' } });
-  };
+  const back = useBack({ to: '/cost', search: { tab: 'usage' } });
   return (
     <Load queryKey={['report', { since }]} request={() => client.GET('/api/report', { params: { query: { since } } })}>
       {(usage) => {

@@ -1,34 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { installSessionProvider } from '../../shared/test/ext-provider.mts';
-import { gitAt, initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { memory } from './poll-memory.mts';
-import { UNEDITED } from './unedited.mts';
+import { cycleOnce, providerForge, watcherState, writeConfig } from './watcher-env.mts';
 
-// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
-const root = mkdtempSync(join(tmpdir(), 'default-flow-watcher-'));
-process.env['XDG_STATE_HOME'] = join(root, 'state');
-const dir = join(root, 'state', 'cedarloom', 'watcher');
-mkdirSync(dir, { recursive: true });
-Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
+const { root, dir } = watcherState('default-flow-watcher');
 
 // o/a, a clone whose origin names it, with ready issues #2 and #4, which me marked ready with admin access; no pull request, alert or
 // blocker. gh logs each call to gh.log.
-const clone = join(root, 'a');
-mkdirSync(clone);
-initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
-const provider = installSessionProvider(`const args = process.argv.slice(2);
-if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true })); process.exit(0); }
-console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
-`);
-const bin = join(root, 'bin');
-mkdirSync(bin);
-const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
-const calls = join(root, 'gh.log');
 // While these files are there, issue 4 has no risk label and a body without the ready form.
 const unclassed = join(root, 'unclassed'), thin = join(root, 'thin');
 // While this file is there, the open issue 2 blocks issue 4.
@@ -37,81 +17,34 @@ const blocked = join(root, 'blocked');
 const closer = join(root, 'closer-');
 // The open pull requests, none without the file.
 const pulls = join(root, 'pulls');
-writeFileSync(join(bin, 'gh'), `#!/bin/sh
-input=$(cat)
-echo "$*" >> '${calls}'
-[ "$1 $2" = 'issue comment' ] && echo "$input" >> '${calls}'
-risk4=',{"name":"cl:risk:high"}'
-[ -e '${unclassed}' ] && risk4=''
-body4='${JSON.stringify(SPEC)}'
-[ -e '${thin}' ] && body4='"Goal: add it."'
-case "$*" in
-  *userContentEdits*) echo '${UNEDITED}' ;;
-  "api user --jq .login") echo me ;;
-  "label list"*) echo '[]' ;;
-  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
-  *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
-  *'issue(number: $n)'*) for last; do :; done; if [ -e '${closer}'"$last" ]; then cat '${closer}'"$last"; else echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}'; fi ;;
-  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+const { clone, provider, calls, withOrigin } = providerForge(root, `  *'issue(number: $n)'*) for last; do :; done; if [ -e '${closer}'"$last" ]; then cat '${closer}'"$last"; else echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}'; fi ;;
   "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[{"name":"cl:batch:x"},{"name":"cl:risk:high"}],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[{"name":"cl:batch:x"}'"$risk4"'],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":'"$body4"'}]' ;;
   "issue list -R o/a"*) echo '[]' ;;
-  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
-  *--slurp*) echo '[[]]' ;;
-  *matching-refs*) echo '[]' ;;
   *issues/4/dependencies/*) if [ -e '${blocked}' ]; then printf 'HTTP/2.0 200 OK\\n\\n1\\n{"number":2,"state":"OPEN","repo":"o/a"}\\n'; fi ;;
-  *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:risk:high"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
   "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}'"$risk4"'],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
   "api repos/o/a/issues/5 "*) echo '{"number":5,"title":"Issue 5","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"x","association":"NONE","body":"Body 5","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/5"}' ;;
   "api repos/o/a/issues/9 "*) echo '{"number":9,"title":"Part 9","state":"OPEN","labels":[{"name":"cl:deferred"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 9","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/9"}' ;;
   "api repos/o/a/issues/8 "*) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
   "api repos/o/a/issues/6 "*) echo '{"number":6,"title":"Part 6","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 6","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/6"}' ;;
-  "pr list"*) if [ -e '${pulls}' ]; then cat '${pulls}'; else echo '[]'; fi ;;
-  *) ;;
-esac
-`, { mode: 0o755 });
-process.env['PATH'] = `${bin}:${process.env['PATH']}`;
-mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+  "pr list"*) if [ -e '${pulls}' ]; then cat '${pulls}'; else echo '[]'; fi ;;`, `[ "$1 $2" = 'issue comment' ] && echo "$input" >> '${join(root, 'gh.log')}'
+risk4=',{"name":"cl:risk:high"}'
+[ -e '${unclassed}' ] && risk4=''
+body4='${JSON.stringify(SPEC)}'
+[ -e '${thin}' ] && body4='"Goal: add it."'`);
 
-const { cycle } = await import('../src/poll/cycle.mts');
-const { logAt } = await import('../src/common.mts');
 const { openFlowRuns, stopFlowRun } = await import('../src/flow-runner.mts');
-const { gitProgram } = await import('@cedarloom/shared/git');
 const { appendEvent, readArtifact, recordArtifact } = await import('@cedarloom/flow/journal');
 const { resolveConfig } = await import('@cedarloom/config/config');
 const { startFlowRun } = await import('../src/flow-runner.mts');
 const { batchCommand } = await import('../src/batch-command.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { reduceRun, readJournal } = await import('@cedarloom/flow/journal');
-// The log lines of one cycle with no job running, and the issues it started a flow run for.
-const run = async () => {
-  writeFileSync(join(dir, 'jobs.json'), '[]');
-  const lines: string[] = [];
-  const log = console.log;
-  console.log = (line: unknown) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  logAt('info');
-  try { await cycle(memory()); } finally { console.log = log; }
-  return { lines, started: lines.flatMap((l) => /^o\/a#(\d+): flow run \S+ of \S+ (?:started on|continues) /.exec(l)?.[1] ?? []).map(Number) };
-};
-
-// Runs fn while the clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
-const origin = join(root, 'a-origin');
-mkdirSync(origin);
-initRepo(origin);
-writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()!}' upload-pack '${origin}'\n`, { mode: 0o755 });
-const withOrigin = async (fn: () => void | Promise<void>) => {
-  Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
-  gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
-  try { await fn(); } finally {
-    delete process.env['GIT_SSH_COMMAND'];
-    delete process.env['GIT_SSH_VARIANT'];
-    gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
-  }
-};
+const run = () => cycleOnce(dir);
 
 // The user config: o/a watched in its clone, on the provider above, with the implement trigger on unless build is false, recheckShare 0.4 and the limits given.
-const configure = (limits: { host: object; repo: object }, build = true, flow = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', repos: { 'o/a': { workMode: 'active', path: clone, ...limits.repo } }, flow: { triggers: { implement: { enabled: build } }, recheckShare: 0.4, ...flow } }));
+const configure = (limits: { host: object; repo: object }, build = true, flow = {}) => writeConfig({ ...limits.host, session: provider, sandbox: 'none', repos: { 'o/a': { workMode: 'active', path: clone, ...limits.repo } }, flow: { triggers: { implement: { enabled: build } }, recheckShare: 0.4, ...flow } });
 // The issues of the open flow runs.
 const runIssues = () => openFlowRuns().map((r) => r.issue).sort((a, b) => a! - b!);
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };

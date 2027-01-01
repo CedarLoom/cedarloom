@@ -3,7 +3,7 @@
 // alone hides exactly the process that fills the swap. No poll reads it, as macOS' top takes half a second, and more under load.
 import { readdirSync, readFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
-import { system, systemStarted } from './capacity.mts';
+import { gib, system, systemStarted } from './capacity.mts';
 
 type Holder = { pid: number; name: string; bytes: number };
 // swapBytes, largest: null where this system gives none.
@@ -61,7 +61,6 @@ async function read(): Promise<MemoryUse> {
   return { totalBytes, swapBytes: null, largest: null };
 }
 
-const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 // The warning once the swap in use is larger than the memory or one process holds more than half of it, with that process and the next
 // step; null below both.
 export function memoryWarning({ totalBytes, swapBytes, largest }: MemoryUse): string | null {

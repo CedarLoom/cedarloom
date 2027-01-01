@@ -5,7 +5,7 @@ name: CI
 # tests its change reaches, on Linux: no CodeQL, live srt, end-to-end or macOS job, and its run never reports `check`. Marking it ready
 # starts the full run. Turning it back into a draft stops that run, so its macOS jobs free their Macs, and starts neither the static checks
 # nor a test: the next push runs them. The merge queue tests what reaches main on Linux, Node.js 26 and
-# Chromium, so a push to main runs CodeQL, which keeps the default branch's code scanning current, and browser-cache. What depends on
+# Chromium, so a push to main runs CodeQL alone, which keeps the default branch's code scanning current. What depends on
 # another system, browser or Node.js version runs on the release pull request (its branch starts with release-please--), also when it is
 # light, whatever it changes: plugin-tests on Node.js 22, plugin-tests-macos, app-platforms, app-e2e-firefox and cli-windows. So does
 # update-test, which compares with the last published release. The app's
@@ -76,9 +76,11 @@ jobs:
   # Code reads it, the CLI's JSON contract and, on a pull request, the contract's breaking mark in its title and the token budget's
   # change in the job summary. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's
   # Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand. The whole history: the contract
-  # reads the last release tag. Not on the run that turning a pull request into a draft starts.
+  # reads the last release tag. Not on the run that turning a pull request into a draft starts. On a pull request the contract runs
+  # only where the change reaches it (`contract` of changes.mjs), and also where `changes` gave no answer.
   static:
-    if: github.event_name != 'push' && github.event.action != 'converted_to_draft'
+    needs: changes
+    if: ${{ !cancelled() && github.event_name != 'push' && github.event.action != 'converted_to_draft' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -144,6 +146,7 @@ jobs:
       # the base branch's head in a pull request's merge commit; a merge group's is the base branch's head it was built on, so the
       # whole group counts.
       - name: Contract
+        if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.contract != 'false' }}
         env:
           BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'HEAD^1' }}
         run: node .github/scripts/check.mjs --only contract --changed "$BASE"
@@ -162,11 +165,11 @@ jobs:
           node .github/scripts/contract-bump.mjs HEAD^1 "--title=$title"
 
   # A ready pull request that changes a view of the app changes a picture app-e2e renders, shows one in its text or says why not
-  # (pr-pictures.mjs). It reads the text from the API, so "Re-run failed jobs" after an edit checks the new one. pr-pictures.yml names
+  # (pr-pictures.mjs). Only where the change reaches the app. It reads the text from the API, so "Re-run failed jobs" after an edit checks the new one. pr-pictures.yml names
   # the changed ones in the text. Skipped where app-e2e failed, which `check` holds anyway.
   pictures:
-    needs: app-e2e
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.app-e2e.result != 'failure' }}
+    needs: [changes, app-e2e]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.changes.outputs.app == 'true' && needs.app-e2e.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -197,7 +200,7 @@ jobs:
         # check.mjs splits the test files over the shards by the time they take (shardFiles); every shard is a runner job: the free plan runs 20 at once, so more shards queue under load and the p90 of a run rises.
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
-    # A shard takes about 7 minutes; the rest is room for a slow runner.
+    # A shard takes about 5 minutes; the rest is room for a slow runner.
     timeout-minutes: 20
     permissions:
       contents: read
@@ -359,7 +362,7 @@ jobs:
           CEDARLOOM_SRT_LIVE: '1'
         run: node --import ./.github/scripts/plugin-test-env.mjs --test packages/providers/test/sandbox.test.mts packages/providers/test/proxy.test.mts
 
-  # The jobs a change reaches (changes.mjs): plugin, app, cli, srt, devcontainer, image and site. The base is HEAD^1, the base branch's head in a pull
+  # The jobs a change reaches (changes.mjs): plugin, app, cli, contract, srt, devcontainer, image and site. The base is HEAD^1, the base branch's head in a pull
   # request's merge commit; a merge group's is the base branch's head it was built on, so the whole group counts (the clone holds its
   # history). The merge queue runs cli whatever the change, and the weekly run every job on unchanged code. The run that turning a pull
   # request into a draft starts has none of these jobs, so it skips this one.
@@ -373,6 +376,7 @@ jobs:
       plugin: ${{ steps.diff.outputs.plugin }}
       app: ${{ steps.diff.outputs.app }}
       cli: ${{ steps.diff.outputs.cli }}
+      contract: ${{ steps.diff.outputs.contract }}
       srt: ${{ steps.diff.outputs.srt }}
       devcontainer: ${{ steps.diff.outputs.devcontainer }}
       image: ${{ steps.diff.outputs.image }}
@@ -533,27 +537,6 @@ jobs:
           python -m pip install --require-hashes -r app/tools/schemathesis-requirements.txt
           node app/packages/app/scripts/schemathesis.ts
 
-  # Writes main's caches of the browsers and their system packages: the merge queue and pull requests read main's caches, and what
-  # a merge group writes no other run reads.
-  browser-cache:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, firefox]
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
-      - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
-        with:
-          browser: ${{ matrix.browser }}
-
   # The app's UI: Playwright and axe tests in Chromium, and the views of the showcase, against the built app; no draft runs it. A view that
   # does not render fails it, a picture that changed does not: pr-pictures.yml links it, and pictures.yml brings it in on main. Firefox
   # runs on the release pull request (app-e2e-firefox).
@@ -580,10 +563,17 @@ jobs:
         with:
           browser: chromium
       - run: pnpm --dir app run build
+      # SPECS holds the spec files the change reaches; `all` runs every spec. `files` are those of this shard.
+      - id: shard
+        env:
+          SPECS: ${{ needs.changes.outputs.specs }}
+        run: |
+          files=$(node .github/scripts/e2e-affected.mjs shard ${{ matrix.shard }}/2 chromium "$SPECS")
+          echo "files=$files" >> "$GITHUB_OUTPUT"
       # The views of the base, HEAD^1 of a pull request's merge commit, in place of the committed pictures, which lag behind main: what the
-      # tests below then change is this pull request's. Every shard renders them all, as the shards of the two sides can differ. A base that
+      # tests below then change is this pull request's. Only the shard that runs the showcase renders them, as it alone takes pictures. A base that
       # does not render is no fault of the pull request: its committed pictures stay.
-      - if: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.specs == 'all' || contains(needs.changes.outputs.specs, 'showcase')) }}
+      - if: ${{ github.event_name == 'pull_request' && contains(steps.shard.outputs.files, 'e2e/showcase.spec.ts') }}
         id: base
         name: Render the views of the base
         run: |
@@ -593,14 +583,12 @@ jobs:
             echo "::warning::The base does not render every view: the before pictures of those are the committed ones."
           rm -r "$GITHUB_WORKSPACE/app/docs/screenshots"
           cp -R app/docs/screenshots "$GITHUB_WORKSPACE/app/docs/screenshots"
-      # SPECS holds the spec files the change reaches; `all` runs every spec. A change that reaches one spec leaves a shard none, and Playwright
-      # without a file would run them all.
+      # A change that reaches one spec leaves a shard none, and Playwright without a file would run them all.
       - env:
-          SPECS: ${{ needs.changes.outputs.specs }}
+          FILES: ${{ steps.shard.outputs.files }}
         run: |
-          files=$(node .github/scripts/e2e-affected.mjs shard ${{ matrix.shard }}/2 chromium "$SPECS")
-          if [ "$files" = none ]; then exit 0; fi
-          read -ra specs <<< "$files"
+          if [ "$FILES" = none ]; then exit 0; fi
+          read -ra specs <<< "$FILES"
           pnpm --filter @cedarloom/ui exec playwright test "${specs[@]}" --project chromium --project showcase
       # Only the showcase takes pictures: Playwright writes one a test of another spec takes, and passes.
       - name: Refuse other screenshots
@@ -715,7 +703,8 @@ jobs:
   # gates, on a light release pull request; the path-scoped jobs, where `changes` found no change that reaches them; app-e2e, where no
   # spec is reached by the change; app-e2e-report, on a pull request and where no e2e shard ran; plugin-tests in the merge queue, and
   # plugin-tests-queue off it; cli-windows, plugin-tests-macos, update-test and app-e2e-firefox off the release pull request, and app-platforms off both
-  # it and the weekly run; release-pr, on every other pull request and event; pictures, off a pull request.
+  # it and the weekly run; release-pr, on every other pull request and event; pictures, off a pull request and where the change does not
+  # reach the app.
   # A draft's run skips jobs a merge needs, so it skips this one too, which then takes no machine. A skipped job never
   # reports as `check`: a skipped `check` would count as passed and replace a failed one. GitHub shows a
   # skipped job under its unevaluated name or its key, so the key is not `check`, and the name is `check` for a run that judges alone.
@@ -751,7 +740,7 @@ jobs:
           fi
           [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ] && [ "$PLUGIN" = false ] && skips="$skips,plugin-tests"
           [ "$LIGHT" = true ] && skips="$skips,cli,srt-linux,site,app,app-e2e"
-          [ "$APP" = false ] && skips="$skips,app,app-e2e"
+          [ "$APP" = false ] && skips="$skips,app,app-e2e,pictures"
           [ "$CLI" = false ] && skips="$skips,cli"
           [ "$SRT" = false ] && skips="$skips,srt-linux"
           [ "$DEVCONTAINER" = false ] && skips="$skips,devcontainer"

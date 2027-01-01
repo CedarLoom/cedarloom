@@ -6,13 +6,13 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { useReadOnly } from './client-context.ts';
 import { dataOf } from './load.tsx';
-import { LockedButton } from './locked-button.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { PageLink } from './page-link.tsx';
 import { useScopedRepo } from './repo-scope.tsx';
 import { accepted, Refused, useRequest } from './request.ts';
 import type { WatchedRepos } from './watched-repos.ts';
+import { LockedButton } from './soft-button.tsx';
 
 type Idea = components['schemas']['TicketIdeaInput'];
 

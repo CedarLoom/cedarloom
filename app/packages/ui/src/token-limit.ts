@@ -1,4 +1,4 @@
-const MILLION = 1_000_000;
+export const MILLION = 1_000_000;
 const STEP = MILLION / 2;
 
 /** The lowest token limit on offer: the first half million above what the job used, as `cedarloom cap` refuses one at or under it. */

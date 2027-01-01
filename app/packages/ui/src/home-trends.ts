@@ -1,8 +1,6 @@
 import { endedInQueue, GAVE_UP, type Report } from '@cedarloom/core';
-import { costSumText, costText } from './task-format.ts';
+import { costSumText, costText, DAY_MS } from './task-format.ts';
 import type { Task } from './task-measures.ts';
-
-const DAY_MS = 86_400_000;
 
 /** How many tasks merged and failed in the last 24 hours. */
 export interface Today {

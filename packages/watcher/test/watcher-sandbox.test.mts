@@ -1,86 +1,31 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { initRepo } from '../../shared/test/git-repo.mts';
-import { copyPlugin } from '../../shared/test/bundled.mts';
 import { memory } from './poll-memory.mts';
 import { buildFirst } from './flow-start.mts';
+import { plainCopy, redForge, repoA, startsIn, watcherState, writeConfig } from './watcher-env.mts';
 
-// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
-const root = mkdtempSync(join(tmpdir(), 'watcher-sandbox-'));
-process.env['XDG_STATE_HOME'] = join(root, 'state');
-const dir = join(root, 'state', 'cedarloom', 'watcher');
-mkdirSync(dir, { recursive: true });
-Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
+const { root, dir } = watcherState('watcher-sandbox', 'home');
+Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(root, 'claude') });
 mkdirSync(process.env['HOME']!, { recursive: true });
 // The sandbox the user config names, which the plain provider requires as well.
 const SANDBOX = 'srt';
 
-// A copy of the plugin whose plain provider records each command line and answers as a running worker; the watcher reaches it by its
-// name, plain.
-const checkout = join(root, 'checkout');
-copyPlugin(checkout);
-const session = join(checkout, 'packages', 'providers', 'src', 'session');
-const calls = join(root, 'plain.log');
-writeFileSync(calls, '');
-writeFileSync(join(session, 'plain.mts'), `import { appendFileSync } from 'node:fs';
-if (import.meta.main) {
-  const args = process.argv.slice(2);
-  if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true })); process.exit(0); }
-  appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
-  const [cmd, id] = args;
-  console.log(JSON.stringify(cmd === 'start' || cmd === 'continue' ? { job: 'started', worktree: '/w/started' } : cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/' + id } : { job: id, stopped: true, removed: true, kept: [] }));
-}
-`);
+const { checkout, calls } = plainCopy(root);
 const WATCHER = join(checkout, 'packages', 'watcher', 'src', 'cedarloom.mts');
 
-const clone = join(root, 'a');
-mkdirSync(clone);
-// o/a's clone, whose default branch is red at its head: origin/main, as a fetch would leave it (git below).
-const git = initRepo(clone);
-git('remote', 'add', 'origin', 'https://github.com/o/a.git');
+// o/a's clone, whose default branch is red at its head: origin/main, as a fetch would leave it.
+const { clone, git } = repoA(root);
 git('update-ref', 'refs/remotes/origin/main', 'HEAD');
 git('update-ref', 'refs/remotes/origin/feat/5-x', 'HEAD');
 const HEAD = 'c'.repeat(40), RED = git('rev-parse', 'HEAD').toString().trim();
 const agent = (body: string, at: string) => ({ author: 'me', association: 'OWNER', body: `${body}\n\n<!-- cedarloom: agent -->`, at });
 const capStop = agent('The CedarLoom worker on this pull request ran out of time (its usage cap of 1000 tokens) and was stopped, so it waits for you.', '2026-12-09T00:00:02Z');
-// gh: o/a's default branch is red at RED while the file red exists, else green; its open pull requests are in the file prs, #5's
-// comments and label events in comments-5 and events-5.
-const bin = join(root, 'bin');
-mkdirSync(bin);
-const prs = join(root, 'prs');
-writeFileSync(prs, '[]');
-const red = join(root, 'red');
-const cat = (file: string) => `if [ -f '${file}' ]; then while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${file}'; fi`;
-const target = (state: string) => `"target":{"oid":"${state === 'FAILURE' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}`;
-writeFileSync(join(bin, 'gh'), `#!/bin/sh
-cat > /dev/null
-state=SUCCESS; [ -f '${red}' ] && state=FAILURE
-case "$*" in
-  "api user --jq .login") echo me ;;
-  *"-f oid=${RED} --jq"*) echo '{"context":"ci","state":"FAILURE","createdAt":"2026-12-07T06:00:00Z"}' ;;
-  *"r0: repository"*) if [ $state = FAILURE ]; then echo '{"data":{"r0":{"defaultBranchRef":{${target('FAILURE')}}}}}'; else echo '{"data":{"r0":{"defaultBranchRef":{${target('SUCCESS')}}}}}'; fi ;;
-  *defaultBranchRef*) if [ $state = FAILURE ]; then echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target('FAILURE')}},"f0":null,"f1":null,"f2":null,"f3":null}}}'; else echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target('SUCCESS')}},"f0":null,"f1":null,"f2":null,"f3":null}}}'; fi ;;
-  "issue create -R o/a"*|"issue edit "*) : > '${join(root, 'issued')}'; echo https://github.com/o/a/issues/9 ;;
-  "pr list -R o/a --state open"*) ${cat(prs)} ;;
-  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
-  "api repos/o/a/commits/${HEAD} "*) echo 2026-12-09T00:00:00Z ;;
-  "api -i repos/o/a/issues/5/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'comments-5'))} ;;
-  "api -i repos/o/a/issues/5/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-5'))} ;;
-  *issueOrPullRequest*) echo '{"data":{}}' ;;
-  *) ;;
-esac
-`, { mode: 0o755 });
-// git: the system's, but a fetch from origin does nothing (origin is GitHub).
-const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
-writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
-process.env['PATH'] = `${bin}:${process.env['PATH']}`;
-mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
+const { prs, red } = redForge(root, HEAD, RED);
 buildFirst(process.env['XDG_CONFIG_HOME']!);
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: SANDBOX, flow: { select: [{ when: {}, template: 'build-first' }] }, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/a': { path: clone } } }));
+writeConfig({ session: 'plain', sandbox: SANDBOX, flow: { select: [{ when: {}, template: 'build-first' }] }, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/a': { path: clone } } });
 
 const { cycle }: typeof import('../src/poll/cycle.mts') = await import(join(checkout, 'packages', 'watcher', 'src', 'poll', 'cycle.mts'));
 const { listRuns }: typeof import('../../flow/src/journal.mts') = await import(join(checkout, 'packages', 'flow', 'src', 'journal.mts'));
@@ -88,24 +33,14 @@ const { advanceFlowRun }: typeof import('../src/flow-runner.mts') = await import
 const { redOf }: typeof import('../src/runs/facts.mts') = await import(join(checkout, 'packages', 'watcher', 'src', 'runs', 'facts.mts'));
 // One poll over jobs, then rounds times the flow runs advanced and a poll, the first of which starts a new run's build step; the plain
 // provider's start and continue command lines in them.
-const poll = async (jobs: object[], rounds = 0) => {
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
-  writeFileSync(calls, '');
-  const log = console.log;
-  console.log = () => {};
-  // A home that does not exist: the host check cannot read the machine's load and allows 2.
-  const home = process.env['HOME']!;
-  process.env['HOME'] = join(root, 'no-home');
+const poll = (jobs: object[], rounds = 0) => startsIn({ root, dir, calls }, jobs, async () => {
   const m = memory();
-  try {
+  await cycle(m);
+  for (let i = 0; i < rounds; i++) {
+    for (const r of listRuns().runs) await advanceFlowRun(r.runId);
     await cycle(m);
-    for (let i = 0; i < rounds; i++) {
-      for (const r of listRuns().runs) await advanceFlowRun(r.runId);
-      await cycle(m);
-    }
-  } finally { console.log = log; process.env['HOME'] = home; }
-  return readFileSync(calls, 'utf8').split('\n').filter((l) => /^(start|continue) /.test(l));
-};
+  }
+});
 
 test('watcher sandbox: the plain provider gets the configured --sandbox on a start, a capped run\'s continue and a limited run\'s continue', async () => {
   // A red default branch: its fix's flow run starts its build step.

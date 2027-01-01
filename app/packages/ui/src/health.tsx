@@ -5,7 +5,6 @@ import { Link } from '@tanstack/react-router';
 import { createContext, type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { CapBar } from './cap-bar.tsx';
 import { ExportReport } from './export-report.tsx';
 import { useLinks } from './github-page.ts';
 import { WithFindings } from './findings.tsx';
@@ -45,7 +44,7 @@ import { checkFix } from './row-actions.ts';
 import { Section } from './section.tsx';
 import { Tiles } from './tiles.tsx';
 import { Uptime } from './uptime.tsx';
-import { UsageLines } from './usage-lines.tsx';
+import { Meter, UsageLines } from './usage-lines.tsx';
 import { WatcherActions } from './watcher-actions.tsx';
 import { LastPoll, WatcherState } from './watcher-state.tsx';
 import { dayText } from './task-format.ts';
@@ -258,7 +257,7 @@ const GaugeCell = ({ scope, cap: kind, gauge }: { scope: string; cap: 'workers' 
   if (typeof cap !== 'number') return value;
   return (
     <Group gap="xs" wrap="nowrap">
-      <CapBar used={used} cap={cap} label={text('ui.health.meter', { scope, cap: kind })} value={value} />
+      <Meter reading={{ used, cap, label: text('ui.health.meter', { scope, cap: kind }), value }} />
       <Text size="sm">{value}</Text>
     </Group>
   );

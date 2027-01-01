@@ -1,7 +1,7 @@
 // retries.json: what `cedarloom retry` left for the next worker of an issue or a pull request, by at(repo, n, on), for 90 days.
 import { join } from 'node:path';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { DIR, edited, HOUR, type Item, key, log, message, readJson, writeJson } from '../common.mts';
+import { DIR, edited, type Item, key, log, message, readJson, recordsSince, writeJson } from '../common.mts';
 
 const RETRIES = join(DIR, 'retries.json');
 // at: when the owner asked. branch: the branch an issue's next runs build on. head: its commit on origin then, null without one, until a run
@@ -16,7 +16,7 @@ export function retryOf(repo: string, n: number, on: Item): Retry | undefined | 
   try { return readJson<Record<string, Retry>>(RETRIES, {})[at(repo, n, on)]; } catch (e) { log(`retries.json not read: ${message(e)}`, 'warn'); return null; }
 }
 export function recordRetry(repo: string, n: number, on: Item, retry: Omit<Retry, 'at'>) {
-  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  const since = recordsSince();
   edited(RETRIES, () => {
     const kept = Object.entries(readJson<Record<string, Retry>>(RETRIES, {})).filter(([, r]) => r.at >= since);
     writeJson(RETRIES, { ...Object.fromEntries(kept), [at(repo, n, on)]: { ...retry, at: new Date().toISOString() } });

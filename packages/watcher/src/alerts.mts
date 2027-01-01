@@ -3,7 +3,6 @@
 // checked structured fields (package, versions, severity, scanning tool, a link the repository provider builds) leave this file; an advisory's summary or description
 // never does, and no secret is read.
 import { fileURLToPath } from 'node:url';
-import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { ALERT_KINDS, type AlertKind, type AlertTool, type AlertUpdate, type SecurityAlert } from '@cedarloom/contracts/alerts';
 import type { RepositoryLinks } from '@cedarloom/contracts/tracker';
 import { SEVERITIES } from '@cedarloom/shared/order';
@@ -32,12 +31,10 @@ const TOOL = /^(?=.{1,64}$)[A-Za-z0-9][A-Za-z0-9._+()/-]*(?: [A-Za-z0-9._+()/-]+
 const UPDATE_ERROR = /^[a-z][a-z0-9_-]{0,63}$/;
 // The brief line of both watcher workers, follow-up (watch.mts) and fix.
 export const PUBLIC = 'The `question`, `default`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
-// How a worker starts its dev container (docs/providers/session.md#shared-dev-container-image), and what it checks locally: CI runs the
-// rest on its pull request, and the merge waits for CI.
-export const CONTAINER = `Start a dev container only where the repository has one and its Commands run through \`devcontainer exec\`, with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'. Where \`CEDARLOOM_SANDBOX\` names a container engine (podman or docker), you already run in the repository's dev container, which has no engine: run the Commands directly, without \`devcontainer exec\`.`;
-export const CHECKS = 'Locally, run only the changed-files check the project\'s Commands name and the tests of what you changed. Full suites, browser and end-to-end tests run in CI on your pull request, whose checks gate the merge: never run them locally.';
-// The one exception to CHECKS, in the brief of a follow-up on red CI alone.
-export const FAILED_BROWSER_TESTS = 'One exception: where a browser test is among what failed and the project\'s Commands name a command for failed browser tests, run that command with those tests once before the push. Every other suite stays with CI.';
+// What a worker in a sandbox runs the Commands with; the other rules on containers and checks are every worker's (instructions/worker.md).
+export const CONTAINER = `Where \`CEDARLOOM_SANDBOX\` names a container engine (podman or docker), you already run in the repository's dev container, which has no engine: run the Commands directly, without \`devcontainer exec\`.`;
+// The one exception to those rules, in the brief of a follow-up on red CI alone.
+export const FAILED_BROWSER_TESTS = 'One exception to the rule on browser tests below: where a browser test is among what failed and the project\'s Commands name a command for failed browser tests, run that command with those tests once before the push. Every other suite stays with CI.';
 // The check of a branch against its base's rules, which workers run before a push.
 export const BRANCH_CHECK = fileURLToPath(new URL('./branch-check.mts', import.meta.url));
 const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : null);

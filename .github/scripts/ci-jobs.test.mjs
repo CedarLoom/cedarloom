@@ -14,11 +14,11 @@ const list = (x) => (x === undefined ? [] : [x].flat());
 
 // An expression in JavaScript, whose operators do the same on the strings and booleans used here; a missing property is null in GitHub.
 function value(source, scope) {
-  const js = String(source).replace(/^\$\{\{|\}\}$/g, '').replace(/\.([a-z][\w-]*)/gi, '?.["$1"]');
+  const js = String(source).replace(/^\$\{\{|\}\}$/g, '').replace(/('[^']*')|\.([a-z][\w-]*)/gi, (_, quoted, name) => quoted ?? `?.["${name}"]`);
   return runInNewContext(js, scope);
 }
 
-const everything = ['plugin', 'app', 'cli', 'srt', 'devcontainer', 'image', 'site'];
+const everything = ['plugin', 'app', 'cli', 'contract', 'srt', 'devcontainer', 'image', 'site'];
 // A text with expressions in it, as a concurrency group.
 const filled = (source, scope) => String(source).replace(/\$\{\{.*?\}\}/g, (x) => value(x, scope));
 
@@ -115,22 +115,53 @@ test('ci.yml: on a ready pull request `check` passes only with every job its cha
   }
 });
 
-test('ci.yml: `pictures` reads the pictures app-e2e rendered, so it waits for it, runs where the change reaches no spec and leaves a red app-e2e to `check`', () => {
+test('ci.yml: `pictures` reads the pictures app-e2e rendered, so it waits for it, runs only where the change reaches the app and leaves a red app-e2e to `check`', () => {
   assert.ok(list(jobs.pictures.needs).includes('app-e2e'));
-  assert.deepEqual([run({}).ran.includes('pictures'), run({ failed: ['pictures'] }).check], [true, false]);
+  const unreached = run({ reached: ['cli', 'site'] });
+  assert.deepEqual([unreached.ran.includes('pictures'), unreached.check], [false, true]);
+  assert.deepEqual([run({ reached: ['app'] }).ran.includes('pictures'), run({ reached: ['app'], failed: ['pictures'] }).check], [true, false]);
   const red = run({ reached: ['app'], failed: ['app-e2e'] });
   assert.deepEqual([red.ran.includes('pictures'), red.check], [false, false]);
 });
 
-test('pictures.yml: a merge renders the pictures, the merge of the pictures alone does not, and the job that runs the app holds no secret', () => {
+test('ci.yml: the contract runs on a pull request only where the change reaches it, and always in the merge queue and the weekly run', () => {
+  const step = (name) => jobs.static.steps.find((one) => one.name === name);
+  const runs = (name, event_name, contract) => Boolean(value(step(name).if, { github: { event_name }, needs: { changes: { outputs: { contract } } } }));
+  assert.deepEqual(['true', 'false', undefined].map((contract) => runs('Contract', 'pull_request', contract)), [true, false, true]);
+  for (const event_name of ['merge_group', 'schedule']) assert.equal(runs('Contract', event_name, 'false'), true, event_name);
+  assert.equal(runs('Contract breaking mark', 'pull_request', 'false'), true);
+  // The static checks run whatever `changes` did.
+  assert.ok(run({ failed: ['changes'] }).ran.includes('static'));
+});
+
+test('ci.yml: only the shard of app-e2e that runs the showcase renders the views of the base', (t) => {
+  const { steps, strategy } = jobs['app-e2e'];
+  const shard = steps.find((one) => one.id === 'shard'), base = steps.find((one) => one.id === 'base');
+  const dir = mkdtempSync(join(tmpdir(), 'ci-jobs-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const renders = (SPECS) => strategy.matrix.shard.map((i) => {
+    const out = join(dir, `out-${i}`);
+    writeFileSync(out, '');
+    const r = spawnSync('bash', ['-e', '-c', filled(shard.run, { matrix: { shard: i } })], { cwd: new URL('../..', import.meta.url), env: { PATH: process.env.PATH, SPECS, GITHUB_OUTPUT: out }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const files = readFileSync(out, 'utf8').trim().replace('files=', '');
+    return Boolean(value(base.if, { github: { event_name: 'pull_request' }, steps: { shard: { outputs: { files } } }, contains: (a, b) => a.includes(b) }));
+  });
+  assert.equal(renders('all').filter(Boolean).length, 1);
+  assert.equal(renders('e2e/showcase.spec.ts').filter(Boolean).length, 1);
+  assert.deepEqual(renders('e2e/home.spec.ts'), [false, false]);
+});
+
+test('pictures.yml: a merge that can change a view renders the pictures, the merge of the pictures alone does not, and the job that runs the app holds no secret', () => {
   const pictures = parse(readFileSync(new URL('../workflows/pictures.yml', import.meta.url), 'utf8'));
-  assert.deepEqual(pictures.on, { push: { branches: ['main'], 'paths-ignore': ['app/docs/screenshots/**'] } });
+  const paths = ['app/**', 'packages/**', 'ci/tools/**', '.github/actions/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.github/workflows/pictures.yml', '!app/docs/screenshots/**'];
+  assert.deepEqual(pictures.on, { push: { branches: ['main'], paths } });
   const { render, bring } = pictures.jobs;
   assert.equal(bring.needs, 'render');
   assert.deepEqual([render.environment, render.permissions, /secrets\./.test(JSON.stringify(render))], [undefined, { contents: 'read' }, false]);
 });
 
-test('pictures.yml: auto-merge ends up on after a push and for pictures the pull request holds already, and another error fails the run', () => {
+test('pictures.yml: auto-merge ends up on after a push and for pictures the pull request holds already, another error fails the run, and a queued pull request takes no write', () => {
   const { env, run: script } = parse(readFileSync(new URL('../workflows/pictures.yml', import.meta.url), 'utf8')).jobs.bring.steps.at(-1);
   // `held`: the open pull request has the rendered pictures. GitHub refuses `stale` times with `error`.
   const bring = (held, stale, error = 'gh: expected head oid does not match the current head oid', queued = false) => {
@@ -142,6 +173,7 @@ test('pictures.yml: auto-merge ends up on after a push and for pictures the pull
         *'--json number'*) echo 1 ;;
         *'pr list'*) echo id ;;
         *isInMergeQueue*) echo ${queued} ;;
+        *'-X '*) [ ${queued} = false ] || echo written >&3 ;;
         *graphql*) if ((left > 0)); then echo '${error}' >&2; return 1; fi; echo on >&3 ;;
       esac; }
     `;
@@ -152,7 +184,7 @@ test('pictures.yml: auto-merge ends up on after a push and for pictures the pull
     assert.deepEqual(bring(held, 2), [0, 'on\n'], `held: ${held}`);
     assert.deepEqual(bring(held, 1, 'gh: Resource not accessible by integration'), [1, ''], `held: ${held}`);
   }
-  assert.deepEqual(bring(true, 1, 'gh: already in the queue', true), [0, ''], 'in the merge queue');
+  for (const held of [false, true]) assert.deepEqual(bring(held, 1, 'gh: already in the queue', true), [0, ''], `in the merge queue, held: ${held}`);
 });
 
 test('ci.yml: Schemathesis runs in the weekly run alone', () => {
@@ -160,12 +192,19 @@ test('ci.yml: Schemathesis runs in the weekly run alone', () => {
   for (const event_name of ['pull_request', 'merge_group', 'schedule']) assert.equal(value(step.if, { github: { event_name } }), event_name === 'schedule', event_name);
 });
 
-test('ci.yml: a push to main runs CodeQL and writes the browser caches', () => {
-  assert.deepEqual(run({ event: 'push' }).ran.sort(), ['browser-cache', 'codeql']);
+test('ci.yml: a push to main runs CodeQL alone', () => {
+  assert.deepEqual(run({ event: 'push' }).ran, ['codeql']);
 });
 
-test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and browser-cache, which only a push runs, and no job hides its failure', () => {
-  assert.deepEqual(new Set(jobs.required.needs), new Set(Object.keys(jobs).filter((id) => !['required', 'codeql', 'browser-cache', 'failure-issue'].includes(id))));
+test('browser-cache.yml: writes both browser caches daily and on a push to main that changes what they hold', () => {
+  const cache = parse(readFileSync(new URL('../workflows/browser-cache.yml', import.meta.url), 'utf8'));
+  assert.deepEqual(cache.on.push, { branches: ['main'], paths: ['pnpm-lock.yaml', '.github/actions/playwright-browser/**'] });
+  assert.match(cache.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/);
+  assert.deepEqual(cache.jobs['browser-cache'].strategy.matrix.browser, ['chromium', 'firefox']);
+});
+
+test('ci.yml: `check` judges every job but CodeQL, which has its own rule, and no job hides its failure', () => {
+  assert.deepEqual(new Set(jobs.required.needs), new Set(Object.keys(jobs).filter((id) => !['required', 'codeql', 'failure-issue'].includes(id))));
   assert.deepEqual(jobs.required.steps.find((step) => step.uses?.startsWith('re-actors/alls-green@')).with, { jobs: '${{ toJSON(needs) }}', 'allowed-skips': '${{ steps.skips.outputs.list }}' });
   for (const [id, job] of Object.entries(jobs)) assert.equal(job['continue-on-error'], undefined, id);
   for (const step of jobs.required.steps) assert.equal(step['continue-on-error'], undefined);
@@ -201,8 +240,12 @@ test('ci.yml: the two shards of each e2e job give Playwright every spec once, an
   const root = new URL('../..', import.meta.url);
   // The arguments each shard passes after `playwright test`; none where it does not start it.
   const shards = (id, SPECS) => jobs[id].strategy.matrix.shard.map((shard) => {
-    const script = filled(jobs[id].steps.find((step) => step.run?.includes('playwright test "')).run, { matrix: { shard } });
-    const r = spawnSync('bash', ['-e', '-c', script], { cwd: root, env: { PATH: `${dir}:${process.env.PATH}`, SPECS }, encoding: 'utf8' });
+    // app-e2e picks its files in the step `shard`, whose output the test step reads as FILES.
+    const [pick, tests] = ['shard', undefined].map((step) => jobs[id].steps.find((one) => (step ? one.id === step : one.run?.includes('playwright test "')))?.run);
+    const script = pick ? `${pick}\nFILES=$(sed -n s/^files=//p "$GITHUB_OUTPUT")\n${tests}` : tests;
+    const out = join(dir, 'out');
+    writeFileSync(out, '');
+    const r = spawnSync('bash', ['-e', '-c', filled(script, { matrix: { shard } })], { cwd: root, env: { PATH: `${dir}:${process.env.PATH}`, SPECS, GITHUB_OUTPUT: out }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim().split(' playwright test ')[1]?.split(' ') ?? [];
   });

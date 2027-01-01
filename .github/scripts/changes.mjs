@@ -96,6 +96,8 @@ const JOBS = {
   plugin: () => [...AREAS.plugin, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   app: () => [...AREAS.app, SETUP, '.github/actions/playwright-browser/', ...SELF],
   cli: () => [...AREAS.cli, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
+  // Scopes the step `Contract` of `static` on a pull request: the merge queue and the weekly run always have it.
+  contract: () => [...AREAS.contract, ...INSTALL, '.github/scripts/check.mjs', ...SELF],
   srt: () => [...srtFiles(), 'packages/providers/src/', 'packages/config/src/', ...['.claude-plugin/', 'hooks/', 'release.json'].map((f) => `plugins/cedarloom/${f}`), ...TEST_ENV, ...INSTALL, 'ci/srt/', '.github/claude-code/', ...SELF],
   // The dev container and container sandbox engine tests and the code they build, start and clean up.
   devcontainer: () => [

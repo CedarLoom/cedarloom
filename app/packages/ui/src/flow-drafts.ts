@@ -25,7 +25,7 @@ const isDraft = (value: unknown): value is Draft => {
     typeof name === 'string' &&
     typeof id === 'string' &&
     typeof value['expect'] === 'string' &&
-    ['user', 'project'].includes(String(value['scope']))
+    (value['scope'] === 'user' || value['scope'] === 'project')
   );
 };
 

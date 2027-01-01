@@ -1,29 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { browserChoice } from './browser-choice.ts';
 
 // Whether the keys of one character act, a preference of this browser, as the theme is.
-const STORED = 'cedarloom.keys';
-const changed = new Set<() => void>();
-
-// The choice a full or blocked storage did not keep, which holds until the page reloads.
-let unkept: boolean | null = null;
+const choice = browserChoice('cedarloom.keys', ['on', 'off']);
 
 /** Whether the keys of one character act; they do until switched off. */
-export const singleKeys = (): boolean => unkept ?? localStorage.getItem(STORED) !== 'off';
+export const singleKeys = (): boolean => choice.read() === 'on';
 
-export const setSingleKeys = (on: boolean): void => {
-  try {
-    localStorage.setItem(STORED, on ? 'on' : 'off');
-    unkept = null;
-  } catch (error) {
-    console.warn('The choice of the keys was not saved.', error);
-    unkept = on;
-  }
-  for (const listener of changed) listener();
-};
+export const setSingleKeys = (on: boolean): void => choice.choose(on ? 'on' : 'off');
 
-const subscribe = (listener: () => void): (() => void) => {
-  changed.add(listener);
-  return () => void changed.delete(listener);
-};
-
-export const useSingleKeys = (): boolean => useSyncExternalStore(subscribe, singleKeys, singleKeys);
+export const useSingleKeys = (): boolean => choice.use() === 'on';
