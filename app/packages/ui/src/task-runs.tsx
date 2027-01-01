@@ -127,6 +127,13 @@ const StepOutcome = ({ status, reason }: { status: string; reason: string | unde
 // The total time of a run that still goes, counting up each second.
 const GoingTime = ({ since }: { since: string }): ReactNode => durationText(useSecond() - Date.parse(since));
 
+// A run's total time, none before it starts.
+const totalTime = ({ startedAt, endedAt }: Pick<Run, 'startedAt' | 'endedAt'>): ReactNode => {
+  if (startedAt === null) return null;
+  if (endedAt === null) return <GoingTime since={startedAt} />;
+  return durationText(Date.parse(endedAt) - Date.parse(startedAt));
+};
+
 // A run's trigger, agent, head commit, status, total time and artifacts, and each of its running steps.
 const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNode => {
   const links = useLinks();
@@ -145,13 +152,7 @@ const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNod
         <Field field="status">
           <StepOutcome status={status} reason={run.reason ?? undefined} />
         </Field>
-        <Field field="duration">
-          {run.startedAt === null ? null : run.endedAt === null ? (
-            <GoingTime since={run.startedAt} />
-          ) : (
-            durationText(Date.parse(run.endedAt) - Date.parse(run.startedAt))
-          )}
-        </Field>
+        <Field field="duration">{totalTime(run)}</Field>
         <Field field="artifacts">{tokensText(run.artifacts.length)}</Field>
       </Group>
       {running.map((step, index) => (
