@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import type { Risk } from '@cedarloom/shared/ranks';
+import { JOB_TEMPLATE } from '@cedarloom/shared/run-files';
 import {
   appendRegularText,
   assertContainedDir,
@@ -201,7 +202,7 @@ export function acquireClaim(
         {
           event: 'run.started',
           repo: derivedRepo,
-          template: input.template ?? 'builtin/implement-review',
+          template: input.template ?? JOB_TEMPLATE,
           risk: input.risk ?? 'medium',
           ...(input.issue !== undefined ? { issue: input.issue } : {}),
           ...(input.pr !== undefined ? { pr: input.pr } : {}),
