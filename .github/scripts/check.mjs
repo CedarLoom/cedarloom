@@ -6,7 +6,8 @@
 // Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract|app] [--shard <i>/<n>]
 //   --changed <base>  outside CI, the core group, the plugin and CLI test files among the change since the merge base with <base> (commits,
 //                     uncommitted and untracked files) and, for a change under app/, the app's gates but the packed tarball, with only its
-//                     changed tests; each other group whose area the change touches is named as left to CI. In CI, those groups run in full.
+//                     changed tests; each other group whose area the change touches is named as left to CI. The core group's slow tests
+//                     (SLOW_TESTS) run only where a script they test changed. In CI, all those groups and tests run in full.
 //                     The contract's bump check compares with <base>, else with origin/main.
 //   --shard <i>/<n>   the plugin tests' i-th of n parts (shardFiles): what one shard job of ci.yml runs. Not with --changed.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of ci.yml runs.
@@ -118,8 +119,8 @@ const GROUPS = {
     // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings. The linter reads the hook
     // files the manifests name, which agent-files.mjs writes first (docs/development.md#host-files).
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/agent-files.mjs'), node('.github/scripts/skills-audit.mjs')]],
-    // No hand-written source file is over 800 lines; each file-size-baseline.json lists the ones waiting for their split.
-    ['File size', [node('.github/scripts/file-size.mjs')]],
+    // No hand-written source file or docs page is over its size in characters; each file-size-baseline.json lists the ones waiting for their split.
+    ['File size', [node('--test', '.github/scripts/file-size.test.mjs'), node('.github/scripts/file-size.mjs')]],
     // A test ends a process group through packages/shared/src/process-group.mts (killGroup in packages/shared/test/leftovers.mts), never by its own kill(-pid).
     ['Process groups', [noMatch('\\bkill\\(\\s*-', [':(glob)**/test/**', ':(glob)**/*.test.*'], [])]],
     // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
@@ -172,15 +173,35 @@ const GROUPS = {
   app: [['App check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', '--dir', 'app', 'run', 'check']]]],
 };
 
+// The slow tests of the core group, by step: their test file, the scripts of .github/scripts they test, and the names of the tests a run
+// without them skips (no pattern: the whole file).
+const SLOW_TESTS = {
+  'Update test': { file: 'update-test.test.mjs', scripts: ['update-test.mjs'] },
+  'Skills page': { file: 'skills-doc.test.mjs', scripts: ['skills-doc.mjs', 'skills-doc-config.mjs'], skip: '^--check ' },
+};
+/** The core group without the slow tests of the scripts these changed files leave as they are. */
+function localCore(files) {
+  return GROUPS.core.map(([name, commands]) => {
+    const slow = SLOW_TESTS[name];
+    if (!slow || [slow.file, ...slow.scripts].some(s => files.includes(`.github/scripts/${s}`))) return [name, commands];
+    const path = `.github/scripts/${slow.file}`;
+    return [name, commands.flatMap(c => {
+      if (!c.includes(path)) return [c];
+      return slow.skip ? [node('--test', `--test-skip-pattern=${slow.skip}`, path)] : [];
+    })];
+  });
+}
+
 /**
- * What --changed runs outside CI, where CI runs the other groups in full: the core group, and the changed test files of the others.
+ * What --changed runs outside CI, where CI runs the other groups in full: the core group less its slow tests, and the changed test files
+ * of the others.
  * @returns {typeof GROUPS}
  */
-function localGroups(files) {
+export function localGroups(files) {
   const changed = changedTests(files);
   const appTests = files.filter(f => /^app\/.*\.test\.ts$/.test(f) && existsSync(join(root, f))).map(f => f.slice('app/'.length));
   return {
-    core: GROUPS.core,
+    core: localCore(files),
     changed: changed.length ? [['Changed tests', [node('.github/scripts/agent-files.mjs'), testRun(changed)]]] : [],
     changedApp: files.some(f => f.startsWith('app/')) ? [['App check of the change', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], ['pnpm', '--dir', 'app', 'run', 'check', '--changed', ...appTests]]]] : [],
   };
@@ -226,7 +247,8 @@ if (isMain(import.meta.url)) {
   const files = values.changed === undefined ? null : changedFiles(values.changed);
   const local = files !== null && values.only === undefined && !CI ? localGroups(files) : null;
   let failed = false;
-  for (const [group, steps] of Object.entries({ ...local, ...GROUPS })) {
+  // local first for its order of groups, and again for its core group.
+  for (const [group, steps] of Object.entries({ ...local, ...GROUPS, ...local })) {
     if (values.only !== undefined && group !== values.only) continue;
     if (group === 'core' && !CI) console.log('SKIP  actionlint, REUSE, zizmor: they run in CI only');
     if (group === 'core' && !CI && (!files || jobReaches('site', files))) console.log('SKIP  the site\'s types, tests and build: CI runs them in the job site');
@@ -239,6 +261,10 @@ if (isMain(import.meta.url)) {
       continue;
     }
     for (const [name, commands] of steps) {
+      if (!commands.length) {
+        console.log(`SKIP  ${name}: no change of the scripts it tests, CI runs it`);
+        continue;
+      }
       // A turn of the event loop, so a signal that came during the last step ends the run here.
       await sleep(1);
       const start = Date.now();

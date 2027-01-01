@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { changedTests, reaches, shardFiles, TEST_DIRS, testFiles } from './check.mjs';
+import { changedTests, localGroups, reaches, shardFiles, TEST_DIRS, testFiles } from './check.mjs';
 
 // [changed file, the test groups whose area it is in]; the core group has none and always runs.
 const AREA_ROWS = [
@@ -71,4 +71,12 @@ test('check: a folder gives its own .test.mjs and .test.mts files, sorted, and a
   mkdirSync(join(base, 'a'));
   for (const file of ['b/z.test.mjs', 'b/c.test.mts', 'b/helper.mjs', 'b/d.test.ts', 'b/nested/e.test.mjs', 'a/y.test.mjs']) writeFileSync(join(base, file), '');
   assert.deepEqual(testFiles(['b', 'gone', 'a'], base), ['b/c.test.mts', 'b/z.test.mjs', 'a/y.test.mjs']);
+});
+
+test('check: the local run leaves out the slow core tests until a script they test changes', () => {
+  // The update test and the Skills page steps of the local run of these changed files, each command as its arguments after node.
+  const local = (...files) => Object.fromEntries(localGroups(files).core.filter(([name]) => ['Update test', 'Skills page'].includes(name)).map(([name, commands]) => [name, commands.map(c => c.slice(1))]));
+  const update = ['--test', '.github/scripts/update-test.test.mjs'], skills = ['--test', '.github/scripts/skills-doc.test.mjs'], page = ['.github/scripts/skills-doc.mjs', '--check'];
+  assert.deepEqual(local('packages/watcher/src/watch.mts'), { 'Update test': [], 'Skills page': [['--test', '--test-skip-pattern=^--check ', '.github/scripts/skills-doc.test.mjs'], page] });
+  assert.deepEqual(local('.github/scripts/update-test.mjs', '.github/scripts/skills-doc-config.mjs'), { 'Update test': [update], 'Skills page': [skills, page] });
 });

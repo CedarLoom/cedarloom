@@ -1,0 +1,17 @@
+{
+  "docs/development.md": null,
+  "docs/monitor.md": null,
+  "docs/plugins/bench.md": null,
+  "docs/plugins/github.md": null,
+  "docs/plugins/guard.md": null,
+  "docs/plugins/index.md": null,
+  "docs/providers/sandbox.md": null,
+  "docs/providers/session.md": null,
+  "docs/watcher/config.md": null,
+  "docs/watcher/follow-ups.md": null,
+  "docs/watcher/index.md": null,
+  "docs/watcher/scheduled.md": null,
+  "docs/watcher/start-order.md": null,
+  "docs/workflow.md": null,
+  "site/docs/app/web-ui.mdx": null
+}
