@@ -70,7 +70,7 @@ const poll = async () => {
 
 // One poll over the pull requests #21 and #22, whose merge of main conflicts in a.js and in b.js, and which change files as listed; its
 // lines on follow-ups.
-const conflicting = async (files: Record<21 | 22, string[]>, changedFiles?: number) => {
+const conflicting = async (files: Record<21 | 22, string[]>) => {
   const commit = (parent: string[], a: string, b: string) => {
     writeFileSync(join(clone, 'a.js'), a);
     writeFileSync(join(clone, 'b.js'), b);
@@ -82,17 +82,12 @@ const conflicting = async (files: Record<21 | 22, string[]>, changedFiles?: numb
   git('update-ref', 'refs/remotes/origin/main', commit(['-p', fork], '3\n', '3\n'));
   for (const n of [21, 22] as const) git('update-ref', `refs/remotes/origin/feat/${n}-x`, heads[n]);
   writeFileSync(join(dir, 'jobs.json'), '[]');
-  writeFileSync(prs, JSON.stringify(([21, 22] as const).map((n) => ({ ...pr, number: n, url: `https://github.com/o/a/pull/${n}`, headRefName: `feat/${n}-x`, headRefOid: heads[n], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: files[n].map((path) => ({ path })), changedFiles: changedFiles ?? files[n].length }))));
+  writeFileSync(prs, JSON.stringify(([21, 22] as const).map((n) => ({ ...pr, number: n, url: `https://github.com/o/a/pull/${n}`, headRefName: `feat/${n}-x`, headRefOid: heads[n], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: files[n].map((path) => ({ path })), changedFiles: files[n].length }))));
   try { return (await poll()).flatMap((l) => /^o\/a#2[12]: (?:follow-up held: .*|conflict follow-up started)/.exec(l)?.[0] ?? []).sort(); } finally { writeFileSync(prs, JSON.stringify([pr])); }
 };
 
-test('conflict follow-ups: two pull requests that share only a generated file both get theirs in one round', async () => {
-  assert.deepEqual(await conflicting({ 21: ['a.js', 'pnpm-lock.yaml'], 22: ['b.js', 'pnpm-lock.yaml'] }), ['o/a#21: conflict follow-up started', 'o/a#22: conflict follow-up started']);
-});
-
-test('conflict follow-ups: with a shared file, or a file list the host cut, the second waits and names the first', async () => {
-  assert.deepEqual(await conflicting({ 21: ['a.js', 'c.js'], 22: ['b.js', 'c.js'] }), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, which also changes c.js, behind o/a#21']);
-  assert.deepEqual(await conflicting({ 21: ['a.js'], 22: ['b.js'] }, 101), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, and not every file #22 changes is known, behind o/a#21']);
+test('conflict follow-ups: two pull requests that share a changed file both get theirs in one round', async () => {
+  assert.deepEqual(await conflicting({ 21: ['a.js', 'c.js'], 22: ['b.js', 'c.js'] }), ['o/a#21: conflict follow-up started', 'o/a#22: conflict follow-up started']);
 });
 
 test('followUp.conflictFix: a conflict only in generated files is solved by the command on this machine, without an agent or a dev container', async () => {

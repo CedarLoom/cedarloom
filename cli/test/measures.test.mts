@@ -28,7 +28,7 @@ test('cli: measures prints the kaizen script\'s measures as JSON, and a refusal 
   const out = cli('measures', '--json', '--since', '2026-11-01');
   assert.equal(out.status, 0, out.stderr);
   const m = JSON.parse(out.stdout);
-  assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs, m.window.since], [1000, 1, 0.5, 3, { tasks: 2, jobs: 2, tokensUnread: 1, withOwner: 0 }, '2026-11-01T00:00:00.000Z']);
+  assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs, m.window.since], [1000, 1, 1, 3, { tasks: 2, built: 1, jobs: 2, tokensUnread: 1, withOwner: 0 }, '2026-11-01T00:00:00.000Z']);
   const refused = cli('measures', '--by', 'year');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^--by takes day or week, not year$/m);

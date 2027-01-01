@@ -2749,13 +2749,6 @@
       ]
     ],
     "ui.flow.from": ["From ", ["day"], ", the first day of the window with activity."],
-    "ui.flow.round-gate": [
-      "Round gate trial: of ",
-      ["threads", "plural", { "one": ["#", " review bot thread"], "other": ["#", " review bot threads"] }],
-      " on second and later follow-ups, ",
-      ["share"],
-      " lie away from the last push."
-    ],
     "ui.flow.section": [
       [
         "section",
@@ -3483,7 +3476,6 @@
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
           "rate_limit": ["Rate limit"],
-          "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],
           "worker_cap": ["Worker cap"],
@@ -3948,10 +3940,7 @@
         "select",
         {
           "tests_run": ["Tests run after the last edit"],
-          "efficiency": ["No wasted tool calls"],
           "procedure_compliance": ["Workflow steps followed"],
-          "redundant_tests": ["Only useful tests added"],
-          "verbosity": ["Short texts"],
           "other": [["id"]]
         }
       ]

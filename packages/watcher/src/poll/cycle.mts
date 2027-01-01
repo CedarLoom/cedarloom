@@ -236,8 +236,8 @@ async function pass(poll: Poll, memory: Memory, listedRepos: Listed, repos: List
     markTakes(jobs, poll.takes);
     poll.caps = readCaps();
     // Each job and open flow run holds its slot anew, so one that ended, or opened its pull request, holds none.
-    for (const held of [poll.running, poll.waiting, poll.aside, poll.merging]) held.clear();
-    const p: JobsPoll = { cfg: poll.cfg, on: onOf(poll.cfg.caps), memory, jobs, caps: poll.caps, takes: poll.takes, appBot: poll.appBot, wall, before: Math.min(memory.clock ?? wall, wall), dropped: new Set(), ends: new Map(), running: poll.running, waiting: poll.waiting, aside: poll.aside, merging: poll.merging, statuses: await readStatuses(jobs) };
+    for (const held of [poll.running, poll.waiting, poll.aside]) held.clear();
+    const p: JobsPoll = { cfg: poll.cfg, on: onOf(poll.cfg.caps), memory, jobs, caps: poll.caps, takes: poll.takes, appBot: poll.appBot, wall, before: Math.min(memory.clock ?? wall, wall), dropped: new Set(), ends: new Map(), running: poll.running, waiting: poll.waiting, aside: poll.aside, statuses: await readStatuses(jobs) };
     pollJobs(p);
     delete poll.week;
     noResultEnds(p);
@@ -277,7 +277,6 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
   const aside = new Map<string, Job>();
-  const merging = new Set<string>();
   const ends = new Map<Job, Status>();
   const wall = Date.now();
   // The last poll's time: a job it saw running ended since then.
@@ -286,7 +285,7 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   for (const agent of expireRefusals(memory.refused, wall)) log(`${agent}: refused a worker an hour ago, gets starts again`);
   const appBot = resolveAppBot(memory);
   const unhandled = jobs.filter((j) => !j.handled);
-  const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside, merging };
+  const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside };
   endUnlisted(jobs, (j) => j.unlisted === true);
   // A listing at or after listedFrom is this poll's own.
   const listedFrom = Date.now();
@@ -329,7 +328,7 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   memory.stopped ??= new Map();
   memory.openBefore ??= new Map();
   memory.reads ??= new Map();
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(live(listedRepos), memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(live(listedRepos), memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
   const { unread, newlyFailed } = await pollRepositories(poll, memory, listedRepos, readAhead(poll, live(listedRepos), arrived));

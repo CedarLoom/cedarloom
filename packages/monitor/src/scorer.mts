@@ -22,7 +22,7 @@ import { SCRIPT_SCORERS } from './scorers/scripts.mts';
 const USAGE = 'usage: scorer.mts list [--json] | new <name> [--command | --rubric <text> [--partly]] | copy <name> | edit <name> --rubric <text> | reset <name> | check [--json] | try <name> [--repo <owner/repo>] [--count <n>] [--dry-run] [--json]';
 const say = (line: string) => console.log(escaped(line));
 
-const builtInNames = () => new Set([...SCRIPT_SCORERS.map((s) => s.name), ...scorerFiles(scorerFolders(process.env, null)[0]!.folder, false).flatMap((s) => (s.scorer ? [s.scorer.name] : []))]);
+const builtInNames = () => new Set(SCRIPT_SCORERS.map((s) => s.name));
 
 // The estimated input tokens a judged scorer costs per finished task, from the last 10, and in a week of as many tasks as the last
 // one, of repo alone where given; none for a command or a script, null where no task can be estimated.
@@ -177,7 +177,7 @@ function create(name: string, command: boolean, rubric: string | undefined, part
 function check(json: boolean) {
   const findings: { file: string; line: number | null; message: string }[] = [];
   let checked = 0;
-  for (const { folder, inRepo } of scorerFolders(process.env, projectHere()).slice(1)) {
+  for (const { folder, inRepo } of scorerFolders(process.env, projectHere())) {
     const names = new Set<string>();
     for (const { file, scorer, findings: found } of scorerFiles(folder, inRepo)) {
       checked++;

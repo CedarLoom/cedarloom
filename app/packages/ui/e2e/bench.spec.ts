@@ -786,7 +786,7 @@ test('Score action shows the estimated tokens and starts nothing until confirmed
   const estimated: string[] = [];
   const panel = await tasksView(page, {
     'GET /api/score/estimate': () => [200, recordedRead('score-estimate.json')],
-    'POST /api/score': () => [200, { output: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' }],
+    'POST /api/score': () => [200, { output: 'acme-site-7-1: tests-run passed (1, passed): Clean.\n' }],
   });
   page.on('request', (request) => {
     const { pathname, search } = new URL(request.url());
@@ -800,8 +800,8 @@ test('Score action shows the estimated tokens and starts nothing until confirmed
   await expect(
     panel.getByText('Score acme/site#7? Estimated input tokens: 21K (output tokens are not counted).'),
   ).toBeVisible();
-  await expect(panel.getByText('acme-site-7-1: efficiency, procedure-compliance (14.2K tokens)')).toBeVisible();
-  await expect(panel.getByText('acme-site-7-2: efficiency (6.8K tokens)')).toBeVisible();
+  await expect(panel.getByText('acme-site-7-1: tests-run, procedure-compliance (14.2K tokens)')).toBeVisible();
+  await expect(panel.getByText('acme-site-7-2: tests-run (6.8K tokens)')).toBeVisible();
   expect(estimated).toEqual(['task=acme%2Fsite%237']);
   expect(posted).toEqual([]);
   await accessible(page);
@@ -810,7 +810,7 @@ test('Score action shows the estimated tokens and starts nothing until confirmed
   expect(posted).toEqual([]);
   await score.click();
   await panel.getByRole('button', { name: 'Run score', exact: true }).click();
-  await expect(panel.getByText('acme-site-7-1: efficiency efficient (1, passed): Clean.')).toBeVisible();
+  await expect(panel.getByText('acme-site-7-1: tests-run passed (1, passed): Clean.')).toBeVisible();
   expect(posted).toEqual([{ tasks: ['acme/site#7'] }]);
 });
 

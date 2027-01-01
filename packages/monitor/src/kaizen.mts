@@ -99,7 +99,9 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
   const perMerge = (n: number) => (merged.length ? Math.round(n / merged.length) : 0);
   // A count of the merged tasks per merged task, to two digits.
   const eachMerge = (count: (t: Task) => number) => (merged.length ? round(merged.reduce((s, t) => s + count(t), 0) / merged.length, 2) : 0);
-  const firstTries = merged.filter(firstTry);
+  // The pull requests a worker of the watcher built: work by hand is no try of a worker.
+  const built = ended.filter((t) => t.pr !== null && t.jobs.some((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome === null));
+  const firstTries = built.filter(firstTry);
   const held = log.filter((h) => inWindow(h.at));
   const heldByReason: Record<string, number> = {};
   for (const h of held) heldByReason[h.kind] = (heldByReason[h.kind] ?? 0) + 1;
@@ -120,17 +122,12 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     const addressed = threads.filter((b) => b.addressed).length;
     return [bot, { threads: threads.length, addressed, rate: round(addressed / threads.length, 3) }];
   }));
-  // The review bot threads of the second or later follow-ups that ended in the window, and the share the round gate would skip
-  // (tasks.mts roundGate).
-  const gated = jobs.flatMap((j) => (j.roundGate ? [j.roundGate] : []));
-  const gateThreads = gated.reduce((s, g) => s + g.wouldStart + g.wouldSkip, 0);
-  const wouldSkip = gated.reduce((s, g) => s + g.wouldSkip, 0);
   return {
     tokensPerMerge: perMerge(spent),
     tokensPerMergeByAgent: Object.fromEntries(Object.entries(byAgent).sort(([a], [b]) => a.localeCompare(b)).map(([h, n]) => [h, perMerge(n)])),
     merges: merged.length,
     mergesPerDay: round(merged.length / (hours(from, until) / 24), 2),
-    firstTryRate: ended.length ? round(firstTries.length / ended.length, 3) : 0,
+    firstTryRate: built.length ? round(firstTries.length / built.length, 3) : 0,
     ownerStops: jobs.filter((j) => j.outcome === 'stopped').length,
     heldStarts: held.length,
     heldByReason,
@@ -149,8 +146,7 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     revertsByAgent: tally((t) => builder(t)?.agent ?? 'unknown'),
     revertsByModel: tally((t) => builder(t)?.model ?? 'unknown'),
     addressedRate,
-    roundGate: { threads: gateThreads, wouldSkip, wouldSkipShare: gateThreads ? round(wouldSkip / gateThreads, 3) : 0 },
-    runs: { tasks: ended.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
+    runs: { tasks: ended.length, built: built.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
     flowPoints: flowPoints(points, from, until),
     footprintThreshold: footprint,
     window: { since: from, until },

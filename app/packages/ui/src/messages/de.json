@@ -2883,13 +2883,6 @@
       ]
     ],
     "ui.flow.from": ["Ab ", ["day"], ", dem ersten Tag des Zeitraums mit Aktivität."],
-    "ui.flow.round-gate": [
-      "Probelauf der Rundenregel: Von ",
-      ["threads", "plural", { "one": ["#", " Review-Bot-Thread"], "other": ["#", " Review-Bot-Threads"] }],
-      " der zweiten und späteren Nacharbeiten liegen ",
-      ["share"],
-      " abseits des letzten Pushs."
-    ],
     "ui.flow.section": [
       [
         "section",
@@ -3660,7 +3653,6 @@
           "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
           "red_branch": ["Wartet auf einen roten Standardzweig"],
           "rate_limit": ["Ratenlimit"],
-          "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
           "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
           "worker_cap": ["Worker-Obergrenze"],
@@ -4139,10 +4131,7 @@
         "select",
         {
           "tests_run": ["Tests nach der letzten Änderung gelaufen"],
-          "efficiency": ["Keine unnötigen Tool-Aufrufe"],
           "procedure_compliance": ["Arbeitsschritte eingehalten"],
-          "redundant_tests": ["Nur nützliche Tests ergänzt"],
-          "verbosity": ["Knappe Texte"],
           "other": [["id"]]
         }
       ]

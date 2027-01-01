@@ -7,7 +7,7 @@ export type Event =
   | { kind: 'result'; id: string; error: boolean };
 
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-export const isEdit = (e: Event): boolean => e.kind === 'call' && e.own && EDITS.has(e.name);
+const isEdit = (e: Event): boolean => e.kind === 'call' && e.own && EDITS.has(e.name);
 
 export function events(transcripts: string[]): Event[] {
   return transcripts.flatMap((transcript) => transcript.split('\n').flatMap((line): Event[] => {
@@ -27,4 +27,30 @@ export function events(transcripts: string[]): Event[] {
       return [];
     });
   }));
+}
+
+const COMMIT = /(?:^|[;&|(\n]\s*)git\s+(?:-[Cc]\s+\S+\s+|-(?:[^\sCc]|[Cc]\S)\S*\s+)*commit(?![\w-])/;
+// A command of a call that cannot be the edit a commit holds: git's own, a change of folder or an assignment.
+const NO_WRITE = /^\s*(?:\w+=\S*(?:\s+|$))*(?:(?:git|cd)\s|$)/;
+
+// Where a run's edits show in its events, null without one: first and at, the first and the last call that shows one; since, from where a
+// test run has seen them all. An edit tool's call shows its edit. A git commit shows what a shell command wrote, at any time since the
+// commit before it, so only a run after that commit counts.
+// shortcut: a commit counts once any command since the last one could write (NO_WRITE), and a shell edit no commit holds is not seen.
+export function editsOf(all: Event[]): { first: number; at: number; since: number } | null {
+  let first = -1, at = -1, since = 0, committed = -1, wrote = false;
+  all.forEach((e, i) => {
+    const edited = () => { if (first < 0) first = i; at = i; };
+    if (isEdit(e)) { edited(); since = i + 1; return; }
+    if (e.kind !== 'call' || e.name !== 'Bash') return;
+    const command = String(e.input['command'] ?? '');
+    const commit = COMMIT.exec(command);
+    // What follows the commit in its call, as its message, is no edit it holds.
+    wrote ||= command.slice(0, commit?.index).split(/&&|\|\||[;\n]/).some((part) => !NO_WRITE.test(part));
+    if (!commit) return;
+    if (wrote) { edited(); since = Math.max(since, committed + 1); }
+    committed = i;
+    wrote = false;
+  });
+  return at < 0 ? null : { first, at, since };
 }

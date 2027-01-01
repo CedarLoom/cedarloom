@@ -46,7 +46,7 @@ function unreadJob(p: JobsPoll, job: Job): boolean {
     wait(job, 'limit', Date.now());
     writeJobs(jobs);
   }
-  // A job that waits to continue after its usage limit keeps its slots (and a conflict follow-up holds those that share a file with it), so no
+  // A job that waits to continue after its usage limit keeps its slots, so no
   // follow-up or second worker starts on its pull request or branch; it has no time limit while it waits. Past the wait limit it is
   // set aside (setAside): it holds its pull request or branch (aside) but no slot. One that `stop` ended, whose pull request merged
   // or closed, or whose continue failed (stuck) ends below by its status.
@@ -134,7 +134,7 @@ function noteStatus(job: Job, s: Status | undefined) {
 }
 // Whether the job is a paused follow-up that stays so.
 function staysPaused(p: JobsPoll, job: Job, s: Status | undefined, unread: unknown, now: number): boolean {
-  const { running, waiting, merging } = p;
+  const { running, waiting } = p;
   // A follow-up paused past a hard memory threshold stays in its slot without spending active time or stalling until readings recover.
   if (job.paused && !job.stopped) {
     if (s === undefined) throw unread;
@@ -142,7 +142,6 @@ function staysPaused(p: JobsPoll, job: Job, s: Status | undefined, unread: unkno
       delete job.ended;
       running.add(live(job));
       if (s.status === 'needs-you') waiting.set(live(job), job);
-      if (job.conflict) merging.add(live(job));
       return true;
     }
     delete job.paused;
@@ -150,10 +149,10 @@ function staysPaused(p: JobsPoll, job: Job, s: Status | undefined, unread: unkno
   }
   return false;
 }
-// A regenerate job holds its pull request and, where it merges a base in, the conflict follow-ups that share a file with it while it runs, and is stopped past REGENERATE_MINUTES of
+// A regenerate job holds its pull request while it runs, and is stopped past REGENERATE_MINUTES of
 // active time. Its end is logged, and its push counted as the follow-up it took the place of; a failed one leaves the cause
 // to the next poll's worker, whose brief says why it failed (ranBefore). No task event, label or usage read: it runs no agent.
-function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { regenerate: NonNullable<Job['regenerate']> }, read: Status, now: number) {
+function regenerateJob({ jobs, running }: JobsPoll, job: PullJob & { regenerate: NonNullable<Job['regenerate']> }, read: Status, now: number) {
   let s = read;
   if (s.status === 'running' && !job.outOfTime && timesOf(job, now).active > REGENERATE_MINUTES) {
     provider(job.sessionProvider, 'stop', job.job);
@@ -163,7 +162,6 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
   }
   if (s.status === 'running') {
     running.add(live(job));
-    if (job.regenerate.base !== undefined) merging.add(live(job));
     return;
   }
   // Before the count, which can throw: a flow run takes the pushed head as its own (runs/checks-gate.mts followUpOf).
@@ -413,17 +411,14 @@ function pollJob(p: JobsPoll, job: Job) {
 }
 // Polls each of the watcher's jobs, in the order of jobs.json.
 export function pollJobs(p: JobsPoll) {
-  const { jobs, dropped, running, merging } = p;
+  const { jobs, dropped, running } = p;
   for (const job of jobs) {
     p.memory.beat?.();
     try {
       pollJob(p, job);
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it. One whose job folder is gone runs nowhere.
-      if (!dropped.has(job)) {
-        running.add(live(job));
-        if (job.conflict || job.regenerate?.base !== undefined) merging.add(live(job));
-      }
+      if (!dropped.has(job)) running.add(live(job));
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`, 'error');
     }
   }

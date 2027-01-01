@@ -78,7 +78,7 @@ const KINDS: Record<string, Kind> = {
   Scorer: {
     schema: 'site/schema/scorer.json',
     load: (text) => none(scorerOf('scorer.md', text).findings.map(({ message }) => message)),
-    shipped: ['packages/monitor/src/scorers/verbosity/scorer.md', 'packages/monitor/src/scorers/redundant-tests/scorer.md'],
+    shipped: [],
     broken: ['passingScore: 0.5', 'passingScore: 5'],
     data: frontMatter,
   },

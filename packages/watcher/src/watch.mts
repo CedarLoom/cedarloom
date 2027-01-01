@@ -14,7 +14,7 @@ import { byAgent, fromOutside } from '@cedarloom/shared/thread';
 import type { Violation } from './branch-check.mts';
 import type { Kind } from './choices.mts';
 import type { Lost } from './starts/lost-runner.mts';
-import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, gaveUpTo, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PUSHED, RAISED, type Restart, RESTART_SLACK, RETRIED, REVIEW, REVIEW_FIX, REVIEW_STOPPED, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
+import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, gaveUpTo, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, RAISED, type Restart, RESTART_SLACK, RETRIED, REVIEW, REVIEW_FIX, REVIEW_STOPPED, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
 import type { Approvable } from './merge/approve.mts';
 import { type Release, releaseOf } from './merge/release.mts';
 import type { RuleCheck, RulePart } from './merge/rule-check.mts';
@@ -422,7 +422,7 @@ function unanswered(c: Context) {
   const soundThread = (th: Thread) => { const [first] = c.texts.filter((t) => th.comment !== null && t.thread === th.comment).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); return !first || soundText(first, c.trust); };
   // Whether the newest follow-up that got text answered it without a push, and none of asked is newer than what it got.
   const declined = (asked: Text[]) => newest !== undefined && idle && c.unpushed === 'done' && asked.length > 0 && asked.every((t) => !(Date.parse(t.at) > newest.upTo));
-  return { listed, kept, counts, counted, conflicts, raised, retry, requested, edited, told, soundThread, declined };
+  return { listed, counts, counted, conflicts, raised, retry, requested, edited, told, soundThread, declined };
 }
 // Whether a text asks for changes: a review that requests them or an inline comment, never a plain comment, which may say anything.
 export const asksChanges = (t: Text) => t.kind === 'review comment' || t.state === 'CHANGES_REQUESTED';
@@ -441,7 +441,7 @@ export function objections(c: Context): Text[] {
 function decided(pr: Pr, c: Context): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
   if (skipped) return { action: 'skip', reason: skipped };
-  const { listed, kept, counts, counted, conflicts, raised, retry, requested, edited, told, soundThread, declined } = unanswered(c);
+  const { listed, counts, counted, conflicts, raised, retry, requested, edited, told, soundThread, declined } = unanswered(c);
   // A pull request with the needsHuman label gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
   // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
   // only a conflict follow-up starts. A reply to the question that set the label lifts it and brings the change requests along (held
@@ -496,13 +496,6 @@ function decided(pr: Pr, c: Context): Decision {
     return threads.length ? { reasons: [...why, `${threads.length} unresolved review thread(s) at ${pr.headRefOid}`], threads } : { reasons: why };
   };
   const tried = (prefix: string) => triedOf(c, prefix);
-  // The head the newest worker follow-up or review fix started on, for a second or later follow-up with review bot threads (FollowUp
-  // pushed); a worker that ended quickly (a no-try record) pushed nothing.
-  const pushedFrom = (n: number, threads: Thread[] | undefined) => {
-    if (n < 2 || !threads?.length) return {};
-    const head = [...kept, ...tried(REVIEW_FIX)].filter((t) => PUSHED.test(t.body)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1)?.body.match(PUSHED)?.[1];
-    return head ? { pushed: head } : {};
-  };
   const unbotted = withoutBots(pr.checks, () => c.trust.reviewBots, c.authored ?? (() => pr.checks));
   const checks = checkStates(unbotted.checks);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
@@ -577,7 +570,7 @@ function decided(pr: Pr, c: Context): Decision {
     const streak = halt(counts) === null ? counts : fresh(counts);
     const why = halt(streak);
     const n = streak.length + 1;
-    const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...pushedFrom(n, w.threads), ...(broken.length ? { broken } : {}) }; };
+    const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...(broken.length ? { broken } : {}) }; };
     if (!why || more) return c.isOff ? watching : { action: 'follow-up', n, of: why ? Math.max(n, c.followUps) : c.followUps, head: pr.headRefOid, ...withPush(why ? [...reasons, RETRIED] : reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // Where nobody is asked, one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
@@ -637,7 +630,7 @@ function decided(pr: Pr, c: Context): Decision {
       : counts.length >= c.followUps ? `${counts.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     if (stays && !more) return owner ? hold(`${waits}: ${stays}`) : unasked ? open(stays) : { action: 'needs-human', reason: stays, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${stays}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.isOff) return { action: 'wait', reason: `${HELD_OFF}, no follow-up for ${threads.length} unresolved ${onHead}` };
-    return { action: 'follow-up', n: counts.length + 1, of: stays ? Math.max(counts.length + 1, c.followUps) : c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`, ...(stays ? [RETRIED] : [])], failed: [], texts: [], threads, ...pushedFrom(counts.length + 1, threads) };
+    return { action: 'follow-up', n: counts.length + 1, of: stays ? Math.max(counts.length + 1, c.followUps) : c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`, ...(stays ? [RETRIED] : [])], failed: [], texts: [], threads };
   }
   if (lifts) {
     const open = allThreads().length;

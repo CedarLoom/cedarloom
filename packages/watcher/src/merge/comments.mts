@@ -50,8 +50,6 @@ export const REVIEW_TRIES = 2;
 export const reviewLine = (d: Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck'>) => `${REVIEW} ${d.head}: ${d.recheck ? `a recheck of ${d.recheck.files.length} file(s) changed since the reviewed commit ${d.recheck.since}` : 'a full review'}. ${WORKER}`;
 // A counted follow-up's comment when a worker started: the head it started on and its reasons.
 export const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
-// A worker follow-up's count comment, a review fix's too: the head it started on, a commit id (FollowUp pushed).
-export const PUSHED = new RegExp(`^(?:CedarLoom follow-up|${REVIEW_FIX}) \\d+ of \\d+ at ([0-9a-f]{40}): [^]*\\. ${WORKER.replace('.', '\\.')}`);
 // What a counted follow-up's comment says of the trusted text its worker got: up to when the newest was written, which answers a person's
 // text up to then (watch.mts unanswered), never one written while the worker started.
 const GAVE = 'It got the trusted text up to';

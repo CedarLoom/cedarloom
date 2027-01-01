@@ -1,4 +1,4 @@
-// The review gate of the watcher's own pull requests: verdicts, findings and the round gate.
+// The review gate of the watcher's own pull requests: verdicts and findings.
 import { BRANCH } from '@cedarloom/config/policy';
 import { freshness, holdsHuman, ownerCleared, ruleHashOf, standing, type Standing } from '@cedarloom/config/verdict';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
@@ -7,14 +7,12 @@ import { runDir } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
-import type { RoundGate } from '@cedarloom/shared/task-record';
-import { comment, type Config, log, message, note, type Poll, repositoryOf } from '../common.mts';
+import { comment, type Config, message, note, type Poll, repositoryOf } from '../common.mts';
 import { runsOf, unreadOf } from '../records/flow-runs.mts';
-import type { Decision, Pr } from '../records/pull-request.mts';
+import type { Pr } from '../records/pull-request.mts';
 import { prKeys } from '../records/takes.mts';
 import { type Finding, handedOver, publish, recorded } from '../review-record.mts';
 import { takeMoved } from '../run-journal.mts';
-import { roundGate } from '../tasks.mts';
 import { sensitiveFiles } from './hold.mts';
 import { baseLinks, baseTipOf, NextPoll } from './land.mts';
 
@@ -72,21 +70,6 @@ export function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Confi
   if (found.valid) allRead();
   const ancestor = (commit: string) => { try { git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; } };
   return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
-}
-// The round gate's shadow of follow-up f on pr (tasks.mts roundGate): logs whether each of its review bot threads would start or skip it,
-// and gives the counts its job records. It runs once the worker runs and its count comment is posted, so its reads change no start; a
-// push it cannot read is logged and records none.
-export function shadowGate(repo: string, pr: Pr, f: Extract<Decision, { action: 'follow-up' }>): RoundGate | undefined {
-  if (!('pushed' in f) || f.pushed === undefined || !f.threads?.length) return undefined;
-  try {
-    const judged = roundGate(f.threads, comparedSince(repo, f.pushed, pr.headRefOid));
-    for (const { thread, start } of judged) log(`${repo}#${pr.number}: round gate shadow, follow-up ${f.n}: ${start ? 'would-start' : 'would-skip'} ${thread.url}`);
-    const wouldSkip = judged.filter((j) => !j.start).length;
-    return { wouldStart: judged.length - wouldSkip, wouldSkip };
-  } catch (e) {
-    log(`${repo}#${pr.number}: round gate shadow not read: ${message(e)}`, 'warn');
-    return undefined;
-  }
 }
 // The most files GitHub lists for a comparison; a list that long may be cut.
 const COMPARE_CAP = 300;

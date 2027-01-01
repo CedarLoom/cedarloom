@@ -260,19 +260,6 @@ printf '{"pass":%s,"text":"diagnostic"}\\n' "$1"
   }
 });
 
-test('follow-up: red CI with a conflict starts while the conflict of another pull request that changes the same file is solved', async () => {
-  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, repos: { 'o/a': { path: clone } } }));
-  const conflict = { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: [{ path: 'a.txt' }], changedFiles: 1 };
-  writeFileSync(prs, JSON.stringify([{ ...pr, ...conflict }, { ...pr, ...conflict, number: 11, url: 'https://github.com/o/a/pull/11', headRefName: 'feat/11-x', statusCheckRollup: [] }]));
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'job-11', sessionProvider: provider, repo: 'o/a', pr: 11, followUp: true, conflict: true, branch: 'feat/11-x', head: HEAD, started: new Date().toISOString() }]));
-  const lines: string[] = [];
-  const log = console.log;
-  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  logAt('info');
-  try { await cycle(memory()); } finally { console.log = log; writeFileSync(prs, JSON.stringify([pr])); }
-  assert.ok(lines.includes('o/a#10: follow-up 1 started: CI red: unit; a merge conflict with main'), lines.join('\n'));
-});
-
 test('follow-up: a brief without red CI keeps every browser test with CI', async () => {
   const { brief } = await import('../src/starts/brief.mts');
   const common = { repo: 'o/a', pr: { ...pr, labels: [] }, n: 1, of: 2, reasons: ['changes requested'], texts: [], facts: '', labels: { needsHuman: 'cl:needs-human' }, reviewBots: [], reviewAfter: null };

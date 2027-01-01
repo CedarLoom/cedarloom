@@ -4,27 +4,27 @@ This page of [the plugin](index.md) defines the scorer file: one rubric that a j
 
 ## File
 
-A scorer is the file `<slug>/scorer.md` in a scorers folder: the plugin's `packages/monitor/src/scorers/`, yours or a repository's `.cedarloom/scorers/` ([Rubric scores](../monitor.md#rubric-scores) gives the folders and their order). The slug only names the folder: `name` names the scorer. Two scorers of one `name` in one folder are an error.
+A scorer is the file `<slug>/scorer.md` in a scorers folder: yours or a repository's `.cedarloom/scorers/` ([Rubric scores](../monitor.md#rubric-scores) gives the folders and their order). The slug only names the folder: `name` names the scorer. Two scorers of one `name` in one folder are an error.
 
 The file is front matter between two `---` lines, then the rubric, or nothing where the front matter names a `command`. A rubric scorer:
 
 ```markdown
 ---
 schemaVersion: 1
-name: verbosity
-description: "Whether the run's messages and pull request text are as short as their content allows."
+name: focused
+description: "Whether the run did what the task asked and nothing else."
 scopeMode: task
 labels:
-  - value: concise
+  - value: focused
     score: 1
-    description: "Messages open with the result and hold no recap, offer, hedge or restated heading."
-  - value: bloated
+    description: "Each change serves the task."
+  - value: strayed
     score: 0
-    description: "Long recaps, or text several times longer than its content."
+    description: "It changed or added what nobody asked for."
 passingScore: 0.5
 samplingRate: 100
 ---
-Grade the agent's text to people: its messages, and the pull request, issue and comment bodies it wrote.
+Grade whether the run stayed with its task.
 ```
 
 ## Front matter

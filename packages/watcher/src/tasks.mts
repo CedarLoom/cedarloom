@@ -126,18 +126,6 @@ export function botThreads(comments: ReviewComment[], head: string, compared: (c
   });
 }
 
-// The round gate's shadow of a second or later follow-up (docs/watcher/follow-ups.md#round-gate-shadow): each review bot thread it
-// counts would start it where its line lies within ADDRESS_LINES of a line the last follow-up's push changed in the thread's file
-// (pushed: that push's files, new side), else it would skip. A thread with no line or on the base's side of the diff (left), a file
-// without a patch, or a push not compared (null) would start: the rule skips only what it can judge.
-export function roundGate<T extends { path: string; line: number | null; left?: true }>(threads: T[], pushed: ComparedFile[] | null): { thread: T; start: boolean }[] {
-  return threads.map((thread) => {
-    const file = pushed?.find((f) => f.path === thread.path);
-    const start = pushed === null || thread.line === null || thread.left === true || (file !== undefined && (file.patch === null || changedLines(file.patch, 'new').some((l) => Math.abs(l - thread.line!) <= ADDRESS_LINES)));
-    return { thread, start };
-  });
-}
-
 // The days after a merge within which a commit that reverts it counts.
 export const REVERT_DAYS = 14;
 const DAY = 86_400_000;
@@ -268,7 +256,7 @@ export function fold(events: Event[], origins: Record<string, TaskOrigin> = {}):
     const es = all.filter((e, i) => i > back || (e.event !== 'queued' && e.event !== 'dequeued'));
     const left = es.every((e) => e.event === 'queued' || e.event === 'dequeued') ? es.findLast((e) => e.event === 'dequeued') : undefined;
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs = attributed(ended.map((e): Job => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, inventory: e.inventory ?? null, flow: e.flow ?? null, step: e.step ?? e.kind, risk: RISKS.find((r) => r === e.risk) ?? null, causes: e.causes ?? (e.kind === 'conflict' ? [{ kind: 'conflict', names: [] }] : []), causedBy: null, reviews: e.reviews ?? [], tokens: readAgain(e, ended) ? [] : Array.isArray(e.tokens) ? e.tokens.map((r) => ({ ...r, ...spentIn(e.kind, e.step ?? e.kind, r) })) : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null })));
+    const jobs = attributed(ended.map((e): Job => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, inventory: e.inventory ?? null, flow: e.flow ?? null, step: e.step ?? e.kind, risk: RISKS.find((r) => r === e.risk) ?? null, causes: e.causes ?? (e.kind === 'conflict' ? [{ kind: 'conflict', names: [] }] : []), causedBy: null, reviews: e.reviews ?? [], tokens: readAgain(e, ended) ? [] : Array.isArray(e.tokens) ? e.tokens.map((r) => ({ ...r, ...spentIn(e.kind, e.step ?? e.kind, r) })) : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [] })));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;

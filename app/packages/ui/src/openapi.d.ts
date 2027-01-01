@@ -12016,7 +12016,6 @@ export interface components {
           | 'starts after'
           | 'red branch'
           | 'rate limit'
-          | 'conflict follow-up'
           | 'machine'
           | 'usage'
           | 'worker cap'
@@ -12454,10 +12453,6 @@ export interface components {
         threads: number;
         rate: number;
       }[];
-      roundGate: {
-        threads: number;
-        wouldSkipShare: number;
-      };
       days: {
         /** Format: date */
         day: string;
@@ -18807,7 +18802,6 @@ export interface components {
           | 'starts after'
           | 'red branch'
           | 'rate limit'
-          | 'conflict follow-up'
           | 'machine'
           | 'usage'
           | 'worker cap'
@@ -19245,10 +19239,6 @@ export interface components {
         threads: number;
         rate: number;
       }[];
-      roundGate: {
-        threads: number;
-        wouldSkipShare: number;
-      };
       days: {
         /** Format: date */
         day: string;
