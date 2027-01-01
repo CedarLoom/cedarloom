@@ -3,6 +3,7 @@ import { realpathSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
+import { keepReads } from '../host.mts';
 import { problemLine, problems } from '../repositories.mts';
 import { byUnblocked, forMergeCommand, localSteps, openSteps, type Step, TODO_KINDS } from '../steps.mts';
 import { reads, takeStored } from '../stored.mts';
@@ -45,6 +46,7 @@ function script(steps: Step[]): string {
   ].join('\n');
 }
 async function todo(c: Todo) {
+  keepReads();
   if (c.check) {
     const kind = TODO_KINDS.find((k) => k.id === c.check?.kind);
     if (!kind) throw new Usage(`not a step kind: ${c.check.kind}`);

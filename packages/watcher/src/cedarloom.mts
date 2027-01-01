@@ -7,6 +7,7 @@
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status [--full] | resources [--since <t>] | memory | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | pages <json> | actions --since <t>
+//   | overview --since <t>
 import type { LogLevel } from '@cedarloom/shared/log';
 
 // Each subcommand loads its own module alone, compiled code from the cache: one that only reads loads nothing of the poll (poll/).
@@ -44,6 +45,7 @@ const COMMANDS: Record<string, Command> = {
   clones: { takes: one, run: async ([input = '']) => (await read()).clones(input) },
   pages: { takes: one, run: async ([input = '']) => (await read()).pages(input) },
   actions: { takes: since, run: async ([, from = '']) => (await read()).actions(from) },
+  overview: { takes: since, run: async ([, from = '']) => (await read()).overview(from) },
   poll: { takes: none, run: async () => (await import('./commands/wake.mts')).wakeNow() },
   cap: { takes: (rest) => rest.length === 2, run: async ([entry = '', value = '']) => (await import('./commands/cap.mts')).capCommand(entry, value) },
   queue: { takes: any, run: async (rest) => (await import('./commands/queue.mts')).queueCommand(rest) },
