@@ -1,10 +1,11 @@
 // The ready issues of a repository (pollIssues): the flow runs it queues for them, and the comments on ready issues whose body
 // fails the ready spec (readyComments); and its refine and shape issues (pollLabelRuns), each started as a flow run.
-import { FlowValidationError } from '@cedarloom/config/flow';
+import { FlowValidationError, labelRisk } from '@cedarloom/config/flow';
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { claimAuthors, claimComment, claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
 import { whoseWork } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { needsYes, refineAdded } from './approve-plans.mts';
 import { isTaken, addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
 import { issueLoginAt } from './branch-rules.mts';
 import { labelTimes } from './ends.mts';
@@ -42,15 +43,22 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
 // Where the default trigger refine or shape (role) is on: one flow run of its template (builtin/refine, builtin/shape) per open issue with
 // its label that a person with write access labelled, claimed as a ready issue's flow run is. No ready check applies, since the run
 // writes the issue's text, and the start takes no room: each agent step of the run waits for room as its turn comes (queueFlowSteps).
-// An issue with the refine and the ready label is a ready one, whose own run refines it first; a refine run's step takes its label off.
+// An issue with the refine and the ready label is a ready one, whose own run refines it first, but one whose build waits for the owner's yes
+// (approve-plans.mts), whose text this run writes; a refine run's step takes its label off.
 export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll) {
   const names = labelsOf(repo);
-  const label = names[role], held = [names.session, names.needsHuman, ...(role === 'refine' ? [names.ready] : [])];
+  const label = names[role], held = [names.session, names.needsHuman];
+  const ownRun = (labels: string[]) => {
+    const risk = labelRisk(labels, [names.risk]);
+    const has = (name: string) => labels.some((l) => sameLabel(l, name));
+    return role === 'refine' && has(names.ready) && (has(names.deferred) || risk === null || !needsYes(cfg, risk));
+  };
+  const skipped = (labels: string[]) => ownRun(labels) || labels.some((l) => held.some((name) => sameLabel(l, name)));
   createLabels(repo, [[label, role === 'refine' ? 'A CedarLoom run refines its text, then takes this label off' : 'Shaped by a CedarLoom flow run']], poll);
   const taken = takenIn(repo);
   // shortcut: the newest 100 such issues only; page through gh api once a repository keeps more.
   const issues = takeableIssues(repo, label, cfg, poll)
-    .filter((i) => !taken.has(i.number) && !i.labels.some((l) => held.some((name) => sameLabel(l.name, name))));
+    .filter((i) => !taken.has(i.number) && !skipped(i.labels.map((l) => l.name)));
   if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
   const week = weekHold(poll, repo);
   if (week !== null) return noteHeld(poll, `${repo} ${role} issues`, `held: ${week}`);
@@ -60,12 +68,13 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
   for (const i of issues) {
     const n = i.number, at = `${repo}#${n}`;
     const by = labeler(n, i.updatedAt);
-    if (!trust.labels(by)) { note(poll, at, `no ${role} run: ${label} was added by ${by ?? 'an unknown account'}, ${NO_LABELER}`); continue; }
+    // The label the watcher added itself counts, also where its account's labels do not, as a GitHub App bot's.
+    if (!trust.labels(by) && !(role === 'refine' && refineAdded(repo, n) && isOwnAuthor(by, issueLoginAt(repo, poll), poll.appBot))) { note(poll, at, `no ${role} run: ${label} was added by ${by ?? 'an unknown account'}, ${NO_LABELER}`); continue; }
     // Read again as it starts: its text, author, state and labels now, not those of the listing.
     const item = trackerOf(repo).read(repo, n, true);
     if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || !sameRepo(item.repo, repo)) continue;
     const has = item.labels.map((l) => l.name);
-    if (!has.some((l) => sameLabel(l, label)) || has.some((l) => held.some((name) => sameLabel(l, name)))) continue;
+    if (!has.some((l) => sameLabel(l, label)) || skipped(has)) continue;
     if (!trust.counts(item)) {
       // A bot's text while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
       if (!trust.waits(item)) note(poll, at, `no ${role} run: ${textToOwner(repo, n, item, label, false)}`);

@@ -223,7 +223,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 }
 
 // The default triggers, the default layer's. The label triggers: implement, where the ready label starts flow.default, refine, where
-// the refine label without the ready one starts builtin/refine, and shape, where the shape label starts builtin/shape; the watcher's labelled-issue read starts them (packages/watcher/src/issues.mts), which the worker cap and limits
+// the refine label without the ready one, or with it where the build waits for the owner's yes, starts builtin/refine, and shape, where the shape label starts builtin/shape; the watcher's labelled-issue read starts them (packages/watcher/src/issues.mts), which the worker cap and limits
 // pace, so a layer sets only their switch, flow and activeHours, their event and label coming from labels. The fix triggers: red-main, where
 // a red default branch, and alerts, where a fixable security alert, starts a fix; the poll starts them (packages/watcher/src/select/red.mts,
 // alert-runs.mts) with safety rules of its own, so a layer sets the same three fields, and for alerts waitHours. Where no layer sets the flow of implement, red-main or

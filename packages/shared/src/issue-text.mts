@@ -8,6 +8,11 @@ export const MAX_WORDS = 200;
 // The most Done when items of a ready spec: S and M, and L.
 export const MAX_DONE = 6;
 export const MAX_DONE_L = 8;
+// The last part of a ticket whose owner accepts how it gets built (autonomy.approvePlans), and its most words, counted apart from MAX_WORDS.
+export const BUILD_PART = 'How it will be built';
+export const MAX_PART_WORDS = 150;
+// The part runs to the next heading of its level or above, its group the words below the heading.
+const PART = new RegExp(String.raw`^##[ \t]+${BUILD_PART}[ \t]*$([\s\S]*?)(?=^##?[ \t]|(?![\s\S]))`, 'gim');
 
 // A done item's check: Check: and the command in a code span, the command its first group; it never runs into a further code span.
 export const CHECK = /\bCheck: `([^`\n]*[^`\s][^`\n]*)`/;
@@ -20,6 +25,9 @@ const uncommentedOutsideSpans = (text: string) => {
   const masked = text.replace(/`[^`\n]*`/g, (span) => `\u0000${spans.push(span) - 1}\u0000`);
   return uncommented(masked).replace(/\u0000(\d+)\u0000/g, (_, i: string) => spans[Number(i)] ?? '');
 };
+
+// Whether a body holds that part, outside code and HTML comments.
+export const hasBuildPart = (body: string) => outsideCode(body).match(PART) !== null;
 
 // The items of a text's Done when part (a label or a heading), outside code and HTML comments: an issue's done items or a pull request's done rows.
 export const doneItems = (body: string): string[] => {
@@ -259,7 +267,7 @@ export const startsAfter = (body: string) => {
 };
 
 // The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S, M or L,
-// at most the goal kind's words, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, and each Starts after line with items on it, each a UTC time, a pull request or a ticket.
+// at most the goal kind's words, its How it will be built part apart with its own, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, and each Starts after line with items on it, each a UTC time, a pull request or a ticket.
 export const ready = (body: string): string[] => {
   const problems: string[] = [];
   const text = body.replace(/\r\n?/g, '\n');
@@ -269,8 +277,10 @@ export const ready = (body: string): string[] => {
   const after = startsAfter(text);
   for (const item of after.bad) problems.push(`starts after: ${shown(item)}, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released`);
   if (after.empty) problems.push('starts after: a line with no item (write its items on the line itself, separated by commas)');
-  const count = words(text).length;
+  const count = words(code.replace(PART, ' ')).length;
   if (count > MAX_WORDS) problems.push(`body: ${count} words, over ${MAX_WORDS}`);
+  const how = words([...code.matchAll(PART)].map((m) => m[1]).join('\n')).length;
+  if (how > MAX_PART_WORDS) problems.push(`${BUILD_PART}: ${how} words, over ${MAX_PART_WORDS}`);
   const done = doneItems(text);
   const mostDone = given === 'L' ? MAX_DONE_L : MAX_DONE;
   if (done.length < 1 || done.length > mostDone) problems.push(`done: ${done.length} items, not 1 to ${mostDone}${done.length <= mostDone ? '' : given === 'L' ? ' (cut along independent deliverables or risk classes)' : ` (size L takes up to ${MAX_DONE_L})`}`);

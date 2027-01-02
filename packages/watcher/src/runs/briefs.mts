@@ -14,11 +14,13 @@ import { HOSTS } from '@cedarloom/hosts/registry';
 import type { Picture } from '@cedarloom/providers/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
+import { BUILD_PART, hasBuildPart, MAX_PART_WORDS, MAX_WORDS } from '@cedarloom/shared/issue-text';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { writers } from '@cedarloom/shared/precheck';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Item } from '@cedarloom/contracts/tracker';
+import { needsYes } from '../approve-plans.mts';
 import { type Candidate, committedConfig, type Job, message, note, type Poll, repositoryOf, trackerOf, WORKER_FILES } from '../common.mts';
 import { type IssueTrust, issueTrust, uncounted } from '../issue-trust.mts';
 import { hostedCandidates } from '../model-servers.mts';
@@ -173,12 +175,24 @@ function reviewLines({ state, step, place, occurrence }: AgentStep, how: ReviewH
 
 // What the plugin's own flow-build skill asks beyond how to work and what the brief says anyway, in its place on the frontier grade.
 const FRONTIER_BUILD = 'Build the task in the Thread or Task block below, and nothing else. A stopgap, or an asked-for part left out, is a question for the owner. On a `feat` or `fix` branch, run the gate with `--red-tests`, whose exit 3 judged nothing: note it and go on.';
+// What autonomy.approvePlans adds to a run's briefs, null with never. built: a ticket of the run (items) says how it will be built.
+export type Plans = { built: boolean } | null;
+export const plansOf = (cfg: Resolved, items: { body: string }[]): Plans => (needsYes(cfg, 'critical') ? { built: items.some((i) => hasBuildPart(i.body)) } : null);
+function planLines({ state, step, tree }: Pick<AgentStep, 'state' | 'step' | 'tree'>, plans: Plans): string[] {
+  if (plans === null) return [];
+  if (step.kind === 'skill' && step.skill === 'refine' && runPlan(state).steps.some((s) => s.kind === 'script' && s.script === 'write-ticket')) {
+    return ['', `The ticket's owner accepts how it gets built: end \`ticket.body\` with a last part \`## ${BUILD_PART}\`: approach, files, order and main risk, in at most ${MAX_PART_WORDS} words, which the ${MAX_WORDS} words of the ticket do not count. Write it anew where the ticket has one, with what the Thread's comments ask. Give the other parts of a split none.`];
+  }
+  if (!plans.built || (step.role !== 'spec' && step.role !== 'build')) return [];
+  return ['', `The ticket's part \`## ${BUILD_PART}\` is the way to build it: follow its approach, files and order.${step.role === 'build' && authors(state, step, tree) ? " Name each departure from it in the Risk part of the pull request's text." : ''}`];
+}
+
 // The brief of a worker step's worker: the config facts, the issue's trusted thread (threadOf), the step's skill (none for an instruction step) and text, its write
 // access, the result file its end reads, and the rules of every worker (worker-rules.mts). The skill resolves as the repository's
 // default branch holds it (stepSkill), as a worker of the run can write the worktree's, and comes with its text. hand: the run's hand-off branch (handOffBranch) where the worker starts
 // on it, in a worktree of its provider's, and pushes its commits there. frontier: the worker's model is of that grade (gradeOf), so the
 // brief leaves out how to work. pictures: those of the thread, loaded for the worker or not (loadPictures).
-export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean, hand: string | null = null, outputs: string | null = null, canRead = true, how: ReviewHow = { command: null, others: null }, frontier = false, pictures: Picture[] = []): string {
+export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean, hand: string | null = null, outputs: string | null = null, canRead = true, how: ReviewHow = { command: null, others: null }, frontier = false, pictures: Picture[] = [], plans: Plans = null): string {
   // An instruction step follows its text alone; any other worker step its skill, else the default skill, and its text.
   const skill = step.kind === 'instruction' ? null : stepSkill(step.skill, runStart(state));
   // Read after the plan: an extension approved anew in between ends the run here, before its text reaches a worker.
@@ -244,6 +258,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
     ...(hand !== null && (step.role === 'fix' || step.role === 'recheck') ? ['', `${DATA_LINE} the run's reviewers, each one's last verdict, which this worktree's \`${VERDICTS}\` lacks: read it here.`, '', dataBlock(acceptedVerdicts(state, place).map((v) => JSON.stringify(v)).join('\n'))] : []),
     ...(step.text ? ['', fillText(step.text, state.runId, state, outputs)] : []),
     ...(step.kind === 'instruction' && step.file !== undefined ? ['', fillText(instructionOf(state, step.file), state.runId, state, outputs)] : []),
+    ...planLines({ state, step, tree }, plans),
     ...(round === undefined ? [] : loopBrief(state, step, round)),
     // A loop's review records one verdict for all its reviewers (loopBrief); any other skill without a command reviews its own way.
     ...(round !== undefined && (how.command !== null || (step.kind === 'skill' && OWN_REVIEWS.includes(step.skill))) ? ['', ...howLines(how, 'and take their findings into the one verdict')] : []),

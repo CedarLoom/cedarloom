@@ -60,7 +60,8 @@ const setTickets = (labels: Record<number, string[]>, over: Partial<Tickets> = {
   save({ now: Date.now(), issues: Object.fromEntries(Object.keys(labels).map((n) => [n, { title: `Issue ${n}`, body: SPEC, labels: [], events: [], comments: [], updatedAt: '' }])), ...over });
   for (const [n, names] of Object.entries(labels)) for (const name of [READY, ...names]) label(Number(n), name);
 };
-const configure = (approvePlans: string, flow = {}, maxWorkers = 2) => writeConfig({ maxWorkers, session: provider, sandbox: 'none', autonomy: { level: 'full', approvePlans }, repos: { 'o/a': { workMode: 'active', path: clone } }, flow });
+// The trigger refine is off, so each ticket is asked for with the text it has (approve-plans-refine.test.mts covers it on).
+const configure = (approvePlans: string, flow = {}, maxWorkers = 2) => writeConfig({ maxWorkers, session: provider, sandbox: 'none', autonomy: { level: 'full', approvePlans }, repos: { 'o/a': { workMode: 'active', path: clone } }, flow: { ...flow, triggers: { refine: { enabled: false } } } });
 // A poll, then the runs' advance, which the watcher's loop does on its own.
 const run = async () => {
   const polled = await cycleOnce(dir);

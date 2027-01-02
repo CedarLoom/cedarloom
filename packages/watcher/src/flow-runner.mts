@@ -30,11 +30,11 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { sessionOf } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownerStep, type Poll, readJobs, repositoryOf, type Role, trackerOf, writeJobs } from './common.mts';
-import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, reviewHow, type ReviewHow, threadOf, topLevel } from './runs/briefs.mts';
+import { answered, briefOf, plansOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, reviewHow, type ReviewHow, threadOf, topLevel } from './runs/briefs.mts';
 import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun, unkept } from './runs/end.mts';
-import { type FlowHooks, flowWorktree, isFlowRun, issueHome, lastPush, openFlowRuns, outputsRoot, read, Unread } from './runs/facts.mts';
+import { bodyOf, type FlowHooks, flowWorktree, isFlowRun, issueHome, lastPush, openFlowRuns, outputsRoot, read, Unread } from './runs/facts.mts';
 import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, planStep, running, samePlace, started, targetTree } from './runs/places.mts';
 import { buildWaits, classUnread, readClass, settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
@@ -551,7 +551,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // A worker that may ask gets the folder in any case: its continue reads no other, and the owner's reply may hold a picture.
         if (asks && canRead) mkdirSync(outputs, { recursive: true, mode: 0o700 });
         const home = issueHome(state), pictures = read.thread === null ? [] : loadPictures(trackerOf(home), home, read.thread.replace(/^> ?/gm, ''), canRead ? outputs : null);
-        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage, runPlan(state).risk, step.role ?? '') : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how, gradeOf(cfg.grades, room.candidate) === 'frontier', pictures);
+        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage, runPlan(state).risk, step.role ?? '') : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how, gradeOf(cfg.grades, room.candidate) === 'frontier', pictures, plansOf(cfg, read.items));
       } catch (e) { return failed(e); }
       let pushed = false;
       try {
@@ -607,7 +607,7 @@ export function localSteps(runId: string, cfg: Resolved, hooks: FlowHooks): { st
     excludeIn(p.tree, EXCLUDED);
     clearRun(p.tree);
     recordStart(p);
-    const how = reviewHow(p, cfg, candidates[0]!, 'plain'), brief = briefOf(p, null, '', false, null, null, true, how, gradeOf(cfg.grades, candidates[0]!) === 'frontier');
+    const how = reviewHow(p, cfg, candidates[0]!, 'plain'), brief = briefOf(p, null, '', false, null, null, true, how, gradeOf(cfg.grades, candidates[0]!) === 'frontier', [], plansOf(cfg, [{ body: bodyOf(state) }]));
     writeBrief(p.tree, brief);
     const job = { job: `${runId}-${p.step.id}-${p.occurrence}`, flow: { run: runId, step: p.step.id, occurrence: p.occurrence, ...placeFields(p.place), ...(how.command === null ? {} : { reviewCommand: { against: how.command.against } }) } } as Job & { flow: NonNullable<Job['flow']> };
     return { step: p.step.id, role: isAgentStep(p.step) || p.step.kind === 'merge' ? (p.step.role ?? null) : null, tree: p.tree, brief, candidates, end: (s) => flowStepEnded(job, s, hooks) };

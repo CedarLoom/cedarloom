@@ -13,7 +13,7 @@ import { key, labelsOf, mappedOf, message, note, noteHeld, notes, type Poll, rea
 import type { IssueTrust } from '../issue-trust.mts';
 import { fenced } from '../merge/comments.mts';
 import { busyServers, planServer } from '../model-servers.mts';
-import { filesOf, paths, pick, tier } from '../ready.mts';
+import { awaitsYes, filesOf, paths, pick, tier } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { retryOf } from '../records/retries.mts';
 import { issueHome, openFlowRuns, stackParent } from '../runs/facts.mts';
@@ -206,6 +206,8 @@ function holdSkipped({ repo, home, poll, queued, labelled, ready, issues, waits,
 }
 // The tickets whose owner was asked for the yes at their listed state (askYes), by key.
 const askedFor = new Map<string, string>();
+// The tickets that wait for a refine run, at the listed state whose next read was asked for early, by key.
+const refining = new Map<string, string>();
 // Asks the owner for the yes to the text of each issue that waits for it alone (skipped), and of a blocked one whose text changed since its
 // yes, once per change of the issue. Each is read as its start reads it, and one whose text does not count goes to the owner instead. Gives the
 // issues that wait for the yes.
@@ -223,7 +225,13 @@ function askYes(l: ReadyList, skipped: ReturnType<typeof pick>['skipped'], unacc
         return [];
       }
       if (!trust.counts(item)) { note(poll, at, textToOwner(home, n, item, ready, i.queued !== undefined)); return []; }
-      if (planWaits(home, item, labelRisk(item.labels.map((l) => l.name), [names.risk]), cfg, trust) === null) { again(); return []; }
+      const why = planWaits(home, item, labelRisk(item.labels.map((l) => l.name), [names.risk]), cfg, trust);
+      if (why !== awaitsYes(names.planAccepted)) {
+        // Not the owner's step. Read again at once, but only once per change: a refine run that cannot start yet waits for the usual read.
+        if (why === null || refining.get(at) !== i.updatedAt) again();
+        refining.set(at, i.updatedAt);
+        return [];
+      }
       askedFor.set(at, i.updatedAt);
     } catch (e) {
       again();

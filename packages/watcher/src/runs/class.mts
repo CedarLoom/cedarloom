@@ -55,7 +55,7 @@ function returnWhy(state: RunState, plan: FlowPlan, cfg: Config, risk: Risk | nu
 // the owner's yes to its text (planWaits). Each of a batch is asked for at its own class. returns: the run gives its issues back to their
 // start; a link of a chain and a ticket without a class, which would come back each time, fail it instead. Once a build step ran, none is
 // asked for again, also where the run's class rises.
-export function buildWaits(state: RunState, step: FlowStep, { items, trust }: { items: Item[]; trust: IssueTrust | null }, cfg: Pick<Config, 'autonomy'>, jobs: Job[]): { why: string; returns: boolean } | null {
+export function buildWaits(state: RunState, step: FlowStep, { items, trust }: { items: Item[]; trust: IssueTrust | null }, cfg: Pick<Config, 'autonomy' | 'flow'>, jobs: Job[]): { why: string; returns: boolean } | null {
   if (trust === null || state.trigger !== null || step.writeAccess !== 'workspace' || !needsYes(cfg, 'critical') || labelRunOf(state.branch, state.issue!) !== null) return null;
   const builds = new Set(everyStep(runPlan(state).steps).filter((s) => s.writeAccess === 'workspace').map((s) => s.id));
   if (state.steps.some((s) => builds.has(s.step) && s.endedAt !== null && s.status !== 'skipped') || jobs.some((j) => j.flow?.run === state.runId && builds.has(j.flow.step))) return null;
