@@ -7149,7 +7149,7 @@ msgstr "Die Zeile merge: ask oder die höchste Risikoklasse eines Merges, auf de
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.actions.plans"
-msgstr "Vorgeschlagene Pläne annehmen"
+msgstr "Vorschläge aus Backlog und Wartung annehmen"
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.actions.plans.2"

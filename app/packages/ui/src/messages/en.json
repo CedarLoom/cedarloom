@@ -5620,7 +5620,7 @@
     "ui.schema.autonomy.actions.merge.2": [
       "The merge row: ask, or the highest risk class of a merge that needs no answer of yours."
     ],
-    "ui.schema.autonomy.actions.plans": ["Accept proposed plans"],
+    "ui.schema.autonomy.actions.plans": ["Accept backlog and maintain proposals"],
     "ui.schema.autonomy.actions.plans.2": ["The plans row: one answer, alone or with a block list of plan kinds."],
     "ui.schema.autonomy.actions.plans.3": ["One answer, and a block list of plan kinds."],
     "ui.schema.autonomy.actions.plans.answer": ["The one answer."],

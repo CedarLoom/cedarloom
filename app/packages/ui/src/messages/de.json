@@ -5959,7 +5959,7 @@
     "ui.schema.autonomy.actions.merge.2": [
       "Die Zeile merge: ask oder die höchste Risikoklasse eines Merges, auf den Sie nicht antworten müssen."
     ],
-    "ui.schema.autonomy.actions.plans": ["Vorgeschlagene Pläne annehmen"],
+    "ui.schema.autonomy.actions.plans": ["Vorschläge aus Backlog und Wartung annehmen"],
     "ui.schema.autonomy.actions.plans.2": [
       "Die Zeile plans: eine Antwort, allein oder mit einer Sperrliste von Planarten."
     ],

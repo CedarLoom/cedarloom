@@ -532,7 +532,7 @@ const ACT = [
   ['providerPaths', 'Merges provider changes', 2, [0], 'merge changes to files that decide who is trusted'],
   ['supplyChainPaths', 'Merges update bot changes', 2, [4], 'merge changes to update and release files'],
   ['release', 'Publishes releases and tags', 2, [3], 'publish releases and tags'],
-  ['plans', 'Accepts proposed plans', 2, [7], 'accept proposed plans'],
+  ['plans', 'Accepts backlog and maintain proposals', 2, [7], 'accept backlog and maintain proposals'],
 ];
 const AG = ['Depends on the risk', 'Always counts as critical', 'Only when you allow it'];
 for (const [id, n, g, a, b, c] of ACT) {
@@ -550,7 +550,7 @@ S('sensitivePaths', 'Paths only you merge', 'list', [], 'A change to one of thes
 
 set('auto', 'Rarely needed', { fold: 1 });
 S('autonomy.levels', 'Your own levels', 'info', 'None yet', 'A named set of answers that you can pick as the level. It is made on its own page.');
-for (const [id, n, w] of [['ready', 'Marks issues ready', 'issue classes'], ['dependencies', 'Adds new dependencies', 'packages'], ['dispatch', 'Starts other workflows', 'workflows'], ['configEdits', 'Changes CedarLoom settings', 'settings'], ['release', 'Publishes releases and tags', 'repositories'], ['plans', 'Accepts proposed plans', 'plan kinds']]) {
+for (const [id, n, w] of [['ready', 'Marks issues ready', 'issue classes'], ['dependencies', 'Adds new dependencies', 'packages'], ['dispatch', 'Starts other workflows', 'workflows'], ['configEdits', 'Changes CedarLoom settings', 'settings'], ['release', 'Publishes releases and tags', 'repositories'], ['plans', 'Accepts backlog and maintain proposals', 'plan kinds']]) {
   const d = () => (val(`autonomy.actions.${id}`) === 0 ? [`"${n}" asks every time, so this list changes nothing.`, `autonomy.actions.${id}`] : null);
   S(`autonomy.actions.${id}.allow`, `${n}: only these ${w}`, 'list', [], 'With entries, CedarLoom acts alone only for them. Everything else waits for you.', { in: `autonomy.actions.${id}`, dead: d, ph: `Add: ${w}` });
   S(`autonomy.actions.${id}.block`, `${n}: always ask about these ${w}`, 'list', [], 'For these CedarLoom always waits for you, whatever else is set.', { in: `autonomy.actions.${id}`, loose: 'remove', qb: 'CedarLoom then no longer waits for you there.', dead: d, ph: `Add: ${w}`, pl: 'aop' });

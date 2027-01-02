@@ -7149,7 +7149,7 @@ msgstr "The merge row: ask, or the highest risk class of a merge that needs no a
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.actions.plans"
-msgstr "Accept proposed plans"
+msgstr "Accept backlog and maintain proposals"
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.actions.plans.2"
