@@ -98,7 +98,7 @@ test('refine: a ticket without the part is refined once despite its ready label,
   const [run] = openFlowRuns();
   assert.equal(run?.template, 'builtin/refine');
   await advance();
-  const brief = work(run!.runId, { ticket: { body: `${SPEC}\n${PART}`, risk: 'high' }, parts: [{ id: 'web', title: 'Second part', body: SPEC }] });
+  const brief = work(run.runId, { ticket: { body: `${SPEC}\n${PART}`, risk: 'high' }, parts: [{ id: 'web', title: 'Second part', body: SPEC }] });
   assert.match(brief, /end `ticket\.body` with a last part `## How it will be built`/);
   for (let i = 0; i < 3; i++) await advance();
   await cycleOnce(dir);
@@ -111,7 +111,7 @@ test('refine: a ticket without the part is refined once despite its ready label,
   const [build] = openFlowRuns();
   assert.equal(build?.template, 'builtin/implement');
   await advance();
-  assert.match(work(build!.runId), /`## How it will be built` is the way to build it.*Risk part/);
+  assert.match(work(build.runId), /`## How it will be built` is the way to build it.*Risk part/);
 }));
 
 test('refine: once only, then the text is asked for as it is; with the trigger off or never, no refine label and no brief line', () => withOrigin(async () => {
