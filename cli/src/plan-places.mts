@@ -13,11 +13,15 @@ export type PlanPlace = { repo: string; from: string };
 export async function planPlaces(): Promise<PlanPlace[]> {
   const cfg = resolved();
   const polled = (readPolledPulls()?.known ?? []).filter((repo) => Object.keys(cfg.owners).some((o) => same(o, repo.split('/')[0] ?? '')) && !isLeftAlone(cfg, repo));
-  const repos = [...new Map([...polled, ...namedRepos(cfg)].map((repo) => [repo.toLowerCase(), repo])).values()].sort((a, b) => a.localeCompare(b));
+  // The watcher's spelling wins, as its stored answers are kept under it.
+  const repos = [...new Map([...namedRepos(cfg), ...polled].map((repo) => [repo.toLowerCase(), repo])).values()].sort((a, b) => a.localeCompare(b));
   takeStored(true);
-  const files = new Map(repos.map((repo) => {
+  const files = new Map(repos.flatMap((repo) => {
     const kept = storedAnswer('repository', 'defaultBranch', repo, [repo, ['cedarloom.json']])?.value as { files: (string | null | false)[] } | null | undefined;
-    return [repo, kept?.files[0] || null] as const;
+    const file = kept?.files[0] ?? null;
+    if (file !== false) return [[repo, file] as const];
+    warn(`approve plans: ${repo}: cedarloom.json not read: no text file, or one the host cuts`);
+    return [];
   }));
   const places: PlanPlace[] = [];
   for (const [repo, config] of await configsOf(files)) {

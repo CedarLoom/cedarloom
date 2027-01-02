@@ -193,9 +193,9 @@ By default CedarLoom builds a marked ticket at once. To read how it will be buil
 cedarloom config set autonomy.approvePlans high
 ```
 
-The [app](/guides/see-what-is-going-on) has the same choice in **Settings** as **Approve plans first**, for all projects and for one project: Never, Only critical risk, From high risk, From medium risk or Always. `cedarloom status` names each repository that asks.
+The [app](/guides/see-what-is-going-on) has the same choice in **Settings** as **Approve plans first**, for all projects and for one project: Never, Only critical risk, From high risk, From medium risk or Always. `cedarloom status` names each repository that asks. It asks the host nothing: where only a project's `cedarloom.json` sets the choice and the watcher has not read that file within the last hour, the repository is missing there, so a missing line does not prove that none asks.
 
-**What waits.** A ticket of that risk class or above gets no worker and no build until you accept its text. CedarLoom first adds `## How it will be built` to it, with the approach, the files and the main risk, then comments on the ticket that it waits.
+**What waits.** A ticket of that risk class or above is not built until you accept its text. Where the refine trigger is on, a worker may first add `## How it will be built` to it, with the approach, the files and the main risk. Where it is off, CedarLoom asks about the text as it is. Either way it comments on the ticket that it waits.
 
 **How to answer.**
 
