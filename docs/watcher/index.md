@@ -149,6 +149,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../packages/watcher/sr
   - `host-pauses.json` (until when each host that limited CedarLoom's calls gets none, which its processes share: [Limits](config.md#limits));
   - `kaizen-auto.json` and `kaizen-auto.log` ([Kaizen's own runs](scheduled.md#kaizen-by-itself));
   - `ready.json` (per repository it polls, the ready and queued issues its last [ready read](start-order.md#ready-issues) found, without those a flow run took, with their priority label, Size line, labels, risk class, Goal line, Done when items and the blockers that hold them);
+  - `plan-asks.json` (per issue, a hash of the title and body you were last asked to [accept](start-order.md#your-yes-before-a-build), and when);
   - `ready-comments.json` (per repository, a hash of the body each issue that failed the [ready check](start-order.md#ready-issues) got its comment on);
   - `tasks.jsonl` (the events of each task, from its queue or claim to its pull request's merge or close: [Task records](../monitor.md#task-records));
   - `origins.json` (per task, the title, author, author group, risk, priority and size its issue or pull request names: [Task origins](../monitor.md#task-origins));

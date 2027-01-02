@@ -149,6 +149,7 @@ In a repository in the [work mode](config.md#work-mode) `active`, where the defa
   - One change across two repositories, step by step: [Change two repositories in order](../../site/docs/guides/change-two-repositories.mdx).
   - Each read checks the times again and reads the pull requests (`gh api repos/<owner>/<repo>/pulls/<number>`), tickets and releases of an issue that its labels, its labeler, the ready check and its blockers do not hold already, so the first read after the last item passes, merges, closes or is released picks it: up to 10 minutes after a time or a release.
   - A pull request closed without merging holds the issue for good, and the log says so. A failed read, such as for a number that is no pull request or no ticket or a repository the watcher cannot read, holds only that issue, and the log names the error. Any other item, or a line with no item, fails the ready check. A condition the watcher cannot read, such as outside data, does not belong on the line.
+- **Your yes.** It skips an issue whose text [waits for your yes](#your-yes-before-a-build).
 - **Open pull request.** It does not start an issue that an open pull request of its repository closes, one from a fork apart, and the log says `not started: an open pull request closes it`. The watcher reads this as the issue's turn to start comes, for a picked issue only; the next reads pass over the issue while that pull request is open, so it takes no other issue's room, and it stays out of a batch. A pull request from the branch the issue's own run builds on does not hold it: the run continues that branch.
 - **Order.** Ready issues start in the [start order](#start-order): after every alert fix, follow-up and flow run's skill or instruction step of every repository, before the scheduled runs, after the first entry of your [queue](#queue) and taking turns with the rest of it, those of a repository with nothing in hand first, then by repository priority, then by `cl:p<number>`, the lowest first (no priority label counts as `cl:p2`), then the oldest. A ready read held for room under the worker cap or a limit other than an area's reads again on the next poll, so a slot that frees goes to ready issues before a scheduled run.
 - **Overlap.** Issues that change the same files start in parallel. The pull request that conflicts after another merges gets a [conflict follow-up](follow-ups.md#follow-ups), which merges the default branch in.
@@ -162,6 +163,21 @@ In a repository in the [work mode](config.md#work-mode) `active`, where the defa
   - Where `autonomy.level` covers the issue's risk class (without a risk label, `medium`), a run that ended failed without a pull request, because a step's worker left no result file, stalled or met a GitHub 5xx (`HTTP 500`, as gh prints it), gets one retry first, which goes on from what the run committed. At `"full"` the issue stays open without `cl:needs-human` and, if queued, leaves the queue ([Autonomy](config.md#autonomy)); one whose done checks already pass closes ([Defaults taken](follow-ups.md#defaults-taken)).
   - Remove `cl:needs-human` and add the label again to retry; below `"full"` a queued issue stays queued. A worker that stopped at its usage limit ends no run: the watcher continues it ([Usage limit](#usage-limit)).
   - A job in `jobs.json` that no flow run, pull request or schedule holds ends as failed: the watcher stops its worker and logs why.
+
+## Your yes before a build
+
+With [`autonomy.approvePlans`](config.md#tickets-you-accept-first) set, a ticket of that risk class or above waits until you accept its text, a queued and a stacked one too. Until then it takes no run, slot or worktree.
+
+1. Once no blocker and no `Starts after` line holds the ticket, and a worker has room, the watcher comments on it, once per text. `cedarloom todo` lists it.
+2. You accept its title and body by adding the label `cl:plan-accepted`. The label counts only where it came after that comment, from an account whose ready label counts.
+3. The watcher compares the text at each ready read, at the start and before the first build step. Where the title or body changed, it takes the label off and asks again. A run whose build has not begun then ends and gives the ticket back.
+
+- **No risk label.** The [triage](#triage-and-refine) runs first and gives the ticket back with its class.
+- **Refine.** A refined ticket has a new text, so it waits for your yes after the refine step.
+- **Batches.** A [batch](batch.md) takes accepted tickets only.
+- **Retry.** A retry of the same text needs no new yes.
+- **Riskier than planned.** A build that turns out riskier does not ask again. The `merge` row of your [autonomy](config.md#autonomy) still holds its merge.
+- **Your own triggers.** A flow that a trigger other than `implement` starts on an issue does not wait, but the next flow of its [chain](../workflow.md#flow-chains) does.
 
 ## Triage and refine
 

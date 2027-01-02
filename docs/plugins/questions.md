@@ -36,7 +36,7 @@ An owner question waits as an issue labeled `cl:needs-decision` in the repositor
 | `cl:from-backlog` | an automated backlog run's [plan issue](#plan-issues): nothing changed; accept its items, or close it |
 | `cl:from-maintain` | a maintain run's [plan issue](#plan-issues): nothing changed; accept its items, or close it |
 | `cl:from-improve` | the [plan issue](#plan-issues) of the kaizen improvement step: nothing changed; accept its items, or close it |
-| `cl:plan-accepted` | you accept a [plan issue](#plan-issues): its accepted items are filed as issues; only you set it |
+| `cl:plan-accepted` | you accept a [plan issue](#plan-issues): its accepted items are filed as issues; or a ticket's text, so [its build starts](../watcher/start-order.md#your-yes-before-a-build); only you set it |
 | `cl:uncapped` | lifts the usage caps of its task ([Usage cap](../watcher/start-order.md#stall-and-usage-cap)); only you set it |
 | `cl:hooks-ok` | lets workers start with the hook files the branch changed ([Changed hook files](../watcher/start-order.md#changed-hook-files)); only you set it |
 | `cl:model:<target>`, `cl:effort:<effort>`, `cl:vendor:<agent>` | runs its task on other models than its risk class picks ([Model override](../watcher/start-order.md#model-override)); only you set them |

@@ -4,6 +4,7 @@ import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { actionsOf, autonomyOf, entriesIn } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, ASKS_FROM, AUTONOMY, type Autonomy, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { isObject } from '@cedarloom/shared/is-object';
+import type { Start } from './gates.mts';
 
 // The actions a level of autonomy answers for (docs/watcher/config.md#autonomy). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at medium; every other stop at
@@ -72,7 +73,7 @@ export const mergedRow = (level: string, levels: Record<string, Overrides>, over
   overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(OPT_IN.includes(a) ? 'none' : level as Autonomy) : rowOver(presetRow('none'), levels[level]?.[a]));
 export type Context = [level: string, layers: [path: string, Overrides | undefined][], of?: string, isOwn?: boolean];
 // The autonomy setting of a config file, valid in shape, and its own levels by name.
-export type Setting = { level?: string; levels?: Record<string, Overrides>; actions?: Overrides };
+export type Setting = { level?: string; approvePlans?: Start; levels?: Record<string, Overrides>; actions?: Overrides };
 export const settingOf = (doc: Record<string, unknown> | undefined): Setting => (doc?.['autonomy'] ?? {});
 // The contexts the user config doc resolves rows in: the top level's actions over its level, then those of each owners and repos entry that sets
 // its own autonomy over the level nearest to it, each layer with its path, whose entry it is and whether it is one's own.

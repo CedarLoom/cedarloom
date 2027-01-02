@@ -11,6 +11,7 @@ import { size } from '@cedarloom/shared/issue-text';
 import { sessionOf } from '@cedarloom/shared/order';
 import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { planWaits } from '../approve-plans.mts';
 import { settleHand } from '../batch-command.mts';
 import { type Planned, sizeOfAll } from '../batch.mts';
 import { issueLoginAt } from '../branch-rules.mts';
@@ -112,6 +113,8 @@ function readBatch(s: ReadyStart, item: Item): Fresh {
       const itRisk = ok ? taskRisk(home, it.labels.map((l) => l.name)) : 'critical';
       if (itRisk === 'critical') return [];
       if (pulled(home, m, branchOf(branchStem(null, n), item.title, item.labels.map((l) => l.name)))) { note(poll, ref(m), `not batched with #${n}: an open pull request closes it`); return []; }
+      const wait = planWaits(home, it, itRisk, cfg, trust);
+      if (wait) { note(poll, ref(m), `not batched with #${n}: ${wait}`); return []; }
       // The owner's ready.before steps hold each issue of the batch, as they hold one that starts alone.
       const stop = readyHold(cfg.flow.points.ready.before, { repo, issue: m, title: it.title, labels: it.labels.map((l) => l.name), risk: itRisk, branch: branchOf(branchStem(null, m), it.title, it.labels.map((l) => l.name)) });
       if (stop) { note(poll, ref(m), `not batched with #${n}: ${stop}`); return []; }
@@ -186,6 +189,12 @@ function placeOf(s: ReadyStart, item: Item, freshRisk: Risk, hold: HoldStart): P
     return null;
   }
   const labels = item.labels.map((l) => l.name), branch = asked ?? kept ?? branchOf(branchStem(inside ? null : home, n), item.title, labels);
+  const wait = planWaits(home, item, labelRisk(labels, [labelsOf(home).risk]), cfg, trust);
+  if (wait) {
+    readAgain(s);
+    hold(`not started: ${wait}`);
+    return null;
+  }
   // Read for a picked issue only; a queued one was held by the queue's own read.
   const closer = issue.queued === undefined ? pulled(home, n, branch) : undefined;
   if (closer) {

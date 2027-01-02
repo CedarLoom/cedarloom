@@ -36,7 +36,7 @@ import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
 import { endFlowRun, stopFlowRun, unkept } from './runs/end.mts';
 import { type FlowHooks, flowWorktree, isFlowRun, issueHome, lastPush, openFlowRuns, outputsRoot, read, Unread } from './runs/facts.mts';
 import { type AgentStep, agentStepsOf, branchTree, completedOf, mergeTargets, type Place, placeFields, placeName, placeOf, placeSide, planStep, running, samePlace, started, targetTree } from './runs/places.mts';
-import { classUnread, readClass, settlesFirst, settleTicket } from './runs/class.mts';
+import { buildWaits, classUnread, readClass, settlesFirst, settleTicket } from './runs/class.mts';
 import { instructionOf, readsPr, runPlan } from './runs/plan.mts';
 import { dropHandOff, handOff, handOffBranch, holdHandOff, pushPullRequest } from './runs/push.mts';
 import { loopEnd, nextRound, postAnswers, postFindings, readThreads, roundOf } from './runs/review-loop.mts';
@@ -433,6 +433,8 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     } catch (e) { note(poll, `${state.repo} flow run ${state.runId}`, `its steps were not read, tried again next poll: ${message(e)}`, 'warn'); }
   }
   retireFlowJobs(poll);
+  // The runs a start of this poll gave back (buildWaits), whose other steps start no worker.
+  const returned = new Set<string>();
   for (const p of pending) {
     const { state, step, place, occurrence, tree, asked } = p;
     const runId = state.runId, repo = state.repo ?? '';
@@ -458,6 +460,11 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { noteHeld(poll, at, `${what} waits for its worker: ${message(e)}`, 'start', 'warn'); continue; }
     if (!clone) { noteHeld(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
     const from = clone;
+    const giveBack = (why: string) => {
+      returned.add(runId);
+      appendEvent(runId, { event: 'run.returned', reason: why });
+      endFlowRun(runId, 'done', undefined, hooks);
+    };
     queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, async (held) => {
       // A start held keeps the asked worker's slot, which its continue would take, but for one set aside, which holds none, and the run's own (holdRunSlots), which its step takes.
       const own = state.pr === null && poll.running.has(branchKey(repo, state.branch ?? runId)) ? branchKey(repo, state.branch ?? runId) : null;
@@ -466,6 +473,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         if (own) poll.running.add(own);
         return held(...a);
       };
+      if (returned.has(runId)) return hold(`${what} not started: its run ended`, null);
       // A step of a run whose ticket has no class yet reads or refines it, so it takes the class of a ticket without a label.
       const risk = state.risk ?? (step.writeAccess === 'read-only' ? 'high' : 'critical');
       const fail = (why: string) => {
@@ -482,6 +490,13 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       const read = threadOf(state, cfg, poll.appBot);
       if ('hold' in read) return hold(`${what} waits for its worker: ${read.hold}`);
       if ('fail' in read) return fail(read.fail);
+      let yes: ReturnType<typeof buildWaits>;
+      try { yes = asked ? null : buildWaits(state, step, read, cfg, poll.jobs); } catch (e) { return hold(`${what} waits for its worker: whether its ticket's text is accepted was not read: ${message(e)}`); }
+      if (yes?.returns) {
+        giveBack(yes.why);
+        return hold(`${what} not started: ${yes.why}`, null);
+      }
+      if (yes) return fail(yes.why);
       // The asked worker's own slot is the one its continue takes, as the run's is its step's while no other step of it runs.
       if (asked) poll.running.delete(live(asked));
       if (own && !poll.jobs.some((j) => j.flow?.run === runId && !j.handled && j !== asked && poll.running.has(live(j)))) poll.running.delete(own);
