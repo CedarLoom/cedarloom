@@ -1,0 +1,11 @@
+{
+  "cedarloom-skills": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/mishap-hook.mjs --agent antigravity",
+        "timeout": 15
+      }
+    ]
+  }
+}
