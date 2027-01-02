@@ -7,7 +7,7 @@ import { listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
-import { addLabel, type Config, dropLabel, key, labelsOf, log, message, note, type Poll, readJson, record, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
+import { addLabel, type Config, dropLabel, key, labelsOf, log, message, note, notes, type Poll, readJson, record, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
 import { planWaits } from '../approve-plans.mts';
 import { headOf, toOwner } from '../ends.mts';
 import { type IssueTrust, issueTrust, OUTSIDE, uncounted, UNTRUSTED } from '../issue-trust.mts';
@@ -16,7 +16,7 @@ import { chainGoesOn, flowHooks, unsettled } from '../runs/ended.mts';
 import { batchIssuesOf, isFlowRun, issueHome, openFlowRuns } from '../runs/facts.mts';
 import { startFlowRun } from '../runs/start.mts';
 import { readyHold } from '../start-points.mts';
-import { higher, holdingBlockers, labelRunOf, taskRisk } from './issue-reads.mts';
+import { acceptStep, higher, holdingBlockers, labelRunOf, NO_STEP, takenIn, taskRisk } from './issue-reads.mts';
 
 // A batch issue a chain's next run carries: as read now, with its risk class.
 type Carried = { number: number; title: string; body: string; risk: Risk };
@@ -37,8 +37,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
     const parent = events.length ? reduceRun(runId, events) : null;
     if (parent === null || parent.status !== 'ended' || !sameRepo(parent.repo, repo) || !chainGoesOn(parent)) continue;
     const own = parent.issue!, next = parent.next[0]!, at = `${repo}#${own}`;
-    // The step whose end led to the run's end: only what it filed goes on, from its own start.
-    const last = parent.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!)).at(-1);
+    const last = lastStep(parent);
     const named = last?.filed ?? [own];
     const since = last?.startedAt ?? parent.startedAt ?? '';
     const children = () => listRuns({ only: isFlowRun }).runs.filter((r) => r.parentRunId === parent.runId);
@@ -50,7 +49,11 @@ export function followChains(repo: string, clone: () => string, base: string, cf
       const why = linkRefusal(repo, n, own, since, labels, trust);
       let hold: string | null = null;
       if (typeof why !== 'string') try { hold = linkHold(repo, n, why, cfg, labels.deferred, linkRisk(repo, why, parent), trust); } catch (e) { hold = `not read: ${message(e)}`; }
-      if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`, 'info', ...(hold === awaitsYes(labels.planAccepted) ? ['owner' as const] : [])); continue; }
+      // The owner's step (cedarloom todo), kept while the issue is not read or its refine run goes.
+      const plan = `${repo}#${n} plan`, yes = hold === awaitsYes(labels.planAccepted);
+      if (yes) note(poll, plan, acceptStep(repo, n), 'info', 'owner');
+      else if (why !== 'wait' && notes.get(plan.toLowerCase())?.hold === 'owner') note(poll, plan, NO_STEP);
+      if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`); continue; }
       if (typeof why === 'string') {
         note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${why}`, 'warn');
         if (n === own && [UNTRUSTED, OUTSIDE].includes(why)) refused.push(`#${n}: ${why}`);
@@ -96,17 +99,27 @@ export function followChains(repo: string, clone: () => string, base: string, cf
     } catch (e) { note(poll, at, `flow run ${parent.runId}: its chain's end not settled, tried again next poll: ${message(e)}`, 'warn'); }
   }
 }
+// The step whose end led to run parent's end: only what it filed goes on, from its own start.
+const lastStep = (parent: RunState) => parent.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!)).at(-1);
+// The chains of repo whose run ended and waits for its next runs (followChains).
+const waitingChains = (repo: string): RunState[] => Object.keys(readJson<Record<string, string>>(UNSETTLED, {})).flatMap((runId) => {
+  try {
+    const { events } = readJournal(runId);
+    const s = events.length ? reduceRun(runId, events) : null;
+    return s !== null && s.status === 'ended' && chainGoesOn(s) && sameRepo(s.repo, repo) ? [s] : [];
+  } catch { return []; }
+});
+// The issues a chain's next run of repo is still to start on and no open run holds, by key, each with the class that run has at least (linkRisk).
+export function chainLinks(repo: string): Map<string, Risk> {
+  const chains = waitingChains(repo);
+  if (!chains.length) return new Map();
+  const { runs } = listRuns({ only: isFlowRun }), taken = takenIn(repo);
+  return new Map(chains.flatMap((s) => (lastStep(s)?.filed ?? [s.issue!])
+    .filter((n) => !taken.has(n) && !runs.some((r) => r.parentRunId === s.runId && r.issue === n)).map((n) => [key(repo, n), s.risk ?? 'medium'] as const)));
+}
 // The issues of repo whose chain's run ended and waits for its next runs (followChains): the chain holds their claim, however long a
 // hold keeps the next run waiting.
-export function chainHeld(repo: string): Set<number> {
-  return new Set(Object.keys(readJson<Record<string, string>>(UNSETTLED, {})).flatMap((runId) => {
-    try {
-      const { events } = readJournal(runId);
-      const s = events.length ? reduceRun(runId, events) : null;
-      return s !== null && s.status === 'ended' && chainGoesOn(s) && sameRepo(s.repo, repo) ? [s.issue!, ...(s.batch?.issues ?? [])] : [];
-    } catch { return []; }
-  }));
-}
+export const chainHeld = (repo: string): Set<number> => new Set(waitingChains(repo).flatMap((s) => [s.issue!, ...(s.batch?.issues ?? [])]));
 // A next run's risk class: its issue's (taskRisk), never below chain run parent's, as a worker filed the issue.
 const linkRisk = (repo: string, item: Item, parent: RunState): Risk => higher(taskRisk(repo, item.labels.map((l) => l.name)), parent.risk ?? 'medium');
 // Starts the next flow of chain run parent on issue n of repo, as read now (item), and claims the issue; why, for a comment

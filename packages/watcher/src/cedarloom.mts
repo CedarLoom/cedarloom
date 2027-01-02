@@ -55,6 +55,7 @@ const COMMANDS: Record<string, Command> = {
   tell: { takes: any, run: async (rest) => (await import('./commands/take.mts')).tellCommand(rest) },
   retry: { takes: any, run: async (rest) => (await import('./commands/retry.mts')).retryCommand(rest) },
   gate: { takes: any, run: async (rest) => (await import('./commands/gate.mts')).gateCommand(rest) },
+  plan: { takes: one, run: async ([entry = '']) => (await import('./commands/gate.mts')).planCommand(entry) },
   cancel: { takes: (rest) => one(rest) || (rest.length === 3 && rest[1] === '--job'), run: async ([entry = '', , job]) => (await import('./commands/cancel.mts')).cancelCommand(entry, job) },
   clean: { takes: (rest) => none(rest) || (one(rest) && rest[0] === '--dry-run'), run: async (rest) => { const { cleanNow, cleanPlan } = await import('./commands/clean.mts'); return one(rest) ? { rows: cleanPlan() } : cleanNow(); } },
 };
