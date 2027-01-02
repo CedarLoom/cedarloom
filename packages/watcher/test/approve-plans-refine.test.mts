@@ -76,7 +76,7 @@ function work(runId: string, draft?: object) {
     recordRead(reduceRun(runId, readJournal(runId).events), 'refine', { title, body });
     mkdirSync(join(step!.tree, '.cedarloom'), { recursive: true });
     writeFileSync(join(step!.tree, '.cedarloom', 'draft.json'), JSON.stringify(draft));
-    step!.end({ status: 'done', result: { summary: 'Added how it will be built.', reason: null } });
+    step!.end({ status: 'done', result: { summary: 'Added how it will be built.', reason: null, question: null } });
   }
   assert.equal(step!.tree.startsWith(flowWorktree(runId)), true);
   return step!.brief;
