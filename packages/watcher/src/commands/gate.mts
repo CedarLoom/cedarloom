@@ -87,8 +87,9 @@ export function planCommand(target: string) {
 function answerPlan(target: string, { tracker, n }: Entry, decision: 'approved' | 'rejected', head: string | undefined, reason: string | undefined) {
   const refuse = (why: string) => new Error(`${target}: ${why}`);
   if (process.env['CEDARLOOM_WORKER'] || dispatchedWorker(process.env)) throw refuse("no open gate, and no answer to a plan: this session is a worker, and the answer is the owner's");
-  const plan = readPlan({ tracker, n }), { planAccepted, refine } = labelsOf(tracker);
+  const plan = readPlan({ tracker, n });
   if (typeof plan === 'string') throw refuse(`no open gate and no plan that waits: ${plan}`);
+  const { planAccepted, refine } = labelsOf(tracker);
   const other = () => refuse(`its text is not the one with the hash ${head}: read it again`);
   if (head !== undefined && head !== plan.textHash) throw other();
   if (decision === 'rejected') {

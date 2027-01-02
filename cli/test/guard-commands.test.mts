@@ -72,7 +72,7 @@ const SESSION = [
   'triggers preview', 'triggers test', 'triggers run', 'notify test', 'guard list', 'guard test', 'guard lock', 'run show', 'run list', 'run artifact', 'run log',
 ];
 // The watcher script's own, beside the commands above that the cedarloom command passes on to it.
-const SCRIPT = ['clones', 'end', 'memory', 'pages', 'sensitive'];
+const SCRIPT = ['clones', 'end', 'memory', 'pages', 'plan', 'sensitive'];
 
 // The subcommands a usage text names: the words before the first argument, option or description, each a|b spelled out.
 const named = (row: string) => (row.replace(/ \| /g, '|').split(/ {2}| ?[<[(]| --?[a-z]/)[0] ?? '').split(' ').filter(Boolean)
