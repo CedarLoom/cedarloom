@@ -1701,7 +1701,6 @@
                 "approvePlans": {
                   "title": "Approve plans first",
                   "enum": ["low", "medium", "high", "critical", "never"],
-                  "default": "never",
                   "description": "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none."
                 },
                 "actions": {
@@ -2839,7 +2838,6 @@
                 "approvePlans": {
                   "title": "Approve plans first",
                   "enum": ["low", "medium", "high", "critical", "never"],
-                  "default": "never",
                   "description": "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none."
                 },
                 "actions": {
@@ -3960,8 +3958,8 @@
         "approvePlans": {
           "title": "Approve plans first",
           "enum": ["low", "medium", "high", "critical", "never"],
-          "default": "never",
-          "description": "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none."
+          "description": "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none.",
+          "default": "never"
         },
         "actions": {
           "title": "What runs without asking",

@@ -6,6 +6,7 @@ import { OffOrNumber, OffOrValue } from './off-or-value.tsx';
 import { type SimpleDraft, simpleDraft, simpleValue } from './setting-draft.ts';
 import { isPlans, plansText } from './back-link.tsx';
 import { isLevel, LevelSlider } from './level-slider.tsx';
+import { text } from './message.ts';
 import type { MapDraft } from './setting-map.ts';
 import { MapControl } from './setting-map-control.tsx';
 import type { RiskDraft } from './setting-risk.ts';
@@ -111,7 +112,7 @@ const ModeControl = ({
 // The classes as the choice lists them, from never asking to always.
 const PLANS = ['never', 'critical', 'high', 'medium', 'low'];
 
-// The class from which a ticket's text waits for the owner's yes, which is never where no config sets one.
+// The class from which a ticket's text waits for the owner's yes; not set in an entry that takes what applies above it.
 const PlansControl = ({
   field,
   draft,
@@ -127,8 +128,11 @@ const PlansControl = ({
       {...naming(field)}
       description={field.node.description}
       disabled={disabled}
-      data={PLANS.map((from) => ({ value: from, label: plansText(from) }))}
-      value={typeof held === 'string' ? held : 'never'}
+      data={[
+        ...(held === undefined ? [{ value: '', label: text('ui.settings.none') }] : []),
+        ...PLANS.map((from) => ({ value: from, label: plansText(from) })),
+      ]}
+      value={typeof held === 'string' ? held : ''}
       onChange={(event) => onChange(simpleDraft(field.node, event.currentTarget.value))}
     />
   );

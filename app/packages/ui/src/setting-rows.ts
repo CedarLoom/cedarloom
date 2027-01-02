@@ -265,6 +265,13 @@ const ofOwner = (read: SettingsRead, [, repo = '']: readonly string[], name: str
     : valueAt(read.values.user, [...at, ...name.split('.')]);
 };
 
+// The default of a setting of an entry: the open pull requests and the approved plans of the whole machine hold where an entry sets none.
+const defaultOf = (read: SettingsRead, name: string, node: SettingField['node']): JsonValue | undefined => {
+  const { maxOpenPullRequests, autonomy } = read.schema.properties ?? {};
+  if (name === 'maxOpenPullRequests') return maxOpenPullRequests?.default;
+  return name === 'autonomy.approvePlans' ? autonomy?.properties?.['approvePlans']?.default : node.default;
+};
+
 /** What applies of a setting of the user config or host.json once it is not set: in an owners or repos entry the owner's, then the user config's. */
 export const appliesWithout = (
   read: SettingsRead,
@@ -275,7 +282,8 @@ export const appliesWithout = (
   const own = path.slice(2);
   const isRepo = path[0] === 'repos';
   const owner = isRepo ? ofOwner(read, path, own.join('.')) : undefined;
-  if (own.join('.') !== 'workMode') return owner ?? valueAt(user, own);
+  if (own.join('.') !== 'workMode')
+    return [owner, valueAt(user, own), defaultOf(read, own.join('.'), node)].find((value) => value !== undefined);
   // Without a work mode the watcher polls only a repository with a path.
   return owner ?? (isRepo && valueAt(user, [...path.slice(0, 2), 'path']) !== undefined ? undefined : 'off');
 };
@@ -309,10 +317,6 @@ const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =
   name === 'maxOpenPullRequests'
     ? valueAt(read.values.user, name.split('.'))
     : undefined;
-
-// The default of a setting of an entry: the open pull requests of the whole machine hold where an entry sets none.
-const defaultOf = (read: SettingsRead, name: EntrySetting, node: SettingField['node']): JsonValue | undefined =>
-  name === 'maxOpenPullRequests' ? read.schema.properties?.[name]?.default : node.default;
 
 // What applies of a setting of a repository's `entry` once that no longer sets it: the organization's, then the user config's and the default.
 const entryBack = (

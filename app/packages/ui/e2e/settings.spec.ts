@@ -1690,6 +1690,11 @@ test('project: approve plans first names where its class comes from and writes i
   await row.getByRole('combobox').selectOption('From high risk');
   await expect(row).toContainText('Set here');
   expect(sent).toEqual([{ repo: 'acme/app', setting: 'autonomy.approvePlans', value: 'high' }]);
+  await row.getByRole('combobox').selectOption('Only critical risk');
+  await question(page).getByRole('button', { name: 'Change to Only critical risk' }).click();
+  await expect
+    .poll(() => sent.slice(1))
+    .toEqual([{ repo: 'acme/app', setting: 'autonomy.approvePlans', value: 'critical' }]);
 });
 
 test('autonomy: a stop asked about is not written once the actions changed elsewhere', async ({ page }) => {
