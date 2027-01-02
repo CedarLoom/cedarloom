@@ -1,5 +1,5 @@
 // The open tickets of repositories, each with where it stands and why (docs/watcher/start-order.md#where-each-ticket-stands): `cedarloom tickets`
-// names the watched ones. It reads the issue provider, the open flow runs and the last triage, calls no model and writes nothing.
+// names the watched ones. It reads the issue provider, the open flow runs, the last triage and the plans asked for, calls no model and writes nothing.
 // Usage: node tickets.mts [<owner/repo>...] [--state <state>]... [--json]
 import { parseArgs } from 'node:util';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -13,9 +13,10 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { fromOutside } from '@cedarloom/shared/thread';
 import { TICKET_STATES, type TicketState } from '@cedarloom/shared/ticket-states';
 import { labelRisk } from '@cedarloom/config/flow';
-import { labelsOf, logAt, message, namesOf, repositoryOf, sameLabel, trackerOf, trackersOf } from './common.mts';
+import { buildConfig, waitingPlan, wasAsked } from './approve-plans.mts';
+import { type Config, labelsOf, logAt, message, namesOf, repositoryOf, sameLabel, trackerOf, trackersOf } from './common.mts';
 import { OUTSIDE } from './issue-trust.mts';
-import { blockedBy, buildsOutside, priority, tier } from './ready.mts';
+import { awaitsYes, blockedBy, buildsOutside, priority, tier } from './ready.mts';
 import { holdingBlockers, LABEL_RUNS, takenIn } from './select/issue-reads.mts';
 import { lastTriage, thinStill } from './triage-open.mts';
 
@@ -24,12 +25,13 @@ import { lastTriage, thinStill } from './triage-open.mts';
 export type Ticket = { repo: string; number: number; title: string; url: string; priority: string | null; risk: ReturnType<typeof labelRisk>; held: boolean; state: TicketState; reasons: string[] };
 
 // The state of issue i of home and why, the first that fits: what holds a ready issue goes first, in the order the watcher's pick asks (ready.mts pick).
-// taken: an open flow run holds it; pulls: the open pull requests that build it; missing: what its last triage found open.
-function placed(home: string, i: ListedIssue, { taken, pulls, missing }: { taken: boolean; pulls: number[]; missing: string[] }): Pick<Ticket, 'state' | 'reasons'> {
+// taken: an open flow run holds it; pulls: the open pull requests that build it; missing: what its last triage found open; waits: its text waits for
+// the owner's yes, and no hold is on it.
+function placed(home: string, i: ListedIssue, { taken, pulls, missing, waits }: { taken: boolean; pulls: number[]; missing: string[]; waits: boolean }): Pick<Ticket, 'state' | 'reasons'> {
   const names = labelsOf(home), has = (name: string) => i.labels.some((l) => sameLabel(l.name, name));
   const working = [...(has(names.session) ? [`a worker holds it (${names.session})`] : taken ? ['a flow run holds it'] : []), ...pulls.map((n) => `pull request #${n} is open`)];
   if (working.length) return { state: 'working', reasons: working };
-  const owner = [...(has(names.plan) ? [`it is a plan (${names.plan})`] : []), ...(has(names.decision) ? [`it is a question (${names.decision})`] : []), ...(has(names.needsHuman) ? [`it waits for the owner (${names.needsHuman})`] : []), ...(fromOutside(i.body) ? [OUTSIDE] : [])];
+  const owner = [...(has(names.plan) ? [`it is a plan (${names.plan})`] : []), ...(has(names.decision) ? [`it is a question (${names.decision})`] : []), ...(has(names.needsHuman) ? [`it waits for the owner (${names.needsHuman})`] : []), ...(fromOutside(i.body) ? [OUTSIDE] : []), ...(waits ? [awaitsYes(names.planAccepted)] : [])];
   if (owner.length) return { state: 'owner', reasons: owner };
   if (has(names.deferred)) return { state: 'deferred', reasons: [`it is on hold (${names.deferred})`] };
   if (has(names.ready)) return { state: 'ready', reasons: holdingBlockers(home, i.number).map((b) => blockedBy([b])) };
@@ -44,6 +46,9 @@ const homesOf = (repo: string) => [repo, ...trackersOf(repo).map(([tracker]) => 
 function openTickets(repo: string): (() => Ticket)[] {
   const triaged = lastTriage(repo)?.tickets ?? [];
   const pulls = repositoryOf(repo).pullRequests(repo, { state: 'open', limit: 1000, closes: true });
+  // Read for a ticket whose owner was asked alone.
+  let cfg: Config | undefined;
+  const waits = (home: string, i: ListedIssue) => wasAsked(home, i.number) && typeof waitingPlan(home, i, cfg ??= buildConfig(repo)) !== 'string';
   const closing = pulls.map((p) => ({ n: p.number, issues: p.closes ?? repositoryOf(repo).closingIssues(repo, p.number) }));
   return homesOf(repo).flatMap((home) => {
     const taken = takenIn(home);
@@ -52,7 +57,7 @@ function openTickets(repo: string): (() => Ticket)[] {
     return trackerOf(home).list(home, { state: 'open', limit: 1000 }).sort((a, b) => a.number - b.number).map((i) => () => ({
       repo: home, number: i.number, title: i.title, url: i.url, priority: priority(i.labels),
       risk: labelRisk(i.labels.map((l) => l.name), [labelsOf(home).risk]) ?? null, held: i.labels.some((l) => sameLabel(l.name, labelsOf(home).deferred)),
-      ...placed(home, i, { taken: taken.has(i.number), pulls: building(i.number), missing: thinStill(triaged, home, i) }),
+      ...placed(home, i, { taken: taken.has(i.number), pulls: building(i.number), missing: thinStill(triaged, home, i), waits: waits(home, i) }),
     }));
   });
 }

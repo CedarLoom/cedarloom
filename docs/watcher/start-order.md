@@ -168,12 +168,12 @@ In a repository in the [work mode](config.md#work-mode) `active`, where the defa
 
 With [`autonomy.approvePlans`](config.md#tickets-you-accept-first) set, a ticket of that risk class or above waits until you accept its text, a queued and a stacked one too. Until then it takes no run, slot or worktree.
 
-1. Once no blocker and no `Starts after` line holds the ticket, and a worker has room, the watcher comments on it, once per text, after it has the text [say how it gets built](#how-it-will-be-built). `cedarloom todo` lists it.
-2. You accept its title and body by adding the label `cl:plan-accepted`. The label counts only where it came after that comment, from an account whose ready label counts.
+1. Once no blocker and no `Starts after` line holds the ticket, and a worker has room, the watcher comments on it, once per text, after it has the text [say how it gets built](#how-it-will-be-built). `cedarloom todo` lists it with its text.
+2. You accept its title and body with [`cedarloom gate approve`](../cli/gate.md#plans), which adds the label `cl:plan-accepted`, or by adding the label yourself. The label counts only where it came after that comment, from an account whose ready label counts.
 3. The watcher compares the text at each ready read, at the start and before the first build step. Where the title or body changed, it takes the label off and asks again. A run whose build has not begun then ends and gives the ticket back.
 
 - **No risk label.** The [triage](#triage-and-refine) runs first and gives the ticket back with its class.
-- **Refine.** A refined ticket has a new text, so it waits for your yes after the refine step. To have a waiting plan written again, comment what to change and add the label `cl:refine`: a comment alone starts nothing.
+- **Refine.** A refined ticket has a new text, so it waits for your yes after the refine step. To have a waiting plan written again, run `cedarloom gate reject <ticket> --reason <what to change>`, or comment what to change and add the label `cl:refine`: a comment alone starts nothing.
 - **Split.** Where the refine step splits an idea, the first part waits. The others get `cl:plan`, and each waits for its own yes once you mark it ready.
 - **Batches.** A [batch](batch.md) takes accepted tickets only.
 - **Retry.** A retry of the same text needs no new yes.
@@ -243,7 +243,7 @@ The [triage run](scheduled.md#triage-run) sets the same labels on every open iss
 | State | The ticket |
 |---|---|
 | `working` | has `cl:session`, is held by an open flow run, or an open pull request closes it |
-| `owner` | is a plan (`cl:plan`) or a question (`cl:needs-decision`), has `cl:needs-human`, or holds the [outside line](../plugins/github.md#outside-text) |
+| `owner` | is a plan (`cl:plan`) or a question (`cl:needs-decision`), has `cl:needs-human`, holds the [outside line](../plugins/github.md#outside-text), or [waits for your yes](#your-yes-before-a-build) and is not on hold |
 | `deferred` | has `cl:deferred` |
 | `ready` | has the ready label; the reasons name the issues that block it, and how one was [closed without its work done](#ready-issues) |
 | `refine` | was too thin at its last [triage run](scheduled.md#triage-run) and has not changed since, fails the [ready check](#ready-issues), or has `cl:refine` or `cl:shape`; the reasons name what is missing |

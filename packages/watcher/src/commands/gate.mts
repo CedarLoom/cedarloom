@@ -1,16 +1,18 @@
-// The subcommand gate: the owner's answer at a flow run's gate.
+// The subcommand gate: the owner's answer at a flow run's gate, or to a ticket's plan; and plan, the plan that waits.
 import { parseArgs } from 'node:util';
 import { appendEvent, type GateState, type RunState } from '@cedarloom/flow/journal';
+import { dispatchedWorker } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { buildConfig, type Plan, textHash, waitingPlan, wasAsked } from '../approve-plans.mts';
 import { byline } from '../byline.mts';
-import { readJobs, repositoryOf } from '../common.mts';
+import { addLabel, dropLabel, labelsOf, readJobs, repositoryOf, trackerOf } from '../common.mts';
 import { entryOf, taskKeyOf } from '../queue.mts';
 import { unsandboxed } from '../run-journal.mts';
 import { openFlowRuns } from '../runs/facts.mts';
-import { GATE_USAGE } from './usage.mts';
+import { GATE_USAGE, PLAN_USAGE } from './usage.mts';
 
-// `gate approve|reject <owner/repo#n|KEY-n> [--head <sha>] [--reason <text>]`: the owner resolves an open gate of a task, its issue or pull
+// `gate approve|reject <owner/repo#n|KEY-n> [--head <hash>] [--reason <text>]`: the owner resolves an open gate of a task, its issue or pull
 // request, with gate.resolved bound to the gate's head; the watcher merges an approved head while it is the pull request's head. As the
 // poll looks (poll.mts holder), the newest open flow run that waits on a gate (flow-runner.mts), found by its task or its pull request,
 // comes first: its newest open gate, owner or spec. The owner gate the poll opens for a merge (no step of its own) must be on
@@ -18,7 +20,8 @@ import { GATE_USAGE } from './usage.mts';
 // own (a GitLab issue and merge request) is refused without --head, which then picks the gate. It refuses a task with no open gate, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker
 // that ran outside a sandbox, listed or left after the run started (run-journal.mts unsandboxed): such a worker could write
 // the run journal, so an approval would not be the owner's alone. A flow run with an owner or spec
-// gate fails at its first gate once a worker ran without a sandbox since it started (runs/trust.mts).
+// gate fails at its first gate once a worker ran without a sandbox since it started (runs/trust.mts). A task no open gate holds is answered as a
+// plan that waits (answerPlan).
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
@@ -28,7 +31,7 @@ export function gateCommand(args: string[]) {
   try { parsed = parseArgs({ args: rest, options: { head: { type: 'string' }, reason: { type: 'string' } } }); } catch { throw usage; }
   const { head, reason } = parsed.values;
   const asked = head?.toLowerCase();
-  if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
+  if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, or a plan's text hash, not ${escaped(asked)}`);
   const jobs = readJobs().jobs;
   const decision = verb === 'approve' ? 'approved' : 'rejected';
   const openGates = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open');
@@ -45,7 +48,7 @@ export function gateCommand(args: string[]) {
     else if (asked === undefined || (headed(byPr) && flow && headed(flow))) throw ambiguous;
     else if (headed(byPr)) flow = byPr;
   }
-  if (!flow) throw new Error(`${target}: no open gate`);
+  if (!flow) return answerPlan(target, entry, decision, asked, reason);
   const outside = unsandboxed(jobs, flow.startedAt ?? '');
   if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone`);
   let open = openGates(flow).at(-1)!;
@@ -62,4 +65,43 @@ export function gateCommand(args: string[]) {
   if (asked !== undefined && asked !== open.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${open.headSha}`);
   appendEvent(flow.runId, { event: 'gate.resolved', gateId: open.gateId, decision, actor: 'owner', authenticated: true, headSha: open.headSha, ...(reason === undefined ? {} : { reason }), ...byline(flow.repo) });
   return { task: target, ...(flow.pr === null ? {} : { pr: flow.pr }), run: flow.runId, gate: open.gateId, head: open.headSha, decision };
+}
+
+type Entry = { tracker: string; n: number };
+// The plan of a ticket that waits for the owner's answer, with its title, text and page as they are now, or why none does.
+function readPlan({ tracker, n }: Entry): (Plan & { title: string; text: string; url: string }) | string {
+  if (!wasAsked(tracker, n)) return 'its owner was not asked to accept its text';
+  const item = trackerOf(tracker).read(tracker, n);
+  const plan = item.pullRequest || item.state !== 'OPEN' ? 'it is no open issue' : waitingPlan(tracker, item, buildConfig(tracker));
+  return typeof plan === 'string' ? plan : { title: item.title, text: item.body, url: item.url, ...plan };
+}
+// `plan <owner/repo#n|KEY-n>`: that plan for cedarloom todo; null where none waits.
+export function planCommand(target: string) {
+  const entry = entryOf(target);
+  if (!entry) throw new Error(`usage: cedarloom.mts ${PLAN_USAGE}`);
+  const plan = readPlan(entry);
+  return typeof plan === 'string' ? null : plan;
+}
+// The owner's answer to the plan of a ticket, never a worker's: approved adds the planAccepted label for the text whose hash is head, rejected
+// posts reason as the owner's comment and adds the refine label.
+function answerPlan(target: string, { tracker, n }: Entry, decision: 'approved' | 'rejected', head: string | undefined, reason: string | undefined) {
+  const refuse = (why: string) => new Error(`${target}: ${why}`);
+  if (process.env['CEDARLOOM_WORKER'] || dispatchedWorker(process.env)) throw refuse("no open gate, and no answer to a plan: this session is a worker, and the answer is the owner's");
+  const plan = readPlan({ tracker, n }), { planAccepted, refine } = labelsOf(tracker);
+  if (typeof plan === 'string') throw refuse(`no open gate and no plan that waits: ${plan}`);
+  const other = () => refuse(`its text is not the one with the hash ${head}: read it again`);
+  if (head !== undefined && head !== plan.textHash) throw other();
+  if (decision === 'rejected') {
+    if (!reason?.trim()) throw refuse('to reject a plan, say what to change with --reason');
+    trackerOf(tracker).comment(tracker, n, reason.trim());
+    addLabel(tracker, n, 'issue', refine);
+  } else {
+    if (head === undefined) throw refuse('to approve a plan, name the text you read with --head, its textHash in `cedarloom todo --json`');
+    addLabel(tracker, n, 'issue', planAccepted);
+    // An edit before the label, which the watcher asked about again meanwhile, would count as accepted unread.
+    let same = false;
+    try { same = textHash(trackerOf(tracker).read(tracker, n)) === head; } finally { if (!same) dropLabel(tracker, n, 'issue', planAccepted); }
+    if (!same) throw other();
+  }
+  return { task: target, head: plan.textHash, decision };
 }

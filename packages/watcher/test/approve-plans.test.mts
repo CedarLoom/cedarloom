@@ -82,11 +82,23 @@ test('hold: a ticket of the class waits for the yes, asked for once, listed for 
   const { started, lines } = await run();
   assert.deepEqual([started, openFlowRuns().map((r) => r.issue), asked(2), asked(4)], [[4], [4], 1, 0]);
   assert.ok(lines.includes('o/a#2: not picked: it waits for your yes to its text (cl:plan-accepted)'), lines.join('\n'));
-  assert.ok(lines.some((l) => l.startsWith('o/a#2 ticket: waits for you at https://github.com/o/a/issues/2: accept its text')), lines.join('\n'));
+  assert.ok(lines.some((l) => l.startsWith('o/a#2 plan: waits for you at https://github.com/o/a/issues/2: accept its text')), lines.join('\n'));
   for (const r of openFlowRuns()) stopFlowRun(r.runId);
   await run();
   await run();
   assert.equal(asked(2), 1);
+}));
+
+test('hold: a waiting ticket put on hold is no step of the owner, and is one again once released', () => withOrigin(async () => {
+  configure('high');
+  setTickets({ 2: ['cl:risk:high'] });
+  await run();
+  act(2, (t) => { t.labels.push('cl:deferred'); });
+  const { lines } = await run();
+  assert.ok(lines.includes('o/a#2 plan: it waits for you no more'), lines.join('\n'));
+  act(2, (t) => { t.labels = t.labels.filter((l) => l !== 'cl:deferred'); });
+  const released = (await run()).lines;
+  assert.deepEqual([released.some((l) => l.startsWith('o/a#2 plan: waits for you at')), asked(2)], [true, 1]);
 }));
 
 test('hold: the yes comes after the blockers and before the room, for a queued and a stacked ticket too', () => {

@@ -9,8 +9,9 @@ import type { Item } from '@cedarloom/contracts/tracker';
 import { hasBuildPart } from '@cedarloom/shared/issue-text';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
-import { addLabel, type Config, DIR, dropLabel, edited, key, labelsOf, log, mappedOf, message, readJson, recordsSince, sameLabel, trackerOf, writeJson } from './common.mts';
+import { addLabel, type Config, DIR, dropLabel, edited, key, labelsOf, log, mappedOf, message, QUEUE, readJson, recordsSince, repoConfig, sameLabel, trackerOf, writeJson } from './common.mts';
 import type { IssueTrust } from './issue-trust.mts';
+import { taskKeyOf } from './queue.mts';
 import { awaitsYes } from './ready.mts';
 
 // plan-asks.json: per ticket, by key, the hash of the title and body its owner was last asked to accept, and when by its tracker's clock.
@@ -22,7 +23,8 @@ type Ask = { text?: string; at: string; refined?: number };
 function asks(): Record<string, Ask> {
   try { return readJson<Record<string, Ask>>(ASKS, {}); } catch (e) { throw new Error(`plan-asks.json not read: ${message(e)}`, { cause: e }); }
 }
-const hashOf = ({ title, body }: Pick<Item, 'title' | 'body'>) => createHash('sha256').update(JSON.stringify([title, body.replaceAll('\r\n', '\n')])).digest('hex');
+// The hash of a ticket's text, its title and body, which the owner's answer names.
+export const textHash = ({ title, body }: Pick<Item, 'title' | 'body'>) => createHash('sha256').update(JSON.stringify([title, body.replaceAll('\r\n', '\n')])).digest('hex');
 
 // Whether a build of risk waits for the owner's yes under cfg.
 export const needsYes = (cfg: Pick<Config, 'autonomy'>, risk: Risk) => startsAt(cfg.autonomy.approvePlans, risk);
@@ -46,7 +48,7 @@ function keep(at: string, ask: Ask) {
 function noYes(home: string, item: Pick<Item, 'number' | 'title' | 'body'>, trust: IssueTrust): string | null {
   const { planAccepted } = labelsOf(home), asked = asks()[key(home, item.number)];
   if (asked?.text === undefined) return 'its owner was not asked yet';
-  if (asked.text !== hashOf(item)) return 'its title or body changed since its owner was asked';
+  if (asked.text !== textHash(item)) return 'its title or body changed since its owner was asked';
   const added = trackerOf(home).timeline(home, item.number).findLast((e) => e.event === 'labeled' && e.label !== null && sameLabel(e.label, planAccepted));
   if (!added || !trust.labels(added.actor)) return `${added?.actor ?? 'nobody known'} added it, whose labels do not count`;
   return Date.parse(added.at) >= Date.parse(asked.at) ? null : 'it was added before its owner was asked';
@@ -70,6 +72,30 @@ export function unaccepted(home: string, i: Pick<Item, 'number' | 'title' | 'bod
   return false;
 }
 
+// Whether the refine label of a ticket of home that waits starts a refine run under cfg.
+const refinesAt = (home: string, cfg: Pick<Config, 'flow' | 'sources' | 'workMode'>) => !mappedOf(home) && triggerState(cfg, 'refine').on;
+
+// The plan of ticket item of home, as just read, that waits for its owner's answer: textHash, which the answer names, risk, and when its owner was
+// asked (at); or why none waits.
+export type Plan = { textHash: string; risk: Risk; at: string };
+export function waitingPlan(home: string, item: Pick<Item, 'number' | 'title' | 'body' | 'labels'>, cfg: Pick<Config, 'autonomy' | 'flow' | 'sources' | 'workMode'>): Plan | string {
+  const names = labelsOf(home), at = key(home, item.number), asked = asks()[at], has = (name: string) => item.labels.some((l) => sameLabel(l.name, name));
+  if (asked?.text === undefined) return 'its owner was not asked to accept its text';
+  const risk = labelRisk(item.labels.map((l) => l.name), [names.risk]);
+  if (risk === null || !needsYes(cfg, risk)) return 'its build waits for no yes';
+  const held = [names.planAccepted, names.session, names.needsHuman, names.deferred, ...(refinesAt(home, cfg) ? [names.refine] : [])].find(has);
+  if (held !== undefined) return `it has ${held}`;
+  if (!has(names.ready) && !readJson<string[]>(QUEUE, []).some((e) => taskKeyOf(e) === at)) return `it has no ${names.ready} and is not queued`;
+  const text = textHash(item);
+  return text === asked.text ? { textHash: text, risk, at: asked.at } : 'its title or body changed since its owner was asked, and the watcher asks again';
+}
+// The config a ticket of home builds under, as the default branch of its repository sets it.
+export function buildConfig(home: string): Config {
+  const repo = mappedOf(home)?.repo ?? home, read = repoConfig(repo);
+  if (!read) throw new Error(`${repo}: its default branch was not read`);
+  return read.cfg;
+}
+
 // The tickets planWaits last said wait for a refine run, by key: picked for a build already, so their refine run starts whoever they are
 // assigned to (issues.mts pollLabelRuns).
 export const awaitRefine = new Set<string>();
@@ -81,7 +107,7 @@ export const awaitRefine = new Set<string>();
 // text without the part that says how it will be built.
 export function planWaits(home: string, item: Item, risk: Risk | null, cfg: Pick<Config, 'autonomy' | 'flow' | 'sources' | 'workMode'>, trust: IssueTrust): string | null {
   if (risk === null || !needsYes(cfg, risk)) return null;
-  const n = item.number, { planAccepted } = labelsOf(home), text = hashOf(item);
+  const n = item.number, { planAccepted } = labelsOf(home), text = textHash(item);
   if (item.labels.some((l) => sameLabel(l.name, planAccepted))) {
     const why = noYes(home, item, trust);
     if (why === null) return null;
@@ -89,7 +115,7 @@ export function planWaits(home: string, item: Item, risk: Risk | null, cfg: Pick
     log(`${home}#${n}: ${planAccepted} taken off: ${why}`);
   }
   const at = key(home, n), asked = asks()[at], { refine, session } = labelsOf(home), has = (name: string) => item.labels.some((l) => sameLabel(l.name, name));
-  const refines = !mappedOf(home) && !has(session) && triggerState(cfg, 'refine').on;
+  const refines = !has(session) && refinesAt(home, cfg);
   awaitRefine.delete(at);
   if (refines) {
     const refining = `it waits for a refine run to write how it will be built (${refine})`;

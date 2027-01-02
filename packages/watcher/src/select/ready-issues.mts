@@ -6,7 +6,7 @@ import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
 import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
-import { planWaits, unaccepted, wasAsked } from '../approve-plans.mts';
+import { planWaits, unaccepted, waitingPlan, wasAsked } from '../approve-plans.mts';
 import { handGroups, recordPlan } from '../batch-command.mts';
 import { groupBatches, type Planned } from '../batch.mts';
 import { key, labelsOf, mappedOf, message, note, noteHeld, notes, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
@@ -240,20 +240,20 @@ function askYes(l: ReadyList, skipped: ReturnType<typeof pick>['skipped'], unacc
     return [n];
   });
 }
-// Notes each issue of home whose body fails the ready check, or whose text waits for the owner's yes by the label accept, as the owner's step
-// (cedarloom todo), with its first problem, and ends each such step whose issue passed says waits on it no more.
+// Notes each issue of home whose body fails the ready check, with its first problem (`<issue> ticket`), or whose text waits for the owner's yes by
+// the label accept (`<issue> plan`), as the owner's step (cedarloom todo), and ends each such step whose issue passed says waits on it no more.
 export function readySteps(home: string, failing: ({ number: number; problems: string[] } | { number: number; accept: string })[], passed: (n: number) => boolean, poll: Pick<Poll, 'seen'>) {
-  const at = (n: number) => `${home}#${n} ticket`;
+  const at = (f: (typeof failing)[number]) => `${home}#${f.number} ${'accept' in f ? 'plan' : 'ticket'}`, open = new Set(failing.map((f) => at(f).toLowerCase()));
   for (const f of failing) {
     const { number } = f;
     const url = mappedOf(home) ? '' : ` at ${repositoryOf(home).webUrl(home, { kind: 'issue', number })}`;
-    note(poll, at(number), `waits for you${url}: ${'accept' in f ? `accept its text with the label \`${f.accept}\`` : `its body fails the ready check: ${f.problems[0]}`}`, 'info', 'owner');
+    note(poll, at(f), `waits for you${url}: ${'accept' in f ? `accept its text with the label \`${f.accept}\`` : `its body fails the ready check: ${f.problems[0]}`}`, 'info', 'owner');
   }
   const prefix = `${home}#`.toLowerCase();
   for (const n of notes.values()) {
-    const number = Number(n.key.slice(prefix.length).replace(/ ticket$/, ''));
-    if (n.hold !== 'owner' || !n.key.toLowerCase().startsWith(prefix) || !n.key.endsWith(' ticket') || failing.some((f) => f.number === number) || !passed(number)) continue;
-    note(poll, at(number), 'it waits for you no more');
+    const at = n.key.toLowerCase(), number = at.startsWith(prefix) ? /^(\d+) (?:ticket|plan)$/.exec(at.slice(prefix.length))?.[1] : undefined;
+    if (n.hold !== 'owner' || number === undefined || open.has(at) || !passed(Number(number))) continue;
+    note(poll, n.key, 'it waits for you no more');
   }
 }
 // Reads the ready issues of home and queues the start of each it picks.
@@ -265,8 +265,8 @@ export function pollTracker(input: ReadyInput) {
   const trust = trustOf(l);
   const waitsYes = (n: number) => l.issues.some((i) => i.number === n && unaccepted(l.home, i, l.cfg, trust));
   const limit = readyRoom(l);
-  // Without room no issue is picked, so only a step whose body passes now, and waits for no yes, ends.
-  if (!limit) return readySteps(l.home, [], (n) => gone(n) || l.issues.some((i) => i.number === n && !readyProblems(i.body).length && !waitsYes(n)), l.poll);
+  // Without room no issue is picked, so only a step whose body passes now, and whose text waits for no yes, ends.
+  if (!limit) return readySteps(l.home, [], (n) => gone(n) || l.issues.some((i) => i.number === n && !readyProblems(i.body).length && typeof waitingPlan(l.home, i, l.cfg) === 'string'), l.poll);
   const { poll, at, issues, startOf, prs, ref, waits } = l;
   const c = readCandidates(l, waitsYes);
   const { candidates } = c;
