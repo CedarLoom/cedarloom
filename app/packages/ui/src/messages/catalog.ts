@@ -1009,11 +1009,15 @@ export const MESSAGE_IDS = [
   'ui.inbox.newer-commit',
   'ui.inbox.none',
   'ui.inbox.owner',
+  'ui.inbox.plan-act',
+  'ui.inbox.plan-send',
+  'ui.inbox.plan-words',
   'ui.inbox.proposals',
   'ui.inbox.proposals-failed',
   'ui.inbox.pull',
   'ui.inbox.review',
   'ui.inbox.said',
+  'ui.inbox.text-changed',
   'ui.inventory.empty',
   'ui.inventory.hooks',
   'ui.inventory.lead',
@@ -3575,11 +3579,15 @@ export interface MessagePlaceholders {
   'ui.inbox.newer-commit': 'head';
   'ui.inbox.none': 'picked';
   'ui.inbox.owner': 'owner';
+  'ui.inbox.plan-act': 'choice';
+  'ui.inbox.plan-send': never;
+  'ui.inbox.plan-words': never;
   'ui.inbox.proposals': 'count';
   'ui.inbox.proposals-failed': never;
   'ui.inbox.pull': never;
   'ui.inbox.review': 'findings' | 'rounds';
   'ui.inbox.said': 'given' | 'title';
+  'ui.inbox.text-changed': never;
   'ui.inventory.empty': 'part';
   'ui.inventory.hooks': 'state';
   'ui.inventory.lead': never;

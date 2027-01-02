@@ -372,6 +372,25 @@
   outline: none;
 }
 
+.inbox-plan-text {
+  white-space: pre-wrap;
+}
+
+.inbox-plan-answer,
+.inbox-plan-change {
+  display: grid;
+  gap: var(--cl-space-xs);
+}
+
+.inbox-plan-change button {
+  justify-self: start;
+}
+
+/* The field keeps its place while hidden, so nothing moves as Change opens it. */
+.inbox-plan-change[data-none] {
+  visibility: hidden;
+}
+
 .inbox-links {
   display: flex;
   flex-wrap: wrap;

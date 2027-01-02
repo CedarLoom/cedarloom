@@ -22,6 +22,7 @@ import {
   boxOf,
   placesOf,
   polled,
+  reloadIn,
 } from './fixtures.ts';
 import { unmoved } from './unmoved.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
@@ -1019,5 +1020,110 @@ for (const language of ['en', 'de']) {
     await expect(pane.getByRole('listitem')).toHaveCount(1);
     await accessibleInBoth(page);
     await paneFits(page, pane);
+  });
+}
+
+const PLAN_HASH = 'a'.repeat(64);
+const planStep = {
+  kind: 'plan',
+  target: 'acme/app#7',
+  reason: 'its text waits for your yes, risk high: Add an export',
+  page: 'https://github.com/acme/app/issues/7',
+  title: 'Add an export',
+  text: 'Goal: export the list as CSV.\n\nHow it will be built: one button above the list.',
+  textHash: PLAN_HASH,
+  risk: 'high',
+  at: '2026-11-19T05:10:00.000Z',
+};
+const planAnswerOf = (choice: string, more: Record<string, string> = {}) => ({
+  kind: 'plan',
+  target: 'acme/app#7',
+  head: PLAN_HASH,
+  choice,
+  ...more,
+  title: 'Add an export',
+});
+
+// The Inbox with one waiting plan, whose card is open; `todo` gives the step as it is now.
+const planned = async (page: Page, { todo = () => planStep, refuse }: { todo?: () => object } & Waits = {}) => {
+  const store = heldStore(refuse);
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/todo': () => [200, { steps: [todo()], findings: [] }],
+      ...store.answers,
+    },
+    '/inbox?group=approvals',
+  );
+  const card = page.locator('.inbox-card');
+  await expect(card.getByRole('button', { name: 'Build' })).toBeEnabled();
+  const pass = async (ms: number): Promise<void> => {
+    store.pass(ms);
+    await page.clock.runFor(ms);
+  };
+  return { card, sent: store.sent, pass };
+};
+
+for (const { name, choice } of [
+  { name: 'Build', choice: 'build' },
+  { name: 'Not now', choice: 'hold' },
+]) {
+  test(`a waiting plan shows its text and takes ${name} after 10 seconds`, async ({ page }) => {
+    const { card, sent, pass } = await planned(page);
+    await expect(card.getByRole('heading', { name: 'Add an export' })).toBeVisible();
+    await expect(card.getByText('How it will be built: one button above the list.')).toBeVisible();
+    await expect(card.getByText('High')).toBeVisible();
+    await expect(card.getByRole('link', { name: 'acme/app#7' })).toBeVisible();
+    await card.getByRole('button', { name }).click();
+    await expect(card.getByRole('button', { name: 'Undo' })).toBeEnabled();
+    expect(sent).toEqual([]);
+    await pass(10_000);
+    expect(sent).toEqual([planAnswerOf(choice)]);
+  });
+}
+
+test('a waiting plan opens its field in place and sends the words of a change', async ({ page }) => {
+  const { card, sent, pass } = await planned(page);
+  const build = card.getByRole('button', { name: 'Build' });
+  const before = await boxOf(build);
+  await card.getByRole('button', { name: 'Change' }).click();
+  const field = card.getByRole('textbox', { name: 'What to change' });
+  await expect(field).toBeFocused();
+  expect(await boxOf(build)).toEqual(before);
+  await field.fill('Export as JSON too.');
+  await card.getByRole('button', { name: 'Send' }).click();
+  await expect(card.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await pass(10_000);
+  expect(sent).toEqual([planAnswerOf('change', { words: 'Export as JSON too.' })]);
+});
+
+test('a waiting plan whose text changed says so and shows the new text', async ({ page }) => {
+  let step = planStep;
+  const { card, pass } = await planned(page, { todo: () => step, refuse: () => 'its text is not the one you read' });
+  await card.getByRole('button', { name: 'Build' }).click();
+  step = { ...planStep, text: 'Goal: export the list as JSON.', textHash: 'b'.repeat(64) };
+  await pass(10_000);
+  await expect(card.getByText('The text changed since you saw it. This is the new text.')).toBeVisible();
+  await expect(card.getByText('Goal: export the list as JSON.')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Build' })).toBeEnabled();
+});
+
+for (const language of ['en', 'de']) {
+  test(`a waiting plan fits 390 and 1440 pixels in ${language}`, async ({ page }) => {
+    const { card } = await planned(page);
+    await reloadIn(page, language);
+    const build = { en: 'Build', de: 'Bauen' }[language] ?? '';
+    await expect(card.getByRole('button', { name: build })).toBeVisible();
+    await fits(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.inbox-asks tr[data-row] button').click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByRole('button', { name: build })).toBeVisible();
+    await expect(sheet.getByText({ en: 'High', de: 'Hoch' }[language] ?? '')).toBeVisible();
+    await paneFits(page, sheet);
   });
 }

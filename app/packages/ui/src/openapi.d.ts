@@ -10237,6 +10237,16 @@ export interface components {
             kind: 'question';
             title: string;
           }
+        | {
+            target: string;
+            head: string;
+            /** @enum {string} */
+            choice: 'build' | 'change' | 'hold';
+            words?: string;
+            /** @constant */
+            kind: 'plan';
+            title: string;
+          }
       )[];
       now: boolean;
     };
@@ -10873,6 +10883,10 @@ export interface components {
                 recommended?: boolean;
               }[];
             };
+            title?: string;
+            text?: string;
+            textHash?: string;
+            risk?: string;
             command: string[];
           }
         | {
@@ -10889,6 +10903,10 @@ export interface components {
                 recommended?: boolean;
               }[];
             };
+            title?: string;
+            text?: string;
+            textHash?: string;
+            risk?: string;
             /** Format: uri */
             page: string;
           }
@@ -13456,6 +13474,16 @@ export interface components {
               question: string;
               /** @constant */
               kind: 'question';
+              title: string;
+            }
+          | {
+              target: string;
+              head: string;
+              /** @enum {string} */
+              choice: 'build' | 'change' | 'hold';
+              words?: string;
+              /** @constant */
+              kind: 'plan';
               title: string;
             };
         /** @enum {string} */

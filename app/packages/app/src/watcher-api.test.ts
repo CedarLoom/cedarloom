@@ -1150,6 +1150,28 @@ describe('the held answers', () => {
   });
 });
 
+describe('the held answers to a plan', () => {
+  it('send each choice on a plan as its command, bound to the text seen', async () => {
+    const head = 'a'.repeat(64);
+    const plan = { kind: 'plan', head, title: 'Add an export' };
+    const build = `cedarloom gate approve acme/app#7 --head ${head}`;
+    const change = `cedarloom gate reject acme/app#8 --head ${head} --reason  --as JSON`;
+    const hold = 'cedarloom hold acme/app#9 --json';
+    const { send, ran } = await holding({
+      [build]: 'approved\n',
+      [change]: 'rejected\n',
+      [hold]: JSON.stringify({ changed: true, output: 'held' }),
+    });
+    const answers = [
+      { ...plan, target: 'acme/app#7', choice: 'build' },
+      { ...plan, target: 'acme/app#8', choice: 'change', words: '--as JSON' },
+      { ...plan, target: 'acme/app#9', choice: 'hold' },
+    ];
+    await send('POST', '/api/held', held(answers, true));
+    expect(ran).toEqual([build, change, hold]);
+  });
+});
+
 describe('a change of the held answers', () => {
   it('takes a held answer back for good, and none that was sent', async () => {
     const { send, ran, pass, states } = await holding({ [REJECT]: decided('rejected') });

@@ -20,7 +20,9 @@ const KEY = ['held'];
 
 /** Why an answer kept in this browser was not used, null for any other. */
 export const unusedText = ({ state }: HeldAnswer): string | null =>
-  state === 'commit' || state === 'risk' || state === 'closed' ? text('ui.outbox.unused', { why: state }) : null;
+  state === 'commit' || state === 'risk' || state === 'text' || state === 'closed'
+    ? text('ui.outbox.unused', { why: state })
+    : null;
 
 /** Why an answer did not count: refused by cedarloom, or kept here and not used; null for any other. */
 export const refusedText = (one: HeldAnswer): string | null =>

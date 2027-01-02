@@ -6,7 +6,7 @@ import {
   type OwnerAnswer,
   type Refusal,
 } from '@cedarloom/core';
-import { gateDecide, type Opened, questionAnswer } from '@cedarloom/use-cases';
+import { gateDecide, type Opened, planAnswer, questionAnswer } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { ERRORS } from './api.ts';
@@ -27,18 +27,19 @@ interface Held {
 }
 
 interface Sending {
-  /** Runs once a question's answer was taken or refused, as either changes the steps. */
+  /** Runs once a question's or a plan's answer was taken or refused, as either changes the steps. */
   stale: () => void;
   log: (error: unknown) => void;
 }
 
-// Each command is bound to what the owner saw: it refuses a gate on another head and a question that is not the open one.
+// Each command is bound to what the owner saw: it refuses a gate on another head, a question that is not the open one and
+// a plan whose text changed. Not now binds no text: the ticket waits whatever it says.
 const sendAnswer = async ({ exec }: Machine, answer: OwnerAnswer, stale: () => void): Promise<Opened<string>> => {
   if (answer.kind === 'gate') {
     const decided = await gateDecide(exec, answer);
     return decided.ok ? { ok: true, value: '' } : decided;
   }
-  const said = await questionAnswer(exec, answer);
+  const said = await (answer.kind === 'plan' ? planAnswer(exec, answer) : questionAnswer(exec, answer));
   stale();
   return said;
 };

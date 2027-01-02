@@ -67,7 +67,8 @@ const useDecks = (client: Api, answers: Answers): { decks: Record<Way, WayDeck>;
   return {
     decks: {
       questions: asksOf('questions', [steps]),
-      approvals: asksOf('approvals', [journal], journal.findings),
+      // The plans come with the steps.
+      approvals: asksOf('approvals', [journal, steps], journal.findings),
       steps: asksOf('steps', [steps]),
       // Each problem stands by itself, so a failed read hides none that another one shows.
       problems: { cards: problemCards(attention), complete: allRead(problemReads), reads: problemReads, findings: [] },

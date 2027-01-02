@@ -31,6 +31,17 @@ it('kept answer: an approval goes out for its own commit alone, and never for a 
   expect(fateOf(kept({ ...approval, decision: 'reject' }), gated({ risk: 'critical' }))).toBe('send');
 });
 
+it('kept answer: a plan answer goes out for its own text alone, but for not now', () => {
+  const head = 'a'.repeat(64);
+  const build: OwnerAnswer = { kind: 'plan', target: 'acme/app#7', head, choice: 'build', title: '' };
+  const step = { kind: 'plan', target: 'acme/app#7', reason: '', page: 'https://github.com/acme/app/issues/7' };
+  const waits = (textHash: string) => reads({ steps: { open: [{ ...step, textHash }], readAt: GIVEN + 1 } });
+  expect(fateOf(kept(build), waits(head))).toBe('send');
+  expect(fateOf(kept(build), waits('b'.repeat(64)))).toBe('text');
+  expect(fateOf(kept({ ...build, choice: 'hold' }), waits('b'.repeat(64)))).toBe('send');
+  expect(fateOf(kept(build), reads())).toBe('closed');
+});
+
 it('kept answer: only a whole read made after it was given drops it, any other leaves it to cedarloom', () => {
   expect(fateOf(kept(letter), reads())).toBe('closed');
   expect(fateOf(kept(letter), reads({ steps: { open: [], readAt: null } }))).toBe('send');

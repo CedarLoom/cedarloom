@@ -5,8 +5,11 @@ import { type InboxGroup, type InboxPick, type InboxRow, inboxRows } from './inb
 import type { Step } from './owner-steps.tsx';
 import { stepName } from './row-actions.ts';
 
-/** What the Inbox asks the owner for: an approval, a critical one apart, an answer or a step only the owner can take. */
-export type AskKind = 'critical' | 'question' | 'step' | 'approval';
+/**
+ * What the Inbox asks the owner for: an approval, a critical one apart, an answer, a yes to a ticket's text or a step
+ * only the owner can take.
+ */
+export type AskKind = 'critical' | 'question' | 'step' | 'approval' | 'plan';
 
 /** One entry the owner decides or does: an open owner gate, or an owner step with its row. */
 export interface Ask {
@@ -50,18 +53,32 @@ const reasonOf = ({ group, item }: InboxRow, title: string): string | null => {
   return group === 'owner-issue' || reason === '' || reason === title ? null : reason;
 };
 
+const kindOf = (step: Step | null): AskKind => {
+  if (step?.kind === 'plan') return 'plan';
+  return step?.question === undefined ? 'step' : 'question';
+};
+
+// A plan's own title, else the pull request's, else the row's.
+const titleOf = (
+  { row }: InboxRow,
+  { step, ref, name }: { step: Step | null; ref: string | null; name: string },
+  titles: ReadonlyMap<string, string>,
+): string => step?.title ?? ((ref !== null && titles.get(ref.toLowerCase())) || (row?.title ?? name));
+
 const askOfRow = (row: InboxRow, steps: ReadonlyMap<string, Step>, titles: ReadonlyMap<string, string>): Ask => {
   const name = nameOf(row);
   const step = steps.get(name.toLowerCase()) ?? null;
   const ref = targetOf(name);
-  const title = (ref !== null && titles.get(ref.toLowerCase())) || (row.row?.title ?? name);
+  const kind = kindOf(step);
+  const title = titleOf(row, { step, ref, name }, titles);
   return {
     key: name.toLowerCase(),
-    kind: step?.question === undefined ? 'step' : 'question',
+    kind,
     title,
     ref,
     repo: row.repo,
-    reason: reasonOf(row, title),
+    // A plan's reason names the command its card stands for.
+    reason: kind === 'plan' ? null : reasonOf(row, title),
     since: step?.at ?? null,
     gate: null,
     step,
@@ -117,7 +134,7 @@ export const asksOf = (
 };
 
 const PICKS: Partial<Record<InboxPick, (ask: Ask) => boolean>> = {
-  approvals: ({ gate }) => gate !== null,
+  approvals: ({ gate, kind }) => gate !== null || kind === 'plan',
   questions: ({ kind }) => kind === 'question',
   steps: ({ kind }) => kind === 'step',
 };
@@ -129,9 +146,9 @@ export const picksAsk = (picked: InboxPick | undefined, ask: Ask): boolean =>
 /** Whether an ask can be approved together with others: an approval of low or medium risk. */
 export const inGroup = ({ gate }: Ask): boolean => gate?.risk === 'low' || gate?.risk === 'medium';
 
-const ORDER: readonly AskKind[] = ['critical', 'question', 'approval', 'step'];
+const ORDER: readonly AskKind[] = ['critical', 'question', 'approval', 'plan', 'step'];
 
-/** The asks in the order they show: critical approvals, questions, other approvals, steps, each the oldest first. */
+/** The asks in the order they show: critical approvals, questions, other approvals, plans, steps, each the oldest first. */
 export const arranged = (asks: readonly Ask[]): Ask[] =>
   asks.toSorted(
     (a, b) =>

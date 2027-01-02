@@ -1,28 +1,35 @@
 import { z } from 'zod';
 import { Refusal } from './finding.ts';
 import { GateDecision } from './runs.ts';
-import { QuestionAnswer } from './watcher-control.ts';
+import { PlanAnswer, QuestionAnswer } from './watcher-control.ts';
 
 /** The longest title an answer carries. */
 export const TITLE_LENGTH = 300;
 const Title = z.string().max(TITLE_LENGTH);
 
-/** An answer of the owner: to an owner gate at the head they saw or to a question by its id, with the title they saw. */
+/** An answer of the owner: to an owner gate at the head they saw, to a question by its id or to a plan at the text they saw, with the title they saw. */
 export const OwnerAnswer = z.discriminatedUnion('kind', [
   GateDecision.extend({ kind: z.literal('gate'), title: Title }),
   QuestionAnswer.extend({ kind: z.literal('question'), title: Title }),
+  PlanAnswer.safeExtend({ kind: z.literal('plan'), title: Title }),
 ]);
 export type OwnerAnswer = z.infer<typeof OwnerAnswer>;
 
 type Asked =
   | Pick<Extract<OwnerAnswer, { kind: 'gate' }>, 'kind' | 'repo' | 'pr' | 'head'>
-  | Pick<Extract<OwnerAnswer, { kind: 'question' }>, 'kind' | 'target' | 'question'>;
+  | Pick<Extract<OwnerAnswer, { kind: 'question' }>, 'kind' | 'target' | 'question'>
+  | Pick<Extract<OwnerAnswer, { kind: 'plan' }>, 'kind' | 'target' | 'head'>;
 
-/** What names the gate, with its commit, or the question an answer goes to: one answer to it is held at a time. */
-export const answerId = (asked: Asked): string =>
-  asked.kind === 'gate'
-    ? `gate ${asked.repo}#${String(asked.pr)} ${asked.head}`
-    : `question ${asked.target} ${asked.question}`;
+/**
+ * What names the gate, with its commit, the question or the plan, with its text's hash, an answer goes to: one answer to
+ * it is held at a time.
+ */
+export const answerId = (asked: Asked): string => {
+  if (asked.kind === 'gate') return `gate ${asked.repo}#${String(asked.pr)} ${asked.head}`;
+  return asked.kind === 'question'
+    ? `question ${asked.target} ${asked.question}`
+    : `plan ${asked.target} ${asked.head}`;
+};
 
 /** Answers of one press; with `now` they go out at once, as an approval that was asked a second time. */
 export const AnswersGiven = z.strictObject({ answers: z.array(OwnerAnswer).min(1).max(100), now: z.boolean() });

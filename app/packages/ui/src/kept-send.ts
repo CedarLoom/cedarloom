@@ -29,7 +29,7 @@ const readFor = async (client: Api, kept: readonly KeptAnswer[]): Promise<Reads>
   const [held, journal, todo] = await Promise.all([
     client.GET('/api/held'),
     has('gate') ? client.GET('/api/journal') : null,
-    has('question') ? client.GET('/api/todo') : null,
+    has('question') || has('plan') ? client.GET('/api/todo') : null,
   ]);
   return { held: accepted(held).answers, gates: gatesOf(journal), steps: stepsOf(todo) };
 };

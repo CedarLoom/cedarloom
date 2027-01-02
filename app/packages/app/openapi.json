@@ -244,6 +244,27 @@
                   },
                   "required": ["target", "letter", "question", "kind", "title"],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "target": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}#[1-9][0-9]{0,9}$"
+                        },
+                        { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+                      ]
+                    },
+                    "head": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "choice": { "type": "string", "enum": ["build", "change", "hold"] },
+                    "words": { "type": "string", "minLength": 1, "maxLength": 10000 },
+                    "kind": { "type": "string", "const": "plan" },
+                    "title": { "type": "string", "maxLength": 300 }
+                  },
+                  "required": ["target", "head", "choice", "kind", "title"],
+                  "additionalProperties": false
                 }
               ]
             }
@@ -1649,6 +1670,10 @@
                       "required": ["id", "options"],
                       "additionalProperties": false
                     },
+                    "title": { "type": "string" },
+                    "text": { "type": "string" },
+                    "textHash": { "type": "string" },
+                    "risk": { "type": "string" },
                     "command": { "minItems": 1, "type": "array", "items": { "type": "string" } }
                   },
                   "required": ["kind", "target", "reason", "command"],
@@ -1686,6 +1711,10 @@
                       "required": ["id", "options"],
                       "additionalProperties": false
                     },
+                    "title": { "type": "string" },
+                    "text": { "type": "string" },
+                    "textHash": { "type": "string" },
+                    "risk": { "type": "string" },
                     "page": { "type": "string", "format": "uri" }
                   },
                   "required": ["kind", "target", "reason", "page"],
@@ -7239,6 +7268,27 @@
                         "title": { "type": "string", "maxLength": 300 }
                       },
                       "required": ["target", "letter", "question", "kind", "title"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,20}#[1-9][0-9]{0,9}$"
+                            },
+                            { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+                          ]
+                        },
+                        "head": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                        "choice": { "type": "string", "enum": ["build", "change", "hold"] },
+                        "words": { "type": "string", "minLength": 1, "maxLength": 10000 },
+                        "kind": { "type": "string", "const": "plan" },
+                        "title": { "type": "string", "maxLength": 300 }
+                      },
+                      "required": ["target", "head", "choice", "kind", "title"],
                       "additionalProperties": false
                     }
                   ]
