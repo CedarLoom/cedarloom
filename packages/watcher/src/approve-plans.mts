@@ -15,7 +15,7 @@ import { awaitsYes } from './ready.mts';
 
 // plan-asks.json: per ticket, by key, the hash of the title and body its owner was last asked to accept, and when by its tracker's clock.
 // refined: how often the ticket had been given the refine label once the watcher added it, which it does once, for the part that says how the
-// ticket will be built; text is absent until it asked.
+// ticket will be built, recorded before the label is added; text is absent until it asked.
 const ASKS = join(DIR, 'plan-asks.json');
 type Ask = { text?: string; at: string; refined?: number };
 // An unreadable file throws, so its tickets wait: taken as empty it would ask for each of them again.
@@ -35,9 +35,10 @@ export const refineAdded = (home: string, n: number) => {
   const refined = asks()[key(home, n)]?.refined;
   return refined !== undefined && refineCount(home, n) <= refined;
 };
+// An entry with refined is never dropped: without it the watcher's own label would pass for a person's (parts-repositories.mts).
 function keep(at: string, ask: Ask) {
   const since = recordsSince();
-  edited(ASKS, () => writeJson(ASKS, { ...Object.fromEntries(Object.entries(asks()).filter(([, a]) => a.at >= since)), [at]: ask }));
+  edited(ASKS, () => writeJson(ASKS, { ...Object.fromEntries(Object.entries(asks()).filter(([, a]) => a.refined !== undefined || a.at >= since)), [at]: ask }));
 }
 
 // Why the planAccepted label item carries is no yes to its text as it is, or null where it is one: the text is the one last asked for, and an
@@ -69,6 +70,10 @@ export function unaccepted(home: string, i: Pick<Item, 'number' | 'title' | 'bod
   return false;
 }
 
+// The tickets planWaits last said wait for a refine run, by key: picked for a build already, so their refine run starts whoever they are
+// assigned to (issues.mts pollLabelRuns).
+export const awaitRefine = new Set<string>();
+
 // Why a build of item, a ticket of home as just read whose text counts, waits at risk for the owner's yes, or null where it may start, as one
 // without a class (risk null) does, whose triage comes first. A label
 // that is no yes (noYes) goes, and a text not asked for yet is recorded after one comment. While the trigger refine is on, a ticket of the
@@ -84,19 +89,28 @@ export function planWaits(home: string, item: Item, risk: Risk | null, cfg: Pick
     log(`${home}#${n}: ${planAccepted} taken off: ${why}`);
   }
   const at = key(home, n), asked = asks()[at], { refine, session } = labelsOf(home), has = (name: string) => item.labels.some((l) => sameLabel(l.name, name));
-  if (!mappedOf(home) && !has(session) && triggerState(cfg, 'refine').on) {
+  const refines = !mappedOf(home) && !has(session) && triggerState(cfg, 'refine').on;
+  awaitRefine.delete(at);
+  if (refines) {
     const refining = `it waits for a refine run to write how it will be built (${refine})`;
-    if (has(refine)) return refining;
-    if (asked?.text !== text && !asked?.refined && !hasBuildPart(item.body)) {
-      const refined = refineCount(home, n) + 1;
-      addLabel(home, n, 'issue', refine);
-      keep(at, { ...asked, at: new Date().toISOString(), refined });
+    if (has(refine)) {
+      awaitRefine.add(at);
       return refining;
+    }
+    if (asked?.text !== text && !hasBuildPart(item.body)) {
+      const count = refineCount(home, n);
+      // Fewer than recorded: the label of an earlier try never came on.
+      if (asked?.refined === undefined || count < asked.refined) {
+        keep(at, { ...asked, at: asked?.at ?? new Date().toISOString(), refined: count + 1 });
+        addLabel(home, n, 'issue', refine);
+        awaitRefine.add(at);
+        return refining;
+      }
     }
   }
   if (asked?.text !== text) {
     const tracker = trackerOf(home);
-    tracker.comment(home, n, agentPost(`No build of this ticket starts before you accept its text: its risk class is \`${risk}\`, and \`autonomy.approvePlans\` is \`${cfg.autonomy.approvePlans}\`. To accept its title and body as they are now, add the label \`${planAccepted}\`. Where either changes before the build starts, CedarLoom takes the label off and asks again.`));
+    tracker.comment(home, n, agentPost(`No build of this ticket starts before you accept its text: its risk class is \`${risk}\`, and \`autonomy.approvePlans\` is \`${cfg.autonomy.approvePlans}\`. To accept its title and body as they are now, add the label \`${planAccepted}\`.${refines ? ` To have it written again, comment what to change and add the label \`${refine}\`: a comment alone starts nothing.` : ''} Where either changes before the build starts, CedarLoom takes the label off and asks again.`));
     // By the tracker's clock, which dates the label too: the newest comment's time, which is this one's or later.
     const said = Math.max(...tracker.comments(home, n, false).map((c) => Date.parse(c.at)).filter(Number.isFinite));
     keep(at, { ...asked, text, at: new Date(Number.isFinite(said) ? said : Date.now()).toISOString() });

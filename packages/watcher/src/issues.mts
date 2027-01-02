@@ -5,7 +5,7 @@ import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { claimAuthors, claimComment, claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
 import { whoseWork } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { needsYes, refineAdded } from './approve-plans.mts';
+import { awaitRefine, needsYes, refineAdded } from './approve-plans.mts';
 import { isTaken, addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
 import { issueLoginAt } from './branch-rules.mts';
 import { labelTimes } from './ends.mts';
@@ -57,7 +57,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
   createLabels(repo, [[label, role === 'refine' ? 'A CedarLoom run refines its text, then takes this label off' : 'Shaped by a CedarLoom flow run']], poll);
   const taken = takenIn(repo);
   // shortcut: the newest 100 such issues only; page through gh api once a repository keeps more.
-  const issues = takeableIssues(repo, label, cfg, poll)
+  const issues = takeableIssues(repo, label, cfg, poll, (n) => role === 'refine' && awaitRefine.has(key(repo, n)))
     .filter((i) => !taken.has(i.number) && !skipped(i.labels.map((l) => l.name)));
   if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
   const week = weekHold(poll, repo);
@@ -88,6 +88,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
       noteHeld(poll, at, `no ${role} run: not started: ${e.message}`);
       continue;
     }
+    awaitRefine.delete(key(repo, n));
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no ${role} run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);

@@ -173,7 +173,7 @@ With [`autonomy.approvePlans`](config.md#tickets-you-accept-first) set, a ticket
 3. The watcher compares the text at each ready read, at the start and before the first build step. Where the title or body changed, it takes the label off and asks again. A run whose build has not begun then ends and gives the ticket back.
 
 - **No risk label.** The [triage](#triage-and-refine) runs first and gives the ticket back with its class.
-- **Refine.** A refined ticket has a new text, so it waits for your yes after the refine step. To have a waiting plan written again, comment what to change and add the label `cl:refine`.
+- **Refine.** A refined ticket has a new text, so it waits for your yes after the refine step. To have a waiting plan written again, comment what to change and add the label `cl:refine`: a comment alone starts nothing.
 - **Split.** Where the refine step splits an idea, the first part waits. The others get `cl:plan`, and each waits for its own yes once you mark it ready.
 - **Batches.** A [batch](batch.md) takes accepted tickets only.
 - **Retry.** A retry of the same text needs no new yes.
@@ -184,8 +184,8 @@ With [`autonomy.approvePlans`](config.md#tickets-you-accept-first) set, a ticket
 
 You accept what gets built and how in one text: its last part, `## How it will be built`, names the approach, the files, the order and the main risk in at most 150 words, which the [ready check](#ready-issues) counts apart from the ticket's 200.
 
-- The refine step writes it, at every class, while `approvePlans` is not `never`.
-- Before the watcher asks about a ticket without the part, it adds `cl:refine`, once per ticket, and `builtin/refine` runs despite the ready label. A ticket that still lacks the part after it is asked for as it is.
+- The refine step, that of `builtin/shape` too, writes it, at every class, while `approvePlans` is not `never`.
+- Before the watcher asks about a ticket without the part, it adds `cl:refine`, once per ticket, and `builtin/refine` runs despite the ready label, also on a queued ticket that [`whoseWork`](config.md#several-watchers-on-one-repository) would leave alone. A ticket that still lacks the part after it is asked for as it is.
 - With the trigger `refine` off, on an [outside tracker](#outside-trackers)'s issue, and where a run or a chain already holds the ticket, no label is added and the ticket waits with the text it has.
 - The spec and build steps follow the part, and the pull request's Risk part names each departure from it.
 

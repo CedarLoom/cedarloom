@@ -129,11 +129,14 @@ test('flow draft: step 1 writes fields to the shared draft and step 2 receives t
 test('flow draft builtin/shape split: parts proposed by split reach ready-check, owner approval and file step, and are filed as linked issues with blocked-by edges', async (t) => {
   installShapeSkills(t);
   gh({});
-  const cfg = resolveConfig({ project: null, repo: 'o/r' });
+  const own = resolveConfig({ project: null, repo: 'o/r' }), cfg = { ...own, autonomy: { ...own.autonomy, approvePlans: 'high' as const } };
+  // The steps told to write the part the owner accepts with the ticket.
+  const planned: string[] = [];
   const runStep = async (runId: string, expectedStep: string, act: (step: LocalStep) => Ending) => {
     await advanceFlowRun(runId);
     const step = localSteps(runId, cfg, {})[0]!;
     assert.equal(step?.step, expectedStep);
+    if (step.brief.includes('with a last part `## How it will be built`')) planned.push(step.step);
     const result = act(step);
     step.end(result);
   };
@@ -246,6 +249,7 @@ test('flow draft builtin/shape split: parts proposed by split reach ready-check,
   state = await advanceFlowRun(runId);
   assert.equal(state.outcome, 'done');
   assert.deepEqual(state.steps.at(-1)!.filed, [101, 102]);
+  assert.deepEqual(planned, ['refine']);
 
   // Negative check: an unready split part causes ready-check to reject and end with outcome not-ready.
   const badRunId = startFlowRun(start('builtin/shape', { body: 'Large unready.\n' }), answered);

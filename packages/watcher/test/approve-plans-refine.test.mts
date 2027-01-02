@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ready } from '@cedarloom/shared/issue-text';
@@ -8,7 +8,7 @@ import { cycleOnce, providerForge, watcherState, writeConfig } from './watcher-e
 
 // o/a's tickets, which the fake gh reads and writes: each write is a second after the one before.
 type Ticket = { title: string; body: string; labels: string[]; events: { event: string; label: string; actor: string; at: string }[]; comments: { body: string; at: string }[]; updatedAt: string; createdAt?: string };
-type Tickets = { now: number; issues: Record<string, Ticket> };
+type Tickets = { now: number; refuse?: true; issues: Record<string, Ticket> };
 const { root, dir } = watcherState('approve-plans-refine');
 const file = join(root, 'tickets.json'), fake = join(root, 'tickets.cjs');
 writeFileSync(fake, `const { readFileSync, writeFileSync } = require('node:fs');
@@ -29,6 +29,7 @@ else if (line.startsWith('issue comment')) t.comments.push({ body: readFileSync(
 else if (line.startsWith('issue edit')) { if (args.includes('--title')) t.title = args[args.indexOf('--title') + 1]; t.body = readFileSync(0, 'utf8'); touch(); }
 else if (line.includes('/dependencies/')) {}
 else if (line.includes('-X POST')) {
+  if (s.refuse) process.exit(1);
   const added = args.at(-1).replace('labels[]=', '');
   if (!t.labels.includes(added)) { t.labels.push(added); t.events.push({ event: 'labeled', label: added, actor: 'me', at: touch() }); }
 } else if (line.includes('-X DELETE')) { t.labels = t.labels.filter((l) => l !== decodeURIComponent(args.at(-1).split('/labels/')[1])); touch(); }
@@ -45,6 +46,8 @@ const { advanceFlowRuns, flowWorktree, localSteps, openFlowRuns, stopFlowRun } =
 const { flowHooks } = await import('../src/runs/ended.mts');
 const { defaultConfig, plansOf } = await import('../src/runs/briefs.mts');
 
+const { planWaits, refineAdded } = await import('../src/approve-plans.mts');
+const { trackerOf } = await import('../src/common.mts');
 const { recordRead } = await import('../src/runs/ticket.mts');
 const { appendEvent, readJournal, reduceRun } = await import('@cedarloom/flow/journal');
 const { unsettled } = await import('../src/runs/ended.mts');
@@ -65,7 +68,7 @@ const setTickets = (labels: Record<number, string[]>) => {
   writeFileSync(file, JSON.stringify({ now: Date.now(), issues: Object.fromEntries(Object.keys(labels).map((n) => [n, { title: `Issue ${n}`, body: SPEC, labels: [], events: [], comments: [], updatedAt: '' }])) }));
   for (const [n, names] of Object.entries(labels)) for (const name of [READY, ...names]) label(Number(n), name);
 };
-const configure = (approvePlans: string, triggers = {}) => writeConfig({ maxWorkers: 2, session: provider, sandbox: 'none', autonomy: { level: 'full', approvePlans }, repos: { 'o/a': { workMode: 'active', path: clone } }, flow: { triggers } });
+const configure = (approvePlans: string, triggers = {}, own = {}) => writeConfig({ maxWorkers: 2, session: provider, sandbox: 'none', autonomy: { level: 'full', approvePlans }, repos: { 'o/a': { workMode: 'active', path: clone, ...own } }, flow: { triggers } });
 const asked = (n: number) => ticket(n).comments.filter((c) => c.body.includes('autonomy.approvePlans')).length;
 const advance = () => advanceFlowRuns({ ...flowHooks, appBot: null }, () => {});
 // Ends the one agent step of run runId as a worker that wrote draft would, and gives its brief.
@@ -137,8 +140,30 @@ test('refine: once only, then the text is asked for as it is; with the trigger o
   assert.equal(plansOf(defaultConfig({ configs: new Map() }, 'o/a'), [{ body: PART }]), null);
 }));
 
-test('chain: a part its run filed is refined before its yes, and the chain waits for that run instead of giving the part up', () => withOrigin(async () => {
+test('refine label: the watcher records it as its own before it adds it, tries again where either failed, and keeps the record past 90 days', () => {
   configure('high');
+  setTickets({ 2: ['cl:risk:high'], 3: ['cl:risk:high'] });
+  const cfg = defaultConfig({ configs: new Map() }, 'o/a') as unknown as Parameters<typeof planWaits>[3];
+  const waits = (n: number) => planWaits('o/a', trackerOf('o/a').read('o/a', n, true), 'high', cfg, { labels: () => true, counts: () => true, waits: () => false } as unknown as Parameters<typeof planWaits>[4]);
+  chmodSync(dir, 0o500);
+  try { assert.throws(() => waits(2)); } finally { chmodSync(dir, 0o700); }
+  assert.equal(ticket(2).labels.includes(REFINE), false);
+  const refuse = (on: boolean) => { const { refuse: _, ...s } = read(); writeFileSync(file, JSON.stringify(on ? { ...s, refuse: true } : s)); };
+  refuse(true);
+  assert.throws(() => waits(2));
+  refuse(false);
+  waits(2);
+  assert.deepEqual([ticket(2).labels.includes(REFINE), asked(2), refineAdded('o/a', 2)], [true, 0, true]);
+  const asks = join(dir, 'plan-asks.json'), all = JSON.parse(readFileSync(asks, 'utf8'));
+  for (const a of Object.values<{ at: string }>(all)) a.at = new Date(Date.now() - 91 * 86_400_000).toISOString();
+  writeFileSync(asks, JSON.stringify(all));
+  waits(3);
+  assert.equal(refineAdded('o/a', 2), true);
+});
+
+// With whoseWork mine, as its tickets are assigned to nobody: the chain picked the part, so its refine run starts all the same.
+test('chain: a part its run filed is refined before its yes, and the chain waits for that run instead of giving the part up', () => withOrigin(async () => {
+  configure('high', {}, { whoseWork: 'mine' });
   setTickets({ 2: ['cl:risk:high', 'cl:session'], 3: ['cl:risk:high'] });
   const s = read();
   for (const t of Object.values(s.issues)) t.labels = t.labels.filter((l) => l !== READY);

@@ -180,7 +180,9 @@ export type Plans = { built: boolean } | null;
 export const plansOf = (cfg: Resolved, items: { body: string }[]): Plans => (needsYes(cfg, 'critical') ? { built: items.some((i) => hasBuildPart(i.body)) } : null);
 function planLines({ state, step, tree }: Pick<AgentStep, 'state' | 'step' | 'tree'>, plans: Plans): string[] {
   if (plans === null) return [];
-  if (step.kind === 'skill' && step.skill === 'refine' && runPlan(state).steps.some((s) => s.kind === 'script' && s.script === 'write-ticket')) {
+  const { steps } = runPlan(state), runs = (script: string) => steps.some((s) => s.kind === 'script' && s.script === script);
+  // Where the draft is checked and filed by a worker (builtin/shape), the first refine step alone writes it: the later ones split and file it.
+  if (step.kind === 'skill' && step.skill === 'refine' && (runs('write-ticket') || (runs('ready-check') && steps.find((s) => s.kind === 'skill' && s.skill === 'refine')?.id === step.id))) {
     return ['', `The ticket's owner accepts how it gets built: end \`ticket.body\` with a last part \`## ${BUILD_PART}\`: approach, files, order and main risk, in at most ${MAX_PART_WORDS} words, which the ${MAX_WORDS} words of the ticket do not count. Write it anew where the ticket has one, with what the Thread's comments ask. Give the other parts of a split none.`];
   }
   if (!plans.built || (step.role !== 'spec' && step.role !== 'build')) return [];
