@@ -60,6 +60,20 @@ void test('autonomy: the merge row alone decides what merges, and a project conf
   assert.equal(merge({ autonomy: { level: 'full' } }, { autonomy: { level: 'medium' } }), 'nnaa');
 });
 
+void test('autonomy: approvePlans is the nearest layer\'s, and a project config only starts it earlier', () => {
+  const at = (user: object, project?: object) => { const { autonomy, sources } = resolved(user, project); return [autonomy.approvePlans, sources['autonomy.approvePlans']]; };
+  const from = (approvePlans: string) => ({ autonomy: { approvePlans } });
+  const owner = { owners: { owner: from('medium') } }, repo = { repos: { 'owner/repo': from('never') } };
+  assert.deepEqual(at({}), ['never', 'default']);
+  assert.deepEqual(at({ autonomy: { level: 'full', approvePlans: 'high' } }), ['high', 'user']);
+  assert.deepEqual(at({ ...from('critical'), ...owner }), ['medium', 'owner']);
+  assert.deepEqual(at({ ...from('critical'), ...owner, ...repo }), ['never', 'local']);
+  assert.deepEqual(at(repo, from('critical')), ['critical', 'project']);
+  assert.deepEqual(at(from('high'), from('low')), ['low', 'project']);
+  for (const looser of ['critical', 'never', 'high']) assert.deepEqual(at(from('high'), from(looser)), ['high', 'user'], looser);
+  for (const layers of [[from('none')], [{ owners: { owner: from('none') } }], [{ repos: { 'owner/repo': from('none') } }], [{}, from('none')]] as [object, object?][]) assert.throws(() => resolved(...layers), /autonomy\.approvePlans: must be one of low, medium, high, critical, never/);
+});
+
 void test('autonomy: an action judged at one risk takes one answer in every scope, alone or beside its lists', () => {
   const block = [{ workflow: 'deploy.yml' }];
   const at = (user: object, project?: object) => { const { answers, scopes } = resolved(user, project); return [answers.removals.critical, answers.dispatch.critical, scopes.dispatch.block]; };

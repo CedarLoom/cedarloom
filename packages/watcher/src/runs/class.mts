@@ -3,15 +3,19 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type FlowStep, FlowValidationError, labelRisk, whenOf } from '@cedarloom/config/flow';
+import { everyStep, type FlowStep, FlowValidationError, labelRisk, whenOf } from '@cedarloom/config/flow';
+import type { Item } from '@cedarloom/contracts/tracker';
 import type { FlowPlan } from '@cedarloom/flow/flow-plan';
 import { appendEvent, recordArtifact, type RunState } from '@cedarloom/flow/journal';
 import { writers } from '@cedarloom/shared/precheck';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Config, labelsOf, log, message, repoConfig, repositoryOf, sameLabel, trackerOf } from '../common.mts';
-import { issueTrust } from '../issue-trust.mts';
+import { type Config, type Job, labelsOf, log, message, repoConfig, repositoryOf, sameLabel, trackerOf } from '../common.mts';
+import { needsYes, planWaits } from '../approve-plans.mts';
+import { type IssueTrust, issueTrust } from '../issue-trust.mts';
+import { awaitsYes } from '../ready.mts';
 import { bodyOf, type FlowHooks, ISSUE_BODY, issueHome, runStart, startedOf } from './facts.mts';
-import { pickAt, pickFlow } from './plan.mts';
+import { higher, labelRunOf } from '../select/issue-reads.mts';
+import { pickAt, pickFlow, runPlan } from './plan.mts';
 
 // Whether a ready ticket started the run alone, at its template's entry, so the implement trigger's flow is picked for it (plan.mts pickReadyFlow).
 const startedReady = (state: RunState) => state.trigger === null && state.chainOf === null && state.chainDepth === 0 && state.entry === null && state.batch === null;
@@ -29,21 +33,39 @@ function otherFlow(state: RunState, cfg: Config, risk: Risk, now: string[]): str
   }
 }
 // Why the run gives its ticket back to its start instead of building it, or null: with the class its triage set or the text its refine step
-// wrote, otherFlow builds it, or flow.batch may group it. Only a run that a ready ticket started alone goes back, and only where the ticket's
+// wrote, otherFlow builds it, its build waits for the owner's yes (approve-plans.mts), or flow.batch may group it. Only a run that a ready ticket started alone goes back, and only where the ticket's
 // labels gained the class or lost the refine label since, so the next start finds nothing left to go back for: where no flow can be picked, it
 // holds the ticket and says why. A ticket whose class is off again after the triage would come back each time: where otherFlow builds work of the
-// run's class, the run ends failed (FlowValidationError).
+// run's class or its build waits for the yes, the run ends failed (FlowValidationError).
 function returnWhy(state: RunState, plan: FlowPlan, cfg: Config, risk: Risk | null, now: string[]): string | null {
   const { labels: before, stack } = runStart(state), names = labelsOf(issueHome(state));
   const classed = labelRisk(before, [names.risk]) === null;
   const refined = before.some((l) => sameLabel(l, names.refine)) && !now.some((l) => sameLabel(l, names.refine));
   if ((!classed && !refined) || !startedReady(state)) return null;
   if (risk === null) {
-    const other = classed && plan.steps.some((s) => s.kind === 'script' && s.script === 'triage') ? otherFlow(state, cfg, state.risk ?? 'critical', now) : null;
+    const as = state.risk ?? 'critical';
+    const other = classed && plan.steps.some((s) => s.kind === 'script' && s.script === 'triage') ? otherFlow(state, cfg, as, now) ?? (needsYes(cfg, as) ? awaitsYes(names.planAccepted) : null) : null;
     if (other !== null) throw new FlowValidationError(`the ticket has no risk label after its triage, and ${other}`);
     return null;
   }
-  return otherFlow(state, cfg, risk, now) ?? (cfg.flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null);
+  return otherFlow(state, cfg, risk, now) ?? (needsYes(cfg, risk) ? awaitsYes(names.planAccepted) : null) ?? (cfg.flow.batch.enabled && risk !== 'critical' && state.tracker === null && !state.queued && !state.retry && stack === null ? 'flow.batch may group it with other tickets' : null);
+}
+
+// Why the run's first build step, step, starts no worker, or null where it does: an issue the run builds, as its brief quotes it (items), waits for
+// the owner's yes to its text (planWaits). Each of a batch is asked for at its own class. returns: the run gives its issues back to their
+// start; a link of a chain and a ticket without a class, which would come back each time, fail it instead. Once a build step ran, none is
+// asked for again, also where the run's class rises.
+export function buildWaits(state: RunState, step: FlowStep, { items, trust }: { items: Item[]; trust: IssueTrust | null }, cfg: Pick<Config, 'autonomy'>, jobs: Job[]): { why: string; returns: boolean } | null {
+  if (trust === null || state.trigger !== null || step.writeAccess !== 'workspace' || !needsYes(cfg, 'critical') || labelRunOf(state.branch, state.issue!) !== null) return null;
+  const builds = new Set(everyStep(runPlan(state).steps).filter((s) => s.writeAccess === 'workspace').map((s) => s.id));
+  if (state.steps.some((s) => builds.has(s.step) && s.endedAt !== null && s.status !== 'skipped') || jobs.some((j) => j.flow?.run === state.runId && builds.has(j.flow.step))) return null;
+  const home = issueHome(state);
+  const waiting = items.flatMap((item) => {
+    const own = labelRisk(item.labels.map((l) => l.name), [labelsOf(home).risk]), run = state.risk ?? 'critical';
+    const why = planWaits(home, item, own === null ? run : state.batch === null ? higher(run, own) : own, cfg, trust);
+    return why === null ? [] : [{ why: `#${item.number}: ${why}`, returns: own !== null }];
+  });
+  return waiting.length ? { why: waiting.map((w) => w.why).join('; '), returns: state.chainDepth === 0 && waiting.every((w) => w.returns) } : null;
 }
 
 // The runs whose class this watcher read at their ticket (settleTicket, readClass).

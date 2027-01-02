@@ -18,8 +18,9 @@ import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { writers } from '@cedarloom/shared/precheck';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
+import type { Item } from '@cedarloom/contracts/tracker';
 import { type Candidate, committedConfig, type Job, message, note, type Poll, repositoryOf, trackerOf, WORKER_FILES } from '../common.mts';
-import { issueTrust, uncounted } from '../issue-trust.mts';
+import { type IssueTrust, issueTrust, uncounted } from '../issue-trust.mts';
 import { hostedCandidates } from '../model-servers.mts';
 import { refOf } from '../queue.mts';
 import { threadText } from '../ready.mts';
@@ -355,23 +356,24 @@ export function answered(job: Job, state: RunState, poll: Poll, repos: [string, 
 
 // The trusted thread of the run's issue (ready.mts threadText) as its step starts, null for a run without one. An issue whose text
 // does not count fails the step: none of it reaches a brief. A read that fails, or a bot's text while the GitHub App bot
-// login is unread (it may be the App's), holds the step for the next poll. ticket: the text of the run's own issue in it.
-export function threadOf(state: RunState, cfg: Resolved, appBot: string | null | undefined): { thread: string | null; ticket?: TicketText | undefined } | { hold: string } | { fail: string } {
-  if (state.issue === null) return { thread: null };
+// login is unread (it may be the App's), holds the step for the next poll. ticket: the text of the run's own issue in it; items: each issue as read for it.
+export function threadOf(state: RunState, cfg: Resolved, appBot: string | null | undefined): { thread: string | null; ticket?: TicketText | undefined; items: Item[]; trust: IssueTrust | null } | { hold: string } | { fail: string } {
+  if (state.issue === null) return { thread: null, items: [], trust: null };
   const repo = state.repo ?? '', home = issueHome(state);
   try {
     const trust = issueTrust({ repo, home, cfg, appBot, writes: writers((login) => repositoryOf(repo).permission(repo, login)), started: startedText(state) });
-    const threads: string[] = [];
+    const threads: string[] = [], items: Item[] = [];
     let ticket: TicketText | undefined;
     for (const n of issuesOf(state)) {
       const item = trackerOf(home).read(home, n, true);
       if (trust.waits(item)) return { hold: 'a bot wrote or edited its issue, and the GitHub App bot login was not read this poll' };
       if (!trust.counts(item)) return { fail: `the text of its issue does not count: ${uncounted(item)}${state.batch === null ? '' : ` (${refOf(home, n, state.key)})`}` };
+      items.push(item);
       ticket ??= { title: item.title, body: item.body };
       const text = threadText(item, trackerOf(home).comments(home, n, false), trust.counts);
       threads.push(state.batch === null ? text : `Issue ${refOf(home, n, state.key)} of the batch:\n\n${text}`);
     }
-    return { thread: threads.join('\n\n'), ticket };
+    return { thread: threads.join('\n\n'), ticket, items, trust };
   } catch (e) { return { hold: `its issue was not read: ${message(e)}` }; }
 }
 

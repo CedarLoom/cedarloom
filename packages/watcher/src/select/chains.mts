@@ -8,9 +8,10 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { addLabel, type Config, dropLabel, key, labelsOf, log, message, note, type Poll, readJson, record, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
+import { planWaits } from '../approve-plans.mts';
 import { headOf, toOwner } from '../ends.mts';
 import { type IssueTrust, issueTrust, OUTSIDE, uncounted, UNTRUSTED } from '../issue-trust.mts';
-import { blockedBy, branchOf, branchStem } from '../ready.mts';
+import { awaitsYes, blockedBy, branchOf, branchStem } from '../ready.mts';
 import { chainGoesOn, flowHooks, unsettled } from '../runs/ended.mts';
 import { batchIssuesOf, isFlowRun, issueHome, openFlowRuns } from '../runs/facts.mts';
 import { startFlowRun } from '../runs/start.mts';
@@ -25,7 +26,7 @@ type Carried = { number: number; title: string; body: string; risk: Risk };
 // A named issue must be the run's own, or an open issue of repo created since that last step started; it is read again, its text
 // must count (issue-trust.mts), no other run may hold it, and one not the run's own must carry neither cl:session nor cl:needs-human. The run's own
 // issue still carries cl:session, which its run kept for this start (flowEnded). A start waits, tried again next poll, while the issue
-// is deferred, an open issue blocks it, the owner's ready.before step holds it, or it cannot be read or started now; one refused is
+// is deferred, an open issue blocks it, the owner has not accepted its text (approve-plans.mts), the owner's ready.before step holds it, or it cannot be read or started now; one refused is
 // logged and given up. Once none is left, the run's own issue that no run holds loses its claim, and goes to the owner where the next
 // flow refused a start or the issue's own text does not count, and the end settles. The runs start at once, each claimed as a ready issue's is; each step waits for room as its turn comes (queueFlowSteps).
 export function followChains(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll) {
@@ -48,8 +49,8 @@ export function followChains(repo: string, clone: () => string, base: string, cf
       if (children().some((r) => r.issue === n)) continue;
       const why = linkRefusal(repo, n, own, since, labels, trust);
       let hold: string | null = null;
-      if (typeof why !== 'string') try { hold = linkHold(repo, n, why, cfg, labels.deferred, linkRisk(repo, why, parent)); } catch (e) { hold = `its blockers not read: ${message(e)}`; }
-      if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`); continue; }
+      if (typeof why !== 'string') try { hold = linkHold(repo, n, why, cfg, labels.deferred, linkRisk(repo, why, parent), trust); } catch (e) { hold = `not read: ${message(e)}`; }
+      if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`, 'info', ...(hold === awaitsYes(labels.planAccepted) ? ['owner' as const] : [])); continue; }
       if (typeof why === 'string') {
         note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${why}`, 'warn');
         if (n === own && [UNTRUSTED, OUTSIDE].includes(why)) refused.push(`#${n}: ${why}`);
@@ -65,7 +66,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
         if (typeof read === 'string') { note(poll, `${repo}#${m.number}`, `not carried to the ${next} run after flow run ${parent.runId}: ${read}`, 'warn'); continue; }
         const risk = taskRisk(repo, read.labels.map((l) => l.name));
         let held: string | null = risk === 'critical' ? 'it is critical now' : null;
-        if (held === null) try { held = linkHold(repo, m.number, read, cfg, labels.deferred, linkRisk(repo, read, parent), [own, ...carried.map((c) => c.number)]); } catch (e) { held = `its blockers not read: ${message(e)}`; }
+        if (held === null) try { held = linkHold(repo, m.number, read, cfg, labels.deferred, linkRisk(repo, read, parent), trust, [own, ...carried.map((c) => c.number)]); } catch (e) { held = `not read: ${message(e)}`; }
         if (held !== null) { note(poll, `${repo}#${m.number}`, `not carried to the ${next} run after flow run ${parent.runId}: ${held}`, 'warn'); continue; }
         carried.push({ number: m.number, title: read.title, body: read.body, risk });
       }
@@ -151,12 +152,14 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
   if (!trust.counts(item)) return trust.waits(item) ? 'wait' : uncounted(item);
   return item;
 }
-// Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, a blocker (holdingBlockers), or
-// the owner's ready.before step; null where it may start. batch: the issues of repo its run builds with it, which block nothing while open.
-function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: string, risk: Risk, batch: number[] = []): string | null {
+// Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, a blocker (holdingBlockers),
+// the owner's yes to its text (planWaits), or the owner's ready.before step; null where it may start. batch: the issues of repo its run builds with it, which block nothing while open.
+function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: string, risk: Risk, trust: IssueTrust, batch: number[] = []): string | null {
   if (item.labels.some((l) => sameLabel(l.name, deferred))) return `it is on hold (${deferred})`;
   const blockers = holdingBlockers(repo, n).filter((b) => b.dropped !== null || !batch.some((m) => b.ref.toLowerCase() === `${repo}#${m}`.toLowerCase()));
   if (blockers.length) return blockedBy(blockers);
+  const wait = planWaits(repo, item, risk, cfg, trust);
+  if (wait) return wait;
   const branch = branchOf(branchStem(null, n), item.title, item.labels.map((l) => l.name));
   return readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch });
 }

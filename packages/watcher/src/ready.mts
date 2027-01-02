@@ -13,6 +13,9 @@ export type Holding = { ref: string; dropped: string | null };
 // Why those issues hold it.
 export const blockedBy = (blockers: Holding[]) => `blocked by ${blockers.map((b) => (b.dropped === null ? b.ref : `${b.ref} (${b.dropped})`)).join(', ')}`;
 
+// Why a ticket waits for the owner to accept its text with label (approve-plans.mts).
+export const awaitsYes = (label: string) => `it waits for your yes to its text (${label})`;
+
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
 // the issues that hold it back (`#12`, or `owner/repo#12` in another repository), the repository's files it names (filesOf) and its body.
 // queued: its position in the owner's local queue, which needs no label: the owner put it there on this machine.
@@ -58,17 +61,19 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
   return hit.length ? hit : [SHARED];
 }))];
 
+// An issue the pick left out, with why: problems, those of its body; unaccepted, where only the owner's yes to its text is missing so far.
+type Skipped = { number: number; reason: string; problems?: string[]; unaccepted?: true };
 // The issues that start a flow run now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; areas: the repository's areas; areaRoom: each area's room under its own limits and the limit that sets it, which each
 // issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request owner/repo#number, or why the
 // watcher cannot read it; ticket(item): what a ticket item still waits for (select/issue-reads.mts ticketHold), or null. An issue whose body fails the ready check (issue-text.mts ready) waits with its problems, but one of formless, whose flow triages it instead. An issue waits for each
 // item of its Starts after line (issue-text.mts startsAfter) that still holds: a time not yet passed, a pull request not merged or a ticket not closed or released, read only
-// once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
+// once nothing before it holds the issue. Then it waits for the owner's yes to its text where unaccepted(n) says so, queued and stacked ones too. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
 // first in queue order, then by tier, then the oldest. Each source, the queue and the ready label, picks up to room: the start order
 // (order.mts startInOrder) decides their turns, and each start checks its own room.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, ticket, labels: names, areas = [], areaRoom = [], formless = () => false }: { formless?: (n: number) => boolean; trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; ticket: (item: AwaitedTicket) => string | null; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
-  const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
+export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, ticket, labels: names, areas = [], areaRoom = [], formless = () => false, unaccepted = () => false }: { formless?: (n: number) => boolean; unaccepted?: (n: number) => boolean; trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; ticket: (item: AwaitedTicket) => string | null; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: Skipped[] } {
+  const picked: number[] = [], skipped: Skipped[] = [];
   const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
   const taken = { queue: 0, label: 0 };
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
@@ -92,12 +97,13 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, ti
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, ${NO_LABELER}` : null;
     const session = labels.includes(names.session.toLowerCase()), owner = labels.includes(names.needsHuman.toLowerCase()), parked = labels.includes(names.deferred.toLowerCase());
     const problems = session || owner || parked || untrusted ? [] : formless(issue.number) ? [] : ready(issue.body);
+    const yes = () => (unaccepted(issue.number) ? awaitsYes(names.planAccepted) : null);
     const reason = session ? `a worker holds it (${names.session})`
       : owner ? `it waits for the owner (${names.needsHuman})`
       : parked ? `it is on hold (${names.deferred})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
-      : issue.blockers.length ? blockedBy(issue.blockers) : (issue.stacked ? null : after(issue.body)) ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
-    if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });
+      : issue.blockers.length ? blockedBy(issue.blockers) : (issue.stacked ? null : after(issue.body)) ?? yes() ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
+    if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}), ...(reason === awaitsYes(names.planAccepted) ? { unaccepted: true as const } : {}) });
     else {
       picked.push(issue.number);
       taken[sourceOf(issue)] += 1;

@@ -4,6 +4,7 @@ import { actionsOf, autonomyOf, entriesIn, entryOf, ownerOf } from '@cedarloom/s
 import { sameRepo } from '@cedarloom/shared/repository';
 import { type Answer, ANSWERS, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, isLevelName, levelOf, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, READ_AT, risksOf, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
+import { type Start, STARTS } from './gates.mts';
 import { isPerClassRow, projectRowRefusal } from './per-class.mts';
 import { type Effect, entries, fields, inCode, type Layer, type Layers, named, oneOf, Refused, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 import { isObject } from '@cedarloom/shared/is-object';
@@ -120,19 +121,20 @@ const levelErrors = (value: unknown, list: readonly string[], path: string, proj
 // sets no full, names no own level, holds none and adds to block lists alone; ignored takes the project config's unknown keys.
 export function autonomyErrors(value: unknown, path: string, layer: 'user' | 'entry' | 'project', own: string[], ignored?: string[]): string[] {
   if (value === undefined) return [];
-  const bad = unknownKeys(value, path, ['level', 'actions', ...(layer === 'entry' ? [] : ['levels'])], ignored);
+  const bad = unknownKeys(value, path, ['level', 'approvePlans', 'actions', ...(layer === 'entry' ? [] : ['levels'])], ignored);
   if (bad.length || !isObject(value)) return bad.length ? bad : [`${path}: must be an object`];
   const project = layer === 'project';
   return [
     ...levelErrors(value['level'], project ? PROJECT_LEVELS : [...AUTONOMY, ...own], `${path}.level`, project),
+    ...oneOf(value['approvePlans'], STARTS, `${path}.approvePlans`),
     ...(project && value['levels'] !== undefined ? [`${path}.levels: user config only, set it there`] : levelsErrors(value['levels'], `${path}.levels`)),
     ...actionsErrors(value['actions'], `${path}.actions`, project),
   ];
 }
 
 export type ActionSettings = {
-  // The level that holds: the repository's where one is named, else the user config's.
-  autonomy: { level: string };
+  // The level that holds, and the risk class from which a build waits for the owner's yes to its ticket's text: the repository's where one is named, else the user config's.
+  autonomy: { level: string; approvePlans: Start };
   // What each action does without the owner, by risk class (answersOf): the repository's where one is named.
   answers: Answers;
   // Whether the guard passes each of its actions for a session: these answers and every context of the user config pass it at critical.
@@ -173,16 +175,19 @@ export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | '
   const places: [Layer, Setting | undefined][] = [['user', settingOf(user)], ...(repo ? [['owner', ownerOf(watch, repo)?.autonomy], ['local', entryOf(watch, repo)?.autonomy]] as [Layer, Setting | undefined][] : [])];
   const lastThat = (sets: (its: Setting) => boolean): Layer => places.findLast(([, its]) => its !== undefined && sets(its))?.[0] ?? 'default';
   const mergeLayer: Layer = RISKS.some((r) => answers.merge[r] !== untightened[r]) ? 'project' : lastThat((its) => its.level !== undefined || its.actions?.merge !== undefined);
+  // The class from which a ticket's text waits for the owner's yes: the nearest place's, or the project config's where that starts earlier.
+  const from = places.findLast(([, its]) => its?.approvePlans !== undefined)?.[1]?.approvePlans ?? 'never', asked = tighten.approvePlans ?? 'never';
+  const isEarlier = rankOf(asked, STARTS) < rankOf(from, STARTS);
   return {
     settings: {
-      autonomy: { level: tighter ?? own },
+      autonomy: { level: tighter ?? own, approvePlans: isEarlier ? asked : from },
       answers,
       passes: Object.fromEntries(GUARDED.map((a) => [a, answers[a].critical !== 'ask' && passesEverywhere(user, a)])) as Record<Guarded, boolean>,
       scopes,
       readyAt: Object.fromEntries(RISKS.map((r) => [r, [answers.ready[r], ...contextsOf(user).map(([level, layers]) => mergedRow(level, levels, layers.map(([, l]) => l), 'ready')[r])].reduce(stricter)])) as Record<Risk, Answer>,
       actionLayers: Object.fromEntries(([...GUARDED, 'ready'] as const).map((a) => [a, layerOf(a)])) as Record<Guarded | 'ready', Layer>,
     },
-    sources: [['autonomy.level', tighter !== undefined ? 'project' : lastThat((its) => its.level !== undefined)], ['autonomy.actions.merge', mergeLayer]],
+    sources: [['autonomy.level', tighter !== undefined ? 'project' : lastThat((its) => its.level !== undefined)], ['autonomy.approvePlans', isEarlier ? 'project' : lastThat((its) => its.approvePlans !== undefined)], ['autonomy.actions.merge', mergeLayer]],
   };
 }
 
@@ -250,14 +255,17 @@ function actionsForm(description: string): Schema {
   return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [answer, row(RISKS), ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], rowOf(a))])) }], description };
 }
 const LEVEL_FORM = named('How much runs without you', { anyOf: [{ enum: [...AUTONOMY] }, { type: 'string', description: 'A name of levels.' }], description: 'The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels.' });
+const APPROVE_FORM = named('Tickets you accept first', { enum: [...STARTS], default: 'never', description: 'The risk class from which no build starts before you accept the ticket\'s text with the planAccepted label: that class and every higher one, at every level; never asks for none.' });
 // The form of an owners or repos entry's autonomy.
 export const entryAutonomy = (): Schema => named('What runs without you', inCode('it may name a level of the config\'s own levels, and settings-actions.mts checks the rows of every layer', fields({
   level: LEVEL_FORM,
+  approvePlans: APPROVE_FORM,
   actions: named('What runs without asking', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.')),
 }, 'What CedarLoom does there without you, over the user config\'s autonomy.')));
 export const actionForms = (): Record<string, Schema> => ({
   autonomy: named('What runs without you', inCode('it may name a level of its own levels, and a row\'s things and classes differ per action', fields({
     level: LEVEL_FORM,
+    approvePlans: APPROVE_FORM,
     actions: named('What runs without asking', actionsForm('What CedarLoom does without you, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), over the level\'s rows in every repository; an owner\'s or a repository\'s entry goes over these.')),
     levels: named('Your own levels', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row it leaves out asks.'), description: 'Your own levels by name: tables of what CedarLoom does without you per action.' }),
   }, 'How much CedarLoom does without you, in every repository; an owner\'s or a repository\'s entry goes over it, and a project config only asks more.'))),

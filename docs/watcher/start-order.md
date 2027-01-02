@@ -143,6 +143,7 @@ In a repository in the [work mode](config.md#work-mode) `active`, where the defa
   - While a ticket fails it, `cedarloom todo` and the app's Inbox list it as your step, with the first problem, until its text passes. No [notice](scheduled.md#owner-steps) goes out.
 - **Blocked.** It skips an issue that an open issue blocks, in this repository or another (GitHub's issue dependencies, `gh api repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by`), and the log names the blockers once, such as `blocked by #12`. Once every blocker is closed, the next read picks it, but for a blocker closed as not planned or as a duplicate: its work was not done there, so it keeps holding the issue, and the log says so, such as `blocked by #12 (closed as not planned)`. Remove the link, set the issue blocked by another one, or close it too. A blocker closed as completed, or without a reason the tracker gives, holds nothing. An issue whose one blocker has an open green pull request is [stacked](stacks.md#when-an-issue-stacks) on it instead. A failed read of the blockers holds that read. To queue dependent work, mark it ready and set it blocked by the issue it waits for; the backlog skill's `blocked-by` action sets this relationship.
 - **Starts after.** It skips an issue whose body has a `**Starts after:**` line while an item on it holds, and the log names the items that hold, such as `starts after 2026-12-13T18:16Z and acme/lib#304 merges`. The line, also in a list or a quote, as several lines, or as a GitHub issue form field labeled exactly `Starts after` (its items on the lines below the heading, also one per line; a field with `render:` hides them in code and fails the ready check), lists items separated by commas, each a UTC time (`2026-12-13T18:16Z`, seconds optional) that has not passed yet, a pull request (`owner/repo#304`, also for this repository) that is not merged, or a ticket (`owner/repo#12 closed` or `owner/repo#12 released`) that is not that far yet.
+- **Your yes.** It skips an issue whose text [waits for your yes](#your-yes-before-a-build).
   - `closed` holds until the ticket was closed as completed, or without a reason the tracker gives. One closed as not planned or as a duplicate keeps holding.
   - `released` holds until then too, and until the pull request that closed the ticket is in the newest release of its repository, as the repository's host names it: on GitHub the one marked as latest, never a draft or pre-release. That pull request is the newest merged one of the ticket's own repository that closes it. CedarLoom publishes nothing and asks no package registry: where a package is published only after the release, the issue can start before it is there.
   - The log says what a ticket still lacks, such as `starts after acme/lib#12 released (its pull request is not in v1.4.0, the newest release)`, `(the ticket is open)`, `(closed as not planned)`, `(no merged pull request of acme/lib closed it)` or `(acme/lib has no release)`. Where neither of the last two can change, as on a host without releases (Azure DevOps), use `closed`.
@@ -162,6 +163,21 @@ In a repository in the [work mode](config.md#work-mode) `active`, where the defa
   - Where `autonomy.level` covers the issue's risk class (without a risk label, `medium`), a run that ended failed without a pull request, because a step's worker left no result file, stalled or met a GitHub 5xx (`HTTP 500`, as gh prints it), gets one retry first, which goes on from what the run committed. At `"full"` the issue stays open without `cl:needs-human` and, if queued, leaves the queue ([Autonomy](config.md#autonomy)); one whose done checks already pass closes ([Defaults taken](follow-ups.md#defaults-taken)).
   - Remove `cl:needs-human` and add the label again to retry; below `"full"` a queued issue stays queued. A worker that stopped at its usage limit ends no run: the watcher continues it ([Usage limit](#usage-limit)).
   - A job in `jobs.json` that no flow run, pull request or schedule holds ends as failed: the watcher stops its worker and logs why.
+
+## Your yes before a build
+
+With [`autonomy.approvePlans`](config.md#tickets-you-accept-first) set, a ticket of that risk class or above waits until you accept its text, a queued and a stacked one too. Until then it takes no run, slot or worktree.
+
+1. Once no blocker and no `Starts after` line holds the ticket, and a worker has room, the watcher comments on it, once per text. `cedarloom todo` lists it.
+2. You accept its title and body by adding the label `cl:plan-accepted`. The label counts only where it came after that comment, from an account whose ready label counts.
+3. The watcher compares the text at each ready read, at the start and before the first build step. Where the title or body changed, it takes the label off and asks again. A run whose build has not begun then ends and gives the ticket back.
+
+- **No risk label.** The [triage](#triage-and-refine) runs first and gives the ticket back with its class.
+- **Refine.** A refined ticket has a new text, so it waits for your yes after the refine step.
+- **Batches.** A [batch](batch.md) takes accepted tickets only.
+- **Retry.** A retry of the same text needs no new yes.
+- **Riskier than planned.** A build that turns out riskier does not ask again. The `merge` row of your [autonomy](config.md#autonomy) still holds its merge.
+- **Your own triggers.** A flow that a trigger other than `implement` starts on an issue does not wait, but the next flow of its [chain](flow-templates.md) does.
 
 ## Triage and refine
 

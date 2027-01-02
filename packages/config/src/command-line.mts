@@ -284,6 +284,7 @@ function main() {
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   console.log(`autonomy.level: ${shown(result.autonomy.level)}`);
+  console.log(`autonomy.approvePlans: ${result.autonomy.approvePlans}`);
   const matchText = (e: Match) => (Object.keys(e).length === 1 ? Object.values(e)[0]! : Object.entries(e).map(([k, v]) => `${k}=${v}`).join(' '));
   const scoped = (a: Action) => (a in MATCH_FIELDS ? `; allow ${result.scopes[a as Scoped].allow.map((l) => list(l.map(matchText))).join(' and ') || 'any'}; block ${list(result.scopes[a as Scoped].block.map(matchText))}` : '');
   const answerText = (a: Action) => { const at = READ_AT[a], row = result.answers[a], form = at ? row[at] : upToOf(a, row); return typeof form === 'string' ? form : `upTo ${form.upTo}, answer ${form.answer ?? 'notify'}`; };

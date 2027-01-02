@@ -6,6 +6,7 @@ import { areasOf, scopeRoom, sessionOf } from '@cedarloom/shared/order';
 import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
+import { planWaits, unaccepted, wasAsked } from '../approve-plans.mts';
 import { handGroups, recordPlan } from '../batch-command.mts';
 import { groupBatches, type Planned } from '../batch.mts';
 import { key, labelsOf, mappedOf, message, note, noteHeld, notes, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
@@ -67,7 +68,7 @@ function readyRoom(l: ReadyList): Limit | null {
 }
 export type Candidates = ReturnType<typeof readCandidates>;
 // The issues as the pick judges them (ready.mts pick): who labelled each, its files, its blockers and the pull request it stacks on.
-function readCandidates({ repo, home, base, head, prs, cfg, poll, inside, names, ready, issues, free, board }: ReadyList) {
+function readCandidates({ repo, home, base, head, prs, cfg, poll, inside, names, ready, issues, free, board }: ReadyList, unaccepted: (n: number) => boolean) {
   const labeler = labelerOf(home, ready, poll);
   // The issues that hold it back, read on every read: closing a blocker need not change the issue's updatedAt.
   const blockers = (n: number) => holdingBlockers(home, n).map((b) => (b.ref.toLowerCase().startsWith(`${home.toLowerCase()}#`) ? { ...b, ref: b.ref.slice(home.length) } : b));
@@ -88,7 +89,8 @@ function readCandidates({ repo, home, base, head, prs, cfg, poll, inside, names,
     try {
       const lower = lowerOf({ repo, blockers: holdingBlockers(home, i.number), after: startsAfter(i.body) }, (n) => stackRuns.find((r) => r.issue === n && sameRepo(issueHome(r), home))?.pr ?? null);
       const stack = lower === null ? null : stackOn(prs, lower, { def: base, needsHuman: names.needsHuman, owned: (n) => stackRuns.some((r) => r.pr === n), occupied, bots: cfg.reviewBots.logins });
-      if (stack) occupied.add(stack.parent);
+      // One that waits for the owner's yes leaves the pull request to another.
+      if (stack && !unaccepted(i.number)) occupied.add(stack.parent);
       return stack;
     } catch (e) { note(poll, `${repo}#${i.number} stack`, `not stacked: ${message(e)}`, 'warn'); return null; }
   };
@@ -121,7 +123,7 @@ function triagesOf({ repo, clone, base, cfg, home, issues }: ReadyList, flowOf: 
 }
 type PickOptions = Parameters<typeof pick>[1] & Required<Pick<Parameters<typeof pick>[1], 'areaRoom' | 'formless'>>;
 // What the pick judges the issues by, each pull request and ticket a body's Starts after line names read once.
-function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): PickOptions {
+function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas'], unaccepted: (n: number) => boolean): PickOptions {
   const { repo, cfg, poll, names } = l;
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
@@ -140,7 +142,7 @@ function pickOptions(l: ReadyList, limit: Limit, areas: Candidates['areas']): Pi
     if (!ticketHolds.has(k)) ticketHolds.set(k, ticketHold(item));
     return ticketHolds.get(k) ?? null;
   };
-  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, ticket, areas, areaRoom, labels: names, formless: triagesOf(l, (risk, labels, at) => pickReadyFlow(cfg, l.home, { risk, repo, paths: [], labels }, at).template) };
+  return { trusted: trustOf(l).labels, ...limit, now: Date.now(), pull, ticket, areas, areaRoom, labels: names, unaccepted, formless: triagesOf(l, (risk, labels, at) => pickReadyFlow(cfg, l.home, { risk, repo, paths: [], labels }, at).template) };
 }
 // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
 // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a kaizen run (hostWaits) nor a scheduled run (readyWaits).
@@ -202,19 +204,48 @@ function holdSkipped({ repo, home, poll, queued, labelled, ready, issues, waits,
     if (i && c) waits(i, tier(c), reason);
   }
 }
-// Notes each issue of home whose body fails the ready check as the owner's step (cedarloom todo), with its first problem, and ends
-// each such step whose issue passed says waits on it no more.
-export function readySteps(home: string, failing: { number: number; problems: string[] }[], passed: (n: number) => boolean, poll: Pick<Poll, 'seen'>) {
+// The tickets whose owner was asked for the yes at their listed state (askYes), by key.
+const askedFor = new Map<string, string>();
+// Asks the owner for the yes to the text of each issue that waits for it alone (skipped), and of a blocked one whose text changed since its
+// yes, once per change of the issue. Each is read as its start reads it, and one whose text does not count goes to the owner instead. Gives the
+// issues that wait for the yes.
+function askYes(l: ReadyList, skipped: ReturnType<typeof pick>['skipped'], unaccepted: (n: number) => boolean, trust: IssueTrust): number[] {
+  const { repo, home, cfg, poll, names, ready, issues, free } = l;
+  const changed = (i: ListedIssue) => free(i) && i.labels.some((l) => sameLabel(l.name, names.planAccepted)) && unaccepted(i.number) && wasAsked(home, i.number);
+  return issues.filter((i) => skipped.some((s) => s.number === i.number && s.unaccepted) || changed(i)).flatMap((i) => {
+    const n = i.number, at = `${key(home, n)} yes`, again = () => poll.issuesRead.delete(i.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+    if (askedFor.get(at) === i.updatedAt) return [n];
+    try {
+      const item = trackerOf(home).read(home, n, true);
+      if (trust.waits(item)) {
+        again();
+        note(poll, at, 'not asked: a bot wrote or edited it, and the GitHub App bot login was not read this poll');
+        return [];
+      }
+      if (!trust.counts(item)) { note(poll, at, textToOwner(home, n, item, ready, i.queued !== undefined)); return []; }
+      if (planWaits(home, item, labelRisk(item.labels.map((l) => l.name), [names.risk]), cfg, trust) === null) { again(); return []; }
+      askedFor.set(at, i.updatedAt);
+    } catch (e) {
+      again();
+      note(poll, at, `not asked, tried again next poll: ${message(e)}`, 'warn');
+    }
+    return [n];
+  });
+}
+// Notes each issue of home whose body fails the ready check, or whose text waits for the owner's yes by the label accept, as the owner's step
+// (cedarloom todo), with its first problem, and ends each such step whose issue passed says waits on it no more.
+export function readySteps(home: string, failing: ({ number: number; problems: string[] } | { number: number; accept: string })[], passed: (n: number) => boolean, poll: Pick<Poll, 'seen'>) {
   const at = (n: number) => `${home}#${n} ticket`;
-  for (const { number, problems } of failing) {
+  for (const f of failing) {
+    const { number } = f;
     const url = mappedOf(home) ? '' : ` at ${repositoryOf(home).webUrl(home, { kind: 'issue', number })}`;
-    note(poll, at(number), `waits for you${url}: its body fails the ready check: ${problems[0]}`, 'info', 'owner');
+    note(poll, at(number), `waits for you${url}: ${'accept' in f ? `accept its text with the label \`${f.accept}\`` : `its body fails the ready check: ${f.problems[0]}`}`, 'info', 'owner');
   }
   const prefix = `${home}#`.toLowerCase();
   for (const n of notes.values()) {
     const number = Number(n.key.slice(prefix.length).replace(/ ticket$/, ''));
     if (n.hold !== 'owner' || !n.key.toLowerCase().startsWith(prefix) || !n.key.endsWith(' ticket') || failing.some((f) => f.number === number) || !passed(number)) continue;
-    note(poll, at(number), 'no ready check holds it now');
+    note(poll, at(number), 'it waits for you no more');
   }
 }
 // Reads the ready issues of home and queues the start of each it picks.
@@ -223,13 +254,15 @@ export function pollTracker(input: ReadyInput) {
   // A labelled read names every ready issue, so one it leaves out waits on the check no more; a queue-only read names the queue's alone.
   const gone = (n: number) => input.labelled && !l?.issues.some((i) => i.number === n);
   if (!l) return readySteps(input.home, [], gone, input.poll);
+  const trust = trustOf(l);
+  const waitsYes = (n: number) => l.issues.some((i) => i.number === n && unaccepted(l.home, i, l.cfg, trust));
   const limit = readyRoom(l);
-  // Without room no issue is picked, so only a step whose body passes now ends.
-  if (!limit) return readySteps(l.home, [], (n) => gone(n) || l.issues.some((i) => i.number === n && !readyProblems(i.body).length), l.poll);
+  // Without room no issue is picked, so only a step whose body passes now, and waits for no yes, ends.
+  if (!limit) return readySteps(l.home, [], (n) => gone(n) || l.issues.some((i) => i.number === n && !readyProblems(i.body).length && !waitsYes(n)), l.poll);
   const { poll, at, issues, startOf, prs, ref, waits } = l;
-  const c = readCandidates(l);
+  const c = readCandidates(l, waitsYes);
   const { candidates } = c;
-  const options = pickOptions(l, limit, c.areas);
+  const options = pickOptions(l, limit, c.areas, waitsYes);
   const pulled = issues.filter((i) => i.queued === undefined && prs.some((p) => p.number === pulledBy.get(ref(i.number))));
   for (const i of pulled) waits(i, tier(i), 'an open pull request closes it');
   const held = [...pulled.map((i) => i.number), ...heldAlone(l, { ...c, candidates: candidates.filter((x) => !pulled.some((i) => i.number === x.number)) }, options)];
@@ -238,9 +271,9 @@ export function pollTracker(input: ReadyInput) {
   const unit = candidates.filter((c) => !held.includes(c.number) && !mates.has(c.number)).map((c) => { const b = leads.get(c.number); return b ? { ...c, blockers: [], files: b.files } : c; });
   const { picked, skipped } = pick(unit, options);
   for (const [n, lead] of mates) { const why = skipped.find((s) => s.number === lead); if (why) skipped.push({ number: n, reason: `batched with #${lead}: ${why.reason}` }); }
-  const trust = trustOf(l);
   holdSkipped(l, c, limit, skipped, trust);
-  readySteps(l.home, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), (n) => input.labelled || l.issues.some((i) => i.number === n), l.poll);
+  const accept = l.names.planAccepted;
+  readySteps(l.home, [...skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), ...askYes(l, skipped, waitsYes, trust).map((number) => ({ number, accept }))], (n) => input.labelled || l.issues.some((i) => i.number === n), l.poll);
   if (!picked.length) return note(poll, at, 'none picked');
   note(poll, at, `picked ${picked.map((n) => `#${n}`).join(', ')}`);
   // The issues this poll started a worker for, which leave ready.json.

@@ -76,9 +76,11 @@ export function flowEnded(state: RunState, again = false) {
     const settle = () => { if (!asked) tellFailed(state, home, issue, 'issue'); unsettled(state.runId, true); pull.stop(); };
     const { ready } = labelsOf(repo), label = labelsOf(repo)[labelRunOf(state.branch, issue) ?? 'ready'];
     if (state.returned !== null) {
-      if (state.tracker === null && !state.queued) addLabel(home, issue, 'issue', ready);
-      dropLabel(home, issue, 'issue', labelsOf(home).session);
-      log(`${home}#${issue}: flow run ${state.runId} gave it back to its start: ${state.returned}`);
+      for (const n of issuesOf(state)) {
+        if (state.tracker === null && !state.queued) addLabel(home, n, 'issue', ready);
+        dropLabel(home, n, 'issue', labelsOf(home).session);
+        log(`${home}#${n}: flow run ${state.runId} gave it back to its start: ${state.returned}`);
+      }
       settle();
       return;
     }
@@ -150,7 +152,7 @@ export function flowEnded(state: RunState, again = false) {
 const retryNext = (home: string, n: number, state: RunState, label: string) => `To retry, run \`cedarloom retry ${refOf(home, n, state.key)}${state.batch === null ? '' : ' --fresh'}\`, or remove \`${labelsOf(home).needsHuman}\`${state.queued ? ': it stays queued' : ` and add \`${label}\` again`}.`;
 // Whether a flow run's end starts its chain's next flow: a link of a chain with flows still to run, of an issue of its own repository, that
 // ended done or merged, short of MAX_CHAIN_DEPTH.
-export const chainGoesOn = (state: RunState) => state.next.length > 0 && state.issue !== null && state.tracker === null && state.chainDepth < MAX_CHAIN_DEPTH && CHAIN_GO_ON.includes(state.outcome as TerminalOutcome);
+export const chainGoesOn = (state: RunState) => state.next.length > 0 && (state.returned === null || state.chainDepth > 0) && state.issue !== null && state.tracker === null && state.chainDepth < MAX_CHAIN_DEPTH && CHAIN_GO_ON.includes(state.outcome as TerminalOutcome);
 
 // Whether a needs-human verdict still holds the pull request: the owner removing the label answers it (ownerCleared).
 function needsHumanHolds(repo: string, pr: number, verdicts: RunState['verdicts'], label: string) {

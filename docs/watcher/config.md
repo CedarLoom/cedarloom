@@ -22,7 +22,7 @@ The keys live in the config the plugin's loader resolves ([Model map](../plugins
 | `resumeOnReply` | every layer; a project config only turns it off | `true` | `true` or `false`: whether your reply to a worker's question lifts `cl:needs-human` ([Reply](follow-ups.md#questions-and-replies)). The nearest layer that sets it wins, and `true` in a project config is refused. |
 | `stacks` | every layer; a project config only turns it off | `true` | `true` or `false`: whether an issue that follows an open green pull request is built on it as a [stack](stacks.md#when-an-issue-stacks) (GitHub and GitLab). The nearest layer that sets it wins, and `true` in a project config is refused. |
 | `priority` | project config only | the entry's | `"high"`, `"normal"` or `"low"`: lowers the repository priority of the [start order](start-order.md#start-order) below the entry's; a higher value counts as the entry's. |
-| `autonomy` | every layer; a project config only makes it stricter | level `"none"`, no rows | `{ "level", "levels", "actions" }`, what CedarLoom does without you ([level of autonomy](#autonomy)). `level`: `"none"`, `"low"`, `"medium"`, `"high"`, `"full"` or a name of `levels`; the nearest one that is set holds, a repository's `repos` entry's over its owner's over the user config's top level. `actions`: rows over the level's, per action ([Levels and actions](#levels-and-actions)). `levels`, user config only: your own levels by name, each a table of answers per action. The project config only tightens both, and takes neither `"full"` nor `levels`. |
+| `autonomy` | every layer; a project config only makes it stricter | level `"none"`, no rows | `{ "level", "levels", "actions", "approvePlans" }`, what CedarLoom does without you ([level of autonomy](#autonomy)). `level`: `"none"`, `"low"`, `"medium"`, `"high"`, `"full"` or a name of `levels`; the nearest one that is set holds, a repository's `repos` entry's over its owner's over the user config's top level. `actions`: rows over the level's, per action ([Levels and actions](#levels-and-actions)). `levels`, user config only: your own levels by name, each a table of answers per action. The project config only tightens both, and takes neither `"full"` nor `levels`. |
 | `guard` | every layer; `false` and `allow` only at the user config's top level, `reason` not in a project config | every rule refuses | `{ "rules": { "<id>": { "enabled": true \| false, "action": "refuse" \| "ask" \| "allow", "reason": "..." } } }`: what you [change of a rule](../plugins/guard.md#change-a-rule) of the guard, or make stricter in a repository. Beside an administrator's lock, only the [locked settings](../plugins/guard.md#locked-settings) count. |
 | `labels` | user and local config | [Labels](#labels) | The name of each label role: [`labels`](#labels). |
 | `reviewFindings` | user and local config | `"summary"` on a public repository, `"full"` on a private one | How the watcher posts the findings of its [review follow-ups](follow-ups.md#follow-ups) and of the [review loop of a flow](../review-loop.md#the-review-loop-of-a-flow): `"full"`, or `"summary"`, which leaves out the details of security findings. A visibility the watcher cannot read counts as public. The last layer that sets it wins. |
@@ -246,7 +246,7 @@ The watcher fires your own triggers with its read of each repository's issues, e
 | `refine` | `cl:refine` | An issue whose text a refine step rewrites before its build, or alone without the ready label ([Triage and refine](start-order.md#triage-and-refine)). |
 | `shape` | `cl:shape` | An issue a shape run plans and refines into a ready ticket ([`flow.triggers`](#flowtriggers)). |
 | `plan` | `cl:plan` | An issue CedarLoom may read, plan and ask on, but not start. |
-| `planAccepted` | `cl:plan-accepted` | The owner's acceptance of a plan issue. |
+| `planAccepted` | `cl:plan-accepted` | The owner's acceptance of a plan issue, or of a ticket's text before its build ([`autonomy.approvePlans`](#tickets-you-accept-first)). |
 | `deferred` | `cl:deferred` | An issue the owner parked, or held with `cedarloom hold`: it does not start, a queued one keeps its place, and the question queue skips it. |
 | `followUp` | `cl:follow-up` | An issue found during other work. |
 | `removalOk` | `cl:removal-ok` | The owner's consent to close an issue as not planned or a duplicate, or to a text edit the guard refuses. |
@@ -265,7 +265,7 @@ A project has one place in the user config: `owners["<login>"]` for every reposi
 A config of an earlier form, with the projects under `watch`, the key `merge`, a work mode `watch`, `fix` or `build`, or `maxWorkers` in `host.json`, is refused with the command that rewrites it: [`cedarloom config migrate`](../cli/config.md#cedarloom-config-migrate---scope-project---dry-run---json).
 
 - `priority`: `"high"`, `"normal"` or `"low"`, the repository priority of the [start order](start-order.md#start-order); a repository's own beats its owner's, and without either it is `"normal"`.
-- `autonomy`: `{ "level", "actions" }`. `level` is a built-in level or a name of `autonomy.levels`, the repository's [level of autonomy](#autonomy); a repository's own beats its owner's, which beats the user config's top-level `autonomy.level`, and without any it is `"none"`. `actions` are rows over that level's ([Levels and actions](#levels-and-actions)); a repository's own go over its owner's, which go over the user config's top-level `autonomy.actions`.
+- `autonomy`: `{ "level", "actions", "approvePlans" }`. `level` is a built-in level or a name of `autonomy.levels`, the repository's [level of autonomy](#autonomy); a repository's own beats its owner's, which beats the user config's top-level `autonomy.level`, and without any it is `"none"`. `actions` are rows over that level's ([Levels and actions](#levels-and-actions)); a repository's own go over its owner's, which go over the user config's top-level `autonomy.actions`.
 - `workMode`: `"off"`, `"maintain"` or `"active"`, what the watcher does there ([Work mode](#work-mode)); a repository's own beats its owner's, and without either it is `"maintain"`: building is your choice.
 - `watched`: `false` leaves a repository alone, whatever its owner's entry and its own other keys say ([Which repositories](#which-repositories)); `true` is the default. Only a repository's entry holds it. `cedarloom watch remove` writes it for a repository of a watched owner, and `cedarloom watch add` takes it out.
 - `whoseWork`: `"all"`, `"mine"` or `"mine-and-shared"`, whose work the watcher takes there and your lists show ([Several watchers on one repository](#several-watchers-on-one-repository)); a repository's own beats its owner's, and without either it is `"all"`.
@@ -399,6 +399,16 @@ The rows of `dependencies`, `configEdits`, `dispatch`, `release`, `ready` and `p
 - **configEdits.** The guard matches the key `cedarloom config set` writes, as its setting's path below a `repos.<owner/repo>` or `owners.<login>` section, and each key above it, so `{ "key": "models" }` covers `models.light` and `repos.<owner/repo>.models.light`; a write is refused where a `block` glob may match a key below it, as the write sets those too. A trigger's enable, disable or remove names no key and is refused while either list is set. As with the row, an edit passes only where every entry's lists pass it.
 
 `autonomy` is an owner setting: the guard refuses a session's change of either list. `cedarloom config show` adds `; allow <globs>; block <globs>` to these rows, each allow list joined by `and` where several contexts set one, and `--json` holds them in `scopes`.
+
+### Tickets you accept first
+
+`autonomy.approvePlans` is the risk class from which no build starts before you accept the ticket's text: `low`, `medium`, `high`, `critical` or `never` (the default). It holds at every level, `full` too. The nearest layer holds: a repository's `repos` entry's, else its owner's, else the user config's top level. A project `cedarloom.json` may only make it start at a lower class.
+
+```json
+{ "autonomy": { "level": "full", "approvePlans": "high" } }
+```
+
+[Your yes before a build](start-order.md#your-yes-before-a-build) says how you are asked and what ends a yes.
 
 ## Work mode
 
