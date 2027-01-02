@@ -4732,7 +4732,7 @@
           "commit": ["Bitte erneut ansehen"],
           "risk": ["Bitte erneut ansehen"],
           "closed": ["Nicht verwendet"],
-          "text": ["Bitte neu ansehen"],
+          "text": ["Bitte erneut ansehen"],
           "other": ["Zurückgenommen"]
         }
       ]
@@ -4752,7 +4752,7 @@
             "Diese Änderung ist inzwischen kritisch. Ihre Freigabe wurde daher nicht verwendet. Bitte sehen Sie erneut hin."
           ],
           "text": [
-            "Der Text des Tickets hat sich geändert, bevor Ihre Antwort gesendet wurde. Sie wurde nicht verwendet. Bitte sehen Sie erneut nach."
+            "Der Text des Tickets hat sich geändert, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin."
           ],
           "other": [
             "Dies wurde beantwortet oder geschlossen, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet."

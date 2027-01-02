@@ -3,6 +3,7 @@ import {
   type CliCompat,
   extractCliVersion,
   LogQuery,
+  type OwnerSteps,
   ProjectStates,
   PullQuery,
   RepoName,
@@ -429,10 +430,21 @@ const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>
 };
 
 // GET /api/todo, the owner's steps, kept, and GET /api/todo/rows, those the files of this machine give before the first answer.
-const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'] => {
+// `waiting` takes the steps of each read, and when it began.
+const stepsRoutes = (
+  app: FastifyInstance,
+  machine: Machine,
+  waiting: (steps: OwnerSteps['steps'], begun: number) => void,
+): Remembered<unknown>['reset'] => {
   const { exec, stored, version } = machine;
   const { kept } = replies(version);
-  const todo = lastAnswer(() => ownerSteps(exec), machine, stored.of('todo', BODIES.steps), {
+  const steps = async () => {
+    const begun = machine.now();
+    const done = await ownerSteps(exec);
+    if (done.ok) waiting(done.value.steps, begun);
+    return done;
+  };
+  const todo = lastAnswer(steps, machine, stored.of('todo', BODIES.steps), {
     version: ofStore(machine),
   });
   app
@@ -564,8 +576,8 @@ export const watcherRoutes = (
   const accounts = accountsRoute(app, machine, log);
   extensionRoutes(app, { ...machine, spawn: accounts.spawn });
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
-  const resetSteps = stepsRoutes(app, machine);
-  heldAnswerRoutes(app, machine, { stale: () => resetSteps(log), log });
+  const resetSteps = stepsRoutes(app, machine, (steps, begun) => waiting(steps, begun));
+  const waiting = heldAnswerRoutes(app, machine, { stale: () => resetSteps(log), log });
   const resetPulls = pullRoutes(app, machine);
   const projects = projectRoute(app, machine, repos, () => staleRepos());
   // The projects are read from the watch list.

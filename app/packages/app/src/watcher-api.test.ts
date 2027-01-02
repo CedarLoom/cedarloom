@@ -1170,6 +1170,25 @@ describe('the held answers to a plan', () => {
     await send('POST', '/api/held', held(answers, true));
     expect(ran).toEqual([build, change, hold]);
   });
+
+  it('take another one once the ticket waits again with the same text, as after its release', async () => {
+    const head = 'a'.repeat(64);
+    const hold = 'cedarloom hold acme/app#9 --json';
+    const page = 'https://github.com/acme/app/issues/9';
+    const step = { kind: 'plan', target: 'acme/app#9', reason: '', page, textHash: head };
+    const { send, ran, states, later } = await holding({
+      [hold]: JSON.stringify({ changed: true, output: 'held' }),
+      'cedarloom todo --json': JSON.stringify({ steps: [step], reads: [] }),
+    });
+    const notNow = { kind: 'plan', target: 'acme/app#9', head, choice: 'hold', title: 'Add an export' };
+    await send('POST', '/api/held', held([notNow], true));
+    expect(await states()).toEqual([[`plan acme/app#9 ${head}`, 'done', 0]]);
+    later(1000);
+    await send('GET', '/api/todo');
+    expect(await states()).toEqual([]);
+    await send('POST', '/api/held', held([notNow], true));
+    expect(ran.filter((line) => line === hold)).toHaveLength(2);
+  });
 });
 
 describe('a change of the held answers', () => {

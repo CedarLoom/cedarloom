@@ -3137,7 +3137,7 @@ msgstr "{state, select, held {{count, plural, one {# geht in {seconds} s raus} o
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.unused"
-msgstr "{why, select, commit {Ein neuer Commit kam, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} risk {Diese Änderung ist inzwischen kritisch. Ihre Freigabe wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} text {Der Text des Tickets hat sich geändert, bevor Ihre Antwort gesendet wurde. Sie wurde nicht verwendet. Bitte sehen Sie erneut nach.} other {Dies wurde beantwortet oder geschlossen, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet.}}"
+msgstr "{why, select, commit {Ein neuer Commit kam, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} risk {Diese Änderung ist inzwischen kritisch. Ihre Freigabe wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} text {Der Text des Tickets hat sich geändert, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} other {Dies wurde beantwortet oder geschlossen, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.count"
@@ -3145,7 +3145,7 @@ msgstr "{count, plural, one {# Antwort} other {# Antworten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.row"
-msgstr "{state, select, held {Geht in {seconds} s raus} kept {Nicht gesendet, hier behalten} sending {Ist unterwegs} done {Gesendet} failed {Nicht angenommen} commit {Bitte erneut ansehen} risk {Bitte erneut ansehen} closed {Nicht verwendet} text {Bitte neu ansehen} other {Zurückgenommen}}"
+msgstr "{state, select, held {Geht in {seconds} s raus} kept {Nicht gesendet, hier behalten} sending {Ist unterwegs} done {Gesendet} failed {Nicht angenommen} commit {Bitte erneut ansehen} risk {Bitte erneut ansehen} closed {Nicht verwendet} text {Bitte erneut ansehen} other {Zurückgenommen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.answered"
