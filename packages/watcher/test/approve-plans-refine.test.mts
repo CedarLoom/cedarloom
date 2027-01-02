@@ -7,7 +7,7 @@ import { SPEC } from '../../shared/test/spec.mts';
 import { cycleOnce, providerForge, watcherState, writeConfig } from './watcher-env.mts';
 
 // o/a's tickets, which the fake gh reads and writes: each write is a second after the one before.
-type Ticket = { title: string; body: string; labels: string[]; events: { event: string; label: string; actor: string; at: string }[]; comments: { body: string; at: string }[]; updatedAt: string };
+type Ticket = { title: string; body: string; labels: string[]; events: { event: string; label: string; actor: string; at: string }[]; comments: { body: string; at: string }[]; updatedAt: string; createdAt?: string };
 type Tickets = { now: number; issues: Record<string, Ticket> };
 const { root, dir } = watcherState('approve-plans-refine');
 const file = join(root, 'tickets.json'), fake = join(root, 'tickets.cjs');
@@ -35,7 +35,7 @@ else if (line.includes('-X POST')) {
 else if (line.includes('/timeline')) t.events.forEach(out);
 else if (line.includes('/events')) { console.log('HTTP/2.0 200 OK\\n'); out(t.events.length); t.events.forEach(out); }
 else if (line.includes('/comments')) t.comments.forEach((c) => out({ author: 'me', association: 'OWNER', editors: [], url, ...c }));
-else out({ number: Number(n), title: t.title, state: 'OPEN', labels: named(t.labels), repo: 'o/a', pullRequest: false, author: 'me', association: 'OWNER', body: t.body, at: '2026-11-01T00:00:00Z', url });
+else out({ number: Number(n), title: t.title, state: 'OPEN', labels: named(t.labels), repo: 'o/a', pullRequest: false, author: 'me', association: 'OWNER', body: t.body, at: t.createdAt ?? '2026-11-01T00:00:00Z', url });
 writeFileSync('${file}', JSON.stringify(s));
 `);
 const { clone, provider, withOrigin } = providerForge(root, `  *'issue(number: $n)'*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
@@ -46,7 +46,8 @@ const { flowHooks } = await import('../src/runs/ended.mts');
 const { defaultConfig, plansOf } = await import('../src/runs/briefs.mts');
 
 const { recordRead } = await import('../src/runs/ticket.mts');
-const { readJournal, reduceRun } = await import('@cedarloom/flow/journal');
+const { appendEvent, readJournal, reduceRun } = await import('@cedarloom/flow/journal');
+const { unsettled } = await import('../src/runs/ended.mts');
 const YES = 'cl:plan-accepted', READY = 'cl:ready-for-agent', REFINE = 'cl:refine';
 const PART = '## How it will be built\n\nOne file, then its test. Risk: none.\n';
 const read = (): Tickets => JSON.parse(readFileSync(file, 'utf8'));
@@ -68,11 +69,11 @@ const configure = (approvePlans: string, triggers = {}) => writeConfig({ maxWork
 const asked = (n: number) => ticket(n).comments.filter((c) => c.body.includes('autonomy.approvePlans')).length;
 const advance = () => advanceFlowRuns({ ...flowHooks, appBot: null }, () => {});
 // Ends the one agent step of run runId as a worker that wrote draft would, and gives its brief.
-function work(runId: string, draft?: object) {
+function work(runId: string, draft?: object, n = 2) {
   const [step] = localSteps(runId, defaultConfig({ configs: new Map() }, 'o/a'), { ...flowHooks, appBot: null });
   if (draft) {
     // The watcher's own start records the text the draft is made from.
-    const { title, body } = ticket(2);
+    const { title, body } = ticket(n);
     recordRead(reduceRun(runId, readJournal(runId).events), 'refine', { title, body });
     mkdirSync(join(step!.tree, '.cedarloom'), { recursive: true });
     writeFileSync(join(step!.tree, '.cedarloom', 'draft.json'), JSON.stringify(draft));
@@ -134,4 +135,34 @@ test('refine: once only, then the text is asked for as it is; with the trigger o
 
   configure('never');
   assert.equal(plansOf(defaultConfig({ configs: new Map() }, 'o/a'), [{ body: PART }]), null);
+}));
+
+test('chain: a part its run filed is refined before its yes, and the chain waits for that run instead of giving the part up', () => withOrigin(async () => {
+  configure('high');
+  setTickets({ 2: ['cl:risk:high', 'cl:session'], 3: ['cl:risk:high'] });
+  const s = read();
+  for (const t of Object.values(s.issues)) t.labels = t.labels.filter((l) => l !== READY);
+  // Filed once the chain's step ran.
+  s.issues[3]!.createdAt = new Date(Date.now() + 60_000).toISOString();
+  writeFileSync(file, JSON.stringify(s));
+  const parent = 'flow-1798000000000-c4a10001';
+  appendEvent(parent, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'high', issue: 2, pr: null, branch: 'shape/2', taskKeys: ['o/a#2'], chainOf: 'builtin/full', next: ['builtin/implement'] });
+  appendEvent(parent, { event: 'step.started', step: 'file', kind: 'skill' });
+  appendEvent(parent, { event: 'step.ended', step: 'file', outcome: 'ok', transition: 'ok', filed: [3] });
+  appendEvent(parent, { event: 'run.ended', outcome: 'done' });
+  unsettled(parent, false);
+  await cycleOnce(dir);
+  assert.deepEqual([ticket(3).labels.includes(REFINE), asked(3)], [true, 0]);
+  await cycleOnce(dir);
+  const [run] = openFlowRuns();
+  assert.deepEqual([run?.template, run?.issue], ['builtin/refine', 3]);
+  await cycleOnce(dir);
+  await advance();
+  work(run!.runId, { ticket: { body: `${SPEC}\n${PART}`, risk: 'high' } }, 3);
+  for (let i = 0; i < 3; i++) await advance();
+  await cycleOnce(dir);
+  assert.equal(asked(3), 1);
+  label(3, YES);
+  await cycleOnce(dir);
+  assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.template, r.parentRunId]), [[3, 'builtin/implement', parent]]);
 }));

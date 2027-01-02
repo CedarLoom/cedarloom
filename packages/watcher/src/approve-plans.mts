@@ -14,9 +14,10 @@ import type { IssueTrust } from './issue-trust.mts';
 import { awaitsYes } from './ready.mts';
 
 // plan-asks.json: per ticket, by key, the hash of the title and body its owner was last asked to accept, and when by its tracker's clock.
-// refined: the watcher added the refine label once, for the part that says how the ticket will be built; text is absent until it asked.
+// refined: how often the ticket had been given the refine label once the watcher added it, which it does once, for the part that says how the
+// ticket will be built; text is absent until it asked.
 const ASKS = join(DIR, 'plan-asks.json');
-type Ask = { text?: string; at: string; refined?: true };
+type Ask = { text?: string; at: string; refined?: number };
 // An unreadable file throws, so its tickets wait: taken as empty it would ask for each of them again.
 function asks(): Record<string, Ask> {
   try { return readJson<Record<string, Ask>>(ASKS, {}); } catch (e) { throw new Error(`plan-asks.json not read: ${message(e)}`, { cause: e }); }
@@ -27,8 +28,13 @@ const hashOf = ({ title, body }: Pick<Item, 'title' | 'body'>) => createHash('sh
 export const needsYes = (cfg: Pick<Config, 'autonomy'>, risk: Risk) => startsAt(cfg.autonomy.approvePlans, risk);
 // Whether the owner of ticket n of home was asked to accept a text of it.
 export const wasAsked = (home: string, n: number) => asks()[key(home, n)]?.text !== undefined;
-// Whether the watcher added the refine label to ticket n of home itself.
-export const refineAdded = (home: string, n: number) => asks()[key(home, n)]?.refined === true;
+const refineCount = (home: string, n: number) => trackerOf(home).timeline(home, n).filter((e) => e.event === 'labeled' && e.label !== null && sameLabel(e.label, labelsOf(home).refine)).length;
+// Whether the refine label of ticket n of home is the one the watcher added itself, which nobody added again since. Its account is often the
+// owner's, so the label's adder alone does not tell.
+export const refineAdded = (home: string, n: number) => {
+  const refined = asks()[key(home, n)]?.refined;
+  return refined !== undefined && refineCount(home, n) <= refined;
+};
 function keep(at: string, ask: Ask) {
   const since = recordsSince();
   edited(ASKS, () => writeJson(ASKS, { ...Object.fromEntries(Object.entries(asks()).filter(([, a]) => a.at >= since)), [at]: ask }));
@@ -82,8 +88,9 @@ export function planWaits(home: string, item: Item, risk: Risk | null, cfg: Pick
     const refining = `it waits for a refine run to write how it will be built (${refine})`;
     if (has(refine)) return refining;
     if (asked?.text !== text && !asked?.refined && !hasBuildPart(item.body)) {
+      const refined = refineCount(home, n) + 1;
       addLabel(home, n, 'issue', refine);
-      keep(at, { ...asked, at: new Date().toISOString(), refined: true });
+      keep(at, { ...asked, at: new Date().toISOString(), refined });
       return refining;
     }
   }

@@ -229,7 +229,7 @@ Before it writes anything, a script checks that:
 
 - each named repository is written as `owner/repo` and is [watched](config.md#keys), in a work mode other than `off`,
 - the code and the tickets of all of them, the issue's own included, are on one host,
-- whoever added the refine label last has write access to each,
+- whoever added the refine label last has write access to each. The label the watcher [adds itself](#how-it-will-be-built) does not count here: add it again,
 - all are public, or all are private. An internal repository, which a whole enterprise or every signed-in account of the host reads, counts as neither: it goes with other internal ones alone.
 
 Where one fails, nothing is written or filed, and the issue goes to you with the reason in a comment. Fix it and add the refine label again. A read that fails is tried again on the next poll. With the ready label on the issue too, the line does nothing, as the run builds the issue in its own repository, but for an issue that [waits for your yes](#your-yes-before-a-build), whose `builtin/refine` run reads it.

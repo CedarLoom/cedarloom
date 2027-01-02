@@ -69,7 +69,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
     const n = i.number, at = `${repo}#${n}`;
     const by = labeler(n, i.updatedAt);
     // The label the watcher added itself counts, also where its account's labels do not, as a GitHub App bot's.
-    if (!trust.labels(by) && !(role === 'refine' && refineAdded(repo, n) && isOwnAuthor(by, issueLoginAt(repo, poll), poll.appBot))) { note(poll, at, `no ${role} run: ${label} was added by ${by ?? 'an unknown account'}, ${NO_LABELER}`); continue; }
+    if (!trust.labels(by) && !(role === 'refine' && refineAdded(repo, n))) { note(poll, at, `no ${role} run: ${label} was added by ${by ?? 'an unknown account'}, ${NO_LABELER}`); continue; }
     // Read again as it starts: its text, author, state and labels now, not those of the listing.
     const item = trackerOf(repo).read(repo, n, true);
     if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || !sameRepo(item.repo, repo)) continue;
