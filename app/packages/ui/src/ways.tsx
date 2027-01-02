@@ -58,17 +58,27 @@ const useDecks = (client: Api, answers: Answers): { decks: Record<Way, WayDeck>;
   const { overview, setup, health, tasks, thresholds, choices, steps } = attention.answers;
   const open = arranged(asked.listed).filter((ask) => !answers.isDone(ask));
   // No card before all is read: a step whose question is not read yet would show as a plain step.
-  const asksOf = (way: Way, reads: WayDeck['reads'], findings: WayDeck['findings'] = []): WayDeck => {
+  const asksOf = (
+    way: Way,
+    reads: WayDeck['reads'],
+    { needed = reads, findings = [] }: { needed?: WayDeck['reads']; findings?: WayDeck['findings'] } = {},
+  ): WayDeck => {
     const complete = asked.read && allRead(reads);
-    const cards = complete ? open.filter((ask) => picksAsk(way, ask)).map((ask) => ({ key: ask.key, ask })) : [];
+    const cards =
+      asked.read && allRead(needed)
+        ? open.filter((ask) => picksAsk(way, ask)).map((ask) => ({ key: ask.key, ask }))
+        : [];
     return { cards, complete, reads, findings };
   };
   const problemReads = [overview, setup, health, tasks, thresholds, choices];
   return {
     decks: {
       questions: asksOf('questions', [steps]),
-      // The plans come with the steps.
-      approvals: asksOf('approvals', [journal, steps], journal.findings),
+      // The plans come with the steps, without which the gates still show.
+      approvals: asksOf('approvals', [journal, steps], {
+        needed: [journal],
+        findings: [...journal.findings, ...asked.findings],
+      }),
       steps: asksOf('steps', [steps]),
       // Each problem stands by itself, so a failed read hides none that another one shows.
       problems: { cards: problemCards(attention), complete: allRead(problemReads), reads: problemReads, findings: [] },

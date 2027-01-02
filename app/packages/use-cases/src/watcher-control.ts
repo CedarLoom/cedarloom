@@ -187,19 +187,17 @@ export const holdIssue = (exec: Exec, { issue, hold }: HoldChange): Promise<Open
  * to the text's hash, which refuses another text; not now with `cedarloom hold`.
  */
 export const planAnswer = async (exec: Exec, { target, head, choice, words }: PlanAnswer): Promise<Opened<string>> => {
-  // The command takes no value that starts with --, and trims the space.
-  const reason = words === undefined ? [] : ['--reason', ` ${words}`];
+  // On stdin, as cmd.exe takes no line break, quote, % or ! in an argument.
+  const reason = words === undefined ? [] : ['--reason', '-'];
   const done =
     choice === 'hold'
       ? await holdIssue(exec, { issue: target, hold: true })
-      : await printed(exec, 'cedarloom', [
-          'gate',
-          choice === 'build' ? 'approve' : 'reject',
-          target,
-          '--head',
-          head,
-          ...reason,
-        ]);
+      : await printed(
+          exec,
+          'cedarloom',
+          ['gate', choice === 'build' ? 'approve' : 'reject', target, '--head', head, ...reason],
+          words,
+        );
   return done.ok ? { ok: true, value: '' } : done;
 };
 

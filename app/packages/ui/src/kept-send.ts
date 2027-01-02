@@ -26,11 +26,14 @@ const stepsOf = (todo: Answer<components['schemas']['OwnerSteps']> | null): Read
 // What tells whether the kept answers still count, of which only the reads they need are made.
 const readFor = async (client: Api, kept: readonly KeptAnswer[]): Promise<Reads> => {
   const has = (kind: OwnerAnswer['kind']): boolean => kept.some(({ answer }) => answer.kind === kind);
-  const [held, journal, todo] = await Promise.all([
-    client.GET('/api/held'),
+  const [journal, todo] = await Promise.all([
     has('gate') ? client.GET('/api/journal') : null,
-    has('question') || has('plan') ? client.GET('/api/todo') : null,
+    has('question') || has('plan')
+      ? client.GET('/api/todo', { params: { query: has('plan') ? { fresh: '1' } : {} } })
+      : null,
   ]);
+  // After the fresh steps, which drop the server's answer to a plan that waits again.
+  const held = await client.GET('/api/held');
   return { held: accepted(held).answers, gates: gatesOf(journal), steps: stepsOf(todo) };
 };
 

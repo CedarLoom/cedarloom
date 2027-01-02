@@ -430,11 +430,12 @@ const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>
 };
 
 // GET /api/todo, the owner's steps, kept, and GET /api/todo/rows, those the files of this machine give before the first answer.
-// `waiting` takes the steps of each read, and when it began.
+// `fresh` waits for a read begun after the request. `waiting` takes the steps of each read, and when it began.
 const stepsRoutes = (
   app: FastifyInstance,
   machine: Machine,
   waiting: (steps: OwnerSteps['steps'], begun: number) => void,
+  log: (error: unknown) => void,
 ): Remembered<unknown>['reset'] => {
   const { exec, stored, version } = machine;
   const { kept } = replies(version);
@@ -447,9 +448,13 @@ const stepsRoutes = (
   const todo = lastAnswer(steps, machine, stored.of('todo', BODIES.steps), {
     version: ofStore(machine),
   });
+  const querystring = z.strictObject({ fresh: z.literal('1').optional() });
   app
     .withTypeProvider<ZodTypeProvider>()
-    .get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()))
+    .get('/api/todo', { schema: { querystring, ...read(BODIES.steps).schema } }, async ({ query }, reply) => {
+      if (query.fresh !== undefined) await todo.renew(log);
+      return kept(reply, await todo());
+    })
     .get('/api/todo/rows', read(BODIES.steps), async (_req, reply) =>
       kept(reply, await todo.orRows(() => ownerSteps(exec, true))),
     );
@@ -576,7 +581,7 @@ export const watcherRoutes = (
   const accounts = accountsRoute(app, machine, log);
   extensionRoutes(app, { ...machine, spawn: accounts.spawn });
   routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
-  const resetSteps = stepsRoutes(app, machine, (steps, begun) => waiting(steps, begun));
+  const resetSteps = stepsRoutes(app, machine, (steps, begun) => waiting(steps, begun), log);
   const waiting = heldAnswerRoutes(app, machine, { stale: () => resetSteps(log), log });
   const resetPulls = pullRoutes(app, machine);
   const projects = projectRoute(app, machine, repos, () => staleRepos());

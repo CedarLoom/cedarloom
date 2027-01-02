@@ -88,8 +88,13 @@ export const parsedJson = (text: string): unknown => {
 // What a command printed on stdout and stderr, or why it did not run to exit code 0.
 // warns: exit code 1 with printed lines and only `warning:` lines on stderr is a read that warned about a part it did not read,
 // and its output stands.
-export const printed = async (exec: Exec, command: Command, args: readonly string[]): Promise<Opened<string>> => {
-  const done = await exec(command, args);
+export const printed = async (
+  exec: Exec,
+  command: Command,
+  args: readonly string[],
+  input?: string,
+): Promise<Opened<string>> => {
+  const done = await exec(command, args, input);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
   // A command that did a part of its work says on stdout what it did not do.
   if (done.exitCode !== 0) {

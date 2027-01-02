@@ -1832,7 +1832,9 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          fresh?: '1';
+        };
         header?: never;
         path?: never;
         cookie?: never;

@@ -131,9 +131,10 @@ export const useSentAnswers = (client: Api) => {
   });
   const sentOf = (ask: Ask): Sent | undefined => {
     const press = presses.get(ask.key);
-    const sent = press === undefined ? undefined : sentBy(list, press);
-    const own = press !== undefined && !(sent?.state === 'done' && isNewer(ask, press.ask));
-    return own ? sent : sentIn(list, ask);
+    const current = sentIn(list, ask);
+    if (press === undefined) return current;
+    const sent = sentBy(list, press);
+    return isNewer(ask, press.ask) && (current !== undefined || sent?.state === 'done') ? current : sent;
   };
   const give = async (asks: readonly Ask[], choice: Choice, now = false): Promise<Given | null> => {
     const answer = answerWord(choice);

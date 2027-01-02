@@ -15059,6 +15059,9 @@
     },
     "/api/todo": {
       "get": {
+        "parameters": [
+          { "schema": { "type": "string", "enum": ["1"] }, "in": "query", "name": "fresh", "required": false }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
