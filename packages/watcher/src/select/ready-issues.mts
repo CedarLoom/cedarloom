@@ -9,7 +9,7 @@ import { agentPost } from '@cedarloom/shared/thread';
 import { planWaits, unaccepted, waitingPlan, wasAsked } from '../approve-plans.mts';
 import { handGroups, recordPlan } from '../batch-command.mts';
 import { groupBatches, type Planned } from '../batch.mts';
-import { key, labelsOf, mappedOf, message, note, noteHeld, notes, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
+import { key, labelsOf, message, note, noteHeld, notes, type Poll, readJson, READY_COMMENTS, repositoryOf, sameLabel, trackerOf, writeJson } from '../common.mts';
 import type { IssueTrust } from '../issue-trust.mts';
 import { fenced } from '../merge/comments.mts';
 import { busyServers, planServer } from '../model-servers.mts';
@@ -21,7 +21,8 @@ import { pickAt, pickReadyFlow, triages } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, slotsTaken } from '../starts.mts';
 import { type ReadyStart, startReady } from '../starts/ready-start.mts';
-import { textToOwner, labelerOf, holdingBlockers, taskRisk, ticketHold } from './issue-reads.mts';
+import { chainLinks } from './chains.mts';
+import { acceptStep, textToOwner, labelerOf, holdingBlockers, NO_STEP, ownerStep, taskRisk, ticketHold } from './issue-reads.mts';
 import { type ListedIssue, overrideOf, pulledBy, type ReadyInput, readyList, type ReadyList, retried, trustOf, unbatched } from './ready-list.mts';
 
 type Limit = { room: number; waits: string };
@@ -241,19 +242,19 @@ function askYes(l: ReadyList, skipped: ReturnType<typeof pick>['skipped'], unacc
   });
 }
 // Notes each issue of home whose body fails the ready check, with its first problem (`<issue> ticket`), or whose text waits for the owner's yes by
-// the label accept (`<issue> plan`), as the owner's step (cedarloom todo), and ends each such step whose issue passed says waits on it no more.
-export function readySteps(home: string, failing: ({ number: number; problems: string[] } | { number: number; accept: string })[], passed: (n: number) => boolean, poll: Pick<Poll, 'seen'>) {
-  const at = (f: (typeof failing)[number]) => `${home}#${f.number} ${'accept' in f ? 'plan' : 'ticket'}`, open = new Set(failing.map((f) => at(f).toLowerCase()));
+// the planAccepted label (`<issue> plan`), as the owner's step (cedarloom todo), and ends each such step whose issue passed says waits on it no more, but
+// for the plan a chain's next run waits for, which is followChains' to end.
+export function readySteps(home: string, failing: { number: number; problems?: string[] }[], passed: (n: number) => boolean, poll: Pick<Poll, 'seen'>) {
+  const at = (f: (typeof failing)[number]) => `${home}#${f.number} ${f.problems ? 'ticket' : 'plan'}`, open = new Set(failing.map((f) => at(f).toLowerCase()));
   for (const f of failing) {
     const { number } = f;
-    const url = mappedOf(home) ? '' : ` at ${repositoryOf(home).webUrl(home, { kind: 'issue', number })}`;
-    note(poll, at(f), `waits for you${url}: ${'accept' in f ? `accept its text with the label \`${f.accept}\`` : `its body fails the ready check: ${f.problems[0]}`}`, 'info', 'owner');
+    note(poll, at(f), f.problems ? ownerStep(home, number, `its body fails the ready check: ${f.problems[0]}`) : acceptStep(home, number), 'info', 'owner');
   }
-  const prefix = `${home}#`.toLowerCase();
+  const prefix = `${home}#`.toLowerCase(), links = chainLinks(home);
   for (const n of notes.values()) {
     const at = n.key.toLowerCase(), number = at.startsWith(prefix) ? /^(\d+) (?:ticket|plan)$/.exec(at.slice(prefix.length))?.[1] : undefined;
-    if (n.hold !== 'owner' || number === undefined || open.has(at) || !passed(Number(number))) continue;
-    note(poll, n.key, 'it waits for you no more');
+    if (n.hold !== 'owner' || number === undefined || open.has(at) || !passed(Number(number)) || (at.endsWith(' plan') && links.has(key(home, Number(number))))) continue;
+    note(poll, n.key, NO_STEP);
   }
 }
 // Reads the ready issues of home and queues the start of each it picks.
@@ -265,8 +266,12 @@ export function pollTracker(input: ReadyInput) {
   const trust = trustOf(l);
   const waitsYes = (n: number) => l.issues.some((i) => i.number === n && unaccepted(l.home, i, l.cfg, trust));
   const limit = readyRoom(l);
-  // Without room no issue is picked, so only a step whose body passes now, and whose text waits for no yes, ends.
-  if (!limit) return readySteps(l.home, [], (n) => gone(n) || l.issues.some((i) => i.number === n && !readyProblems(i.body).length && typeof waitingPlan(l.home, i, l.cfg) === 'string'), l.poll);
+  // Without room no issue is picked: a step ends whose body passes now and whose text waits for no yes, and a text asked for already is the
+  // owner's step again, as once a hold is released.
+  if (!limit) {
+    const links = chainLinks(l.home), plans = l.issues.filter((i) => typeof waitingPlan(l.home, i, l.cfg, links.get(key(l.home, i.number)), true) !== 'string');
+    return readySteps(l.home, plans.filter((i) => !holdingBlockers(l.home, i.number).length).map(({ number }) => ({ number })), (n) => gone(n) || l.issues.some((i) => i.number === n && !readyProblems(i.body).length && !plans.includes(i)), l.poll);
+  }
   const { poll, at, issues, startOf, prs, ref, waits } = l;
   const c = readCandidates(l, waitsYes);
   const { candidates } = c;
@@ -280,8 +285,7 @@ export function pollTracker(input: ReadyInput) {
   const { picked, skipped } = pick(unit, options);
   for (const [n, lead] of mates) { const why = skipped.find((s) => s.number === lead); if (why) skipped.push({ number: n, reason: `batched with #${lead}: ${why.reason}` }); }
   holdSkipped(l, c, limit, skipped, trust);
-  const accept = l.names.planAccepted;
-  readySteps(l.home, [...skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), ...askYes(l, skipped, waitsYes, trust).map((number) => ({ number, accept }))], (n) => input.labelled || l.issues.some((i) => i.number === n), l.poll);
+  readySteps(l.home, [...skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), ...askYes(l, skipped, waitsYes, trust).map((number) => ({ number }))], (n) => input.labelled || l.issues.some((i) => i.number === n), l.poll);
   if (!picked.length) return note(poll, at, 'none picked');
   note(poll, at, `picked ${picked.map((n) => `#${n}`).join(', ')}`);
   // The issues this poll started a worker for, which leave ready.json.

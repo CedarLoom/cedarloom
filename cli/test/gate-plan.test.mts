@@ -100,4 +100,7 @@ test('gate plan: tickets gives a waiting ticket to the owner, and a hold takes t
   refused(run('gate', 'approve', 'o/r#5', '--head', HASH), /no plan that waits: it has cl:deferred/);
   ticket();
   assert.equal(plans().length, 1);
+  // A queued ticket's blocker: neither ready nor queued itself.
+  ticket({ labels: ['cl:risk:high'] });
+  assert.deepEqual([plans().length, stands()], [1, [['owner', ['it waits for your yes to its text (cl:plan-accepted)']]]]);
 });

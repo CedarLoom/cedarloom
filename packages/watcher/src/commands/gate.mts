@@ -4,12 +4,13 @@ import { appendEvent, type GateState, type RunState } from '@cedarloom/flow/jour
 import { dispatchedWorker } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { buildConfig, type Plan, textHash, waitingPlan, wasAsked } from '../approve-plans.mts';
+import { bindAnswer, buildConfig, type Plan, textHash, waitingPlan, wasAsked } from '../approve-plans.mts';
 import { byline } from '../byline.mts';
-import { addLabel, dropLabel, labelsOf, readJobs, repositoryOf, trackerOf } from '../common.mts';
+import { addLabel, dropLabel, key as taskKey, labelsOf, readJobs, repositoryOf, trackerOf } from '../common.mts';
 import { entryOf, taskKeyOf } from '../queue.mts';
 import { unsandboxed } from '../run-journal.mts';
 import { openFlowRuns } from '../runs/facts.mts';
+import { chainLinks } from '../select/chains.mts';
 import { GATE_USAGE, PLAN_USAGE } from './usage.mts';
 
 // `gate approve|reject <owner/repo#n|KEY-n> [--head <hash>] [--reason <text>]`: the owner resolves an open gate of a task, its issue or pull
@@ -72,7 +73,7 @@ type Entry = { tracker: string; n: number };
 function readPlan({ tracker, n }: Entry): (Plan & { title: string; text: string; url: string }) | string {
   if (!wasAsked(tracker, n)) return 'its owner was not asked to accept its text';
   const item = trackerOf(tracker).read(tracker, n);
-  const plan = item.pullRequest || item.state !== 'OPEN' ? 'it is no open issue' : waitingPlan(tracker, item, buildConfig(tracker));
+  const plan = item.pullRequest || item.state !== 'OPEN' ? 'it is no open issue' : waitingPlan(tracker, item, buildConfig(tracker), chainLinks(tracker).get(taskKey(tracker, n)));
   return typeof plan === 'string' ? plan : { title: item.title, text: item.body, url: item.url, ...plan };
 }
 // `plan <owner/repo#n|KEY-n>`: that plan for cedarloom todo; null where none waits.
@@ -98,10 +99,15 @@ function answerPlan(target: string, { tracker, n }: Entry, decision: 'approved' 
     addLabel(tracker, n, 'issue', refine);
   } else {
     if (head === undefined) throw refuse('to approve a plan, name the text you read with --head, its textHash in `cedarloom todo --json`');
-    addLabel(tracker, n, 'issue', planAccepted);
-    // An edit before the label, which the watcher asked about again meanwhile, would count as accepted unread.
+    // The watcher may ask about an edited text before the label comes on: bound to head, the label counts for no other text, also where it
+    // cannot be taken off again.
+    bindAnswer(tracker, n, head);
     let same = false;
-    try { same = textHash(trackerOf(tracker).read(tracker, n)) === head; } finally { if (!same) dropLabel(tracker, n, 'issue', planAccepted); }
+    try {
+      addLabel(tracker, n, 'issue', planAccepted);
+      same = textHash(trackerOf(tracker).read(tracker, n)) === head;
+    } finally { if (!same) dropLabel(tracker, n, 'issue', planAccepted); }
+    bindAnswer(tracker, n, undefined);
     if (!same) throw other();
   }
   return { task: target, head: plan.textHash, decision };

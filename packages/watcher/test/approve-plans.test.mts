@@ -42,6 +42,7 @@ const { flowHooks } = await import('../src/runs/ended.mts');
 const { readJournal, reduceRun } = await import('@cedarloom/flow/journal');
 const { awaitsYes, pick } = await import('../src/ready.mts');
 const { labelsOf } = await import('../src/common.mts');
+const { bindAnswer, textHash } = await import('../src/approve-plans.mts');
 
 const YES = 'cl:plan-accepted', READY = 'cl:ready-for-agent';
 const read = (): Tickets => JSON.parse(readFileSync(file, 'utf8'));
@@ -99,6 +100,17 @@ test('hold: a waiting ticket put on hold is no step of the owner, and is one aga
   act(2, (t) => { t.labels = t.labels.filter((l) => l !== 'cl:deferred'); });
   const released = (await run()).lines;
   assert.deepEqual([released.some((l) => l.startsWith('o/a#2 plan: waits for you at')), asked(2)], [true, 1]);
+  // Released while another ticket's run takes the only room.
+  act(2, (t) => { t.labels.push('cl:deferred'); });
+  configure('high', {}, 1);
+  const s = read();
+  s.issues[4] = { ...s.issues[2]!, title: 'Issue 4', labels: [], events: [], comments: [] };
+  save(s);
+  for (const name of [READY, 'cl:risk:low']) label(4, name);
+  assert.deepEqual((await run()).started, [4]);
+  act(2, (t) => { t.labels = t.labels.filter((l) => l !== 'cl:deferred'); });
+  const full = await run();
+  assert.deepEqual([full.started, full.lines.some((l) => l.startsWith('o/a#2 plan: waits for you at')), asked(2)], [[], true, 1], full.lines.join('\n'));
 }));
 
 test('hold: the yes comes after the blockers and before the room, for a queued and a stacked ticket too', () => {
@@ -140,6 +152,19 @@ test('edit: another text takes the label off and is asked for again, at a read a
   assert.deepEqual([started, openFlowRuns().length, accepted(2), asked(2), ticket(2).labels.includes(READY), ticket(2).labels.includes('cl:session')], [[2], 0, false, 3, true, false]);
   label(2, YES);
   assert.deepEqual([(await run()).started, asked(2)], [[2], 3]);
+}));
+
+test('edit: an approval of a text that was edited and asked for again before its label came on starts nothing', () => withOrigin(async () => {
+  configure('high');
+  setTickets({ 2: ['cl:risk:high'] });
+  await run();
+  bindAnswer('o/a', 2, textHash(ticket(2)));
+  edit(2);
+  await run();
+  label(2, YES);
+  assert.deepEqual([(await run()).started, accepted(2), asked(2)], [[], false, 2]);
+  label(2, YES);
+  assert.deepEqual((await run()).started, [2]);
 }));
 
 test('triage: a ticket without a class is triaged first, then given back and asked for', () => withOrigin(async () => {

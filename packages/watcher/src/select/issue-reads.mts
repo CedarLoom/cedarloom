@@ -12,7 +12,7 @@ import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { fromOutside } from '@cedarloom/shared/thread';
 import { issueLoginAt } from '../branch-rules.mts';
-import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, repositoryOf, trackerOf } from '../common.mts';
+import { type Config, dropLabel, key, labelsOf, mappedOf, message, namesOf, note, type Poll, repositoryOf, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
 import { OUTSIDE, startAnyway } from '../issue-trust.mts';
 import type { AnyCandidate } from '../model-servers.mts';
@@ -106,6 +106,10 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
   const { bases, floors } = classModels(cfg.models, risk);
   return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors, steps);
 }
+// The line of a step on issue number of home that waits for the owner, what it asks for, as cedarloom todo's page reads it; and the line that ends one.
+export const ownerStep = (home: string, number: number, what: string) => `waits for you${mappedOf(home) ? '' : ` at ${repositoryOf(home).webUrl(home, { kind: 'issue', number })}`}: ${what}`;
+export const acceptStep = (home: string, number: number) => ownerStep(home, number, `accept its text with the label \`${labelsOf(home).planAccepted}\``);
+export const NO_STEP = 'it waits for you no more';
 // The class of an issue or pull request of home by its risk labels (labelRisk), high without one.
 export const taskRisk = (home: string, labels: string[]): Risk => labelRisk(labels, [labelsOf(home).risk]) ?? 'high';
 export const labelerOf = (repo: string, label: string, poll: Pick<Poll, 'labelers'>) => (n: number, updatedAt: string) => {

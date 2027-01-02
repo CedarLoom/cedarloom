@@ -46,8 +46,9 @@ const { advanceFlowRuns, flowWorktree, localSteps, openFlowRuns, stopFlowRun } =
 const { flowHooks } = await import('../src/runs/ended.mts');
 const { defaultConfig, plansOf } = await import('../src/runs/briefs.mts');
 
-const { planWaits, refineAdded } = await import('../src/approve-plans.mts');
-const { trackerOf } = await import('../src/common.mts');
+const { planWaits, refineAdded, waitingPlan } = await import('../src/approve-plans.mts');
+const { notes, trackerOf } = await import('../src/common.mts');
+const { chainLinks } = await import('../src/select/chains.mts');
 const { recordRead } = await import('../src/runs/ticket.mts');
 const { appendEvent, readJournal, reduceRun } = await import('@cedarloom/flow/journal');
 const { unsettled } = await import('../src/runs/ended.mts');
@@ -187,7 +188,13 @@ test('chain: a part its run filed is refined before its yes, and the chain waits
   for (let i = 0; i < 3; i++) await advance();
   await cycleOnce(dir);
   assert.equal(asked(3), 1);
+  // It is the owner's plan step, once, also after a read of the ready tickets, which do not name it.
+  await cycleOnce(dir);
+  const steps = () => [...notes.values()].filter((n) => n.hold === 'owner' && n.key.startsWith('o/a#3')).map((n) => n.key);
+  const plan = waitingPlan('o/a', trackerOf('o/a').read('o/a', 3, true), defaultConfig({ configs: new Map() }, 'o/a'), chainLinks('o/a').get('o/a#3'));
+  assert.deepEqual([steps(), typeof plan === 'string' ? plan : plan.risk], [['o/a#3 plan'], 'high']);
   label(3, YES);
   await cycleOnce(dir);
+  assert.deepEqual(steps(), []);
   assert.deepEqual(openFlowRuns().map((r) => [r.issue, r.template, r.parentRunId]), [[3, 'builtin/implement', parent]]);
 }));
