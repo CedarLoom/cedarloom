@@ -24,7 +24,7 @@ const LABELS: [LabelRole, string, string?][] = [
   ['removalOk', 'The owner consents to closing it as not planned or a duplicate, or to a text edit the guard refuses.'],
   ['fromBacklog', "A backlog run's plan: nothing changed. The owner accepts its items or closes it."],
   ['fromMaintain', "A maintain run's plan: nothing changed. The owner accepts its items or closes it."],
-  ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.'],
+  ['planAccepted', "The owner accepts a plan issue's items, or a ticket's text before its build."],
   ['uncapped', 'Lifts the usage caps of this task when a writer adds it'],
   ['hooksOk', 'Workers may start with the hook files the branch changed, as they are when a writer adds it'],
   ['needsHuman', 'Waits for the owner'],

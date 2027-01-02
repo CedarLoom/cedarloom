@@ -19,7 +19,8 @@ const projectOf = (own: Held, { limits }: Held): Held => {
   const site = extensionFixture('project.json');
   if (!isHeld(site) || !isHeld(site['settings'])) throw new Error('project.json holds no settings');
   const settings = Object.entries(site['settings']).map(([name, setting]) => {
-    const [held, narrowed] = [own[name], isHeld(limits) ? limits[name] : undefined];
+    const nested = name.split('.').reduce<unknown>((at, key) => (isHeld(at) ? at[key] : undefined), own);
+    const [held, narrowed] = [nested, isHeld(limits) ? limits[name] : undefined];
     return [
       name,
       {

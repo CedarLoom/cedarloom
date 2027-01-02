@@ -159,6 +159,7 @@
               "priority",
               "autonomy.level",
               "autonomy.actions",
+              "autonomy.approvePlans",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
@@ -2518,6 +2519,16 @@
                 "required": ["value", "layer", "key"],
                 "additionalProperties": false
               },
+              "autonomy.approvePlans": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string" },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
               "session": {
                 "type": "object",
                 "properties": {
@@ -2618,6 +2629,7 @@
               "whoseWork",
               "priority",
               "autonomy.level",
+              "autonomy.approvePlans",
               "session",
               "maxWorkers",
               "maxOpenPullRequests",

@@ -48,6 +48,11 @@
       "layer": "default",
       "key": ["repos", "acme/site", "autonomy", "level"]
     },
+    "autonomy.approvePlans": {
+      "value": "never",
+      "layer": "default",
+      "key": ["repos", "acme/site", "autonomy", "approvePlans"]
+    },
     "autonomy.actions.merge": {
       "value": "high",
       "layer": "default",

@@ -2009,7 +2009,7 @@
           "enum": ["low", "medium", "high", "critical", "never"],
           "description": "The risk class from which no build starts here before you accept the ticket's text with the planAccepted label, at every level of autonomy. It may only be stricter than what your user config gives: a class above that one counts as that one.",
           "examples": ["high"],
-          "title": "Tickets you accept first"
+          "title": "Approve plans first"
         },
         "actions": {
           "type": "object",
@@ -2407,7 +2407,7 @@
                   "description": "One answer, and a block list of plan kinds."
                 }
               ],
-              "title": "Accept proposed plans"
+              "title": "Accept backlog and maintain proposals"
             }
           },
           "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",

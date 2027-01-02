@@ -1661,6 +1661,42 @@ test('project: what cedarloom.json may not hold has no button and says why, and 
   ).toBeDisabled();
 });
 
+test('settings: approve plans first writes the class, and a looser choice asks first', async ({ page }) => {
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const choice = page.getByRole('combobox', { name: 'Approve plans first' });
+  await expect(choice).toHaveValue('never');
+  await expect(choice.getByRole('option')).toHaveText([
+    'Never',
+    'Only critical risk',
+    'From high risk',
+    'From medium risk',
+    'Always',
+  ]);
+  // More waits for the owner, so it saves at once.
+  await choice.selectOption('Always');
+  await expect.poll(() => sent).toEqual([{ path: 'autonomy.approvePlans', value: 'low' }]);
+  await choice.selectOption('Only critical risk');
+  await question(page).getByRole('button', { name: 'Change to Only critical risk' }).click();
+  await expect.poll(() => sent.slice(1)).toEqual([{ path: 'autonomy.approvePlans', value: 'critical' }]);
+});
+
+test('project: approve plans first names where its class comes from and writes it for the project', async ({
+  page,
+}) => {
+  const { answers, sent } = shareAnswers();
+  await viewWith(page, answers, '/settings/auto?place=acme%2Fapp');
+  const row = rowOf(page, 'autonomy.approvePlans');
+  await expect(row).toContainText('Default');
+  await row.getByRole('combobox').selectOption('From high risk');
+  await expect(row).toContainText('Set here');
+  expect(sent).toEqual([{ repo: 'acme/app', setting: 'autonomy.approvePlans', value: 'high' }]);
+  await row.getByRole('combobox').selectOption('Only critical risk');
+  await question(page).getByRole('button', { name: 'Change to Only critical risk' }).click();
+  await expect
+    .poll(() => sent.slice(1))
+    .toEqual([{ repo: 'acme/app', setting: 'autonomy.approvePlans', value: 'critical' }]);
+});
+
 test('autonomy: a stop asked about is not written once the actions changed elsewhere', async ({ page }) => {
   const { sent, set } = await autonomyWith(page, { level: 'medium' });
   await stopOf(actionRow(page, 'questions'), 'High').click();

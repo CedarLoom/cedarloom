@@ -109,3 +109,26 @@ test('cli: status and todo name a missing and an archived repository once each, 
     assert.deepEqual([named(out.stdout, 'o/gone'), named(out.stdout, 'o/old'), out.stderr.includes('o/gone')], [1, 1, false], out.stdout + out.stderr);
   }
 });
+
+test('cli: status names each repository that asks before a build, and none where all say never', () => {
+  const { cli } = setup(JSON.stringify({ autonomy: { approvePlans: 'critical' }, repos: { 'acme/shop': { path: '/tmp/acme-shop' }, 'acme/docs': { path: '/tmp/acme-docs', autonomy: { approvePlans: 'never' } } } }));
+  const run = cli.env({ PATH: '/usr/bin:/bin' });
+  const lines = () => run('status', '--local').stdout.split('\n').filter((l) => l.startsWith('approve plans'));
+  const json = () => JSON.parse(run('status', '--local', '--json').stdout).approvePlans;
+  assert.deepEqual(lines(), ['approve plans: from critical risk in acme/shop']);
+  assert.deepEqual(json(), [{ repo: 'acme/shop', from: 'critical' }]);
+  const set = cli('config', 'set', 'autonomy.approvePlans', 'never');
+  assert.equal(set.status, 0, set.stderr);
+  assert.deepEqual([lines(), json()], [[], []]);
+});
+
+test('cli: status reads the cedarloom.json kept under the spelling the watcher polled, and warns of one not read whole', () => {
+  const { home, cli } = setup(JSON.stringify({ owners: { acme: { workMode: 'maintain' } }, repos: { 'acme/shop': { stacks: true } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher'), at = new Date().toISOString();
+  mkdirSync(state, { recursive: true });
+  const polled = (repo: string, file: string | false) => ({ polled: at, answers: { [`repository defaultBranch ["${repo}",["cedarloom.json"]]`]: { at, value: { files: [file] } } } });
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({ owners: {}, pulls: {}, repos: { 'Acme/Shop': polled('Acme/Shop', '{"autonomy":{"approvePlans":"high"}}'), 'Acme/Cut': polled('Acme/Cut', false) } }));
+  const status = cli.env({ PATH: '/usr/bin:/bin' })('status', '--local', '--json');
+  assert.deepEqual(JSON.parse(status.stdout).approvePlans, [{ repo: 'Acme/Shop', from: 'high' }]);
+  assert.match(status.stderr, /approve plans: Acme\/Cut: cedarloom\.json not read/);
+});

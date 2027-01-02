@@ -12,7 +12,7 @@ import { configSchemaText } from '../../use-cases/src/fixtures/config-schema.js'
 import { compiled } from './setting-draft.ts';
 import { germanOf, inGerman } from './schema-text.ts';
 import { isRated, warningsOf } from './setting-rank.ts';
-import { onTriggersPage, titleOf } from './setting-rows.ts';
+import { appliesWithout, onTriggersPage, titleOf } from './setting-rows.ts';
 import { isOfProjects, PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
 import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
 
@@ -72,6 +72,20 @@ it.each([
 ] as const)('every setting of the scope %s has a control', (scope, one) => {
   expect(settingFields(read, scope).map(({ path }) => path.join('.'))).toContain(one);
   expect(without(scope)).toEqual([]);
+});
+
+// Taken as never, a looser class of a project would be saved without a question.
+it.each([
+  ['the top level', { autonomy: { approvePlans: 'critical' } }, 'critical'],
+  ['its organization', { owners: { acme: { autonomy: { approvePlans: 'medium' } } } }, 'medium'],
+  ['the default', {}, 'never'],
+] as const)('a project that sets no class of approved plans takes the one of %s', (_, set, expected) => {
+  const user = { ...set, repos: { 'acme/site': { autonomy: {} } } };
+  const at = { ...read, values: { ...read.values, user } };
+  const field = settingFields(at, 'user').find(
+    ({ path }) => path.join('.') === 'repos.acme/site.autonomy.approvePlans',
+  );
+  expect(field && appliesWithout(at, field)).toBe(expected);
 });
 
 // The Triggers page and the Guards topic ask about these themselves.

@@ -533,6 +533,20 @@
         }
       ]
     ],
+    "ui.autonomy.plans": [
+      [
+        "from",
+        "select",
+        {
+          "never": ["Nie"],
+          "critical": ["Nur kritisches Risiko"],
+          "high": ["Ab hohem Risiko"],
+          "medium": ["Ab mittlerem Risiko"],
+          "low": ["Immer"],
+          "other": [["from"]]
+        }
+      ]
+    ],
     "ui.autonomy.reach": [
       [
         "reach",
@@ -5945,7 +5959,7 @@
     "ui.schema.autonomy.actions.merge.2": [
       "Die Zeile merge: ask oder die höchste Risikoklasse eines Merges, auf den Sie nicht antworten müssen."
     ],
-    "ui.schema.autonomy.actions.plans": ["Vorgeschlagene Pläne annehmen"],
+    "ui.schema.autonomy.actions.plans": ["Vorschläge aus Backlog und Wartung annehmen"],
     "ui.schema.autonomy.actions.plans.2": [
       "Die Zeile plans: eine Antwort, allein oder mit einer Sperrliste von Planarten."
     ],
@@ -6012,7 +6026,7 @@
     "ui.schema.autonomy.actions.trustPaths.2": [
       "Die Zeile trustPaths: eine Antwort für einen Merge, der Zugriff und Vertrauen des Repositorys ändert."
     ],
-    "ui.schema.autonomy.approvePlans": ["Tickets, denen Sie erst zustimmen"],
+    "ui.schema.autonomy.approvePlans": ["Pläne zuerst freigeben"],
     "ui.schema.autonomy.approvePlans.2": [
       "Ab dieser Risikoklasse und jeder höheren startet kein Build, bevor Sie dem Text des Tickets mit dem Label planAccepted zustimmen, auf jeder Stufe; bei never fragt keines."
     ],

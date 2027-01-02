@@ -2152,6 +2152,10 @@ msgid "ui.autonomy.reach.about"
 msgstr "{reach, select, none {Asks you every time.} low {Alone at low risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} medium {Alone up to medium risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} high {Alone up to high risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} other {Alone at every risk, critical too{tells, select, false {, and only logs it} other {, and tells you}}.}}{stops, select, few { Only medium and critical happen here.} other {}}"
 
 #. js-lingui-explicit-id
+msgid "ui.autonomy.plans"
+msgstr "{from, select, never {Never} critical {Only critical risk} high {From high risk} medium {From medium risk} low {Always} other {{from}}}"
+
+#. js-lingui-explicit-id
 msgid "ui.autonomy.stop"
 msgstr "{stop, select, none {Never} low {Low} medium {Medium} high {High} other {Critical}}"
 
@@ -7145,7 +7149,7 @@ msgstr "The merge row: ask, or the highest risk class of a merge that needs no a
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.actions.plans"
-msgstr "Accept proposed plans"
+msgstr "Accept backlog and maintain proposals"
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.actions.plans.2"
@@ -7285,7 +7289,7 @@ msgstr "The trustPaths row: one answer for a merge that changes repository acces
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.approvePlans"
-msgstr "Tickets you accept first"
+msgstr "Approve plans first"
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.approvePlans.2"

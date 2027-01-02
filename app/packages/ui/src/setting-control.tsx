@@ -1,10 +1,12 @@
 import { autonomyLevels, type JsonValue, type SettingField, WorkMode } from '@cedarloom/core';
-import { Stack } from '@mantine/core';
+import { NativeSelect, Stack } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { isNumber, type OffOr, valueField } from './off-or-value.ts';
 import { OffOrNumber, OffOrValue } from './off-or-value.tsx';
 import { type SimpleDraft, simpleDraft, simpleValue } from './setting-draft.ts';
+import { isPlans, plansText } from './back-link.tsx';
 import { isLevel, LevelSlider } from './level-slider.tsx';
+import { text } from './message.ts';
 import type { MapDraft } from './setting-map.ts';
 import { MapControl } from './setting-map-control.tsx';
 import type { RiskDraft } from './setting-risk.ts';
@@ -107,6 +109,35 @@ const ModeControl = ({
   );
 };
 
+// The classes as the choice lists them, from never asking to always.
+const PLANS = ['never', 'critical', 'high', 'medium', 'low'];
+
+// The class from which a ticket's text waits for the owner's yes; not set in an entry that takes what applies above it.
+const PlansControl = ({
+  field,
+  draft,
+  disabled,
+  onChange,
+}: Pick<SettingControlProps, 'field' | 'disabled'> & {
+  draft: SimpleDraft;
+  onChange: (next: SimpleDraft) => void;
+}): ReactNode => {
+  const held = simpleValue(field.node, draft) ?? field.resolved ?? field.node.default;
+  return (
+    <NativeSelect
+      {...naming(field)}
+      description={field.node.description}
+      disabled={disabled}
+      data={[
+        ...(held === undefined ? [{ value: '', label: text('ui.settings.none') }] : []),
+        ...PLANS.map((from) => ({ value: from, label: plansText(from) })),
+      ]}
+      value={typeof held === 'string' ? held : ''}
+      onChange={(event) => onChange(simpleDraft(field.node, event.currentTarget.value))}
+    />
+  );
+};
+
 // The path of a row of an entry is the key alone.
 const isWorkMode = ({ path, node }: Pick<SettingField, 'path' | 'node'>): boolean =>
   path.at(-1) === 'workMode' && node.enum?.every((mode) => modeIn(mode) !== null) === true;
@@ -155,6 +186,7 @@ const OneControl = ({
     return <LevelControl {...{ field, draft, levels, asked, disabled, onChange, headedBy }} />;
   if (headedBy !== undefined && isWorkMode(field))
     return <ModeControl {...{ field, draft, asked, disabled, onChange, headedBy }} />;
+  if (isPlans(field.path.join('.'))) return <PlansControl {...{ field, draft, disabled, onChange }} />;
   return <SimpleControl draft={draft} {...control} />;
 };
 

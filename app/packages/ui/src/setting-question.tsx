@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { valueText } from './back-link.tsx';
+import { settingText, valueText } from './back-link.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import type { Loosening } from './setting-rank.ts';
@@ -179,7 +179,8 @@ const changeOf = (
   if (typeof to === 'boolean') return { does: to ? 'on' : 'off', from: '', to: [] };
   if (to === null && !isMany(from)) return { does: 'back', from: '', to: [] };
   if (isMany(from) || (from === null && isMany(to))) return itemsChange(from, to, isMap(path));
-  if (isPlain(to)) return { does: 'set', from: isPlain(from) ? valueText(from) : '', to: [valueText(to)] };
+  const word = (value: JsonValue): string => settingText(path.join('.'), value);
+  if (isPlain(to)) return { does: 'set', from: isPlain(from) ? word(from) : '', to: [word(to)] };
   return { does: 'change', from: '', to: [] };
 };
 

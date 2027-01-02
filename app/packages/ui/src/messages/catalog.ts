@@ -113,6 +113,7 @@ export const MESSAGE_IDS = [
   'ui.autonomy.own.hint',
   'ui.autonomy.own.name',
   'ui.autonomy.own.refused',
+  'ui.autonomy.plans',
   'ui.autonomy.reach',
   'ui.autonomy.reach.about',
   'ui.autonomy.replay',
@@ -2683,6 +2684,7 @@ export interface MessagePlaceholders {
   'ui.autonomy.own.hint': never;
   'ui.autonomy.own.name': never;
   'ui.autonomy.own.refused': 'name' | 'taken';
+  'ui.autonomy.plans': 'from';
   'ui.autonomy.reach': 'reach' | 'tells';
   'ui.autonomy.reach.about': 'reach' | 'stops' | 'tells';
   'ui.autonomy.replay': never;

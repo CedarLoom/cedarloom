@@ -1699,9 +1699,8 @@
                   "description": "The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels."
                 },
                 "approvePlans": {
-                  "title": "Tickets you accept first",
+                  "title": "Approve plans first",
                   "enum": ["low", "medium", "high", "critical", "never"],
-                  "default": "never",
                   "description": "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none."
                 },
                 "actions": {
@@ -2580,7 +2579,7 @@
                           ]
                         },
                         "plans": {
-                          "title": "Accept proposed plans",
+                          "title": "Accept backlog and maintain proposals",
                           "anyOf": [
                             {
                               "enum": ["allow", "notify", "ask"]
@@ -2837,9 +2836,8 @@
                   "description": "The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels."
                 },
                 "approvePlans": {
-                  "title": "Tickets you accept first",
+                  "title": "Approve plans first",
                   "enum": ["low", "medium", "high", "critical", "never"],
-                  "default": "never",
                   "description": "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none."
                 },
                 "actions": {
@@ -3718,7 +3716,7 @@
                           ]
                         },
                         "plans": {
-                          "title": "Accept proposed plans",
+                          "title": "Accept backlog and maintain proposals",
                           "anyOf": [
                             {
                               "enum": ["allow", "notify", "ask"]
@@ -3958,10 +3956,10 @@
           "description": "The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels."
         },
         "approvePlans": {
-          "title": "Tickets you accept first",
+          "title": "Approve plans first",
           "enum": ["low", "medium", "high", "critical", "never"],
-          "default": "never",
-          "description": "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none."
+          "description": "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none.",
+          "default": "never"
         },
         "actions": {
           "title": "What runs without asking",
@@ -4839,7 +4837,7 @@
                   ]
                 },
                 "plans": {
-                  "title": "Accept proposed plans",
+                  "title": "Accept backlog and maintain proposals",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -5775,7 +5773,7 @@
                     ]
                   },
                   "plans": {
-                    "title": "Accept proposed plans",
+                    "title": "Accept backlog and maintain proposals",
                     "anyOf": [
                       {
                         "enum": ["allow", "notify", "ask"]

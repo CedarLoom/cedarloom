@@ -246,7 +246,7 @@ The watcher fires your own triggers with its read of each repository's issues, e
 | `refine` | `cl:refine` | An issue whose text a refine step rewrites before its build, or alone, without the ready label or before [your yes](start-order.md#your-yes-before-a-build) ([Triage and refine](start-order.md#triage-and-refine)). |
 | `shape` | `cl:shape` | An issue a shape run plans and refines into a ready ticket ([`flow.triggers`](#flowtriggers)). |
 | `plan` | `cl:plan` | An issue CedarLoom may read, plan and ask on, but not start. |
-| `planAccepted` | `cl:plan-accepted` | The owner's acceptance of a plan issue, or of a ticket's text before its build ([`autonomy.approvePlans`](#tickets-you-accept-first)). |
+| `planAccepted` | `cl:plan-accepted` | The owner's acceptance of a plan issue, or of a ticket's text before its build ([`autonomy.approvePlans`](#approve-plans-first)). |
 | `deferred` | `cl:deferred` | An issue the owner parked, or held with `cedarloom hold`: it does not start, a queued one keeps its place, and the question queue skips it. |
 | `followUp` | `cl:follow-up` | An issue found during other work. |
 | `removalOk` | `cl:removal-ok` | The owner's consent to close an issue as not planned or a duplicate, or to a text edit the guard refuses. |
@@ -400,7 +400,7 @@ The rows of `dependencies`, `configEdits`, `dispatch`, `release`, `ready` and `p
 
 `autonomy` is an owner setting: the guard refuses a session's change of either list. `cedarloom config show` adds `; allow <globs>; block <globs>` to these rows, each allow list joined by `and` where several contexts set one, and `--json` holds them in `scopes`.
 
-### Tickets you accept first
+### Approve plans first
 
 `autonomy.approvePlans` is the risk class from which no build starts before you accept the ticket's text: `low`, `medium`, `high`, `critical` or `never` (the default). It holds at every level, `full` too. The nearest layer holds: a repository's `repos` entry's, else its owner's, else the user config's top level. A project `cedarloom.json` may only make it start at a lower class.
 

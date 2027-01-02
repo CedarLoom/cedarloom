@@ -166,7 +166,7 @@ In a repository in the [work mode](config.md#work-mode) `active`, where the defa
 
 ## Your yes before a build
 
-With [`autonomy.approvePlans`](config.md#tickets-you-accept-first) set, a ticket of that risk class or above waits until you accept its text, a queued and a stacked one too. Until then it takes no run, slot or worktree.
+With [`autonomy.approvePlans`](config.md#approve-plans-first) set, a ticket of that risk class or above waits until you accept its text, a queued and a stacked one too. Until then it takes no run, slot or worktree.
 
 1. Once no blocker and no `Starts after` line holds the ticket, and a worker has room, the watcher comments on it, once per text, after it has the text [say how it gets built](#how-it-will-be-built). `cedarloom todo` lists it with its text.
 2. You accept its title and body with [`cedarloom gate approve`](../cli/gate.md#plans), which adds the label `cl:plan-accepted`, or by adding the label yourself. The label counts only where it came after that comment, from an account whose ready label counts.

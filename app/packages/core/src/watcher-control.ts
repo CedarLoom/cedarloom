@@ -156,6 +156,7 @@ export const EntrySetting = z.enum([
   'priority',
   'autonomy.level',
   'autonomy.actions',
+  'autonomy.approvePlans',
   'session',
   'maxWorkers',
   'maxOpenPullRequests',
@@ -204,6 +205,7 @@ export const ProjectSettings = z.object({
     whoseWork: projectSetting(z.enum(WHOSE_WORK)),
     priority: projectSetting(z.enum(PRIORITY)),
     'autonomy.level': projectSetting(z.string()),
+    'autonomy.approvePlans': projectSetting(z.string()),
     session: projectSetting(z.string()),
     // auto: no limit of its own, the host's worker cap decides.
     maxWorkers: projectSetting(z.union([z.int().min(1), z.literal('auto')])),
