@@ -266,7 +266,7 @@ main :is(p, li, td, th, dd, dt, blockquote, figcaption, summary) a:not(.button) 
     font-size: 0;
   }
 
-.navbar__items .sponsor-link::before {
+  .navbar__items .sponsor-link::before {
     width: 1rem;
     height: 1rem;
     margin: 0;
