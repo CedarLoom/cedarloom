@@ -36,13 +36,13 @@ export const labelRunBranch = (role: LabelRun, n: number) => `${role}/${n}`;
 export const labelRunOf = (branch: string | null, n: number): LabelRun | null => LABEL_RUNS.find((role) => branch === labelRunBranch(role, n)) ?? null;
 // The newest 100 open issues of repo that carry label.
 export const labelledIssues = (repo: string, label: string) => trackerOf(repo).list(repo, { state: 'open', label, limit: 100 });
-// Those of labelledIssues the watcher may take, by whoseWork: all, or those assigned to its login, with mine-and-shared also those assigned to nobody.
-export function takeableIssues(repo: string, label: string, cfg: Config, poll: Poll): ListedIssue[] {
+// Those of labelledIssues the watcher may take, by whoseWork: all, or those assigned to its login, with mine-and-shared also those assigned to nobody; and those picked, whoever they are assigned to.
+export function takeableIssues(repo: string, label: string, cfg: Config, poll: Poll, picked: (n: number) => boolean = () => false): ListedIssue[] {
   const issues = labelledIssues(repo, label);
   const whose = whoseWork(cfg, repo);
   if (whose === 'all') return issues;
   const me = authorLogin(issueLoginAt(repo, poll));
-  return issues.filter((i) => i.assignees?.some((a) => authorLogin(a) === me) || (whose === 'mine-and-shared' && i.assignees?.length === 0));
+  return issues.filter((i) => picked(i.number) || i.assignees?.some((a) => authorLogin(a) === me) || (whose === 'mine-and-shared' && i.assignees?.length === 0));
 }
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
 export const takenIn = (repo: string) => new Set(openFlowRuns().flatMap((r) => (sameRepo(issueHome(r), repo) ? [r.issue, ...(r.batch?.issues ?? [])] : [])));

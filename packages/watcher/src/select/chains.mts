@@ -16,7 +16,7 @@ import { chainGoesOn, flowHooks, unsettled } from '../runs/ended.mts';
 import { batchIssuesOf, isFlowRun, issueHome, openFlowRuns } from '../runs/facts.mts';
 import { startFlowRun } from '../runs/start.mts';
 import { readyHold } from '../start-points.mts';
-import { higher, holdingBlockers, taskRisk } from './issue-reads.mts';
+import { higher, holdingBlockers, labelRunOf, taskRisk } from './issue-reads.mts';
 
 // A batch issue a chain's next run carries: as read now, with its risk class.
 type Carried = { number: number; title: string; body: string; risk: Risk };
@@ -24,7 +24,7 @@ type Carried = { number: number; title: string; body: string; risk: Risk };
 // The next flow of each chain whose run of repo ended and goes on (chainGoesOn), as unsettled.json holds it: one run of it per issue the
 // run's last step says it filed (step.ended filed), else of the run's own issue, once, one deeper in the chain, with the flows after it.
 // A named issue must be the run's own, or an open issue of repo created since that last step started; it is read again, its text
-// must count (issue-trust.mts), no other run may hold it, and one not the run's own must carry neither cl:session nor cl:needs-human. The run's own
+// must count (issue-trust.mts), no other run may hold it but a refine run, whose end it waits for, and one not the run's own must carry neither cl:session nor cl:needs-human. The run's own
 // issue still carries cl:session, which its run kept for this start (flowEnded). A start waits, tried again next poll, while the issue
 // is deferred, an open issue blocks it, the owner has not accepted its text (approve-plans.mts), the owner's ready.before step holds it, or it cannot be read or started now; one refused is
 // logged and given up. Once none is left, the run's own issue that no run holds loses its claim, and goes to the owner where the next
@@ -145,7 +145,9 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
   if (item.pullRequest || item.number !== n || !sameRepo(item.repo, repo)) return `#${n} is no issue of ${repo}`;
   if (item.state !== 'OPEN') return `#${n} is closed`;
   if (n !== own && !(Date.parse(item.at) >= Date.parse(since))) return `#${n} was not filed by the step that ended the run`;
-  if (openFlowRuns().some((r) => r.issue === n && sameRepo(issueHome(r), repo))) return 'another flow run holds it';
+  const holder = openFlowRuns().find((r) => r.issue === n && sameRepo(issueHome(r), repo));
+  // A refine run writes its text and gives it back, as the one the owner's yes waits for (planWaits).
+  if (holder) return labelRunOf(holder.branch, n) === 'refine' ? 'wait' : 'another flow run holds it';
   const claimed = item.labels.find((l) => (n === own ? [labels.needsHuman] : [labels.session, labels.needsHuman]).some((name) => sameLabel(l.name, name)));
   if (claimed) return `it has ${claimed.name}`;
   // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.

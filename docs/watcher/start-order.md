@@ -168,16 +168,26 @@ In a repository in the [work mode](config.md#work-mode) `active`, where the defa
 
 With [`autonomy.approvePlans`](config.md#tickets-you-accept-first) set, a ticket of that risk class or above waits until you accept its text, a queued and a stacked one too. Until then it takes no run, slot or worktree.
 
-1. Once no blocker and no `Starts after` line holds the ticket, and a worker has room, the watcher comments on it, once per text. `cedarloom todo` lists it.
+1. Once no blocker and no `Starts after` line holds the ticket, and a worker has room, the watcher comments on it, once per text, after it has the text [say how it gets built](#how-it-will-be-built). `cedarloom todo` lists it.
 2. You accept its title and body by adding the label `cl:plan-accepted`. The label counts only where it came after that comment, from an account whose ready label counts.
 3. The watcher compares the text at each ready read, at the start and before the first build step. Where the title or body changed, it takes the label off and asks again. A run whose build has not begun then ends and gives the ticket back.
 
 - **No risk label.** The [triage](#triage-and-refine) runs first and gives the ticket back with its class.
-- **Refine.** A refined ticket has a new text, so it waits for your yes after the refine step.
+- **Refine.** A refined ticket has a new text, so it waits for your yes after the refine step. To have a waiting plan written again, comment what to change and add the label `cl:refine`: a comment alone starts nothing.
+- **Split.** Where the refine step splits an idea, the first part waits. The others get `cl:plan`, and each waits for its own yes once you mark it ready.
 - **Batches.** A [batch](batch.md) takes accepted tickets only.
 - **Retry.** A retry of the same text needs no new yes.
 - **Riskier than planned.** A build that turns out riskier does not ask again. The `merge` row of your [autonomy](config.md#autonomy) still holds its merge.
 - **Your own triggers.** A flow that a trigger other than `implement` starts on an issue does not wait, but the next flow of its [chain](../workflow.md#flow-chains) does.
+
+### How it will be built
+
+You accept what gets built and how in one text: its last part, `## How it will be built`, names the approach, the files, the order and the main risk in at most 150 words, which the [ready check](#ready-issues) counts apart from the ticket's 200.
+
+- The refine step, that of `builtin/shape` too, writes it, at every class, while `approvePlans` is not `never`.
+- Before the watcher asks about a ticket without the part, it adds `cl:refine`, once per ticket, and `builtin/refine` runs despite the ready label, also on a queued ticket that [`whoseWork`](config.md#several-watchers-on-one-repository) would leave alone. A ticket that still lacks the part after it is asked for as it is.
+- With the trigger `refine` off, on an [outside tracker](#outside-trackers)'s issue, and where a run or a chain already holds the ticket, no label is added and the ticket waits with the text it has.
+- The spec and build steps follow the part, and the pull request's Risk part names each departure from it.
 
 ## Triage and refine
 
@@ -193,14 +203,14 @@ An issue with a risk label starts on the flow its class picks at once. The label
 |---|---|
 | ready, risk | the build, the checks, the merge: no model call before the build |
 | ready, no risk | the triage, then the build |
-| ready, refine | the refine step, which sets the risk label and takes the refine label off, then the build |
+| ready, refine | the refine step, which sets the risk label and takes the refine label off, then the build; where the ticket [waits for your yes](#your-yes-before-a-build), `builtin/refine` alone, then the build after your yes |
 | refine alone | [`builtin/refine`](../workflow.md#the-standard-flow): the refine step, which may split an idea into several tickets, then the run ends; the ready label added later starts the build |
 
 - **Triage.** One model call on the `triage` role ([Models](../plugins/index.md#model-map)), without tools on Claude Code, with a shell in a read-only sandbox on Codex and in plan mode, which denies commands and file writes, on Antigravity, reads the issue's title and trusted text and answers a fixed form: the risk class with its reason, a priority with its reason, and whether the text is enough to build from. It is enough when a worker can tell what done means and where to look, in any form. A script checks the answer and the watcher sets the risk label, and the priority label where the issue has none; the model writes nothing to the tracker, and the text reaches it as data. Unsure between two classes, it answers the higher. Without a usable answer after one retry, or with none of these three among the role's candidates, as with OpenCode or Copilot CLI alone, the run ends and the issue goes to you: set a risk label, and the next start builds without a triage.
 - **Too thin to build.** The watcher sets the risk label and asks you on the issue, with what a worker would have to guess: A refines it first (recommended), B builds it as it is. You may also change the text and answer B, add the refine label, or take `cl:needs-human` off, which counts as B. Where [`autonomy.level`](config.md#autonomy) asks no question at the issue's class, it is refined without asking, and a comment says so. On an outside tracker the issue goes to you with what is missing, and the next start builds it as it is.
 - **Large and worth little.** An issue of size L without a priority label whose triage suggests `cl:p3` is not built at once. The watcher asks you: A makes it smaller first with the refine step (recommended), B builds it as it is, C drops it, which ends the run and leaves the issue open for you to close. A `cl:p3` that was there before raises no question.
 - **Refine.** A worker drafts the refined text with the `refine` skill and keeps the issue's intent. The watcher writes the text to the issue, comments once on what changed, sets the draft's risk class or keeps a higher label, and takes the refine label off. Where you changed the issue meanwhile, it writes nothing, takes the refine label off, and the issue goes to you. The build reads the refined text.
-- **Several tickets from one idea.** Where an issue with the refine label alone holds several independent deliverables, the worker may split it. The issue becomes the first part. Once the check that you did not change it meanwhile passed, the watcher files each other part as an issue of its own with its blockers and the label `cl:plan`, never the ready label, and names them in its comment on the issue. Each has the line `**Part of:** acme/api#12`, which names the issue it comes from, and one that names the run, by which a repeated step finds the parts already filed and files none twice. Where the tracker refuses a blocker, as GitLab's free tier does, the part gets the line `**Starts after:** acme/api#12 closed` instead ([Ready issues](#ready-issues)), and the comment says so. A run that the refine label did not start, as that of an issue that is ready too, files no parts: a draft that holds some ends it before it writes anything, and the issue goes to you.
+- **Several tickets from one idea.** Where an issue with the refine label alone holds several independent deliverables, the worker may split it. The issue becomes the first part. Once the check that you did not change it meanwhile passed, the watcher files each other part as an issue of its own with its blockers and the label `cl:plan`, never the ready label, and names them in its comment on the issue. Each has the line `**Part of:** acme/api#12`, which names the issue it comes from, and one that names the run, by which a repeated step finds the parts already filed and files none twice. Where the tracker refuses a blocker, as GitLab's free tier does, the part gets the line `**Starts after:** acme/api#12 closed` instead ([Ready issues](#ready-issues)), and the comment says so. A run that the refine label did not start, as the build of an issue that is ready too, files no parts: a draft that holds some ends it before it writes anything, and the issue goes to you.
 - **Back to the start.** The run also gives the issue back where [`flow.batch`](batch.md) may group it, and where the flow of its class cannot be picked: the next ready read then holds the issue and the log says why. Where the risk label is off again after the triage and another flow than the run's builds work of its class, the run ends and the issue goes to you.
 
 `cedarloom setup` creates `cl:refine` and the risk labels. The trigger `refine` starts `builtin/refine` and ships on ([`flow.triggers`](config.md#flowtriggers)). It also runs in the [work mode](config.md#work-mode) `maintain` while it starts that flow, which writes no code: a repository that is only maintained needs `refine` off too.
@@ -219,10 +229,10 @@ Before it writes anything, a script checks that:
 
 - each named repository is written as `owner/repo` and is [watched](config.md#keys), in a work mode other than `off`,
 - the code and the tickets of all of them, the issue's own included, are on one host,
-- whoever added the refine label last has write access to each,
+- whoever added the refine label last has write access to each. The label the watcher [adds itself](#how-it-will-be-built) does not count here: add it again,
 - all are public, or all are private. An internal repository, which a whole enterprise or every signed-in account of the host reads, counts as neither: it goes with other internal ones alone.
 
-Where one fails, nothing is written or filed, and the issue goes to you with the reason in a comment. Fix it and add the refine label again. A read that fails is tried again on the next poll. With the ready label on the issue too, the line does nothing: the run builds the issue in its own repository.
+Where one fails, nothing is written or filed, and the issue goes to you with the reason in a comment. Fix it and add the refine label again. A read that fails is tried again on the next poll. With the ready label on the issue too, the line does nothing, as the run builds the issue in its own repository, but for an issue that [waits for your yes](#your-yes-before-a-build), whose `builtin/refine` run reads it.
 
 The [triage run](scheduled.md#triage-run) sets the same labels on every open issue that lacks them, before any is ready.
 

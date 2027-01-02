@@ -187,7 +187,7 @@ Each layer's rules come before the rules of the layers before it, so the first m
 | Trigger | Starts, unless a layer sets its `flow` | On |
 |---|---|---|
 | `implement` (on) | the template `flow.select` picks else `flow.default` (`builtin/implement`) | an issue with the ready label, `labels.ready` of [`labels`](#labels) ([Ready issues](start-order.md#ready-issues)) |
-| `refine` (on) | `builtin/refine` | an issue with the refine label, `labels.refine` of [`labels`](#labels), and without the ready label ([Triage and refine](start-order.md#triage-and-refine)) |
+| `refine` (on) | `builtin/refine` | an issue with the refine label, `labels.refine` of [`labels`](#labels), and without the ready label, or with it where its build [waits for your yes](start-order.md#your-yes-before-a-build) ([Triage and refine](start-order.md#triage-and-refine)) |
 | `shape` | `builtin/shape` | an issue with the shape label, `labels.shape` of [`labels`](#labels) |
 | `red-main` (on) | as `implement` | `branch.red`: a default branch whose newest commit is red, once no rerun and no open pull request repairs it ([Red default branch](follow-ups.md#red-default-branch)), and a [broken check in its merge queue](follow-ups.md#broken-check-in-the-merge-queue) |
 | `pull-requests` (on) | `builtin/fix-pull-request`, which fixes and reviews nothing | `pr.needs-care`: an open pull request the watcher cares for that needs a fix or a review; it starts follow-up workers, no flow run ([The trigger](follow-ups.md#the-trigger-pull-requests)) |
@@ -243,7 +243,7 @@ The watcher fires your own triggers with its read of each repository's issues, e
 | `needsHuman` | `cl:needs-human` | An issue or pull request that waits for the owner. |
 | `decision` | `cl:needs-decision` | An issue whose question waits for the owner's answer. |
 | `triage` | `cl:needs-triage` | An issue filed through the issue template, which the owner reads first. |
-| `refine` | `cl:refine` | An issue whose text a refine step rewrites before its build, or alone without the ready label ([Triage and refine](start-order.md#triage-and-refine)). |
+| `refine` | `cl:refine` | An issue whose text a refine step rewrites before its build, or alone, without the ready label or before [your yes](start-order.md#your-yes-before-a-build) ([Triage and refine](start-order.md#triage-and-refine)). |
 | `shape` | `cl:shape` | An issue a shape run plans and refines into a ready ticket ([`flow.triggers`](#flowtriggers)). |
 | `plan` | `cl:plan` | An issue CedarLoom may read, plan and ask on, but not start. |
 | `planAccepted` | `cl:plan-accepted` | The owner's acceptance of a plan issue, or of a ticket's text before its build ([`autonomy.approvePlans`](#tickets-you-accept-first)). |

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { type Project, withGitlab } from './fake-gitlab.mts';
 import { configWith, drop, end, gh, root, skillStep, start, startFlowRun, stateOf, template } from './flow-runner-env.mts';
-const { remember } = await import('../src/common.mts');
+const { DIR, remember } = await import('../src/common.mts');
 const { RUN_DRAFT } = await import('../src/runs/draft.mts');
 const { recordJson } = await import('../src/runs/facts.mts');
 const { writeTicket } = await import('../src/runs/ticket.mts');
@@ -41,5 +41,10 @@ test('parts in other repositories: each failed check writes nothing and gives it
   assert.deepEqual(await written('**Repositories:** o/web', { visibility: 'public' }), refused('the repositories are not all public or all private: o/r is private, o/web is public'));
   // Every account of the host reads an internal project, and nobody else.
   assert.deepEqual(await written('**Repositories:** o/web', { visibility: 'public' }, 'internal'), refused('the repositories are not all public or all private: o/r is internal, o/web is public'));
+  // The watcher added the label itself, so its account's access does not stand in for that of the line's author.
+  const asks = join(DIR, 'plan-asks.json');
+  writeFileSync(asks, JSON.stringify({ 'o/r#1': { at: new Date().toISOString(), refined: 1 } }));
+  assert.deepEqual(await written('**Repositories:** o/web'), refused('CedarLoom added the label cl:refine itself, which files no part in another repository: someone with write access to o/r, o/web has to add it'));
+  rmSync(asks);
   assert.deepEqual(await written('No line.'), refused('the draft has a part for o/web, which no line Repositories of the ticket names'));
 });
