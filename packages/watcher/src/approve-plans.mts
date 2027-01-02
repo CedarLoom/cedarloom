@@ -68,7 +68,7 @@ export function unaccepted(home: string, i: Pick<Item, 'number' | 'title' | 'bod
 // that is no yes (noYes) goes, and a text not asked for yet is recorded after one comment. While the trigger refine is on, a ticket of the
 // repository no run holds waits instead for builtin/refine where it has the refine label, which the watcher adds once before it asks for a
 // text without the part that says how it will be built.
-export function planWaits(home: string, item: Item, risk: Risk | null, cfg: Pick<Config, 'autonomy' | 'flow'>, trust: IssueTrust): string | null {
+export function planWaits(home: string, item: Item, risk: Risk | null, cfg: Pick<Config, 'autonomy' | 'flow' | 'sources' | 'workMode'>, trust: IssueTrust): string | null {
   if (risk === null || !needsYes(cfg, risk)) return null;
   const n = item.number, { planAccepted } = labelsOf(home), text = hashOf(item);
   if (item.labels.some((l) => sameLabel(l.name, planAccepted))) {
