@@ -1124,6 +1124,7 @@ for (const language of ['en', 'de']) {
     const sheet = page.getByRole('dialog');
     await expect(sheet.getByRole('button', { name: build })).toBeVisible();
     await expect(sheet.getByText({ en: 'High', de: 'Hoch' }[language] ?? '')).toBeVisible();
-    await paneFits(page, sheet);
+    // On a wide window the card stands beside the list again, without a sheet.
+    await paneFits(page, sheet.or(card));
   });
 }
