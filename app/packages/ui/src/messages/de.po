@@ -3085,11 +3085,11 @@ msgstr "Was auf Ihre Antwort wartet"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.ask"
-msgstr "{kind, select, critical {Kritische Freigabe} unrated {Freigabe, Risiko unbekannt} question {Frage} approval {Freigabe} other {Ihr Schritt}}"
+msgstr "{kind, select, critical {Kritische Freigabe} unrated {Freigabe, Risiko unbekannt} question {Frage} approval {Freigabe} plan {Plan} other {Ihr Schritt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.answer"
-msgstr "{answer, select, approve {Freigegeben} merged {Gemergt} reject {Abgelehnt} answer {Beantwortet} sending {Wird gesendet} failed {Nicht angenommen} other {Wartet nicht mehr}}"
+msgstr "{answer, select, approve {Freigegeben} merged {Gemergt} reject {Abgelehnt} answer {Beantwortet} sending {Wird gesendet} failed {Nicht angenommen} build {Bau zugesagt} change {Änderung gesendet} hold {Zurückgestellt} other {Wartet nicht mehr}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.said"
@@ -3102,6 +3102,22 @@ msgstr "{state, select, held {Geht in wenigen Sekunden raus.} kept {Hier behalte
 #. js-lingui-explicit-id
 msgid "ui.inbox.look-again"
 msgstr "Ein neuer Commit kam, bevor Ihre Freigabe verwendet wurde. Sie zählt daher nicht. Bitte sehen Sie erneut hin."
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.plan-act"
+msgstr "{choice, select, build {Bauen} change {Ändern} other {Nicht jetzt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.plan-send"
+msgstr "Senden"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.plan-words"
+msgstr "Was soll sich ändern?"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.text-changed"
+msgstr "Der Text hat sich geändert, seit Sie ihn gesehen haben. Dies ist der neue Text."
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.needs-connection"
@@ -3121,7 +3137,7 @@ msgstr "{state, select, held {{count, plural, one {# geht in {seconds} s raus} o
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.unused"
-msgstr "{why, select, commit {Ein neuer Commit kam, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} risk {Diese Änderung ist inzwischen kritisch. Ihre Freigabe wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} other {Dies wurde beantwortet oder geschlossen, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet.}}"
+msgstr "{why, select, commit {Ein neuer Commit kam, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} risk {Diese Änderung ist inzwischen kritisch. Ihre Freigabe wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} text {Der Text des Tickets hat sich geändert, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin.} other {Dies wurde beantwortet oder geschlossen, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.count"
@@ -3129,7 +3145,7 @@ msgstr "{count, plural, one {# Antwort} other {# Antworten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.row"
-msgstr "{state, select, held {Geht in {seconds} s raus} kept {Nicht gesendet, hier behalten} sending {Ist unterwegs} done {Gesendet} failed {Nicht angenommen} commit {Bitte erneut ansehen} risk {Bitte erneut ansehen} closed {Nicht verwendet} other {Zurückgenommen}}"
+msgstr "{state, select, held {Geht in {seconds} s raus} kept {Nicht gesendet, hier behalten} sending {Ist unterwegs} done {Gesendet} failed {Nicht angenommen} commit {Bitte erneut ansehen} risk {Bitte erneut ansehen} closed {Nicht verwendet} text {Bitte erneut ansehen} other {Zurückgenommen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.outbox.answered"
@@ -3177,7 +3193,7 @@ msgstr "Alles"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.group"
-msgstr "{group, select, critical {Kritische Freigaben} questions {Fragen} approvals {Freigaben} steps {Ihre Schritte} problems {Probleme} dismissed {Verworfen} other {{group}}}"
+msgstr "{group, select, critical {Kritische Freigaben} questions {Fragen} approvals {Freigaben} steps {Ihre Schritte} problems {Probleme} dismissed {Verworfen} plans {Pläne} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.owner"

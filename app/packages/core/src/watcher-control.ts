@@ -29,6 +29,11 @@ const Step = z.object({
   reason: z.string(),
   at: z.iso.datetime().optional(),
   question: StepQuestion.optional(),
+  // Of a `plan` step, the ticket that waits for the owner's yes: its text and the hash an answer names.
+  title: z.string().optional(),
+  text: z.string().optional(),
+  textHash: z.string().optional(),
+  risk: z.string().optional(),
 });
 
 /**
@@ -586,6 +591,21 @@ export const QuestionAnswer = z.strictObject({
   question: QuestionId,
 });
 export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
+
+/**
+ * The owner's answer to a ticket that waits for their yes, bound to `head`, the hash of the text they saw: build it,
+ * change it as `words` say, or not now.
+ */
+export const PlanAnswer = z
+  .strictObject({
+    target: z.union([IssueRef, KeyRef]),
+    head: z.string().regex(/^[0-9a-f]{64}$/),
+    choice: z.enum(['build', 'change', 'hold']),
+    words: z.string().trim().min(1).max(10_000).exactOptional(),
+  })
+  // Only a change has words, and it needs them.
+  .refine(({ choice, words }) => (choice === 'change') === (words !== undefined));
+export type PlanAnswer = z.infer<typeof PlanAnswer>;
 
 /** An attention entry's id, as `cedarloom attention` takes it: its kind, then its subject where it has one; never a flag or a space. */
 const EntryId = z.string().regex(/^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/);

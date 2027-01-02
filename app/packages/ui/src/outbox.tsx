@@ -78,10 +78,12 @@ const useSendKept = ({ list, sendKept }: ReturnType<typeof useHeldAnswers>, clie
 };
 
 // What the owner answered, in a word.
-const wordOf = ({ answer }: HeldAnswer): string =>
-  answer.kind === 'gate'
-    ? text('ui.gates.decided', { decision: answer.decision })
-    : text('ui.outbox.answered', { letter: answer.letter });
+const wordOf = ({ answer }: HeldAnswer): string => {
+  if (answer.kind === 'gate') return text('ui.gates.decided', { decision: answer.decision });
+  return answer.kind === 'question'
+    ? text('ui.outbox.answered', { letter: answer.letter })
+    : text('ui.inbox.answer', { answer: answer.choice });
+};
 
 // Whether two reads name an answer to the same ask, also as it moves from this browser to the server.
 const sameAs =

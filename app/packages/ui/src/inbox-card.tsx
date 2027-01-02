@@ -1,11 +1,12 @@
-import { type QuestionLetter, shellLine } from '@cedarloom/core';
+import { type PlanAnswer, type QuestionLetter, shellLine } from '@cedarloom/core';
 import { useLinks } from './github-page.ts';
-import { Button, Code, Text, Title } from '@mantine/core';
+import { Button, Code, Text, Textarea, Title } from '@mantine/core';
 import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { ApprovalProof, isMerged, useGatePull } from './approval-proof.tsx';
 import type { Attention } from './attention.tsx';
 import { MarkButtons } from './attention-marks.tsx';
+import { StatusBadge } from './badge.tsx';
 import { CopyLine } from './copy-line.tsx';
 import { useLost } from './frame.tsx';
 import { type Answers, type Given, type Sent, type Shown, takes } from './inbox-answers.ts';
@@ -91,6 +92,8 @@ const Links = ({ ask: { ref, gate } }: { ask: Ask }): ReactNode => (
 // What a step says and what does it: its command, and the control that runs it or opens its page.
 const StepBody = ({ client, ask: { row, step }, attention }: { client: Api; ask: Ask; attention: Attention }) => {
   const links = useLinks();
+  // A gate has none, and a plan with its text is answered by its own buttons.
+  if (row === null || step?.textHash !== undefined) return null;
   return (
     <>
       {step !== null && 'command' in step && <CopyLine line={shellLine(step.command)} />}
@@ -139,6 +142,44 @@ const Options = ({ shown, answers, answered, focusTitle }: PartProps): ReactNode
   );
 };
 
+// A plan's risk and how long it has waited, which its sheet on a phone shows nowhere else.
+const PlanFacts = ({ ask: { step, since } }: { ask: Ask }): ReactNode => (
+  <Text size="sm" c="dimmed" component="div" className="inbox-links">
+    {step?.risk !== undefined && (
+      <StatusBadge kind="risk" status={step.risk}>
+        {text('ui.choices.risk', { risk: step.risk })}
+      </StatusBadge>
+    )}
+    {since !== null && <When time={since} />}
+  </Text>
+);
+
+// The whole text of the ticket, said to be new where it changed since this card showed it or since an answer.
+const PlanText = ({ ask, answers }: { ask: Ask; answers: Answers }): ReactNode => {
+  const hash = ask.step?.textHash;
+  const [first, setFirst] = useState(hash);
+  if (first === undefined && hash !== undefined) setFirst(hash);
+  return (
+    <>
+      {((first !== undefined && hash !== first) || answers.isPassedOver(ask)) && (
+        <Text size="sm" fw={600} role="status">
+          {text('ui.inbox.text-changed')}
+        </Text>
+      )}
+      <Text size="sm" component="div" className="inbox-plan-text">
+        {ask.step?.text}
+      </Text>
+    </>
+  );
+};
+
+const LookAgain = ({ ask, answers }: { ask: Ask; answers: Answers }): ReactNode =>
+  answers.isPassedOver(ask) && (
+    <Text size="sm" fw={600}>
+      {text('ui.inbox.look-again')}
+    </Text>
+  );
+
 const Body = (props: PartProps): ReactNode => {
   const { client, shown, answers, attention, by } = props;
   const { ask } = shown;
@@ -159,15 +200,12 @@ const Body = (props: PartProps): ReactNode => {
         {ask.title}
       </Title>
       <Links ask={ask} />
+      {ask.kind === 'plan' && <PlanFacts ask={ask} />}
       {ask.reason !== null && <Text size="sm">{ask.reason}</Text>}
-      {answers.isPassedOver(ask) && (
-        <Text size="sm" fw={600}>
-          {text('ui.inbox.look-again')}
-        </Text>
-      )}
+      {ask.kind === 'plan' ? <PlanText ask={ask} answers={answers} /> : <LookAgain ask={ask} answers={answers} />}
       {ask.gate !== null && <ApprovalProof client={client} gate={ask.gate} />}
       <Options {...props} />
-      {ask.row !== null && <StepBody client={client} ask={ask} attention={attention} />}
+      <StepBody client={client} ask={ask} attention={attention} />
     </div>
   );
 };
@@ -184,11 +222,96 @@ const Decide = ({ shown, answers, answered, focusTitle, gate }: PartProps & { ga
   return (
     <GateButtons
       gate={gate}
-      sending={sent?.state === 'giving' && sent.answer !== 'answer' ? sent.answer : null}
+      sending={sent?.state === 'giving' && (sent.answer === 'approve' || sent.answer === 'reject') ? sent.answer : null}
       decided={gone}
       decide={decide}
     />
   );
+};
+
+// The field for the words of a change, which has its place from the start.
+const PlanChange = ({
+  words,
+  setWords,
+  off,
+  send,
+}: {
+  words: string | null;
+  setWords: (words: string) => void;
+  off: boolean;
+  send: (words: string) => void;
+}): ReactNode => {
+  const said = words?.trim() ?? '';
+  return (
+    <form
+      className="inbox-plan-change"
+      data-none={words === null || undefined}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!off && said !== '') send(said);
+      }}
+    >
+      <Textarea
+        key={String(words !== null)}
+        ref={words === null ? undefined : focusedInPlace}
+        aria-label={text('ui.inbox.plan-words')}
+        placeholder={text('ui.inbox.plan-words')}
+        rows={2}
+        maxLength={10_000}
+        value={words ?? ''}
+        onChange={({ currentTarget }) => setWords(currentTarget.value)}
+      />
+      <Button type="submit" size="xs" disabled={off || said === ''}>
+        {text('ui.inbox.plan-send')}
+      </Button>
+    </form>
+  );
+};
+
+type PlanProps = PartProps & { words: string | null; setWords: (words: string | null) => void; fresh: boolean };
+
+// Build, Change and Not now of a plan. A new text takes no press for half a second, so none accepts what was not read.
+const PlanButtons = ({ shown, answers, answered, focusTitle, words, setWords, fresh }: PlanProps): ReactNode => {
+  const { ask } = shown;
+  const settled = useSettled(!fresh);
+  const off = !settled || !takes(shown, answers);
+  const press = async (choice: PlanAnswer['choice'], said?: string): Promise<void> => {
+    focusTitle();
+    const given = await answers.give([ask], said === undefined ? { choice } : { choice, words: said });
+    if (given !== null) answered(ask, given);
+  };
+  return (
+    <div className="inbox-plan-answer">
+      <div className="inbox-actions">
+        <Button size="xs" disabled={off} onClick={() => void press('build')}>
+          {text('ui.inbox.plan-act', { choice: 'build' })}
+        </Button>
+        <Button
+          size="xs"
+          variant="default"
+          disabled={off}
+          aria-expanded={words !== null}
+          onClick={() => setWords(words ?? '')}
+        >
+          {text('ui.inbox.plan-act', { choice: 'change' })}
+        </Button>
+        <Button size="xs" variant="default" disabled={off} onClick={() => void press('hold')}>
+          {text('ui.inbox.plan-act', { choice: 'hold' })}
+        </Button>
+      </div>
+      <PlanChange words={words} setWords={setWords} off={off} send={(said) => void press('change', said)} />
+    </div>
+  );
+};
+
+// A plan's buttons while it takes an answer. The words stay here, so they outlast a new text.
+const PlanDecide = (props: PartProps): ReactNode => {
+  const { shown, answers } = props;
+  const [words, setWords] = useState<string | null>(null);
+  const hash = shown.ask.step?.textHash;
+  const [first] = useState(hash);
+  if (hash === undefined || shown.gone || answers.isDone(shown.ask)) return null;
+  return <PlanButtons key={hash} {...props} words={words} setWords={setWords} fresh={hash !== first} />;
 };
 
 // What became of the answer: why it was refused, else its word and what cedarloom said.
@@ -245,6 +368,7 @@ const Foot = (props: PartProps): ReactNode => {
       {(given || sent?.state === 'failed' || shown.gone) && <Outcome sent={sent} state={<AskState {...props} />} />}
       {given && sent !== undefined && <TakeBack sent={sent} answers={answers} focusTitle={focusTitle} />}
       {!given && gate !== null && <Decide {...props} gate={gate} />}
+      <PlanDecide {...props} />
       {row !== null && (
         <div className="inbox-actions">
           <MarkButtons marks={attention} item={row.item} />

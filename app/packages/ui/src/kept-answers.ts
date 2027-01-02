@@ -4,11 +4,11 @@ import { isObject } from '@cedarloom/core';
 
 const STORED = 'cedarloom.kept-answers';
 
-const STATES = ['kept', 'commit', 'risk', 'closed'] as const;
+const STATES = ['kept', 'commit', 'risk', 'text', 'closed'] as const;
 
 /**
  * An answer given without a connection: `kept` until it goes out, else why it was not used: its pull request has a new
- * commit, its change became critical, or nothing waits for it any more. `press` is when it was given, the same for a group.
+ * commit, its change became critical, its ticket's text changed, or nothing waits for it any more. `press` is when it was given, the same for a group.
  */
 export interface KeptAnswer {
   id: string;

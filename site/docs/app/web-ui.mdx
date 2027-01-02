@@ -94,7 +94,7 @@ The watcher's chip in the top bar says Working, Waiting, Paused, Not started yet
 Four buttons in the top bar of every page count what waits for you. Each, or its key, opens its first card beside the page, and the key again the next one. An entry with nothing to do is dimmed and shows no number, and a dash stands for a number that could not be read. Each button's tooltip names its key.
 
 - Questions, `q`: what an agent asks you.
-- Approvals, `n`: the open owner gates, and how many of them are critical.
+- Approvals, `n`: the open owner gates, how many of them are critical, and the plans that wait for your yes.
 - Your steps, `s`: what only you can do.
 - Problems, `p`: the [problems](#inbox) of the Inbox.
 
@@ -122,12 +122,13 @@ Act on everything that waits for you in one list.
 
 ![Inbox: the filters with their counts above the table of what waits for your answer, the critical approval first, and the open entry's card with its proof and its buttons.](../../../app/docs/screenshots/inbox-light.png#gh-light-mode-only)![Inbox: the filters with their counts above the table of what waits for your answer, the critical approval first, and the open entry's card with its proof and its buttons.](../../../app/docs/screenshots/inbox-dark.png#gh-dark-mode-only)
 
-The filters Everything, Questions, Approvals, Your steps, Problems and Dismissed stand in one row above the list, each with its count, and the project filter of the side bar narrows it. What waits for your answer stands first, in one table under headings: the critical approvals, the questions, the other approvals, then the steps only you can take, each kind oldest first. An entry that arrives while the page is open goes to the end, so no row moves. A row shows what waits and why, the project and number, the risk of an approval and since when it waits; a value no read gives is left out. The problems and the other items follow, these in a table of their own by group, sorted by age. `j` and `k` move between the rows, Enter opens one and `x` ticks it. A line above the list says how many proposals wait.
+The filters Everything, Questions, Approvals, Your steps, Problems and Dismissed stand in one row above the list, each with its count, and the project filter of the side bar narrows it. What waits for your answer stands first, in one table under headings: the critical approvals, the questions, the other approvals, the plans, then the steps only you can take, each kind oldest first. An entry that arrives while the page is open goes to the end, so no row moves. A row shows what waits and why, the project and number, the risk of an approval and since when it waits; a value no read gives is left out. The problems and the other items follow, these in a table of their own by group, sorted by age. `j` and `k` move between the rows, Enter opens one and `x` ticks it. A line above the list says how many proposals wait.
 
 The open entry shows as a card beside the list, in a narrow window as a sheet:
 
 - An approval shows its risk, commit, checks, review and cost; a line without data is left out. Approve and Reject run `cedarloom gate approve|reject`. Where that would refuse the answer because a worker ran without a sandbox, the card says so above the buttons. The entry then says Approved, and Merged once the pull request is.
 - A question shows its options; each button sends that option with `cedarloom answer`. One without lettered options links to its page, where you answer in words.
+- A plan, a ticket that [waits for your yes](../../../docs/watcher/start-order.md#your-yes-before-a-build) before its build, shows its risk, how long it has waited, its whole text and a link to the ticket. **Build** accepts the text shown, with `cedarloom gate approve`. **Change** opens a field and sends your words with `cedarloom gate reject`. **Not now** puts the ticket on hold with `cedarloom hold`. Where the text changed meanwhile, the card says so and shows the new text. Plans are answered one at a time and ask no second time, since you decide on the merge later. The filter Approvals lists them.
 - A step, from `cedarloom todo`, shows its command to copy or a link to its page. The filter Your steps also has `cedarloom todo --script <file>` ready to copy.
 
 After an answer the next card opens. It takes no press for half a second, so a second click answers nothing.
@@ -138,7 +139,7 @@ The app holds each answer for 10 seconds and then sends it, also when you close 
 - If the app ends in that time, the answer is not sent and waits for you again.
 - An approval counts only for the commit you saw. If a newer one came, it is not used, "Not sent yet" says why, and the new commit's card asks you to look again.
 - A critical approval goes out at once after its question and cannot be taken back.
-- Without a connection to the app your answers stay in this browser, also after a reload, and "Not sent yet" lists them, each with Undo. Once the app answers again, each goes out once. An approval is not used if its pull request has a new commit or became critical meanwhile, nor an answer to a question that was answered or closed; "Not sent yet" says so. A critical approval cannot be given without a connection.
+- Without a connection to the app your answers stay in this browser, also after a reload, and "Not sent yet" lists them, each with Undo. Once the app answers again, each goes out once. An approval is not used if its pull request has a new commit or became critical meanwhile, nor an answer to a question that was answered or closed, nor Build or Change once the ticket's text changed; "Not sent yet" says so. A critical approval cannot be given without a connection.
 - Approvals of low and medium risk have a box: Approve selected gives them together, and one Undo takes them back. High and critical ones need an answer each.
 
 ![Approving a critical change: the card asks again and names the pull request and the full commit the watcher then merges.](../../../app/docs/screenshots/inbox-gate-light.png#gh-light-mode-only)![Approving a critical change: the card asks again and names the pull request and the full commit the watcher then merges.](../../../app/docs/screenshots/inbox-gate-dark.png#gh-dark-mode-only)

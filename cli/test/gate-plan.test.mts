@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import type { SpawnSyncReturns } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { fakeHost, hostAnswer, setup } from './fixtures.mts';
+import { CLI, fakeHost, hostAnswer, setup } from './fixtures.mts';
 
 // The SHA-256 of ["Add a cache","Keep each answer for a minute."], the title and body of o/r#5.
 const HASH = 'd78ef6737f23bd24029cd030aa6659a79fd23e444b75de3be450d43b5ff686ee', ASKED = '2026-12-16T10:00:00.000Z';
@@ -12,7 +12,7 @@ type Ticket = { body: string; labels: string[]; comments: string[]; editAtLabel?
 
 // A home whose watcher asked for the yes to the text of o/r#5, a high-risk ready ticket, which the fake gh reads and writes in ticket.json.
 function waiting() {
-  const { home, cli } = setup(JSON.stringify({ autonomy: { approvePlans: 'high' }, repos: { 'o/r': { path: '/tmp/o-r' } } }));
+  const { home, cli, env: own } = setup(JSON.stringify({ autonomy: { approvePlans: 'high' }, repos: { 'o/r': { path: '/tmp/o-r' } } }));
   fakeHost(home, hostAnswer, {});
   const state = join(home, 'state', 'cedarloom', 'watcher'), bin = join(home, 'bin'), file = join(home, 'ticket.json');
   mkdirSync(state, { recursive: true });
@@ -38,7 +38,8 @@ writeFileSync(${JSON.stringify(file)}, JSON.stringify(t));
   const env = { PATH: `${bin}${delimiter}${process.env['PATH']}`, CEDARLOOM_WORKER: '', ORCA_TERMINAL_HANDLE: '' };
   const run = cli.env(env), now = (): Ticket => JSON.parse(readFileSync(file, 'utf8'));
   return {
-    run, worker: (extra: NodeJS.ProcessEnv) => cli.env({ ...env, ...extra }), ticket, now,
+    run, piped: (input: string, ...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env: { ...own, ...env }, input, encoding: 'utf8' }),
+    worker: (extra: NodeJS.ProcessEnv) => cli.env({ ...env, ...extra }), ticket, now,
     plans: (...flags: string[]) => JSON.parse(run('todo', '--json', ...flags).stdout).steps.filter((s: { target: string }) => s.target.startsWith('o/r#5')),
     // What the ticket got beside its own labels.
     got: () => [now().labels.slice(2), now().comments],
@@ -80,6 +81,13 @@ test('gate plan: reject needs a reason, posts it as the owner\'s comment and ask
   assert.equal(rejected.status, 0, rejected.stderr);
   assert.match(rejected.stdout, new RegExp(`^o/r#5: plan rejected at ${HASH}\n`));
   assert.deepEqual([got(), plans()], [[['cl:refine'], ['Keep them for an hour.']], []]);
+});
+
+test('gate plan: reject takes a reason of several lines from stdin', () => {
+  const { piped, got } = waiting();
+  const rejected = piped('Keep them for "an hour".\n100 %!', 'gate', 'reject', 'o/r#5', '--reason', '-');
+  assert.equal(rejected.status, 0, rejected.stderr);
+  assert.deepEqual(got(), [['cl:refine'], ['Keep them for "an hour".\n100 %!']]);
 });
 
 test('gate plan: a worker answers no plan', () => {

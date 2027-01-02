@@ -40,7 +40,7 @@ const Why = ({ ask, titled }: { ask: Ask; titled: boolean }): ReactNode => {
   if (!titled) return ask.reason !== null && <span className="inbox-ask-line inbox-ask-why">{ask.reason}</span>;
   // An approval of no known risk says so, as its empty risk cell does not.
   const unrated = ask.gate !== null && ask.gate.risk === null;
-  if (ask.gate !== null && !unrated) return <Kind ask={ask} />;
+  if ((ask.gate !== null && !unrated) || ask.kind === 'plan') return <Kind ask={ask} />;
   return (
     <span className="inbox-ask-line inbox-ask-why">
       <Kind ask={ask} />
@@ -60,7 +60,7 @@ const cellsOf = ({
   open: () => void;
 }): [string, ...ReactNode[]] => {
   const { ask } = of.shown;
-  const risk = ask.gate?.risk ?? null;
+  const risk = ask.gate?.risk ?? ask.step?.risk ?? null;
   // Without a title its kind stands in for it: the reference is the next cell's.
   const titled = ask.title !== ask.ref;
   return [

@@ -17,7 +17,10 @@ type Fate = 'send' | 'there' | Unused;
 const missing = (readAt: number | null, { press }: KeptAnswer): Fate =>
   readAt !== null && readAt >= press ? 'closed' : 'send';
 
-const choiceOf = (answer: OwnerAnswer): string => (answer.kind === 'gate' ? answer.decision : answer.letter);
+const choiceOf = (answer: OwnerAnswer): string => {
+  if (answer.kind === 'gate') return answer.decision;
+  return answer.kind === 'question' ? answer.letter : `${answer.choice} ${answer.words ?? ''}`;
+};
 
 // What the server has says of an answer to the same, null where it may still go out.
 const onServer = ({ id, answer }: KeptAnswer, held: Reads['held']): Fate | null => {
@@ -39,13 +42,24 @@ const ofQuestion = (kept: KeptAnswer, answer: Of<'question'>, { open, readAt }: 
     ? 'send'
     : missing(readAt, kept);
 
+// Not now holds the ticket whatever its text says by now.
+const ofPlan = (kept: KeptAnswer, answer: Of<'plan'>, { open, readAt }: Reads['steps']): Fate => {
+  const task = answer.target.toLowerCase();
+  const step = open.find(({ kind, target }) => kind === 'plan' && target.toLowerCase() === task);
+  if (step === undefined) return missing(readAt, kept);
+  const changed = step.textHash !== undefined && step.textHash !== answer.head;
+  return changed && answer.choice !== 'hold' ? 'text' : 'send';
+};
+
 /**
  * What becomes of a kept answer: sent; dropped as the server has it already, from a request whose answer never came; or
- * not used, for an old commit, for a change that needs the question of a critical one, or where nothing waits for it.
+ * not used, for an old commit or text, for a change that needs the question of a critical one, or where nothing waits
+ * for it.
  */
 export const fateOf = (kept: KeptAnswer, { held, gates, steps }: Reads): Fate => {
   const { answer } = kept;
-  return (
-    onServer(kept, held) ?? (answer.kind === 'gate' ? ofGate(kept, answer, gates) : ofQuestion(kept, answer, steps))
-  );
+  const there = onServer(kept, held);
+  if (there !== null) return there;
+  if (answer.kind === 'gate') return ofGate(kept, answer, gates);
+  return answer.kind === 'question' ? ofQuestion(kept, answer, steps) : ofPlan(kept, answer, steps);
 };

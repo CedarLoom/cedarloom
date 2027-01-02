@@ -78,6 +78,7 @@ export {
   queueAdd,
   queueMove,
   queueRemove,
+  planAnswer,
   questionAnswer,
   startQueue,
   watchedRepos,

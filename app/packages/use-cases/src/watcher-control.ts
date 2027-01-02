@@ -18,6 +18,7 @@ import {
   type AttentionMark,
   type MarkAction,
   OwnerSteps,
+  PlanAnswer,
   ProjectList,
   ProjectSettings,
   type ProjectStates,
@@ -180,6 +181,25 @@ export const queueRemove = (exec: Exec, { issue }: QueueRemove): Promise<Opened<
 /** Holds an issue's start with `cedarloom hold`, or lifts the hold with `cedarloom release`, which wake the watcher. */
 export const holdIssue = (exec: Exec, { issue, hold }: HoldChange): Promise<Opened<HoldDone>> =>
   whole(exec, 'cedarloom', [hold ? 'hold' : 'release', issue, '--json'], HoldDone);
+
+/**
+ * The owner's answer to a ticket that waits for their yes: build and change with `cedarloom gate approve|reject`, bound
+ * to the text's hash, which refuses another text; not now with `cedarloom hold`.
+ */
+export const planAnswer = async (exec: Exec, { target, head, choice, words }: PlanAnswer): Promise<Opened<string>> => {
+  // On stdin, as cmd.exe takes no line break, quote, % or ! in an argument.
+  const reason = words === undefined ? [] : ['--reason', '-'];
+  const done =
+    choice === 'hold'
+      ? await holdIssue(exec, { issue: target, hold: true })
+      : await printed(
+          exec,
+          'cedarloom',
+          ['gate', choice === 'build' ? 'approve' : 'reject', target, '--head', head, ...reason],
+          words,
+        );
+  return done.ok ? { ok: true, value: '' } : done;
+};
 
 /** Every open ticket of the watched repositories, from `cedarloom tickets --json`; a warning when it could not read a part. */
 export const ticketList = (exec: Exec): Promise<Opened<Tickets & { findings: Finding[] }>> =>

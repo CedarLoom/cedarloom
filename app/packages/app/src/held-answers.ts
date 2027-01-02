@@ -4,9 +4,10 @@ import {
   classifyShapeRefusal,
   type HeldAnswers,
   type OwnerAnswer,
+  type OwnerSteps,
   type Refusal,
 } from '@cedarloom/core';
-import { gateDecide, type Opened, questionAnswer } from '@cedarloom/use-cases';
+import { gateDecide, type Opened, planAnswer, questionAnswer } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { ERRORS } from './api.ts';
@@ -24,21 +25,24 @@ interface Held {
   timer: NodeJS.Timeout | undefined;
   said: string;
   refusal: Refusal | null;
+  /** When cedarloom took or refused it, null before. */
+  endedAt: number | null;
 }
 
 interface Sending {
-  /** Runs once a question's answer was taken or refused, as either changes the steps. */
+  /** Runs once a question's or a plan's answer was taken or refused, as either changes the steps. */
   stale: () => void;
   log: (error: unknown) => void;
 }
 
-// Each command is bound to what the owner saw: it refuses a gate on another head and a question that is not the open one.
+// Each command is bound to what the owner saw: it refuses a gate on another head, a question that is not the open one and
+// a plan whose text changed. Not now binds no text: the ticket waits whatever it says.
 const sendAnswer = async ({ exec }: Machine, answer: OwnerAnswer, stale: () => void): Promise<Opened<string>> => {
   if (answer.kind === 'gate') {
     const decided = await gateDecide(exec, answer);
     return decided.ok ? { ok: true, value: '' } : decided;
   }
-  const said = await questionAnswer(exec, answer);
+  const said = await (answer.kind === 'plan' ? planAnswer(exec, answer) : questionAnswer(exec, answer));
   stale();
   return said;
 };
@@ -58,6 +62,7 @@ const sender = (
       return { ok: false, refusal: { code: 'api.internal', params: {} } };
     });
     held.state = done.ok ? 'done' : 'failed';
+    held.endedAt = machine.now();
     held.said = done.ok ? done.value : '';
     held.refusal = done.ok ? null : classifyShapeRefusal(done.refusal, machine.version);
     changed();
@@ -83,6 +88,35 @@ const listOf = (all: ReadonlyMap<string, Held>, now: number): HeldAnswers => ({
   })),
 });
 
+const newlyHeld = (answer: OwnerAnswer, { press, leavesAt }: Pick<Held, 'press' | 'leavesAt'>): Held => ({
+  press,
+  answer,
+  state: 'held',
+  leavesAt,
+  timer: undefined,
+  said: '',
+  refusal: null,
+  endedAt: null,
+});
+
+// Whether an answer was taken before `begun` on a plan, a change apart: where no refine run starts, its ticket waits on.
+const settledBefore = ({ state, answer, endedAt }: Held, begun: number): boolean =>
+  state === 'done' && answer.kind === 'plan' && answer.choice !== 'change' && endedAt !== null && endedAt <= begun;
+
+// Drops the answer to each plan that a read begun after it still lists, and says whether there was one: that ticket waits
+// again with the same text, as a released one does, and takes an answer again.
+const dropReopened = (all: Map<string, Held>, steps: OwnerSteps['steps'], begun: number): boolean => {
+  const ids = steps.flatMap(({ kind, target, textHash }) =>
+    kind === 'plan' && textHash !== undefined ? [answerId({ kind, target, head: textHash })] : [],
+  );
+  const reopened = ids.filter((id) => {
+    const held = all.get(id);
+    return held !== undefined && settledBefore(held, begun);
+  });
+  for (const id of reopened) all.delete(id);
+  return reopened.length > 0;
+};
+
 // The owner's answers since the start, in memory only: what is not sent when the server ends never is, and waits again.
 // shortcut: an ended answer stays until the server ends, drop old ones once anything but a person gives answers.
 const answersHeld = (machine: Machine, sending: Sending) => {
@@ -98,8 +132,7 @@ const answersHeld = (machine: Machine, sending: Sending) => {
     const before = all.get(id);
     if (before?.state === 'sending' || before?.state === 'done') return [];
     clearTimeout(before?.timer);
-    const leavesAt = machine.now() + HOLD_MS;
-    const held: Held = { press: presses, answer, state: 'held', leavesAt, timer: undefined, said: '', refusal: null };
+    const held = newlyHeld(answer, { press: presses, leavesAt: machine.now() + HOLD_MS });
     all.set(id, held);
     return [held];
   };
@@ -128,6 +161,9 @@ const answersHeld = (machine: Machine, sending: Sending) => {
       }
       changed();
     },
+    waiting: (steps: OwnerSteps['steps'], begun: number): void => {
+      if (dropReopened(all, steps, begun)) changed();
+    },
     close: (): void => {
       closed = true;
       for (const { timer } of all.values()) clearTimeout(timer);
@@ -138,9 +174,14 @@ const answersHeld = (machine: Machine, sending: Sending) => {
 /**
  * GET /api/held: the owner's answers since the app started. POST /api/held gives answers, each held for 10 seconds and then
  * sent, also with no page open, or sent at once with `now`; POST /api/held/take-back drops held ones, and POST
- * /api/held/send sends them now. Each answers the list after it.
+ * /api/held/send sends them now. Each answers the list after it. Returns what takes the steps each read of them gave, and
+ * when it began.
  */
-export const heldAnswerRoutes = (app: FastifyInstance, machine: Machine, sending: Sending): void => {
+export const heldAnswerRoutes = (
+  app: FastifyInstance,
+  machine: Machine,
+  sending: Sending,
+): ((steps: OwnerSteps['steps'], begun: number) => void) => {
   const held = answersHeld(machine, sending);
   // Before the server waits for its open requests, so no answer leaves while it ends.
   app.addHook('preClose', async () => held.close());
@@ -160,4 +201,5 @@ export const heldAnswerRoutes = (app: FastifyInstance, machine: Machine, sending
     await held.sendNow(body.ids);
     return held.list();
   });
+  return held.waiting;
 };

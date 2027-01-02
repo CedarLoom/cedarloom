@@ -3891,6 +3891,9 @@
           "answer": ["Beantwortet"],
           "sending": ["Wird gesendet"],
           "failed": ["Nicht angenommen"],
+          "build": ["Bau zugesagt"],
+          "change": ["Änderung gesendet"],
+          "hold": ["Zurückgestellt"],
           "other": ["Wartet nicht mehr"]
         }
       ]
@@ -3904,6 +3907,7 @@
           "unrated": ["Freigabe, Risiko unbekannt"],
           "question": ["Frage"],
           "approval": ["Freigabe"],
+          "plan": ["Plan"],
           "other": ["Ihr Schritt"]
         }
       ]
@@ -3937,6 +3941,7 @@
           "steps": ["Ihre Schritte"],
           "problems": ["Probleme"],
           "dismissed": ["Verworfen"],
+          "plans": ["Pläne"],
           "other": [["group"]]
         }
       ]
@@ -3976,6 +3981,9 @@
       ]
     ],
     "ui.inbox.owner": [["owner"], " auf GitHub"],
+    "ui.inbox.plan-act": [["choice", "select", { "build": ["Bauen"], "change": ["Ändern"], "other": ["Nicht jetzt"] }]],
+    "ui.inbox.plan-send": ["Senden"],
+    "ui.inbox.plan-words": ["Was soll sich ändern?"],
     "ui.inbox.proposals": [
       ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
     ],
@@ -3997,6 +4005,7 @@
         }
       ]
     ],
+    "ui.inbox.text-changed": ["Der Text hat sich geändert, seit Sie ihn gesehen haben. Dies ist der neue Text."],
     "ui.inventory.empty": [
       [
         "part",
@@ -4723,6 +4732,7 @@
           "commit": ["Bitte erneut ansehen"],
           "risk": ["Bitte erneut ansehen"],
           "closed": ["Nicht verwendet"],
+          "text": ["Bitte erneut ansehen"],
           "other": ["Zurückgenommen"]
         }
       ]
@@ -4740,6 +4750,9 @@
           ],
           "risk": [
             "Diese Änderung ist inzwischen kritisch. Ihre Freigabe wurde daher nicht verwendet. Bitte sehen Sie erneut hin."
+          ],
+          "text": [
+            "Der Text des Tickets hat sich geändert, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet. Bitte sehen Sie erneut hin."
           ],
           "other": [
             "Dies wurde beantwortet oder geschlossen, bevor Ihre Antwort gesendet war. Sie wurde daher nicht verwendet."

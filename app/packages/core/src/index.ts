@@ -215,6 +215,7 @@ export {
   ProjectSettings,
   ProjectStates,
   RepoReads,
+  PlanAnswer,
   QuestionAnswer,
   QuestionLetter,
   QueueMove,

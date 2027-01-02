@@ -3708,6 +3708,9 @@
           "answer": ["Answered"],
           "sending": ["Sending"],
           "failed": ["Not taken"],
+          "build": ["Build accepted"],
+          "change": ["Change sent"],
+          "hold": ["On hold"],
           "other": ["No longer waits"]
         }
       ]
@@ -3721,6 +3724,7 @@
           "unrated": ["Approval, risk unknown"],
           "question": ["Question"],
           "approval": ["Approval"],
+          "plan": ["Plan"],
           "other": ["Your step"]
         }
       ]
@@ -3754,6 +3758,7 @@
           "steps": ["Your steps"],
           "problems": ["Problems"],
           "dismissed": ["Dismissed"],
+          "plans": ["Plans"],
           "other": [["group"]]
         }
       ]
@@ -3793,6 +3798,9 @@
       ]
     ],
     "ui.inbox.owner": [["owner"], " on GitHub"],
+    "ui.inbox.plan-act": [["choice", "select", { "build": ["Build"], "change": ["Change"], "other": ["Not now"] }]],
+    "ui.inbox.plan-send": ["Send"],
+    "ui.inbox.plan-words": ["What to change"],
     "ui.inbox.proposals": [
       ["count", "plural", { "one": ["#", " proposal waiting"], "other": ["#", " proposals waiting"] }]
     ],
@@ -3814,6 +3822,7 @@
         }
       ]
     ],
+    "ui.inbox.text-changed": ["The text changed since you saw it. This is the new text."],
     "ui.inventory.empty": [
       [
         "part",
@@ -4489,6 +4498,7 @@
           "commit": ["Look again"],
           "risk": ["Look again"],
           "closed": ["Not used"],
+          "text": ["Look again"],
           "other": ["Taken back"]
         }
       ]
@@ -4501,6 +4511,7 @@
         {
           "commit": ["A new commit came before your answer was sent, so it was not used. Please look again."],
           "risk": ["This change is critical by now, so your approval was not used. Please look again."],
+          "text": ["The ticket's text changed before your answer was sent, so it was not used. Please look again."],
           "other": ["This was answered or closed before your answer was sent, so it was not used."]
         }
       ]

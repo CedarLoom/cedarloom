@@ -60,6 +60,18 @@
                       "options"
                     ]
                   },
+                  "title": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "textHash": {
+                    "type": "string"
+                  },
+                  "risk": {
+                    "type": "string"
+                  },
                   "command": {
                     "minItems": 1,
                     "type": "array",
@@ -124,6 +136,18 @@
                       "id",
                       "options"
                     ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "textHash": {
+                    "type": "string"
+                  },
+                  "risk": {
+                    "type": "string"
                   },
                   "page": {
                     "type": "string",
