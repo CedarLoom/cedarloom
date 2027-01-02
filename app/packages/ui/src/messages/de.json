@@ -5999,6 +5999,13 @@
     "ui.schema.autonomy.actions.trustPaths.2": [
       "Die Zeile trustPaths: eine Antwort für einen Merge, der Zugriff und Vertrauen des Repositorys ändert."
     ],
+    "ui.schema.autonomy.approvePlans": ["Tickets, denen Sie erst zustimmen"],
+    "ui.schema.autonomy.approvePlans.2": [
+      "Ab dieser Risikoklasse und jeder höheren startet kein Build, bevor Sie dem Text des Tickets mit dem Label planAccepted zustimmen, auf jeder Stufe; bei never fragt keines."
+    ],
+    "ui.schema.autonomy.approvePlans.3": [
+      "Ab dieser Risikoklasse startet hier kein Build, bevor Sie dem Text des Tickets mit dem Label planAccepted zustimmen, auf jeder Stufe. Nur strenger, als Ihre Benutzerkonfiguration es vorgibt: Eine höhere Klasse zählt als deren Klasse."
+    ],
     "ui.schema.autonomy.level": ["Wie viel ohne Sie läuft"],
     "ui.schema.autonomy.level.2": [
       "Das höchste Risiko, das CedarLoom ohne Sie entscheidet: none, low, medium, high oder full für jedes Risiko; oder eine Stufe aus levels."
@@ -7141,6 +7148,7 @@
           "review": ["Mehr Änderungen kommen dann ohne Review durch einen zweiten Agenten in ihren Pull Request."],
           "fixes": ["Weniger Befunde eines Reviews werden dann vor dem Pull Request behoben."],
           "recheck": ["Mehr Änderungen nach einem Review werden dann ohne weiteres volles Review gemergt."],
+          "plans": ["Dann starten mehr Builds ohne Ihre Zustimmung zum Ticket."],
           "spec": ["Diese Änderungen werden dann direkt nach dem Issue-Text gebaut, ohne Spezifikation."],
           "security": ["Diese Änderungen werden dann ohne Blick auf ihre Sicherheit gemergt."],
           "followUps": ["CedarLoom arbeitet dann länger an einem Pull Request, bevor es ihn Ihnen übergibt."],

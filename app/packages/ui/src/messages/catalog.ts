@@ -1500,6 +1500,9 @@ export const MESSAGE_IDS = [
   'ui.schema.autonomy.actions.supplyChainPaths.2',
   'ui.schema.autonomy.actions.trustPaths',
   'ui.schema.autonomy.actions.trustPaths.2',
+  'ui.schema.autonomy.approvePlans',
+  'ui.schema.autonomy.approvePlans.2',
+  'ui.schema.autonomy.approvePlans.3',
   'ui.schema.autonomy.level',
   'ui.schema.autonomy.level.2',
   'ui.schema.autonomy.level.3',
@@ -4063,6 +4066,9 @@ export interface MessagePlaceholders {
   'ui.schema.autonomy.actions.supplyChainPaths.2': never;
   'ui.schema.autonomy.actions.trustPaths': never;
   'ui.schema.autonomy.actions.trustPaths.2': never;
+  'ui.schema.autonomy.approvePlans': never;
+  'ui.schema.autonomy.approvePlans.2': never;
+  'ui.schema.autonomy.approvePlans.3': never;
   'ui.schema.autonomy.level': never;
   'ui.schema.autonomy.level.2': never;
   'ui.schema.autonomy.level.3': never;

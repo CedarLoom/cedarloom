@@ -5654,6 +5654,13 @@
     "ui.schema.autonomy.actions.trustPaths.2": [
       "The trustPaths row: one answer for a merge that changes repository access and trust."
     ],
+    "ui.schema.autonomy.approvePlans": ["Tickets you accept first"],
+    "ui.schema.autonomy.approvePlans.2": [
+      "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none."
+    ],
+    "ui.schema.autonomy.approvePlans.3": [
+      "The risk class from which no build starts here before you accept the ticket's text with the planAccepted label, at every level of autonomy. It may only be stricter than what your user config gives: a class above that one counts as that one."
+    ],
     "ui.schema.autonomy.level": ["How much runs without you"],
     "ui.schema.autonomy.level.2": [
       "The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels."
@@ -6745,6 +6752,7 @@
           "review": ["More changes then reach their pull request without a review by a second agent."],
           "fixes": ["Fewer findings of a review are then fixed before the pull request."],
           "recheck": ["More changes after a review are then merged without another full review."],
+          "plans": ["More builds then start without your yes to the ticket."],
           "spec": ["These changes are then built straight from the issue text, without a spec."],
           "security": ["These changes are then merged without a look at their security."],
           "followUps": ["CedarLoom then works longer on a pull request before it hands it to you."],

@@ -68,7 +68,8 @@ interface Reads {
 
 const keyOf = ({ path }: SettingField): string => path.join('.');
 
-const isAutonomy = ({ path }: SettingField): boolean => path[0] === 'autonomy';
+// approvePlans is a row of its own beside the block.
+const isAutonomy = ({ path }: SettingField): boolean => path[0] === 'autonomy' && path[1] !== 'approvePlans';
 const isModel = ({ path }: SettingField): boolean => path[0] === 'models';
 const isChat = ({ path }: SettingField): boolean => path[0] === 'chat';
 const isNotify = ({ path }: SettingField): boolean => path[0] === 'notify';

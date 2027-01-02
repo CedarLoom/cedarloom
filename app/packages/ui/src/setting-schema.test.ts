@@ -57,8 +57,8 @@ const without = (scope: SettingScope): string[] =>
   settingFields(read, scope)
     .filter((field) => !isElsewhere(field))
     .filter((field) =>
-      scope === 'user' && field.path[0] === 'autonomy'
-        ? !BLOCK.has(field.path.join('.'))
+      scope === 'user' && BLOCK.has(field.path.join('.'))
+        ? false
         : !isActions(field) && initialDraft(field).kind === 'none',
     )
     .map(({ path }) => path.join('.'));

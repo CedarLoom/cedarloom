@@ -34,6 +34,7 @@ type Why =
   | 'fixes'
   | 'recheck'
   | 'spec'
+  | 'plans'
   | 'security'
   | 'followUps'
   | 'growth'
@@ -235,6 +236,7 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^flow\.gates\.recheck\.from$/, { why: 'recheck', looser: startsLater, critical: isNever, marked: true }],
   [/^flow\.gates\.recheck\.below$/, { why: 'recheck', looser: order('blocking', 'never'), marked: true }],
   [/^flow\.gates\.spec$/, { why: 'spec', looser: startsLater, critical: isNever, marked: true }],
+  [/^autonomy\.approvePlans$/, { why: 'plans', looser: startsLater, critical: isNever, marked: true }],
   [/^flow\.gates\.securityReview$/, { why: 'security', looser: startsLater, critical: isNever, marked: true }],
   [/^flow\.gates\.criticalFixRounds$/, { why: 'fixes', looser: lower, critical: always, marked: true }],
   [/^flow\.followUps$/, { why: 'followUps', looser: higher, marked: true }],
