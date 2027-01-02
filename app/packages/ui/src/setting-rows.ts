@@ -219,6 +219,7 @@ export const effectiveAt = (read: SettingsRead, id: string): JsonValue | undefin
 const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   priority: 'priority',
   'autonomy.level': 'autonomy.level',
+  'autonomy.approvePlans': 'autonomy.approvePlans',
   'autonomy.actions': 'autonomy.actions',
   maxWorkers: 'limits.maxWorkers',
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
@@ -301,7 +302,10 @@ const entryInEffect = (
 
 // The keys of an entry that the user config also sets for every repository.
 const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =>
-  name === 'autonomy.level' || name === 'autonomy.actions' || name === 'session' || name === 'maxOpenPullRequests'
+  name === 'autonomy.level' ||
+  name === 'autonomy.actions' ||
+  name === 'autonomy.approvePlans' ||
+  name === 'session' || name === 'maxOpenPullRequests'
     ? valueAt(read.values.user, name.split('.'))
     : undefined;
 

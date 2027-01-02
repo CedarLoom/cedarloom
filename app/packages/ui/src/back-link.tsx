@@ -22,10 +22,17 @@ export const guardRulesText = (value: JsonValue | undefined): string => {
   return text('ui.settings.guard-rules', { changed: ids.length - own, own });
 };
 
-/** The value of the setting `name`: a worker cap of auto in words, actions by the names of those it sets, guard rules by their number, any other as valueText reads it. */
+/** Whether the setting `name` is the risk class from which a ticket waits for the owner's yes. */
+export const isPlans = (name: string): boolean => `.${name}`.endsWith('.autonomy.approvePlans');
+
+/** That class as the choice reads it. */
+export const plansText = (from: JsonValue): string => text('ui.autonomy.plans', { from: String(from) });
+
+/** The value of the setting `name`: the class of approved plans as its choice, a worker cap of auto in words, actions by the names of those it sets, guard rules by their number, any other as valueText reads it. */
 export const settingText = (name: string, value: JsonValue): string => {
   if (`.${name}`.endsWith('.autonomy.actions')) return valueText(actionTitles(value).map(shownName));
   if (name === 'guard.rules') return guardRulesText(value);
+  if (isPlans(name)) return plansText(value);
   return value === 'auto' && name.split('.').at(-1) === 'maxWorkers' ? text('ui.project.automatic') : valueText(value);
 };
 

@@ -2009,7 +2009,7 @@
           "enum": ["low", "medium", "high", "critical", "never"],
           "description": "The risk class from which no build starts here before you accept the ticket's text with the planAccepted label, at every level of autonomy. It may only be stricter than what your user config gives: a class above that one counts as that one.",
           "examples": ["high"],
-          "title": "Tickets you accept first"
+          "title": "Approve plans first"
         },
         "actions": {
           "type": "object",

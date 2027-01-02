@@ -132,5 +132,5 @@ export const ACTION_TITLES: Record<Action, string> = {
   hookPaths: 'Merge hook changes', gatePaths: 'Merge gate changes', trustPaths: 'Merge access changes', providerPaths: 'Merge provider changes',
   supplyChainPaths: 'Merge update bot changes', closes: 'Close finished issues', removals: 'Close, delete or trim issues', cappedStop: 'Continue after a cap',
   release: 'Publish releases and tags', dispatch: 'Start other workflows', dependencies: 'Add new dependencies', configEdits: 'Change CedarLoom settings',
-  ready: 'Mark issues ready', plans: 'Accept proposed plans',
+  ready: 'Mark issues ready', plans: 'Accept backlog and maintain proposals',
 };

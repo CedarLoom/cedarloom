@@ -255,7 +255,7 @@ function actionsForm(description: string): Schema {
   return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [answer, row(RISKS), ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], rowOf(a))])) }], description };
 }
 const LEVEL_FORM = named('How much runs without you', { anyOf: [{ enum: [...AUTONOMY] }, { type: 'string', description: 'A name of levels.' }], description: 'The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels.' });
-const APPROVE_FORM = named('Tickets you accept first', { enum: [...STARTS], default: 'never', description: 'The risk class from which no build starts before you accept the ticket\'s text with the planAccepted label: that class and every higher one, at every level; never asks for none.' });
+const APPROVE_FORM = named('Approve plans first', { enum: [...STARTS], default: 'never', description: 'The risk class from which no build starts before you accept the ticket\'s text with the planAccepted label: that class and every higher one, at every level; never asks for none.' });
 // The form of an owners or repos entry's autonomy.
 export const entryAutonomy = (): Schema => named('What runs without you', inCode('it may name a level of the config\'s own levels, and settings-actions.mts checks the rows of every layer', fields({
   level: LEVEL_FORM,

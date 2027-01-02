@@ -10202,6 +10202,7 @@ export interface components {
         | 'priority'
         | 'autonomy.level'
         | 'autonomy.actions'
+        | 'autonomy.approvePlans'
         | 'session'
         | 'maxWorkers'
         | 'maxOpenPullRequests'
@@ -11400,6 +11401,12 @@ export interface components {
           key: string[];
         };
         'autonomy.level': {
+          value: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        'autonomy.approvePlans': {
           value: string;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';

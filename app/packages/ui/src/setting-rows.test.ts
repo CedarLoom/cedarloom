@@ -66,6 +66,7 @@ const project: ProjectSettings = {
     whoseWork: { value: 'all', ...by('default', 'whoseWork') },
     priority: { value: 'normal', ...by('default', 'priority') },
     'autonomy.level': { value: 'none', ...by('default', 'autonomy') },
+    'autonomy.approvePlans': { value: 'never', ...by('default', 'autonomy') },
     session: { value: 'plain', ...by('default', 'session') },
     maxWorkers: { value: 2, ...by('user', 'maxWorkers') },
     maxOpenPullRequests: { value: 20, ...by('default', 'maxOpenPullRequests') },

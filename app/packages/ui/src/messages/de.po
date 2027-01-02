@@ -2152,6 +2152,10 @@ msgid "ui.autonomy.reach.about"
 msgstr "{reach, select, none {Fragt Sie jedes Mal.} low {Allein bei niedrigem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} medium {Allein bis zu mittlerem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} high {Allein bis zu hohem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} other {Allein bei jedem Risiko, auch kritischem{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}.}}{stops, select, few { Hier kommen nur mittleres und kritisches vor.} other {}}"
 
 #. js-lingui-explicit-id
+msgid "ui.autonomy.plans"
+msgstr "{from, select, never {Nie} critical {Nur kritisches Risiko} high {Ab hohem Risiko} medium {Ab mittlerem Risiko} low {Immer} other {{from}}}"
+
+#. js-lingui-explicit-id
 msgid "ui.autonomy.stop"
 msgstr "{stop, select, none {Nie} low {Niedrig} medium {Mittel} high {Hoch} other {Kritisch}}"
 
@@ -7285,7 +7289,7 @@ msgstr "Die Zeile trustPaths: eine Antwort für einen Merge, der Zugriff und Ver
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.approvePlans"
-msgstr "Tickets, denen Sie erst zustimmen"
+msgstr "Pläne zuerst freigeben"
 
 #. js-lingui-explicit-id
 msgid "ui.schema.autonomy.approvePlans.2"

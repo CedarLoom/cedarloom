@@ -512,6 +512,20 @@
         }
       ]
     ],
+    "ui.autonomy.plans": [
+      [
+        "from",
+        "select",
+        {
+          "never": ["Never"],
+          "critical": ["Only critical risk"],
+          "high": ["From high risk"],
+          "medium": ["From medium risk"],
+          "low": ["Always"],
+          "other": [["from"]]
+        }
+      ]
+    ],
     "ui.autonomy.reach": [
       [
         "reach",
@@ -5665,7 +5679,7 @@
     "ui.schema.autonomy.actions.trustPaths.2": [
       "The trustPaths row: one answer for a merge that changes repository access and trust."
     ],
-    "ui.schema.autonomy.approvePlans": ["Tickets you accept first"],
+    "ui.schema.autonomy.approvePlans": ["Approve plans first"],
     "ui.schema.autonomy.approvePlans.2": [
       "The risk class from which no build starts before you accept the ticket's text with the planAccepted label: that class and every higher one, at every level; never asks for none."
     ],

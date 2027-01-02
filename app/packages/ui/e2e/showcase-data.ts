@@ -604,6 +604,7 @@ export const PROJECT: Record<string, unknown> = {
       whoseWork: byDefault('whoseWork', 'all'),
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       'autonomy.level': byDefault('autonomy.level', 'high'),
+      'autonomy.approvePlans': byDefault('autonomy.approvePlans', 'never'),
       session: { ...byDefault('session', 'terminal'), layer: 'owner' },
       maxWorkers: here('maxWorkers', 3),
       maxOpenPullRequests: byDefault('maxOpenPullRequests', 20),

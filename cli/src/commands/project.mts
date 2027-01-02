@@ -39,6 +39,7 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
     whoseWork: at(whoseWork(cfg, repo), from('whoseWork'), 'whoseWork'),
     priority: at(priority, priority !== (set ?? 'normal') ? 'project' : from('priority'), 'priority'),
     'autonomy.level': at(cfg.autonomy.level, sources['autonomy.level'], 'autonomy', 'level'),
+    'autonomy.approvePlans': at(cfg.autonomy.approvePlans, sources['autonomy.approvePlans'], 'autonomy', 'approvePlans'),
     // The highest risk that merges by itself.
     'autonomy.actions.merge': at(levelOf(cfg.answers.merge), sources['autonomy.actions.merge'], 'autonomy', 'actions', 'merge'),
     session: at(cfg.session, sources['session'], 'session'),

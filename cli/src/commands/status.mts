@@ -6,6 +6,7 @@ import { settingChecks } from '../doctor/guard.mts';
 import { isLeftovers, keptLines, leftoverLine } from '../leftovers.mts';
 import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, resolved, VERSION, watcher } from '../plugin.mts';
 import { type Limits, type MemoryUse, resourceMachineLine, type Resources, roomLine, sandboxNote, size, totalLine, weekLines } from '../resource-lines.mts';
+import { planPlaces } from '../plan-places.mts';
 import { namedRepos, problemLine, problems } from '../repositories.mts';
 import { startOrder, startOrderWritten } from '../starts.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
@@ -42,6 +43,11 @@ function attentionCounts(): { seen: number; resolved: number } | null {
   } catch (e) { warn(`attention: ${(e as Error).message}`); return null; }
 }
 
+// null with a warning when the config cannot be read.
+async function asking() {
+  try { return await planPlaces(); } catch (e) { warn(`approve plans: ${(e as Error).message}`); return null; }
+}
+
 type Full = { resources: Resources | null; memory: MemoryUse | null; runningWorkers: number | null };
 // local: no program lists processes or containers and no step is read, so what needs them is null.
 async function status({ json, refresh, local }: { json: boolean; refresh: boolean; local: boolean }) {
@@ -54,7 +60,7 @@ async function status({ json, refresh, local }: { json: boolean; refresh: boolea
     let waiting: number | null = null;
     try { waiting = startOrderWritten() ? startOrder().filter((row) => row.held !== null).length : null; } catch (e) { warn(`waiting: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, waiting, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, waiting, ...s, attention: attentionCounts(), approvePlans: await asking(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
   let counts: Counts | null = null;
   try {
@@ -86,6 +92,7 @@ async function status({ json, refresh, local }: { json: boolean; refresh: boolea
   const marks = attentionCounts();
   if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
   if (s['autonomy'] === 'full') console.log('autonomy: full');
+  for (const { repo, from } of await asking() ?? []) console.log(`approve plans: from ${from} risk in ${repo}`);
   if (r) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
     console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));

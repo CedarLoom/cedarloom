@@ -20,6 +20,7 @@ test('cli: project prints each setting of a watched repository with the layer it
     priority: { value: 'low', layer: 'owner', key: [...entry, 'priority'] },
     // Set at the top level, and changed for this repository in its entry.
     'autonomy.level': { value: 'full', layer: 'user', key: [...entry, 'autonomy', 'level'] },
+    'autonomy.approvePlans': { value: 'never', layer: 'default', key: [...entry, 'autonomy', 'approvePlans'] },
     'autonomy.actions.merge': { value: 'high', layer: 'project', key: [...entry, 'autonomy', 'actions', 'merge'] },
     session: { value: 'plain', layer: 'default', key: [...entry, 'session'] },
     // The entry's own, though the default is the same.
