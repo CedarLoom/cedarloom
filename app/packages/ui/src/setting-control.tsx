@@ -120,16 +120,19 @@ const PlansControl = ({
 }: Pick<SettingControlProps, 'field' | 'disabled'> & {
   draft: SimpleDraft;
   onChange: (next: SimpleDraft) => void;
-}): ReactNode => (
-  <NativeSelect
-    {...naming(field)}
-    description={field.node.description}
-    disabled={disabled}
-    data={PLANS.map((from) => ({ value: from, label: plansText(from) }))}
-    value={String(simpleValue(field.node, draft) ?? field.resolved ?? field.node.default ?? 'never')}
-    onChange={(event) => onChange(simpleDraft(field.node, event.currentTarget.value))}
-  />
-);
+}): ReactNode => {
+  const held = simpleValue(field.node, draft) ?? field.resolved ?? field.node.default;
+  return (
+    <NativeSelect
+      {...naming(field)}
+      description={field.node.description}
+      disabled={disabled}
+      data={PLANS.map((from) => ({ value: from, label: plansText(from) }))}
+      value={typeof held === 'string' ? held : 'never'}
+      onChange={(event) => onChange(simpleDraft(field.node, event.currentTarget.value))}
+    />
+  );
+};
 
 // The path of a row of an entry is the key alone.
 const isWorkMode = ({ path, node }: Pick<SettingField, 'path' | 'node'>): boolean =>

@@ -2580,7 +2580,7 @@
                           ]
                         },
                         "plans": {
-                          "title": "Accept proposed plans",
+                          "title": "Accept backlog and maintain proposals",
                           "anyOf": [
                             {
                               "enum": ["allow", "notify", "ask"]
@@ -3718,7 +3718,7 @@
                           ]
                         },
                         "plans": {
-                          "title": "Accept proposed plans",
+                          "title": "Accept backlog and maintain proposals",
                           "anyOf": [
                             {
                               "enum": ["allow", "notify", "ask"]
@@ -4839,7 +4839,7 @@
                   ]
                 },
                 "plans": {
-                  "title": "Accept proposed plans",
+                  "title": "Accept backlog and maintain proposals",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -5775,7 +5775,7 @@
                     ]
                   },
                   "plans": {
-                    "title": "Accept proposed plans",
+                    "title": "Accept backlog and maintain proposals",
                     "anyOf": [
                       {
                         "enum": ["allow", "notify", "ask"]

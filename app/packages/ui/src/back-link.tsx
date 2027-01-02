@@ -26,7 +26,8 @@ export const guardRulesText = (value: JsonValue | undefined): string => {
 export const isPlans = (name: string): boolean => `.${name}`.endsWith('.autonomy.approvePlans');
 
 /** That class as the choice reads it. */
-export const plansText = (from: JsonValue): string => text('ui.autonomy.plans', { from: String(from) });
+export const plansText = (from: JsonValue): string =>
+  text('ui.autonomy.plans', { from: typeof from === 'string' ? from : JSON.stringify(from) });
 
 /** The value of the setting `name`: the class of approved plans as its choice, a worker cap of auto in words, actions by the names of those it sets, guard rules by their number, any other as valueText reads it. */
 export const settingText = (name: string, value: JsonValue): string => {
