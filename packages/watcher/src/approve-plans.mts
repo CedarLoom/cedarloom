@@ -27,7 +27,7 @@ export const wasAsked = (home: string, n: number) => asks()[key(home, n)] !== un
 
 // Why the planAccepted label item carries is no yes to its text as it is, or null where it is one: the text is the one last asked for, and an
 // account whose ready label counts added the label since.
-export function noYes(home: string, item: Pick<Item, 'number' | 'title' | 'body'>, trust: IssueTrust): string | null {
+function noYes(home: string, item: Pick<Item, 'number' | 'title' | 'body'>, trust: IssueTrust): string | null {
   const { planAccepted } = labelsOf(home), asked = asks()[key(home, item.number)];
   if (asked === undefined) return 'its owner was not asked yet';
   if (asked.text !== hashOf(item)) return 'its title or body changed since its owner was asked';
