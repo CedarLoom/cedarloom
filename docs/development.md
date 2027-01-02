@@ -187,7 +187,7 @@ The flow picker of the page Who acts in a flow reads the shipped flows, the gate
 
 The tables of the extension reference come from the contract when the site builds (`.github/scripts/extension-docs.mjs`, read by `site/extension-plugin.ts`). The example extension of the docs lives in `site/extension-example/`; [CedarLoom/extension-example](https://github.com/CedarLoom/extension-example), the template people copy, is a copy of that folder. After a change there, update the copy: `git archive HEAD:site/extension-example | tar -x -C <clone of the template>`, then commit it there. `extension-example.yml` compares the two once a day and keeps an issue open while they differ.
 
-The CedarLoom tokens, the Albert Sans fonts, the logos and the list of CedarLoom products live in [CedarLoom/brand](https://github.com/CedarLoom/brand) and ship as `@cedarloom/brand` on npm. The app's UI imports its `tokens.css` at the version the catalog in `pnpm-workspace.yaml` pins; the site imports it too, serves the logos from the package and builds its product switcher from the main products of the package's `products.json`, at the version `site/package.json` pins.
+The CedarLoom tokens, the Albert Sans fonts, the logos and the list of CedarLoom products live in [CedarLoom/brand](https://github.com/CedarLoom/brand) and ship as `@cedarloom/brand` on npm. The app's UI imports its `tokens.css` at the version the catalog in `pnpm-workspace.yaml` pins; the site imports its `docusaurus.css`, which loads the tokens, serves the logos from the package and builds its product switcher from the main products of the package's `products.json`, at the version `site/package.json` pins.
 
 ## Evals
 

@@ -122,7 +122,7 @@ export default async (): Promise<Config> => ({
     // the browser bar takes the page surface, light and dark
     metadata: [
       {name: 'theme-color', content: '#f6f5f3', media: '(prefers-color-scheme: light)'},
-      {name: 'theme-color', content: '#121416', media: '(prefers-color-scheme: dark)'},
+      {name: 'theme-color', content: '#202427', media: '(prefers-color-scheme: dark)'},
     ],
     navbar: {
       title: 'CedarLoom',
