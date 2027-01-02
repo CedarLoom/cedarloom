@@ -305,7 +305,8 @@ const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =
   name === 'autonomy.level' ||
   name === 'autonomy.actions' ||
   name === 'autonomy.approvePlans' ||
-  name === 'session' || name === 'maxOpenPullRequests'
+  name === 'session' ||
+  name === 'maxOpenPullRequests'
     ? valueAt(read.values.user, name.split('.'))
     : undefined;
 
