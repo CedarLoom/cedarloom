@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.79.0](https://github.com/CedarLoom/cedarloom/compare/v0.78.0...v0.79.0) (2027-01-02)
+
+
+### Features
+
+* a ticket of a risk class you choose waits for your yes to its text before its build ([#4085](https://github.com/CedarLoom/cedarloom/issues/4085)) ([23ef30a](https://github.com/CedarLoom/cedarloom/commit/23ef30a07492db78f8fa32e6a6015505589e6267))
+* a ticket that waits for your yes says how it will be built ([#4086](https://github.com/CedarLoom/cedarloom/issues/4086)) ([823edc8](https://github.com/CedarLoom/cedarloom/commit/823edc8be597a01d2a7c3e9e3e5bc1476e7b6c13))
+* the command line lists the plans that wait for your yes and takes your answer ([#4087](https://github.com/CedarLoom/cedarloom/issues/4087)) ([67c5048](https://github.com/CedarLoom/cedarloom/commit/67c5048422e508fd2fa933d4de8272eb18852f08))
+* you read a plan and answer it in the Inbox, on a phone too ([#4088](https://github.com/CedarLoom/cedarloom/issues/4088)) ([1183c6d](https://github.com/CedarLoom/cedarloom/commit/1183c6df618eb9f8e913c181bf77e4276d8e0b4b))
+* you see and set from which risk you approve plans, in the app and in status ([#4089](https://github.com/CedarLoom/cedarloom/issues/4089)) ([86731a8](https://github.com/CedarLoom/cedarloom/commit/86731a87569f2a5cc4cec3f6f7daa126cce64540))
+
 ## [0.78.0](https://github.com/CedarLoom/cedarloom/compare/v0.77.0...v0.78.0) (2027-01-01)
 
 
